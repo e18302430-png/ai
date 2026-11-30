@@ -52,11 +52,3 @@ export function termEnd(d = new Date()): Date {
   return e;
 }
 
-/**
- * Secret address of the admin panel (no link to it anywhere in the platform).
- * Set VITE_ADMIN_PATH in Vercel to something long and random, e.g. "x7k2-control-9fq4".
- * Hiding the address is only the first lock: the panel also needs the admin role AND
- * 2-step verification (Google Authenticator), enforced by the database itself.
- */
-export const ADMIN_PATH = ((env.VITE_ADMIN_PATH as string | undefined) || "").replace(/^\/+|\/+$/g, "");
-export const isAdminPath = (pathname: string) => ADMIN_PATH.length >= 8 && pathname.replace(/\/+$/, "") === `/${ADMIN_PATH}`;

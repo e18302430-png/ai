@@ -457,9 +457,3 @@ alter table public.usage_counters drop constraint if exists usage_counters_kind_
 alter table public.usage_counters add constraint usage_counters_kind_check
   check (kind in ('analysis','tutor','scan','tutor_daily','qbank','book','grade','audio','voice'));
 
--- ═════ 0008 — admin needs 2-step verification (aal2) ═════
-create or replace function public.is_admin() returns boolean
-language sql stable security definer set search_path = public as $$
-  select exists (select 1 from public.profiles where id = auth.uid() and role = 'admin')
-     and coalesce(auth.jwt() ->> 'aal', 'aal1') = 'aal2';
-$$;

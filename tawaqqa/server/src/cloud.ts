@@ -28,19 +28,6 @@ export async function userFrom(req: express.Request): Promise<User | null> {
   return error ? null : data.user;
 }
 
-/**
- * Assurance level of the caller's (already verified) Supabase token: "aal2" means they passed
- * 2-step verification (TOTP) in this session. Admin endpoints require it.
- */
-export function tokenAal(req: express.Request): string {
-  const token = (req.header("authorization") || "").replace(/^Bearer /, "");
-  try {
-    return JSON.parse(Buffer.from(token.split(".")[1] ?? "", "base64url").toString("utf8")).aal ?? "aal1";
-  } catch {
-    return "aal1";
-  }
-}
-
 export async function profileOf(uid: string) {
   const { data } = await admin!.from("profiles").select("whatsapp, paid_until, role").eq("id", uid).maybeSingle();
   return data as { whatsapp: string | null; paid_until: string | null; role: string } | null;

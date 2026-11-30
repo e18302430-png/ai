@@ -857,4 +857,3 @@ textarea.input { min-height: 96px; resize: vertical; }
 .pod-audio { width: 100%; max-width: 100%; }
 .setup-row { display: grid; grid-template-columns: auto 1fr; gap: 10px; align-items: start; }
 .setup-row code { overflow-wrap: anywhere; font-size: 11px; }
-.admin-lockbar { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; padding: 8px 16px; background: var(--sunk); border-bottom: 1px solid var(--line); }
