@@ -46,7 +46,7 @@ ANTHROPIC_API_KEY=sk-ant-... npm run dev
 cd app && npm install && npm run dev               # :5173
 ```
 
-الاختبارات: `cd server && npm test` (10 اختبارات)، و`cd app && npm test` (5 اختبارات).
+الاختبارات: `cd server && npm test` (16 اختبار)، و`cd app && npm test` (5 اختبارات).
 
 ## البناء لـ Android
 
@@ -80,4 +80,6 @@ docker run -p 8787:8787 -e ANTHROPIC_API_KEY=... -v tawaqqa-data:/app/data tawaq
 - [ ] نموذج Data Safety: الصور والملفات بتتبعت للمعالجة ومش بتتخزن، ومعرّف جهاز عشوائي
 - [ ] الفئة العمرية: 16–17 و+18
 - [ ] تفعيل Google Play Billing (الباقات في `docs/experts/02-revenue-pricing.md`)، والتحقق من الشراء على السيرفر (`quota.grantPaid`)
+- [ ] **Google Play Integrity** قبل منح التحليلات المجانية (حاليًا الحماية بحد لكل IP وسقف يومي عام: `IP_ANALYSES_PER_DAY` و`GLOBAL_ANALYSES_PER_DAY`)
+- [ ] قاعدة بيانات (Postgres/Redis) بدل ملف الحصص لو هتشغّل أكتر من نسخة سيرفر
 - [ ] الإطلاق بعيد عن موسم امتحانات الثانوية في يونيو ويوليو

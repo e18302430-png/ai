@@ -98,6 +98,7 @@ function MapTab({ item, onChange }: { item: SavedAnalysis; onChange: (a: SavedAn
         <div className="card stack" style={{ gap: 6 }}>
           <b>{t.examiner}</b>
           <p className="small">{r.examiner_style.summary}</p>
+          <ReportButton analysisId={r.id} itemRef="examiner_style" content={r.examiner_style.summary} />
           <div className="row wrap" style={{ gap: 6 }}>
             {r.examiner_style.type_mix.map((m) => (
               <span key={m.type} className="pill">{qTypeLabel[lang][m.type] ?? m.type} {Math.round(m.share * 100)}%</span>
@@ -161,7 +162,7 @@ function TopicCard(props: {
           )}
           {tp.emphasis_evidence.length > 0 && (
             <div className="row wrap" style={{ gap: 6 }}>
-              {tp.emphasis_evidence.map((e) => <span key={e} className="pill signal">“{e}”</span>)}
+              {tp.emphasis_evidence.map((e, i) => <span key={i} className="pill signal">“{e}”</span>)}
             </div>
           )}
           <div className="signals">
@@ -172,13 +173,13 @@ function TopicCard(props: {
           {tp.key_points.length > 0 && (
             <div>
               <b>{t.key_points}</b>
-              <ul>{tp.key_points.map((k) => <li key={k}>{k}</li>)}</ul>
+              <ul>{tp.key_points.map((k, i) => <li key={i}>{k}</li>)}</ul>
             </div>
           )}
           {tp.likely_question_forms.length > 0 && (
             <div>
               <b>{t.forms}</b>
-              <ul>{tp.likely_question_forms.map((k) => <li key={k}>{k}</li>)}</ul>
+              <ul>{tp.likely_question_forms.map((k, i) => <li key={i}>{k}</li>)}</ul>
             </div>
           )}
           <div className="row between wrap">
@@ -192,7 +193,7 @@ function TopicCard(props: {
                 ))}
               </div>
             </div>
-            <ReportButton analysisId={props.analysisId} itemRef={`topic:${tp.id}`} />
+            <ReportButton analysisId={props.analysisId} itemRef={`topic:${tp.id}`} content={JSON.stringify({ name: tp.name, why: tp.why, key_points: tp.key_points, forms: tp.likely_question_forms })} />
           </div>
         </div>
       )}
@@ -200,10 +201,10 @@ function TopicCard(props: {
   );
 }
 
-function ReportButton({ analysisId, itemRef }: { analysisId: string; itemRef: string }) {
+function ReportButton({ analysisId, itemRef, content }: { analysisId: string; itemRef: string; content: string }) {
   const { t } = useT();
-  const [sent, setSent] = useState(false);
-  if (sent) return <span className="muted small">{t.report_thanks}</span>;
+  const [state, setState] = useState<"idle" | "sent" | "failed">("idle");
+  if (state === "sent") return <span className="muted small">{t.report_thanks}</span>;
   return (
     <button
       className="link-btn row"
@@ -211,12 +212,11 @@ function ReportButton({ analysisId, itemRef }: { analysisId: string; itemRef: st
       onClick={async () => {
         const reason = window.prompt(t.report_prompt);
         if (reason === null) return;
-        await report(analysisId, itemRef, reason);
-        setSent(true);
+        setState((await report(analysisId, itemRef, reason, content)) ? "sent" : "failed");
       }}
     >
       <span style={{ width: 16, height: 16, display: "inline-flex" }}><IconFlag /></span>
-      {t.report}
+      {state === "failed" ? t.report_failed : t.report}
     </button>
   );
 }
@@ -248,9 +248,9 @@ function ExamTab({ item }: { item: SavedAnalysis }) {
         </div>
       )}
 
-      {exam.questions.map((q) => (
+      {exam.questions.map((q, i) => (
         <QuestionCard
-          key={q.n}
+          key={i}
           q={q}
           chosen={answers[q.n]}
           submitted={submitted}
@@ -307,7 +307,7 @@ function QuestionCard(props: {
         <button className="link-btn" onClick={props.onToggle}>{props.shown ? t.hide_answer : t.show_answer}</button>
       )}
       {(props.shown || (objective && props.submitted)) && <div className="answer">{q.model_answer}</div>}
-      {props.submitted && <ReportButton analysisId={props.analysisId} itemRef={`question:${q.n}`} />}
+      <ReportButton analysisId={props.analysisId} itemRef={`question:${q.n}`} content={JSON.stringify({ prompt: q.prompt, options: q.options, answer: q.model_answer })} />
     </article>
   );
 }
@@ -370,7 +370,8 @@ function SummaryTab({ item }: { item: SavedAnalysis }) {
     <div className="stack">
       <section className="card summary">
         <h3 style={{ marginBottom: 8 }}>{t.tab_summary}</h3>
-        <ul>{item.result.last_night_summary.map((s) => <li key={s}>{s}</li>)}</ul>
+        <ul>{item.result.last_night_summary.map((s, i) => <li key={i}>{s}</li>)}</ul>
+        <ReportButton analysisId={item.result.id} itemRef="last_night_summary" content={item.result.last_night_summary.join("\n")} />
       </section>
       <p className="muted small">{item.result.disclaimer}</p>
     </div>

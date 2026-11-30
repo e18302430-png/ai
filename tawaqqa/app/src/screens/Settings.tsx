@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { getDeviceId } from "../lib/store";
 import type { Settings as S } from "../lib/store";
 import { IconBack } from "../ui/icons";
 import { useT } from "../ui/context";
@@ -6,6 +7,10 @@ import { useT } from "../ui/context";
 export function Settings(props: { settings: S; onChange: (s: S) => void; onBack: () => void; onDeleteAll: () => Promise<void> }) {
   const { t, lang } = useT();
   const [msg, setMsg] = useState<string | null>(null);
+  const [deviceId, setDeviceId] = useState("");
+  useEffect(() => {
+    getDeviceId().then(setDeviceId);
+  }, []);
   const s = props.settings;
   return (
     <main className="screen stack-lg">
@@ -57,6 +62,7 @@ export function Settings(props: { settings: S; onChange: (s: S) => void; onBack:
           {t.delete_all}
         </button>
         {msg && <span className="muted small" role="status">{msg}</span>}
+        <span className="muted small" style={{ userSelect: "all", direction: "ltr", textAlign: "start" }}>ID: {deviceId}</span>
       </section>
 
       <p className="muted small" style={{ textAlign: "center" }}>{t.appName} · v1.0.0</p>

@@ -49,7 +49,8 @@ export function buildPlan(
 ): PlanDay[] {
   const left = daysUntil(examDate, today);
   const D = Math.max(1, Math.min(90, left)); // study days before the exam day
-  const dates = Array.from({ length: D }, (_, i) => toISODate(new Date(today.getTime() + i * DAY)));
+  // Calendar arithmetic (not +24h) so daylight-saving changes never skip or repeat a day.
+  const dates = Array.from({ length: D }, (_, i) => toISODate(new Date(today.getFullYear(), today.getMonth(), today.getDate() + i)));
   const days: PlanDay[] = dates.map((date) => ({ date, tasks: [] }));
   const finalDay = days[D - 1];
 

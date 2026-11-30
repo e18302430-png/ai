@@ -1,7 +1,9 @@
-import react from '@vitejs/plugin-react'
-import { defineConfig } from 'vite'
+import { defineConfig } from "vite";
+import react from "@vitejs/plugin-react";
 
-// https://vite.dev/config/
-export default defineConfig({
-  plugins: [react()],
-})
+export default defineConfig(({ command, mode }) => {
+  if (command === "build" && mode === "production" && !process.env.VITE_API_URL) {
+    console.warn("\n⚠  VITE_API_URL is not set: this build talks to http://localhost:8787 and will not work on a phone.\n");
+  }
+  return { plugins: [react()] };
+});

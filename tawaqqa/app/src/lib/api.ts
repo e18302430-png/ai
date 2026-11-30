@@ -1,7 +1,8 @@
 import type { AnalysisResult, Lang, QuotaStatus } from "./types";
 import { getDeviceId } from "./store";
 
-// Set VITE_API_URL at build time (e.g. https://api.tawaqqa.app). Dev default: local server.
+// Set VITE_API_URL at build time (e.g. https://api.tawaqqa.app). The localhost
+// fallback exists for development only; vite.config warns on release builds without it.
 export const API_URL = (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/$/, "") || "http://localhost:8787";
 
 export type FileKind = "lecture" | "past_exam" | "notes";
@@ -103,14 +104,16 @@ export async function analyze(input: AnalyzeInput, signal?: AbortSignal): Promis
   return r.json();
 }
 
-export async function report(analysisId: string, itemRef: string, reason: string) {
+/** Returns true only if the server stored the report. */
+export async function report(analysisId: string, itemRef: string, reason: string, content: string): Promise<boolean> {
   try {
-    await fetch(`${API_URL}/api/report`, {
+    const r = await fetch(`${API_URL}/api/report`, {
       method: "POST",
       headers: { ...(await headers()), "content-type": "application/json" },
-      body: JSON.stringify({ analysisId, itemRef, reason }),
+      body: JSON.stringify({ analysisId, itemRef, reason, content: content.slice(0, 4000) }),
     });
+    return r.ok;
   } catch {
-    /* best effort */
+    return false;
   }
 }

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { App as CapApp } from "@capacitor/app";
 import { dict } from "./lib/i18n";
 import { analyze, ApiError, getQuota, health, type AnalyzeInput } from "./lib/api";
 import * as store from "./lib/store";
@@ -20,6 +21,7 @@ export default function App() {
   const [demo, setDemo] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const abortRef = useRef<AbortController | null>(null);
+  const [formKey, setFormKey] = useState(0);
 
   const t = dict[settings.lang];
   const ctx = useMemo(() => ({ lang: settings.lang, t }), [settings.lang, t]);
@@ -39,17 +41,31 @@ export default function App() {
     document.title = t.appName;
   }, [settings, t.appName]);
 
-  // Android back button / browser back → go home.
-  useEffect(() => {
-    const onPop = () => setRoute((r) => (r.name === "home" ? r : { name: "home" }));
-    window.addEventListener("popstate", onPop);
-    return () => window.removeEventListener("popstate", onPop);
-  }, []);
   const go = (r: Route) => {
-    if (r.name !== "home") history.pushState(null, "");
     setRoute(r);
     window.scrollTo({ top: 0 });
   };
+  const goHome = () => go({ name: "home" });
+
+  // Android hardware back: processing → cancel back to the form; other screens → home; home → exit.
+  const routeRef = useRef(route);
+  routeRef.current = route;
+  useEffect(() => {
+    const sub = CapApp.addListener("backButton", () => {
+      const r = routeRef.current;
+      if (r.name === "home") CapApp.exitApp();
+      else if (r.name === "processing") cancelAnalysis();
+      else goHome();
+    });
+    return () => {
+      sub.then((h) => h.remove());
+    };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  function cancelAnalysis() {
+    abortRef.current?.abort();
+    setRoute({ name: "new" });
+  }
 
   const changeSettings = (s: store.Settings) => {
     setSettings(s);
@@ -80,6 +96,8 @@ export default function App() {
         code === "quota_exceeded" ? t.err_quota
         : code === "network" ? t.err_network
         : code === "too_large" ? t.err_too_large
+        : code === "unsupported_type" ? t.err_type
+        : code === "ip_limit" || code === "global_limit" || code === "busy" || code === "rate_limited" ? t.err_busy
         : code === "unreadable" || code === "no_material" ? t.err_unreadable
         : t.err_generic,
       );
@@ -89,16 +107,21 @@ export default function App() {
     }
   }
 
-  let screen: React.ReactNode;
+  // The form stays mounted while processing so an error or cancel keeps the student's files and inputs.
+  const formAlive = route.name === "new" || route.name === "processing";
+  const form = formAlive ? (
+    <div hidden={route.name !== "new"}>
+      <NewAnalysis key={formKey} onBack={goHome} onSubmit={runAnalysis} error={error} />
+    </div>
+  ) : null;
+
+  let screen: React.ReactNode = null;
   switch (route.name) {
     case "home":
-      screen = <Home items={items} quota={quota} onNew={() => { setError(null); go({ name: "new" }); }} onOpen={(id) => go({ name: "result", id })} onSettings={() => go({ name: "settings" })} />;
-      break;
-    case "new":
-      screen = <NewAnalysis onBack={() => history.back()} onSubmit={runAnalysis} error={error} />;
+      screen = <Home items={items} quota={quota} onNew={() => { setError(null); setFormKey((k) => k + 1); go({ name: "new" }); }} onOpen={(id) => go({ name: "result", id })} onSettings={() => go({ name: "settings" })} />;
       break;
     case "processing":
-      screen = <Processing onCancel={() => { abortRef.current?.abort(); setRoute({ name: "new" }); }} />;
+      screen = <Processing onCancel={cancelAnalysis} />;
       break;
     case "result": {
       const item = items.find((x) => x.result.id === route.id);
@@ -106,7 +129,7 @@ export default function App() {
         <Result
           item={item}
           demo={demo}
-          onBack={() => setRoute({ name: "home" })}
+          onBack={goHome}
           onChange={updateItem}
           onDelete={async () => {
             if (!window.confirm(t.delete_confirm)) return;
@@ -123,7 +146,7 @@ export default function App() {
         <Settings
           settings={settings}
           onChange={changeSettings}
-          onBack={() => history.back()}
+          onBack={goHome}
           onDeleteAll={async () => {
             await store.deleteEverything();
             setItems([]);
@@ -134,5 +157,10 @@ export default function App() {
       break;
   }
 
-  return <LangCtx.Provider value={ctx}>{screen}</LangCtx.Provider>;
+  return (
+    <LangCtx.Provider value={ctx}>
+      {form}
+      {screen}
+    </LangCtx.Provider>
+  );
 }
