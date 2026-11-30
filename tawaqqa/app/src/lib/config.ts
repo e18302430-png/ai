@@ -53,5 +53,5 @@ export function termEnd(d = new Date()): Date {
 }
 
 
-/** «ادخل بجوجل» — off until Google is connected in Supabase (set VITE_GOOGLE_LOGIN=1 then). */
-export const GOOGLE_LOGIN = (env.VITE_GOOGLE_LOGIN as string | undefined) === "1";
+/** «ادخل بجوجل» — on by default (set VITE_GOOGLE_LOGIN=0 to hide it). Email-code login stays as a fallback. */
+export const GOOGLE_LOGIN = (env.VITE_GOOGLE_LOGIN as string | undefined) !== "0";
