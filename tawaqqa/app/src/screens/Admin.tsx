@@ -8,7 +8,7 @@ import { useT } from "../ui/context";
  * Lightweight admin: payments (approve/reject), support tickets (reply/close),
  * and student feedback (approve as testimonials). Access is enforced by RLS (role = 'admin').
  */
-type Tab = "payments" | "tickets" | "suggestions" | "feedback";
+type Tab = "payments" | "tickets" | "bank" | "suggestions" | "feedback";
 
 export function Admin() {
   const { lang } = useT();
@@ -23,11 +23,13 @@ export function Admin() {
       <div className="seg block" role="tablist" style={{ maxWidth: 520 }}>
         <button role="tab" aria-selected={tab === "payments"} onClick={() => setTab("payments")}>{tr("المدفوعات", "Payments")}</button>
         <button role="tab" aria-selected={tab === "tickets"} onClick={() => setTab("tickets")}>{tr("الدعم", "Support")}</button>
+        <button role="tab" aria-selected={tab === "bank"} onClick={() => setTab("bank")}>{tr("بنك الامتحانات", "Exam bank")}</button>
         <button role="tab" aria-selected={tab === "suggestions"} onClick={() => setTab("suggestions")}>{tr("الاقتراحات", "Suggestions")}</button>
         <button role="tab" aria-selected={tab === "feedback"} onClick={() => setTab("feedback")}>{tr("آراء الطلاب", "Feedback")}</button>
       </div>
       {tab === "payments" && <Payments />}
       {tab === "tickets" && <Tickets />}
+      {tab === "bank" && <BankAdmin />}
       {tab === "suggestions" && <SuggestionsAdmin />}
       {tab === "feedback" && <FeedbackTab />}
     </main>
@@ -294,5 +296,42 @@ function TestEmailButton() {
       }}>📧 {tr("ابعت إيميل تجربة لنفسي", "Send me a test email")}</button>
       {msg && <span className="muted small">{msg}</span>}
     </span>
+  );
+}
+
+function BankAdmin() {
+  const { lang } = useT();
+  const tr = (ar: string, en: string) => (lang === "ar" ? ar : en);
+  const [status, setStatus] = useState<"pending" | "approved" | "rejected">("pending");
+  const [rows, setRows] = useState<Awaited<ReturnType<typeof admin.bank>>>([]);
+  const load = useCallback(() => admin.bank(status).then(setRows).catch(() => {}), [status]);
+  useEffect(() => {
+    load();
+  }, [load]);
+  return (
+    <div className="stack-lg">
+      <p className="muted small">{tr("راجع كل امتحان قبل ما يظهر للطلاب: لازم يكون امتحان قديم اتعقد قبل كده (مش مسرّب)، وواضح، وبيانات المادة والسنة صح. علّم امتحانات الوزارة والنماذج الرسمية بـ «رسمي».", "Review each paper: past (not leaked), legible, correct metadata. Flag ministry papers as official.")}</p>
+      <div className="seg" role="group">
+        {(["pending", "approved", "rejected"] as const).map((s) => (
+          <button key={s} aria-pressed={status === s} onClick={() => setStatus(s)}>{{ pending: tr("مستني", "Pending"), approved: tr("اتوافق", "Approved"), rejected: tr("مرفوض", "Rejected") }[s]}</button>
+        ))}
+      </div>
+      {rows.length === 0 && <p className="muted">{tr("مفيش حاجة هنا.", "Nothing here.")}</p>}
+      <div className="admin-grid">
+        {rows.map((b) => (
+          <article key={b.id} className="card stack" style={{ gap: 8 }}>
+            <b>{b.subject} · {b.year}{b.term ? ` · ${b.term}` : ""}</b>
+            <span className="muted small">{b.level === "university" ? `${b.faculty_id ?? ""} — ${b.university_id ?? ""}` : b.track}{b.professor ? ` · ${b.professor}` : ""}</span>
+            <span className="muted tiny">{new Date(b.created_at).toLocaleString(lang === "ar" ? "ar-EG" : "en-GB")} · {tr(`استخدام ${b.uses}`, `${b.uses} uses`)}</span>
+            <div className="row wrap" style={{ gap: 8 }}>
+              <button className="btn" onClick={async () => { const u = await admin.bankFileUrl(b.storage_path); if (u) window.open(u, "_blank", "noopener"); }}>{tr("افتح الملف", "Open file")}</button>
+              <label className="check" style={{ color: "var(--ink)" }}><input type="checkbox" checked={b.official} onChange={(e) => admin.updateBank(b.id, { official: e.target.checked }).then(load)} /><span>{tr("رسمي (وزارة)", "Official")}</span></label>
+            </div>
+            {b.status !== "approved" && <button className="btn primary" onClick={() => admin.updateBank(b.id, { status: "approved" }).then(load)}>{tr("وافق — يظهر للدفعة", "Approve")}</button>}
+            {b.status !== "rejected" && <button className="btn danger" onClick={() => admin.updateBank(b.id, { status: "rejected" }).then(load)}>{tr("ارفض", "Reject")}</button>}
+          </article>
+        ))}
+      </div>
+    </div>
   );
 }

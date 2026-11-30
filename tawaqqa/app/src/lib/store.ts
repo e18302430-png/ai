@@ -38,12 +38,12 @@ export const getSettings = async () => ({ ...DEFAULT_SETTINGS, ...(await get<Par
 export const saveSettings = (s: Settings) => set(K.settings, s);
 
 /* In cloud mode analyses live in Supabase (synced across devices); locally in Preferences. */
-type Row = { id: string; result: AnalysisResult; mastery: SavedAnalysis["mastery"]; done: SavedAnalysis["done"]; exam_date: string | null; srs?: SavedAnalysis["srs"] };
-const fromRow = (r: Row): SavedAnalysis => ({ result: r.result, mastery: r.mastery ?? {}, done: r.done ?? {}, examDate: r.exam_date ?? "", srs: r.srs ?? {} });
+type Row = { id: string; result: AnalysisResult; mastery: SavedAnalysis["mastery"]; done: SavedAnalysis["done"]; exam_date: string | null; srs?: SavedAnalysis["srs"]; extras?: SavedAnalysis["extras"] };
+const fromRow = (r: Row): SavedAnalysis => ({ result: r.result, mastery: r.mastery ?? {}, done: r.done ?? {}, examDate: r.exam_date ?? "", srs: r.srs ?? {}, extras: r.extras ?? {} });
 
 export async function listAnalyses(): Promise<SavedAnalysis[]> {
   if (supabase && (await getSession())) {
-    const { data } = await supabase.from("analyses").select("id,result,mastery,done,exam_date,srs").order("created_at", { ascending: false });
+    const { data } = await supabase.from("analyses").select("id,result,mastery,done,exam_date,srs,extras").order("created_at", { ascending: false });
     return ((data as Row[]) ?? []).map(fromRow);
   }
   const ids = await get<string[]>(K.index, []);
@@ -56,7 +56,7 @@ export async function saveAnalysis(a: SavedAnalysis) {
     // The row is created by the server after analysis; the client only updates progress.
     await supabase
       .from("analyses")
-      .update({ mastery: a.mastery, done: a.done, srs: a.srs ?? {}, exam_date: /^\d{4}-\d{2}-\d{2}$/.test(a.examDate) ? a.examDate : null, updated_at: new Date().toISOString() })
+      .update({ mastery: a.mastery, done: a.done, srs: a.srs ?? {}, extras: a.extras ?? {}, exam_date: /^\d{4}-\d{2}-\d{2}$/.test(a.examDate) ? a.examDate : null, updated_at: new Date().toISOString() })
       .eq("id", a.result.id);
     return;
   }

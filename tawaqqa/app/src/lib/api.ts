@@ -1,4 +1,4 @@
-import type { AnalysisResult, Lang, QuotaStatus } from "./types";
+import type { AnalysisResult, BookGuide, GradeResult, Lang, QItem, QuotaStatus } from "./types";
 import { getDeviceId } from "./store";
 import { accessToken, cloud, getSession, supabase } from "./supabase";
 
@@ -291,4 +291,86 @@ export async function adminTestEmail(): Promise<{ ok: boolean; to?: string; conf
   } catch {
     return { ok: false, error: "network" };
   }
+}
+
+/* ---------- shared helper: send files to an AI tool (cloud: Storage refs; local: multipart) ---------- */
+async function postFiles<T>(path: string, files: File[], meta: Record<string, unknown>, signal?: AbortSignal): Promise<T> {
+  if (cloud) {
+    const refs = await uploadToStorage(files);
+    return call<T>(path, { method: "POST", headers: { ...(await headers()), "content-type": "application/json" }, body: JSON.stringify({ ...meta, files: refs }) }, signal);
+  }
+  const fd = new FormData();
+  fd.append("meta", JSON.stringify(meta));
+  files.forEach((f) => fd.append("files", f, f.name));
+  return call<T>(path, { method: "POST", body: fd, headers: await headers() }, signal);
+}
+
+/* ---------- «بنك الأسئلة» ---------- */
+export async function makeQBank(r: AnalysisResult, count: number, lang: Lang, topicIds?: string[]): Promise<QItem[]> {
+  const body = { analysisId: r.id, count, lang, topicIds, level: r.meta.level, track: r.meta.track, context: cloud ? undefined : tutorContext(r) };
+  return (await call<{ questions: QItem[] }>("/api/qbank", { method: "POST", headers: { ...(await headers()), "content-type": "application/json" }, body: JSON.stringify(body) })).questions;
+}
+
+/* ---------- «لخّص كتابك» ---------- */
+export async function summarizeBook(files: File[], lang: Lang, topicNames: string[], signal?: AbortSignal): Promise<BookGuide> {
+  return (await postFiles<{ book: BookGuide }>("/api/book", files, { lang, topicNames }, signal)).book;
+}
+
+/* ---------- «صحّحلي» ---------- */
+export async function gradeAnswer(files: File[], question: string, modelAnswer: string, marks: number, lang: Lang): Promise<GradeResult> {
+  return (await postFiles<{ grade: GradeResult }>("/api/grade", files, { question, modelAnswer, marks, lang })).grade;
+}
+
+/* ---------- «بنك امتحانات الدفعة» ---------- */
+export interface BankItem {
+  id: string;
+  level: "thanaweya" | "university";
+  university_id: string | null;
+  faculty_id: string | null;
+  track: string | null;
+  subject: string;
+  professor: string | null;
+  year: string;
+  term: string | null;
+  mimetype: string;
+  bytes: number;
+  official: boolean;
+  uses: number;
+  created_at: string;
+}
+export interface BankMeta {
+  level: "thanaweya" | "university";
+  university_id: string | null;
+  faculty_id: string | null;
+  track: string | null;
+  subject: string;
+  professor: string | null;
+  year: string;
+  term: string | null;
+}
+export async function bankSearch(q: { level?: string; university?: string; faculty?: string; subject?: string; track?: string }): Promise<BankItem[]> {
+  const qs = new URLSearchParams(Object.entries(q).filter(([, v]) => v) as [string, string][]).toString();
+  return (await call<{ items: BankItem[] }>(`/api/bank?${qs}`, {})).items;
+}
+export async function bankContribute(meta: BankMeta, file: File): Promise<{ status: "pending" | "approved" }> {
+  if (cloud) {
+    const s = await getSession();
+    if (!supabase || !s) throw new ApiError("unauthorized");
+    const path = `${s.user.id}/${crypto.randomUUID()}-${file.name.replace(/[^\w.-]+/g, "_").slice(-60)}`;
+    const { error } = await supabase.storage.from("bank").upload(path, file, { contentType: file.type });
+    if (error) throw new ApiError("upload_failed");
+    return call("/api/bank", { method: "POST", headers: { ...(await headers()), "content-type": "application/json" }, body: JSON.stringify({ meta, file: { path, mimetype: file.type, bytes: file.size } }) });
+  }
+  const fd = new FormData();
+  fd.append("meta", JSON.stringify(meta));
+  fd.append("file", file, file.name);
+  return call("/api/bank", { method: "POST", body: fd, headers: await headers() });
+}
+/** Download an approved paper as a File so it can be added to a new analysis. */
+export async function bankFile(item: BankItem): Promise<File> {
+  const r = await fetch(`${API_URL}/api/bank/${item.id}/file`, { headers: await headers() });
+  if (!r.ok) throw new ApiError("not_found");
+  const blob = await r.blob();
+  const ext = item.mimetype === "application/pdf" ? "pdf" : item.mimetype.split("/")[1] || "bin";
+  return new File([blob], `${item.subject}-${item.year}.${ext}`, { type: item.mimetype });
 }

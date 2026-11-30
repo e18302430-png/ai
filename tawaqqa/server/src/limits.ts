@@ -3,7 +3,7 @@
  * the value before paying; subscribers get generous monthly fair-use caps that protect
  * AI costs (see docs/experts/09-growth-competition.md).
  */
-export type Kind = "analysis" | "tutor" | "scan" | "tutor_daily";
+export type Kind = "analysis" | "tutor" | "scan" | "tutor_daily" | "qbank" | "book" | "grade";
 
 const n = (v: string | undefined, d: number) => (Number.isFinite(Number(v)) && Number(v) >= 0 ? Number(v) : d);
 
@@ -13,6 +13,9 @@ export const FREE: Record<Kind, number> = {
   tutor: n(process.env.FREE_TUTOR_QUESTIONS, 5),
   scan: n(process.env.FREE_SCANS, 3),
   tutor_daily: n(process.env.FREE_TUTOR_PER_DAY, 1), // after the 5 welcome questions
+  qbank: n(process.env.FREE_QBANK, 1),
+  book: n(process.env.FREE_BOOK, 1),
+  grade: n(process.env.FREE_GRADE, 2),
 };
 
 /** Subscriber fair use: analyses & scans per term, tutor questions per day. */
@@ -21,6 +24,9 @@ export const PAID: Record<Kind, number> = {
   tutor: n(process.env.PAID_TUTOR_PER_DAY, 40),
   scan: n(process.env.PAID_SCANS_PER_TERM, 300),
   tutor_daily: 0,
+  qbank: n(process.env.PAID_QBANK_PER_TERM, 40),
+  book: n(process.env.PAID_BOOK_PER_TERM, 15),
+  grade: n(process.env.PAID_GRADE_PER_TERM, 150),
 };
 /** @deprecated name kept for imports */
 export const PAID_PER_MONTH = PAID;

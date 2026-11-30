@@ -24,6 +24,7 @@ import { Admin } from "./screens/Admin";
 import { ChallengePage } from "./screens/ChallengePage";
 import { Schedule } from "./screens/Schedule";
 import { Suggestions } from "./screens/Suggestions";
+import { Bank } from "./screens/Bank";
 import { WelcomeParty } from "./ui/WelcomeParty";
 import { ensureExamFromAnalysis, listExams, listLectures, type Exam, type Lecture } from "./lib/schedule";
 
@@ -33,7 +34,7 @@ type Route =
   | { name: "processing" }
   | { name: "result"; id: string; tab?: Tab };
 
-const BOTTOM_NAV: string[] = ["home", "suggestions", "schedule", "plan", "progress", "tools", "support", "settings", "admin", "checkout"];
+const BOTTOM_NAV: string[] = ["home", "bank", "suggestions", "schedule", "plan", "progress", "tools", "support", "settings", "admin", "checkout"];
 const challengeId = location.pathname.match(/^\/c\/([A-Za-z0-9]{6,12})\/?$/)?.[1] ?? null;
 
 type AuthState = "loading" | "signed_out" | "need_profile" | "ready";
@@ -239,8 +240,12 @@ export default function App() {
           lectures={sched.lectures}
           exams={sched.exams}
           onSchedule={() => go({ name: "schedule" })}
+          onBank={() => go({ name: "bank" })}
         />
       );
+      break;
+    case "bank":
+      screen = <Bank initial={{ level: (profile?.level ?? items[0]?.result.meta.level ?? "university") as "thanaweya" | "university" }} />;
       break;
     case "suggestions":
       screen = <Suggestions name={displayName} />;

@@ -8,6 +8,9 @@ import { Paywall } from "../ui/Paywall";
 import { FREE_TOPICS, lockedSummary, visibleTopicIds } from "../lib/paywall";
 import { CardsTab } from "./CardsTab";
 import { BubbleSheet } from "./BubbleSheet";
+import { QBankTab } from "./QBankTab";
+import { BookTool } from "./BookTool";
+import { GradeBox } from "./GradeBox";
 import { waShare } from "../lib/config";
 import { submitFeedback } from "../lib/cloudData";
 import { cloud } from "../lib/supabase";
@@ -15,7 +18,7 @@ import { qTypeLabel, tierLabel } from "../lib/i18n";
 import { IconBack, IconExam, IconFlag, IconMap, IconMoon, IconPlan, IconShare } from "../ui/icons";
 import { fmtDate, tierColor, useT } from "../ui/context";
 
-export type Tab = "map" | "exam" | "plan" | "tutor" | "cards" | "summary";
+export type Tab = "map" | "exam" | "plan" | "tutor" | "qbank" | "cards" | "book" | "summary";
 
 export function Result(props: {
   item: SavedAnalysis;
@@ -46,7 +49,9 @@ export function Result(props: {
     { id: "exam", label: t.tab_exam, icon: <IconExam /> },
     { id: "plan", label: t.tab_plan, icon: <IconPlan /> },
     { id: "tutor", label: lang === "ar" ? "اسأل توقّع" : "Tutor", icon: <IconPlan /> },
+    { id: "qbank", label: lang === "ar" ? "بنك أسئلة" : "Q-bank", icon: <IconPlan /> },
     { id: "cards", label: lang === "ar" ? "بطاقات" : "Cards", icon: <IconPlan /> },
+    { id: "book", label: lang === "ar" ? "الكتاب" : "Book", icon: <IconPlan /> },
     { id: "summary", label: t.tab_summary, icon: <IconMoon /> },
   ];
 
@@ -88,6 +93,8 @@ export function Result(props: {
       {tab === "exam" && <ExamTab item={item} paid={props.paid ?? true} onUpgrade={props.onUpgrade} />}
       {tab === "plan" && <PlanTab item={item} onChange={props.onChange} paid={props.paid ?? true} onUpgrade={props.onUpgrade} />}
       {tab === "tutor" && <TutorTab item={item} onUpgrade={props.onUpgrade} />}
+      {tab === "qbank" && <QBankTab item={item} onChange={props.onChange} onUpgrade={props.onUpgrade} />}
+      {tab === "book" && <BookTool item={item} onChange={props.onChange} onUpgrade={props.onUpgrade} />}
       {tab === "cards" && <CardsTab item={item} onChange={props.onChange} visibleOnly={props.paid === false ? visibleTopicIds(item.result) : undefined} onUpgrade={props.onUpgrade} />}
       {tab === "summary" && <SummaryTab item={item} paid={props.paid ?? true} onUpgrade={props.onUpgrade} />}
 
@@ -374,6 +381,7 @@ function QuestionCard(props: {
         <button className="link-btn" onClick={props.onToggle}>{props.shown ? t.hide_answer : t.show_answer}</button>
       )}
       {!props.lockedAnswer && (props.shown || (objective && props.submitted)) && <div className="answer">{q.model_answer}</div>}
+      {!objective && props.submitted && <GradeQuestion q={q} />}
       {props.lockedAnswer && props.submitted && <div className="answer muted small">🔒 {lang === "ar" ? "الإجابة النموذجية والشرح للمشتركين" : "Model answer for subscribers"}</div>}
       <ReportButton analysisId={props.analysisId} itemRef={`question:${q.n}`} content={JSON.stringify({ prompt: q.prompt, options: q.options, answer: q.model_answer })} />
     </article>
@@ -592,4 +600,12 @@ function FeedbackCard({ item }: { item: SavedAnalysis }) {
       </button>
     </section>
   );
+}
+
+/** Written question → "photograph your answer and get graded". */
+function GradeQuestion({ q }: { q: MockQuestion }) {
+  const { lang } = useT();
+  const [open, setOpen] = useState(false);
+  if (!open) return <button className="link-btn" onClick={() => setOpen(true)}>📸 {lang === "ar" ? "اكتب إجابتك على ورقة وصحّحها بالصورة" : "Write it on paper and get it graded from a photo"}</button>;
+  return <GradeBox question={q.prompt} modelAnswer={q.model_answer} marks={q.marks} />;
 }

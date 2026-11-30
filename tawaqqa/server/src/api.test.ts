@@ -8,6 +8,7 @@ process.env.QUOTA_FILE = `/tmp/tawaqqa-quota-${process.pid}.json`;
 process.env.REPORTS_FILE = `/tmp/tawaqqa-reports-${process.pid}.jsonl`;
 process.env.CHALLENGES_FILE = `/tmp/tawaqqa-ch-${process.pid}.json`;
 process.env.SUGGESTIONS_FILE = `/tmp/tawaqqa-sg-${process.pid}.json`;
+process.env.BANK_DIR = `/tmp/tawaqqa-bank-${process.pid}`;
 const { default: app } = await import("./index.js");
 
 let base = "";
@@ -131,6 +132,48 @@ describe("api", () => {
     const codes: number[] = [];
     for (let i = 0; i < 7; i++) codes.push((await ask()).status);
     expect(codes).toEqual([200, 200, 200, 200, 200, 200, 402]);
+  });
+
+  it("exam bank: contribute, search by faculty+subject, fetch into an analysis", async () => {
+    const fd = new FormData();
+    fd.append("meta", JSON.stringify({ level: "university", university_id: "cairo", faculty_id: "nurs", subject: "تمريض باطني", professor: "د. منى", year: "2024", term: "final" }));
+    fd.append("file", new Blob(["%PDF-1.4 fake"], { type: "application/pdf" }), "exam.pdf");
+    const up = await fetch(`${base}/api/bank`, { method: "POST", body: fd, headers: { "x-device-id": "device-bank-01" } });
+    expect(up.status).toBe(200);
+    const { item } = await up.json();
+    const found = await (await fetch(`${base}/api/bank?level=university&university=cairo&faculty=nurs&subject=${encodeURIComponent("التمريض الباطني")}`)).json();
+    expect(found.items.map((x: { id: string }) => x.id)).toContain(item.id);
+    expect(JSON.stringify(found)).not.toContain("storage_path");
+    const none = await (await fetch(`${base}/api/bank?university=cairo&faculty=eng`)).json();
+    expect(none.items).toHaveLength(0);
+    const file = await fetch(`${base}/api/bank/${item.id}/file`, { headers: { "x-device-id": "device-bank-02" } });
+    expect(file.status).toBe(200);
+    expect(file.headers.get("content-type")).toContain("application/pdf");
+  });
+
+  it("question bank, book summary and handwritten grading (demo) + free limits", async () => {
+    const qb = (dev: string) =>
+      fetch(`${base}/api/qbank`, { method: "POST", headers: { "content-type": "application/json", "x-device-id": dev }, body: JSON.stringify({ analysisId: "a", context: "Course: Nursing\n- shock", level: "university", track: "تمريض", count: 10, lang: "ar" }) });
+    const r1 = await qb("device-qb-001");
+    expect(r1.status).toBe(200);
+    expect((await r1.json()).questions[0].type).toBe("case"); // nursing → clinical case
+    expect((await qb("device-qb-001")).status).toBe(402); // free: 1 set
+
+    const book = new FormData();
+    book.append("meta", JSON.stringify({ lang: "ar", topicNames: ["قانون أوم"] }));
+    book.append("files", new Blob(["%PDF fake"], { type: "application/pdf" }), "book.pdf");
+    const b = await fetch(`${base}/api/book`, { method: "POST", body: book, headers: { "x-device-id": "device-bk-001" } });
+    expect(b.status).toBe(200);
+    expect((await b.json()).book.chapters.length).toBeGreaterThan(0);
+
+    const g = new FormData();
+    g.append("meta", JSON.stringify({ question: "احسب فرق الجهد", modelAnswer: "20 فولت", marks: 4, lang: "ar" }));
+    g.append("files", new Blob(["x"], { type: "image/png" }), "answer.png");
+    const gr = await fetch(`${base}/api/grade`, { method: "POST", body: g, headers: { "x-device-id": "device-gr-001" } });
+    expect(gr.status).toBe(200);
+    const { grade } = await gr.json();
+    expect(grade.max).toBe(4);
+    expect(grade.score).toBeLessThanOrEqual(4);
   });
 
   it("rejects missing device id", async () => {

@@ -726,3 +726,20 @@ textarea.input { min-height: 96px; resize: vertical; }
 .bubble-cta { display: grid; grid-template-columns: 44px 1fr; gap: 12px; align-items: center; text-align: start; cursor: pointer; width: 100%; }
 .bubble-cta > span:first-child { font-size: 28px; width: 44px; height: 44px; border-radius: 14px; display: grid; place-items: center; background: var(--brand-soft); }
 @media (max-width: 600px) { .l-demo-note { margin-top: 64px; } }
+
+/* ---------- Exam bank ---------- */
+.bank-list { display: grid; gap: 10px; }
+@media (min-width: 960px) { .bank-list { grid-template-columns: repeat(2, 1fr); } }
+.bank-item { display: grid; grid-template-columns: 62px 1fr auto; gap: 12px; align-items: center; }
+.bank-item.official { border-color: color-mix(in srgb, var(--brand) 45%, var(--line)); }
+.bank-year { width: 62px; height: 62px; border-radius: 16px; display: grid; place-content: center; text-align: center; background: var(--brand-soft); color: var(--brand); }
+.bank-year b { font-family: var(--f-display); font-size: 18px; line-height: 1.1; }
+.bank-year span { font-size: 11px; font-weight: 600; }
+.bank-contrib { border: 2px dashed color-mix(in srgb, var(--brand) 40%, var(--line)); }
+.bank-picker { border: 2px solid var(--brand-soft); }
+
+/* ---------- Book & grading ---------- */
+.book-ch-head { display: grid; gap: 2px; text-align: start; background: none; border: 0; padding: 0; cursor: pointer; width: 100%; }
+.book-ch-head b { font-size: 16px; }
+.grade-box { padding: 12px; border-radius: 16px; background: var(--card-2); border: 1px dashed var(--line); }
+.grade-result .score { font-size: 28px; }

@@ -5,14 +5,15 @@ import fs from "node:fs";
 import path from "node:path";
 import { z } from "zod";
 import { AnalyzeMeta, Generation } from "./schemas.js";
-import { analyze, scanNotes, tutorAnswer, AnalysisError, isMockMode, type UploadedFile } from "./engine.js";
+import { analyze, gradeAnswer, generateQBank, scanNotes, summarizeBook, tutorAnswer, AnalysisError, isMockMode, type UploadedFile } from "./engine.js";
+import * as bank from "./bank.js";
 import * as quota from "./quota.js";
 import * as guard from "./guard.js";
 import * as cloud from "./cloud.js";
 import * as challenges from "./challenges.js";
 import * as suggestions from "./suggestions.js";
 import { tutorContext } from "./tutor.js";
-import { inExamBlackout } from "./limits.js";
+import { inExamBlackout, type Kind } from "./limits.js";
 import { computeDue, sendEmail, testEmail, unsubscribeUrl, verifyUnsubscribe, welcomeEmail, type ProfileRow } from "./reminders.js";
 
 /**
@@ -36,6 +37,7 @@ app.use(
     // Web platform is same-origin; these are for the Android app (Capacitor) and local dev.
     origin: (process.env.CORS_ORIGINS || "https://localhost,capacitor://localhost").split(",").map((s) => s.trim()),
     allowedHeaders: ["content-type", "authorization", "x-device-id", "x-visitor-id"],
+    exposedHeaders: ["x-file-name"],
   }),
 );
 
@@ -297,6 +299,216 @@ app.post("/api/tutor", json, async (req, res, next) => {
     if (charged && who) await (cloud.cloudMode ? cloud.refund(who.id, k) : quota.refund(who.id, k));
     if (err instanceof AnalysisError) return res.status(errorStatus(err)).json({ error: err.code });
     next(err);
+  }
+});
+
+/* ───────────────────────── helpers for file-based AI tools (book, grade) ───────────────────────── */
+
+type Who = { id: string; kind: "user" | "device" };
+/** Accepts files the same way as /api/analyze: cloud → Storage refs in JSON; local → multipart. */
+function withFiles(maxFiles: number, handler: (who: Who, files: UploadedFile[], body: Record<string, unknown>, req: express.Request, res: express.Response) => Promise<unknown>) {
+  return async (req: express.Request, res: express.Response, next: express.NextFunction) => {
+    try {
+      const who = await identify(req, res, { needProfile: true });
+      if (!who) return;
+      if (cloud.cloudMode) {
+        json(req, res, async (err) => {
+          if (err) return next(err);
+          const refs = CloudAnalyzeBody.shape.files.safeParse(req.body?.files);
+          if (!refs.success || refs.data.length > maxFiles) return res.status(400).json({ error: "bad_meta" });
+          let files: UploadedFile[];
+          try {
+            files = await cloud.fetchUploads(who.id, refs.data, MAX_TOTAL_MB * 1024 * 1024);
+          } catch (e) {
+            await cloud.removeUploads(refs.data.filter((r) => r.path.startsWith(`${who.id}/`))).catch(() => {});
+            return res.status(400).json({ error: (e as Error).message });
+          }
+          try {
+            await handler(who, files, req.body ?? {}, req, res);
+          } catch (e) {
+            next(e);
+          } finally {
+            await cloud.removeUploads(refs.data).catch(() => {});
+          }
+        });
+        return;
+      }
+      upload.array("files", maxFiles)(req, res, async (err) => {
+        if (err) return next(err);
+        let body: Record<string, unknown> = {};
+        try {
+          body = JSON.parse(String(req.body?.meta ?? "{}"));
+        } catch {
+          return res.status(400).json({ error: "bad_meta" });
+        }
+        try {
+          await handler(who, (req.files as Express.Multer.File[] | undefined) ?? [], body, req, res);
+        } catch (e) {
+          next(e);
+        }
+      });
+    } catch (e) {
+      next(e);
+    }
+  };
+}
+
+const charge = (who: Who, kind: Kind) => (cloud.cloudMode ? cloud.consume(who.id, kind) : Promise.resolve(quota.consume(who.id, kind)));
+const refundKind = (who: Who, kind: Kind) => (cloud.cloudMode ? cloud.refund(who.id, kind) : Promise.resolve(quota.refund(who.id, kind)));
+
+async function runCharged<T>(res: express.Response, who: Who, kind: Kind, work: () => Promise<T>) {
+  if (!(await charge(who, kind))) return res.status(402).json({ error: "quota_exceeded" });
+  try {
+    const out = await work();
+    return res.json(out);
+  } catch (err) {
+    await refundKind(who, kind);
+    if (err instanceof AnalysisError) return res.status(errorStatus(err)).json({ error: err.code });
+    throw err;
+  }
+}
+
+/* ───────────────────────── «بنك الأسئلة» — every faculty, faculty-aware ───────────────────────── */
+
+const QBankBody = z.object({
+  analysisId: z.string().max(64),
+  context: z.string().max(20_000).optional(), // local mode only
+  level: z.enum(["thanaweya", "university"]).optional(),
+  track: z.string().max(200).optional(),
+  count: z.number().int().min(5).max(30).default(15),
+  topicIds: z.array(z.string().max(40)).max(30).optional(),
+  lang: z.enum(["ar", "en"]).default("ar"),
+});
+app.post("/api/qbank", json, async (req, res, next) => {
+  try {
+    const who = await identify(req, res, { needProfile: true });
+    if (!who) return;
+    if (!guard.allow(`qbank:${who.id}`, 20)) return res.status(429).json({ error: "rate_limited" });
+    const body = QBankBody.safeParse(req.body);
+    if (!body.success) return res.status(400).json({ error: "bad_meta" });
+    let { context = "", level = "university", track = "" } = body.data;
+    if (cloud.cloudMode) {
+      const a = await cloud.loadAnalysis(who.id, body.data.analysisId);
+      if (!a) return res.status(404).json({ error: "not_found" });
+      context = tutorContext(a);
+      level = a.meta.level;
+      track = a.meta.track;
+    }
+    if (!context) return res.status(400).json({ error: "no_material" });
+    await runCharged(res, who, "qbank", async () => generateQBank({ context, level, track, count: body.data.count, topicIds: body.data.topicIds, lang: body.data.lang }));
+  } catch (e) {
+    next(e);
+  }
+});
+
+/* ───────────────────────── «لخّص الكتاب» — the student's own textbook / chapters ───────────────────────── */
+
+app.post(
+  "/api/book",
+  withFiles(20, async (who, files, body, _req, res) => {
+    if (files.length === 0) return res.status(400).json({ error: "no_material" });
+    if (!guard.allow(`book:${who.id}`, 10)) return res.status(429).json({ error: "rate_limited" });
+    const lang = body.lang === "en" ? "en" : "ar";
+    const topics = Array.isArray(body.topicNames) ? (body.topicNames as unknown[]).map(String).slice(0, 30) : [];
+    await runCharged(res, who, "book", async () => ({ book: await summarizeBook(files, lang, topics) }));
+  }),
+);
+
+/* ───────────────────────── «صحّحلي» — handwritten answer from a photo ───────────────────────── */
+
+app.post(
+  "/api/grade",
+  withFiles(4, async (who, files, body, _req, res) => {
+    if (inExamBlackout()) return res.status(423).json({ error: "exam_blackout" });
+    if (files.length === 0) return res.status(400).json({ error: "no_material" });
+    if (!guard.allow(`grade:${who.id}`, 30)) return res.status(429).json({ error: "rate_limited" });
+    const question = String(body.question ?? "").slice(0, 2000);
+    if (question.length < 3) return res.status(400).json({ error: "bad_meta" });
+    const marks = Math.max(1, Math.min(100, Number(body.marks) || 5));
+    await runCharged(res, who, "grade", async () => ({
+      grade: await gradeAnswer({ files, question, modelAnswer: String(body.modelAnswer ?? "").slice(0, 4000), marks, lang: body.lang === "en" ? "en" : "ar" }),
+    }));
+  }),
+);
+
+/* ───────────────────────── «بنك امتحانات الدفعة» ───────────────────────── */
+
+app.get("/api/bank", async (req, res, next) => {
+  try {
+    const q = req.query;
+    const items = await bank.search({
+      level: typeof q.level === "string" ? q.level : undefined,
+      university: typeof q.university === "string" ? q.university : undefined,
+      faculty: typeof q.faculty === "string" ? q.faculty : undefined,
+      subject: typeof q.subject === "string" ? q.subject.slice(0, 160) : undefined,
+      track: typeof q.track === "string" ? q.track.slice(0, 200) : undefined,
+    });
+    res.json({ items });
+  } catch (e) {
+    next(e);
+  }
+});
+
+const BankMeta = z.object({
+  level: z.enum(["thanaweya", "university"]),
+  university_id: z.string().max(60).nullable().default(null),
+  faculty_id: z.string().max(60).nullable().default(null),
+  track: z.string().max(200).nullable().default(null),
+  subject: z.string().trim().min(1).max(160),
+  professor: z.string().trim().max(120).nullable().default(null),
+  year: z.string().trim().min(2).max(20),
+  term: z.string().trim().max(60).nullable().default(null),
+});
+
+app.post("/api/bank", async (req, res, next) => {
+  try {
+    const who = await identify(req, res, { needProfile: true });
+    if (!who) return;
+    if (!guard.allow(`bankup:${who.id}`, 30)) return res.status(429).json({ error: "rate_limited" });
+    if (cloud.cloudMode) {
+      json(req, res, async (err) => {
+        if (err) return next(err);
+        const meta = BankMeta.safeParse(req.body?.meta);
+        const file = z.object({ path: z.string().max(300), mimetype: z.string().regex(ALLOWED), bytes: z.number().int().min(1).max(MAX_FILE_MB * 1024 * 1024) }).safeParse(req.body?.file);
+        if (!meta.success || !file.success) return res.status(400).json({ error: "bad_meta" });
+        try {
+          res.json(await bank.contribute(who.id, meta.data, file.data));
+        } catch (e) {
+          next(e);
+        }
+      });
+      return;
+    }
+    upload.single("file")(req, res, async (err) => {
+      if (err) return next(err);
+      let metaRaw: unknown;
+      try {
+        metaRaw = JSON.parse(String(req.body?.meta ?? "{}"));
+      } catch {
+        return res.status(400).json({ error: "bad_meta" });
+      }
+      const meta = BankMeta.safeParse(metaRaw);
+      const f = req.file;
+      if (!meta.success || !f) return res.status(400).json({ error: "bad_meta" });
+      res.json(await bank.contribute(who.id, meta.data, { buffer: f.buffer, mimetype: f.mimetype, bytes: f.size }));
+    });
+  } catch (e) {
+    next(e);
+  }
+});
+
+app.get("/api/bank/:id/file", async (req, res, next) => {
+  try {
+    const who = await identify(req, res);
+    if (!who) return;
+    if (!guard.allow(`bankdl:${who.id}`, 80)) return res.status(429).json({ error: "rate_limited" });
+    const f = await bank.fetchFile(req.params.id);
+    if (!f) return res.status(404).json({ error: "not_found" });
+    res.setHeader("content-type", f.mimetype);
+    res.setHeader("x-file-name", encodeURIComponent(f.name));
+    res.send(f.buffer);
+  } catch (e) {
+    next(e);
   }
 });
 

@@ -150,6 +150,18 @@ export const admin = {
     const { error } = await supabase!.from("suggestions").update(patch).eq("id", id);
     if (error) throw error;
   },
+  async bank(status: "pending" | "approved" | "rejected") {
+    const { data } = await supabase!.from("exam_bank").select("*").eq("status", status).order("created_at", { ascending: false }).limit(200);
+    return (data as { id: string; level: string; university_id: string | null; faculty_id: string | null; track: string | null; subject: string; professor: string | null; year: string; term: string | null; storage_path: string; official: boolean; status: string; uses: number; created_at: string; uploader_id: string | null }[]) ?? [];
+  },
+  async bankFileUrl(path: string) {
+    const { data } = await supabase!.storage.from("bank").createSignedUrl(path, 300);
+    return data?.signedUrl ?? null;
+  },
+  async updateBank(id: string, patch: { status?: string; official?: boolean; admin_note?: string; subject?: string }) {
+    const { error } = await supabase!.from("exam_bank").update(patch).eq("id", id);
+    if (error) throw error;
+  },
   async feedback() {
     const { data } = await supabase!.from("exam_feedback").select("*").order("created_at", { ascending: false }).limit(100);
     return (data as Feedback[]) ?? [];

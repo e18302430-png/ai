@@ -71,4 +71,45 @@ export interface SavedAnalysis {
   examDate: string; // editable after analysis
   /** Flashcard spaced-repetition state: card index → Leitner box (1–5) and next due date. */
   srs?: Record<string, { box: number; due: string }>;
+  /** Question-bank sets, book guides and grading history. */
+  extras?: Extras;
+}
+
+export interface QItem {
+  topic_id: string;
+  type: "mcq" | "true_false" | "case" | "problem" | "short_answer";
+  difficulty: "easy" | "medium" | "hard";
+  stem: string;
+  options: string[];
+  correct_option: number | null;
+  answer: string;
+  explanation: string;
+}
+export interface QSet {
+  id: string;
+  created_at: string;
+  questions: QItem[];
+  answers: Record<number, number | "shown">;
+}
+export interface BookGuide {
+  title: string;
+  chapters: { title: string; pages: string; summary: string; key_points: string[]; terms: { term: string; meaning: string }[]; likely_questions: { question: string; type: string; why: string }[]; linked_topics: string[] }[];
+  study_order: string[];
+  unclear: string[];
+}
+export interface GradeResult {
+  transcription: string;
+  score: number;
+  max: number;
+  verdict: "excellent" | "good" | "partial" | "weak";
+  strengths: string[];
+  missing: string[];
+  mistakes: string[];
+  improved_answer: string;
+  exam_tip: string;
+}
+export interface Extras {
+  qbank?: QSet[];
+  books?: (BookGuide & { id: string; created_at: string })[];
+  grades?: { id: string; created_at: string; question: string; result: GradeResult }[];
 }

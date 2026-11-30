@@ -8,9 +8,11 @@ import type { SavedAnalysis } from "../lib/types";
 import { Mascot } from "../ui/art";
 import { Focus } from "./Focus";
 import { Calculators } from "./Calculators";
+import { BookTool } from "./BookTool";
+import { GradeBox } from "./GradeBox";
 import { useT } from "../ui/context";
 
-type ToolId = "scan" | "nafas" | "parent" | "focus" | "calc" | null;
+type ToolId = "scan" | "nafas" | "parent" | "focus" | "calc" | "book" | "grade" | null;
 
 export function Tools(props: {
   items: SavedAnalysis[];
@@ -25,6 +27,16 @@ export function Tools(props: {
   const [tool, setTool] = useState<ToolId>(props.initial ?? null);
 
   if (tool === "scan") return <ScanTool onBack={() => setTool(null)} />;
+  if (tool === "book") return <main className="screen stack-lg"><BookTool onBack={() => setTool(null)} /></main>;
+  if (tool === "grade")
+    return (
+      <main className="screen stack-lg">
+        <button className="link-btn" style={{ justifySelf: "start" }} onClick={() => setTool(null)}>{tr("← الأدوات", "← Tools")}</button>
+        <h2 style={{ fontSize: 24 }}>✍️ {tr("صحّحلي إجابتي", "Grade my answer")}</h2>
+        <p className="muted small">{tr("اكتب السؤال، حل على ورقة زي الامتحان، وصوّر إجابتك — هنصححها زي المصحح بالظبط ونقولك ناقصك إيه.", "Type the question, answer on paper, photograph it — graded like a real examiner.")}</p>
+        <GradeBox question="" editable />
+      </main>
+    );
   if (tool === "calc") return <Calculators onBack={() => setTool(null)} level={props.items[0]?.result.meta.level ?? "thanaweya"} />;
   if (tool === "focus") return <Focus subjects={[...new Set(props.items.map((x) => x.result.meta.subject))]} onBack={() => setTool(null)} />;
   if (tool === "nafas") return <Nafas items={props.items} onBack={() => setTool(null)} />;
@@ -33,6 +45,8 @@ export function Tools(props: {
   const first = props.items[0];
   const tiles = [
     { id: "focus" as const, emoji: "🎧", title: tr("وضع التركيز", "Focus mode"), body: tr("جلسات تركيز 25 أو 45 دقيقة بعدّاد، والشاشة فاضلة منورة، وكل دقيقة بتتحسب في تقدّمك وإنجازاتك.", "25/45-minute focus sessions that keep the screen on and count toward your progress.") },
+    { id: "grade" as const, emoji: "✍️", title: tr("صحّحلي", "Grade my answer"), body: tr("حل السؤال المقالي أو المسألة على ورقة، صوّرها، وخد درجتك وناقصك إيه والإجابة النموذجية بأسلوب الامتحان.", "Answer on paper, photograph it, get marks, what's missing and the full-mark answer.") },
+    { id: "book" as const, emoji: "📘", title: tr("لخّص كتابك", "Summarise your book"), body: tr("ارفع كتابك أو صوّر الفصول: خريطة فصول، ملخصات، مصطلحات، وأسئلة متوقعة.", "Upload your book or chapter photos: chapter map, summaries, likely questions.") },
     { id: "calc" as const, emoji: "🧮", title: tr("حاسبة المجموع والـ GPA", "Grade & GPA calculator"), body: tr("مجموع الثانوية ونسبتك وناقصك كام للهدف، وGPA الجامعة والتراكمي ولازم تجيب كام الترم ده.", "Thanaweya total & what you still need; university GPA, cumulative and what-if.") },
     { id: "scan" as const, emoji: "📸", title: tr("صوّرها وخلاص", "Snap & clean"), body: tr("صوّر الشيتات والملخصات بخط وحش، وخدها ملف نضيف مرتّب جاهز للطباعة.", "Photograph messy sheets and get a clean, organised printable document.") },
     { id: "challenge" as const, emoji: "🏆", title: tr("تحدّي الدفعة", "Class challenge"), body: tr("حوّل امتحانك التجريبي للينك تحدي وابعته لجروب الدفعة. مين هيقفل؟", "Turn your mock exam into a challenge link for your class group.") },

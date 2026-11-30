@@ -188,3 +188,53 @@ export const ScanResult = z.object({
   unclear: z.array(z.string()).describe("short notes about parts that were unreadable or ambiguous, with page number"),
 });
 export type ScanResult = z.infer<typeof ScanResult>;
+
+/* ---------- question bank (every faculty, faculty-aware style) ---------- */
+export const QBank = z.object({
+  questions: z.array(
+    z.object({
+      topic_id: z.string(),
+      type: z.enum(["mcq", "true_false", "case", "problem", "short_answer"]),
+      difficulty: z.enum(["easy", "medium", "hard"]),
+      stem: z.string(),
+      options: z.array(z.string()).describe("4 options for mcq/case MCQ, 2 for true_false, empty for problem/short_answer"),
+      correct_option: z.number().nullable(),
+      answer: z.string().describe("the correct answer / worked solution"),
+      explanation: z.string().describe("why it's correct and why the distractors are wrong, 1-3 sentences"),
+    }),
+  ),
+});
+export type QBank = z.infer<typeof QBank>;
+
+/* ---------- textbook / long PDF summary ---------- */
+export const BookSummary = z.object({
+  title: z.string(),
+  chapters: z.array(
+    z.object({
+      title: z.string(),
+      pages: z.string().describe("page range if visible, else empty"),
+      summary: z.string().describe("5-8 sentence summary"),
+      key_points: z.array(z.string()),
+      terms: z.array(z.object({ term: z.string(), meaning: z.string() })),
+      likely_questions: z.array(z.object({ question: z.string(), type: z.enum(["essay", "short", "mcq", "problem"]), why: z.string() })),
+      linked_topics: z.array(z.string()).describe("names of topics from the student's prediction map this chapter covers, if a map was given"),
+    }),
+  ),
+  study_order: z.array(z.string()).describe("recommended order to study the chapters with a one-line reason each"),
+  unclear: z.array(z.string()),
+});
+export type BookSummary = z.infer<typeof BookSummary>;
+
+/* ---------- handwritten answer grading ---------- */
+export const Grade = z.object({
+  transcription: z.string().describe("what the student wrote, transcribed faithfully"),
+  score: z.number(),
+  max: z.number(),
+  verdict: z.enum(["excellent", "good", "partial", "weak"]),
+  strengths: z.array(z.string()),
+  missing: z.array(z.string()).describe("points the examiner expects that are missing"),
+  mistakes: z.array(z.string()),
+  improved_answer: z.string().describe("how a full-mark answer should be written, in exam style"),
+  exam_tip: z.string(),
+});
+export type Grade = z.infer<typeof Grade>;

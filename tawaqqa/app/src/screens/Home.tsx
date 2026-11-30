@@ -23,6 +23,7 @@ export function Home(props: {
   lectures: Lecture[];
   exams: Exam[];
   onSchedule: () => void;
+  onBank: () => void;
 }) {
   const { t, lang } = useT();
   const { items, quota } = props;
@@ -158,6 +159,14 @@ export function Home(props: {
               </span>
             </button>
           )}
+
+          <button className="card nafas-card" onClick={props.onBank}>
+            <span aria-hidden>📚</span>
+            <span>
+              <b>{lang === "ar" ? "بنك امتحانات الدفعة" : "Batch exam bank"}</b>
+              <span className="muted small" style={{ display: "block" }}>{lang === "ar" ? "امتحانات دكاترتك القديمة وامتحانات الوزارة — ضيفها لتحليلك أو شارك امتحان." : "Your professors' past exams & official papers — add or share."}</span>
+            </span>
+          </button>
 
           <button className="card nafas-card" onClick={props.onNafas}>
             <span aria-hidden>🫁</span>

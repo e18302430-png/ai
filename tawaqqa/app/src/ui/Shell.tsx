@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { IconChart, IconFlag, IconGear, IconHome, IconLogo, IconPlan, IconPlus, IconUser } from "./icons";
 import { useT } from "./context";
 
-export type MainTab = "home" | "suggestions" | "schedule" | "plan" | "progress" | "tools" | "support" | "settings" | "admin" | "checkout";
+export type MainTab = "home" | "bank" | "suggestions" | "schedule" | "plan" | "progress" | "tools" | "support" | "settings" | "admin" | "checkout";
 
 const IconTools = () => (
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
@@ -12,6 +12,11 @@ const IconTools = () => (
 const IconCal = () => (
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
     <rect x="3" y="5" width="18" height="16" rx="3" /><path d="M3 10h18M8 3v4M16 3v4M8 14h3v3H8z" />
+  </svg>
+);
+const IconBankNav = () => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+    <path d="M4 19V6a2 2 0 0 1 2-2h12v15H6a2 2 0 0 0-2 2zM8 8h6M8 12h6" />
   </svg>
 );
 const IconBulb = () => (
@@ -31,6 +36,7 @@ export function Shell(props: { active: MainTab | null; showBottomNav: boolean; i
     { id: "home", label: t.nav_home, icon: <IconHome /> },
     { id: "schedule", label: t.nav_schedule, icon: <IconCal /> },
     { id: "plan", label: t.nav_plan, icon: <IconPlan /> },
+    { id: "bank", label: t.nav_bank, icon: <IconBankNav /> },
     { id: "progress", label: t.nav_progress, icon: <IconChart /> },
     { id: "tools", label: t.nav_tools, icon: <IconTools /> },
     { id: "suggestions", label: t.nav_suggest, icon: <IconBulb /> },

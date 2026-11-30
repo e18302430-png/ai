@@ -1,6 +1,6 @@
 // Demo data used when no API key is configured (MOCK_AI=1), so the app can be
 // tried end-to-end. Clearly labelled as a demo in the result title.
-import type { AnalyzeMeta, Extraction, Generation, RankedTopic, ScanResult } from "./schemas.js";
+import type { AnalyzeMeta, BookSummary, Extraction, Generation, Grade, QBank, RankedTopic, ScanResult } from "./schemas.js";
 
 const AR = [
   ["التيار الكهربي وقانون أوم", "الفصل 1", 0.14, 0.8, ["قانون أوم: V = IR", "المقاومة النوعية ρ = RA/L", "التوصيل على التوالي والتوازي"]],
@@ -152,5 +152,45 @@ export function mockScan(lang: "ar" | "en"): ScanResult {
       },
     ],
     unclear: [ar ? "صفحة 2: سطر في آخر الصفحة مش واضح بسبب الظل." : "Page 2: last line unreadable because of a shadow."],
+  };
+}
+
+export function mockQBank(lang: "ar" | "en", family: string, count: number): QBank {
+  const ar = lang === "ar";
+  const base: QBank["questions"] = [
+    family === "nursing"
+      ? { topic_id: "t1", type: "case", difficulty: "medium", stem: ar ? "مريض بعد عملية، ضغطه 85/50 ونبضه 118 وشاحب. إيه أول إجراء تعمله الممرضة؟" : "Post-op patient, BP 85/50, pulse 118, pale. The nurse's FIRST action?", options: ar ? ["تبلّغ الطبيب فورًا وتقيس العلامات الحيوية تاني", "تدّي مسكن", "تخلّي المريض يتمشى", "تسجّل في الملف وبس"] : ["Notify the physician and recheck vitals", "Give analgesia", "Ambulate the patient", "Document only"], correct_option: 0, answer: ar ? "تبلّغ الطبيب فورًا" : "Notify the physician", explanation: ar ? "علامات صدمة نزفية محتملة — الأولوية للتقييم والإبلاغ." : "Possible haemorrhagic shock — assess and escalate." }
+      : { topic_id: "t1", type: "mcq", difficulty: "easy", stem: ar ? "وحدة قياس المقاومة الكهربية هي:" : "The unit of electrical resistance is:", options: ar ? ["الأوم", "الفولت", "الأمبير", "الوات"] : ["Ohm", "Volt", "Ampere", "Watt"], correct_option: 0, answer: ar ? "الأوم" : "Ohm", explanation: ar ? "R = V/I ووحدتها فولت/أمبير = أوم." : "R = V/I, volt/ampere = ohm." },
+    { topic_id: "t6", type: "problem", difficulty: "medium", stem: ar ? "ملف عدد لفاته 200 تغيّر الفيض خلاله من 0.02 إلى 0.05 ويبر في 0.1 ثانية. احسب القوة الدافعة المستحثة." : "A 200-turn coil's flux changes from 0.02 to 0.05 Wb in 0.1 s. Find the induced emf.", options: [], correct_option: null, answer: "emf = N ΔΦ/Δt = 200 × 0.03 / 0.1 = 60 V", explanation: ar ? "طبّق قانون فاراداي مباشرة." : "Apply Faraday's law." },
+    { topic_id: "t2", type: "true_false", difficulty: "easy", stem: ar ? "مجموع التيارات الداخلة لنقطة يساوي مجموع الخارجة منها." : "Currents entering a junction equal currents leaving it.", options: ar ? ["صح", "غلط"] : ["True", "False"], correct_option: 0, answer: ar ? "صح" : "True", explanation: ar ? "قانون كيرشوف الأول." : "Kirchhoff's first law." },
+  ];
+  return { questions: Array.from({ length: Math.min(count, 12) }, (_, i) => ({ ...base[i % base.length] })) };
+}
+
+export function mockBook(lang: "ar" | "en", topicNames: string[]): BookSummary {
+  const ar = lang === "ar";
+  return {
+    title: ar ? "الكتاب (عرض تجريبي)" : "Textbook (demo)",
+    chapters: [
+      { title: ar ? "الفصل الأول: التيار الكهربي" : "Chapter 1: Electric current", pages: "1-24", summary: ar ? "بيعرّف التيار وشدته وقانون أوم والمقاومة النوعية وطرق توصيل المقاومات." : "Defines current, Ohm's law, resistivity and resistor networks.", key_points: ["V = IR", "ρ = RA/L"], terms: [{ term: ar ? "المقاومة النوعية" : "Resistivity", meaning: ar ? "مقاومة موصل طوله 1م ومساحة مقطعه 1م²" : "Resistance of a 1 m, 1 m² conductor" }], likely_questions: [{ question: ar ? "اشرح العوامل اللي بتتوقف عليها مقاومة موصل." : "Explain the factors affecting a conductor's resistance.", type: "essay", why: ar ? "متكرر في آخر الفصل ومتعلّم عليه «مهم»" : "End-of-chapter, marked important" }], linked_topics: topicNames.slice(0, 1) },
+      { title: ar ? "الفصل التالت: الحث الكهرومغناطيسي" : "Chapter 3: Induction", pages: "61-90", summary: ar ? "قانون فاراداي وقاعدة لنز والمحول والمولد." : "Faraday's law, Lenz's rule, transformers and generators.", key_points: ["emf = -N ΔΦ/Δt"], terms: [], likely_questions: [{ question: ar ? "مسألة على المحول الكهربي" : "Transformer problem", type: "problem", why: ar ? "جه في 4 امتحانات قديمة" : "In 4 past exams" }], linked_topics: topicNames.slice(1, 2) },
+    ],
+    study_order: [ar ? "الفصل التالت أولًا — أعلى احتمال" : "Chapter 3 first — highest probability", ar ? "الفصل الأول" : "Chapter 1"],
+    unclear: [],
+  };
+}
+
+export function mockGrade(lang: "ar" | "en", marks: number): Grade {
+  const ar = lang === "ar";
+  return {
+    transcription: ar ? "(عرض تجريبي) V = IR = 2 × 10 = 20" : "(demo) V = IR = 2 × 10 = 20",
+    score: Math.max(0, marks - 1),
+    max: marks,
+    verdict: "good",
+    strengths: [ar ? "القانون صح والتعويض صح" : "Correct law and substitution"],
+    missing: [ar ? "نسيت تكتب الوحدة (فولت)" : "Missing the unit (volt)"],
+    mistakes: [],
+    improved_answer: "V = I × R = 2 A × 10 Ω = 20 V",
+    exam_tip: ar ? "دايمًا اكتب الوحدة في آخر خطوة — المصحح بيخصم عليها." : "Always write the unit — examiners deduct for it.",
   };
 }

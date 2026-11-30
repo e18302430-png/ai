@@ -1,0 +1,157 @@
+import fs from "node:fs";
+import path from "node:path";
+import { randomUUID } from "node:crypto";
+import { admin, cloudMode } from "./cloud.js";
+
+/**
+ * «بنك امتحانات الدفعة» — past exams shared per university / faculty / subject / professor
+ * (and official ministry papers for Thanaweya). Students contribute; an admin approves
+ * before anything is visible (cloud). Every approved paper makes predictions sharper for
+ * the whole batch — the network effect free AI tools can't copy.
+ */
+export interface BankItem {
+  id: string;
+  uploader_id: string | null;
+  level: "thanaweya" | "university";
+  university_id: string | null;
+  faculty_id: string | null;
+  track: string | null;
+  subject: string;
+  subject_key: string;
+  professor: string | null;
+  year: string;
+  term: string | null;
+  storage_path: string;
+  mimetype: string;
+  bytes: number;
+  official: boolean;
+  status: "pending" | "approved" | "rejected";
+  uses: number;
+  created_at: string;
+}
+export type PublicBankItem = Pick<BankItem, "id" | "level" | "university_id" | "faculty_id" | "track" | "subject" | "professor" | "year" | "term" | "mimetype" | "bytes" | "official" | "uses" | "created_at">;
+
+/** Normalise Arabic/English subject names for matching ("الفيزياء" ≈ "فيزياء", case, spaces, diacritics). */
+export function subjectKey(s: string) {
+  return s
+    .toLowerCase()
+    .replace(/[ً-ٰٟ]/g, "")
+    .replace(/[أإآ]/g, "ا")
+    .replace(/ة/g, "ه")
+    .replace(/ى/g, "ي")
+    .replace(/^ال/, "")
+    .replace(/\s+ال/g, " ")
+    .replace(/[^\p{L}\p{N} ]/gu, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+const toPublic = (b: BankItem): PublicBankItem => ({
+  id: b.id, level: b.level, university_id: b.university_id, faculty_id: b.faculty_id, track: b.track, subject: b.subject,
+  professor: b.professor, year: b.year, term: b.term, mimetype: b.mimetype, bytes: b.bytes, official: b.official, uses: b.uses, created_at: b.created_at,
+});
+
+/* ---------- local store (demo): files on disk, auto-approved ---------- */
+const DIR = process.env.BANK_DIR || path.resolve("data/bank");
+const META = path.join(DIR, "index.json");
+const readLocal = (): BankItem[] => {
+  try {
+    return JSON.parse(fs.readFileSync(META, "utf8"));
+  } catch {
+    return [];
+  }
+};
+const writeLocal = (items: BankItem[]) => {
+  fs.mkdirSync(DIR, { recursive: true });
+  const tmp = `${META}.${process.pid}.tmp`;
+  fs.writeFileSync(tmp, JSON.stringify(items));
+  fs.renameSync(tmp, META);
+};
+
+export interface BankQuery {
+  level?: string;
+  university?: string;
+  faculty?: string;
+  subject?: string;
+  track?: string;
+}
+
+export async function search(q: BankQuery): Promise<PublicBankItem[]> {
+  const key = q.subject ? subjectKey(q.subject) : "";
+  const match = (b: BankItem) =>
+    b.status === "approved" &&
+    (!q.level || b.level === q.level) &&
+    (!q.university || b.university_id === q.university) &&
+    (!q.faculty || b.faculty_id === q.faculty) &&
+    (!q.track || !b.track || b.track === q.track) &&
+    (!key || b.subject_key.includes(key) || key.includes(b.subject_key));
+  let items: BankItem[];
+  if (cloudMode) {
+    let query = admin!.from("exam_bank").select("*").eq("status", "approved").limit(200);
+    if (q.level) query = query.eq("level", q.level);
+    if (q.university) query = query.eq("university_id", q.university);
+    if (q.faculty) query = query.eq("faculty_id", q.faculty);
+    const { data } = await query;
+    items = ((data as BankItem[]) ?? []).filter(match);
+  } else items = readLocal().filter(match);
+  return items
+    .sort((a, b) => Number(b.official) - Number(a.official) || b.year.localeCompare(a.year) || b.uses - a.uses)
+    .slice(0, 100)
+    .map(toPublic);
+}
+
+export interface NewBankItem {
+  level: "thanaweya" | "university";
+  university_id: string | null;
+  faculty_id: string | null;
+  track: string | null;
+  subject: string;
+  professor: string | null;
+  year: string;
+  term: string | null;
+}
+
+/** Cloud: the file is already in the "bank" bucket under "<uid>/". Local: we write the buffer. */
+export async function contribute(uid: string, meta: NewBankItem, file: { path?: string; buffer?: Buffer; mimetype: string; bytes: number }) {
+  const row = {
+    ...meta,
+    subject: meta.subject.trim(),
+    subject_key: subjectKey(meta.subject),
+    uploader_id: uid,
+    mimetype: file.mimetype,
+    bytes: file.bytes,
+  };
+  if (cloudMode) {
+    if (!file.path || !file.path.startsWith(`${uid}/`) || file.path.includes("..")) throw new Error("forbidden_path");
+    const { data, error } = await admin!.from("exam_bank").insert({ ...row, storage_path: file.path, status: "pending" }).select("*").single();
+    if (error) throw error;
+    return { item: toPublic(data as BankItem), status: "pending" as const };
+  }
+  const id = randomUUID();
+  const ext = file.mimetype === "application/pdf" ? "pdf" : file.mimetype.split("/")[1] || "bin";
+  fs.mkdirSync(DIR, { recursive: true });
+  fs.writeFileSync(path.join(DIR, `${id}.${ext}`), file.buffer!);
+  const item: BankItem = { ...row, id, storage_path: `${id}.${ext}`, official: false, status: "approved", uses: 0, created_at: new Date().toISOString(), uploader_id: uid };
+  writeLocal([...readLocal(), item]);
+  return { item: toPublic(item), status: "approved" as const };
+}
+
+/** Fetch an APPROVED paper's bytes (to add it to the student's analysis). */
+export async function fetchFile(id: string): Promise<{ buffer: Buffer; mimetype: string; name: string } | null> {
+  if (!/^[0-9a-f-]{36}$/.test(id)) return null;
+  if (cloudMode) {
+    const { data: b } = await admin!.from("exam_bank").select("*").eq("id", id).eq("status", "approved").maybeSingle();
+    if (!b) return null;
+    const item = b as BankItem;
+    const { data } = await admin!.storage.from("bank").download(item.storage_path);
+    if (!data) return null;
+    await admin!.from("exam_bank").update({ uses: item.uses + 1 }).eq("id", id);
+    return { buffer: Buffer.from(await data.arrayBuffer()), mimetype: item.mimetype, name: `${item.subject}-${item.year}` };
+  }
+  const items = readLocal();
+  const item = items.find((x) => x.id === id && x.status === "approved");
+  if (!item) return null;
+  item.uses++;
+  writeLocal(items);
+  return { buffer: fs.readFileSync(path.join(DIR, item.storage_path)), mimetype: item.mimetype, name: `${item.subject}-${item.year}` };
+}

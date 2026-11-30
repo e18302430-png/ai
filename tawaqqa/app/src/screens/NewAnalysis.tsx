@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { FACULTIES, THANAWEYA_TRACKS, UNIVERSITIES, UNI_GROUPS, type Level } from "../lib/catalog";
-import { compressImage, type AnalyzeInput, type FileKind, type PendingFile } from "../lib/api";
+import { bankFile, bankSearch, compressImage, type AnalyzeInput, type BankItem, type FileKind, type PendingFile } from "../lib/api";
+import { BankResults } from "./Bank";
 import type { Lang } from "../lib/types";
 import { IconBack, IconCamera, IconUpload } from "../ui/icons";
 import { useT } from "../ui/context";
@@ -21,6 +22,10 @@ export function NewAnalysis(props: { onBack: () => void; onSubmit: (input: Analy
   const [files, setFiles] = useState<PendingFile[]>([]);
   const [agreed, setAgreed] = useState(false);
   const camRef = useRef<HTMLInputElement>(null);
+  const [bankOpen, setBankOpen] = useState(false);
+  const [bankItems, setBankItems] = useState<BankItem[]>([]);
+  const [bankBusy, setBankBusy] = useState<string | null>(null);
+  const [picked, setPicked] = useState<Set<string>>(new Set());
   const pickRef = useRef<HTMLInputElement>(null);
 
   const track = THANAWEYA_TRACKS.find((x) => x.id === trackId)!;
@@ -46,6 +51,28 @@ export function NewAnalysis(props: { onBack: () => void; onSubmit: (input: Analy
       }),
     );
     setFiles((f) => [...f, ...prepared]);
+  }
+
+  // «من بنك الدفعة»: past papers for the same university/faculty/subject (or Thanaweya track).
+  useEffect(() => {
+    if (!bankOpen) return;
+    const id = setTimeout(() => {
+      bankSearch(level === "university" ? { level, university: uniId, faculty: facultyId, subject } : { level, track: track[lang], subject })
+        .then(setBankItems)
+        .catch(() => setBankItems([]));
+    }, 250);
+    return () => clearTimeout(id);
+  }, [bankOpen, level, uniId, facultyId, trackId, subject]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  async function addFromBank(b: BankItem) {
+    setBankBusy(b.id);
+    try {
+      const file = await bankFile(b);
+      setFiles((fs) => [...fs, { key: crypto.randomUUID(), file, kind: "past_exam", label: b.year }]);
+      setPicked((p) => new Set(p).add(b.id));
+    } finally {
+      setBankBusy(null);
+    }
   }
 
   const update = (key: string, patch: Partial<PendingFile>) => setFiles((fs) => fs.map((f) => (f.key === key ? { ...f, ...patch } : f)));
@@ -164,6 +191,13 @@ export function NewAnalysis(props: { onBack: () => void; onSubmit: (input: Analy
             <IconUpload /> {t.add_files}
           </button>
         </div>
+        <button className="btn block" onClick={() => setBankOpen((o) => !o)}>📚 {lang === "ar" ? "من بنك امتحانات الدفعة" : "From the batch exam bank"}</button>
+        {bankOpen && (
+          <div className="card stack bank-picker">
+            <span className="muted small">{lang === "ar" ? "امتحانات قديمة رفعها طلاب من نفس الجامعة والكلية والمادة (ورسمية للثانوية). اختار وضيف:" : "Past papers shared for the same university/faculty/subject:"}</span>
+            <BankResults items={bankItems} picked={picked} busyId={bankBusy} onPick={addFromBank} />
+          </div>
+        )}
         {/* System pickers only — no storage permission needed (Play photo-picker policy). */}
         <input ref={camRef} type="file" accept="image/*" capture="environment" hidden onChange={(e) => { addFiles(e.target.files, "lecture"); e.target.value = ""; }} />
         <input ref={pickRef} type="file" accept="image/*,application/pdf" multiple hidden onChange={(e) => { addFiles(e.target.files, "lecture"); e.target.value = ""; }} />
