@@ -1,59 +1,89 @@
 import { useEffect, useState } from "react";
 import { cloud } from "../lib/supabase";
 import { GoogleButton } from "../ui/GoogleButton";
-import { PLAN, SUPPORT_WHATSAPP, waLink } from "../lib/config";
+import { EmailLogin } from "../ui/EmailLogin";
+import { GOOGLE_LOGIN, PLAN, SUPPORT_WHATSAPP, waLink } from "../lib/config";
 import { testimonials } from "../lib/cloudData";
 import { UNIVERSITIES } from "../lib/catalog";
-import { Mascot } from "../ui/art";
 import { IconLogo } from "../ui/icons";
 import { useT } from "../ui/context";
-import { useCountUp, useReveal } from "../ui/motion";
-import { SuggestionsBoard } from "./Suggestions";
-import { EmailLogin } from "../ui/EmailLogin";
-import { GOOGLE_LOGIN } from "../lib/config";
 import type { Lang } from "../lib/types";
 
-/**
- * Public landing page. Copy from docs/experts/08-critics-red-team.md (trust kit) and
- * figures with sources from the same report — no unverifiable claims, no "guaranteed".
- */
+type Stage = "school" | "azhar" | "uni";
+const STAGE_KEY = "tawaqqa.landingStage";
+
+/** Small line icons (stroke = currentColor) — no emoji as UI. */
+const I = {
+  map: <path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2Zm0 0v14m6-12v14" />,
+  plan: <path d="M8 3v3m8-3v3M4 8h16M5 5h14a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1Zm4 8 2 2 4-4" />,
+  exam: <path d="M9 4h6m-6 0a2 2 0 0 0-2 2v0h10v0a2 2 0 0 0-2-2M7 6H5v15h14V6h-2M9 12l2 2 4-4M9 17h6" />,
+  tutor: <path d="M4 5h16v11H8l-4 4V5Zm4 5h8M8 13h5" />,
+  studio: <path d="M12 3a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3Zm-7 8a7 7 0 0 0 14 0M12 18v3" />,
+  scan: <path d="M4 8V5a1 1 0 0 1 1-1h3m8 0h3a1 1 0 0 1 1 1v3m0 8v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M7 12h10" />,
+  bell: <path d="M6 16V11a6 6 0 1 1 12 0v5l2 2H4l2-2Zm4 4h4" />,
+  library: <path d="M5 4h4v16H5zM10 4h4v16h-4zM15.5 5.2l3.8-1 3.2 15.6-3.8 1z" />,
+  shield: <path d="M12 3 5 6v6c0 4.5 3 7.7 7 9 4-1.3 7-4.5 7-9V6l-7-3Zm-3 9 2 2 4-4" />,
+  check: <path d="m5 12 4 4 10-10" />,
+};
+const Ico = ({ d, size = 22 }: { d: React.ReactNode; size?: number }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>{d}</svg>
+);
+
 export function Landing({ onLang, onLocalStart }: { onLang: (l: Lang) => void; onLocalStart: (name: string) => void }) {
   const { lang } = useT();
   const ar = lang === "ar";
   const tr = (a: string, e: string) => (ar ? a : e);
   const [name, setName] = useState("");
+  const [sheet, setSheet] = useState(false);
+  const [stage, setStage] = useState<Stage>(() => {
+    try {
+      return (localStorage.getItem(STAGE_KEY) as Stage) || "school";
+    } catch {
+      return "school";
+    }
+  });
   const [quotes, setQuotes] = useState<Awaited<ReturnType<typeof testimonials>>>([]);
   useEffect(() => {
     testimonials().then(setQuotes).catch(() => {});
   }, []);
-  useReveal([quotes.length, lang]);
-  useCountUp();
+  useEffect(() => {
+    try {
+      localStorage.setItem(STAGE_KEY, stage);
+    } catch {
+      /* private mode */
+    }
+  }, [stage]);
+  useEffect(() => {
+    if (!sheet) return;
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && setSheet(false);
+    window.addEventListener("keydown", esc);
+    return () => window.removeEventListener("keydown", esc);
+  }, [sheet]);
 
-  const demos = [
-    { key: "phys", label: tr("فيزياء · ثانوية عامة", "Physics · Thanaweya"), subject: tr("الفيزياء", "Physics"), rows: [[tr("الحث الكهرومغناطيسي", "Electromagnetic induction"), 92], [tr("قانون أوم", "Ohm's law"), 88], [tr("دوائر التيار المتردد", "AC circuits"), 71], [tr("قانونا كيرشوف", "Kirchhoff's laws"), 58], [tr("الليزر", "Lasers"), 34]] },
-    { key: "anat", label: tr("تشريح · طب", "Anatomy · Medicine"), subject: tr("التشريح", "Anatomy"), rows: [[tr("الضفيرة العضدية", "Brachial plexus"), 90], [tr("مثلث الرقبة الأمامي", "Anterior triangle of neck"), 81], [tr("مفصل الركبة", "Knee joint"), 69], [tr("الحجاب الحاجز", "Diaphragm"), 52], [tr("عظام الجمجمة", "Skull bones"), 31]] },
-    { key: "acc", label: tr("محاسبة · تجارة", "Accounting · Commerce"), subject: tr("المحاسبة المالية", "Financial accounting"), rows: [[tr("قائمة التدفقات النقدية", "Cash-flow statement"), 94], [tr("الإهلاك", "Depreciation"), 85], [tr("تسويات الجرد", "Year-end adjustments"), 66], [tr("المخزون FIFO/LIFO", "Inventory FIFO/LIFO"), 55], [tr("الأصول غير الملموسة", "Intangible assets"), 29]] },
+  const start = () => setSheet(true);
+
+  const stages: { id: Stage; title: string; sub: string; rows: [string, number][] }[] = [
+    { id: "school", title: tr("ثانوي عام", "Secondary"), sub: tr("أولى · تانية · تالتة · بكالوريا", "Grades 1–3 · Baccalaureate"), rows: [[tr("الباب الأول — أسئلة المقال", "Unit 1 — essay questions"), 88], [tr("المسائل على القوانين", "Problems on the laws"), 74], [tr("النصوص والقراءة", "Texts & reading"), 61], [tr("التعريفات", "Definitions"), 40]] },
+    { id: "azhar", title: tr("أزهري", "Azhar"), sub: tr("علمي · أدبي", "Science · Literary"), rows: [[tr("الفقه — أحكام العبادات", "Fiqh — worship rulings"), 86], [tr("النحو — الإعراب", "Grammar — i'rab"), 72], [tr("التفسير — الحفظ والمعنى", "Tafsir — memorise & meaning"), 58], [tr("المنطق", "Logic"), 37]] },
+    { id: "uni", title: tr("جامعة", "University"), sub: tr(`${UNIVERSITIES.length} جامعة · كل الكليات`, `${UNIVERSITIES.length} universities · every faculty`), rows: [[tr("مواضيع الميدترم المتكررة", "Recurring midterm topics"), 90], [tr("أسئلة الدكتور المفضلة", "The professor's favourite questions"), 76], [tr("Chapter 4–6", "Chapters 4–6"), 55], [tr("المقدمة والتعريفات", "Intro & definitions"), 35]] },
   ];
-  const [demo, setDemo] = useState(0);
+  const cur = stages.find((s) => s.id === stage)!;
   const tone = (p: number) => (p >= 75 ? "var(--t-very)" : p >= 50 ? "var(--t-likely)" : "var(--t-possible)");
 
-  const start = () => {
-    const box = document.getElementById("start");
-    box?.scrollIntoView({ behavior: "smooth", block: "center" });
-    setTimeout(() => box?.querySelector("input")?.focus(), 400);
-  };
-
-  const problems = [
-    { icon: "📚", pain: tr("المنهج كبير والملازم كتير", "Huge syllabus, too many handouts"), fix: tr("خريطة توقّع بترتب كل مواضيع المادة حسب احتمال إنها تيجي، من امتحانات مدرسك أنت.", "A prediction map ranks every topic by how likely it is to come up — from your own teacher's past exams.") },
-    { icon: "🧭", pain: tr("مش عارف تبدأ منين", "Don't know where to start"), fix: tr("خطة مذاكرة يوم بيوم لحد الامتحان، بتغطي المنهج كله وبتبدأ بالأهم.", "A day-by-day plan to exam day that covers everything, starting with what matters most.") },
-    { icon: "🌙", pain: tr("مفيش حد تسأله الساعة 2 بالليل", "No one to ask at 2 a.m."), fix: tr("«اسأل توقّع»: مدرّس ذكي بيشرح من ملزمتك أنت، بالعامية، وبأسلوب ممتحنك.", "\"Ask Tawaqqa\": an AI tutor that explains from your own material, in your examiner's style.") },
-    { icon: "🤔", pain: tr("فاهم ولا حافظ؟", "Do you understand — or just memorise?"), fix: tr("امتحانات تجريبية بأسلوب الممتحن بتتصحح فورًا، وبطاقات مراجعة ذكية بتثبّت المعلومة.", "Mock exams in your examiner's style with instant grading, plus smart flashcards.") },
-    { icon: "📸", pain: tr("شيتات مصوّرة بخط وحش", "Blurry photocopies & messy notes"), fix: tr("«صوّرها وخلاص»: صوّر الورق ويطلعلك ملف نضيف مرتب جاهز للطباعة.", "\"Snap & clean\": photograph pages and get a clean, printable document.") },
-    { icon: "⏰", pain: tr("بتنسى المحاضرات والمواعيد", "Missing lectures & dates"), fix: tr("جدول محاضراتك وامتحاناتك، وتذكير على الإيميل قبل كل محاضرة وعدّاد قبل كل امتحان.", "Your lecture & exam timetable with email reminders and exam countdowns.") },
+  const services: { icon: React.ReactNode; t: string; d: string; featured?: boolean }[] = [
+    { icon: I.map, t: tr("خريطة الأهم", "What matters most"), d: tr("كل مواضيع المادة مرتبة حسب احتمال إنها تيجي — من امتحانات مدرسك أو دكتورك أنت، ومعاها السبب.", "Every topic ranked by how likely it is to come — from your own teacher's past exams, with the reason."), featured: true },
+    { icon: I.plan, t: tr("خطة يوم بيوم", "A day-by-day plan"), d: tr("بتغطي المنهج كله وبتبدأ بالأهم، ومتظبطة على ميعاد امتحانك.", "Covers everything, most important first, fitted to your exam date.") },
+    { icon: I.exam, t: tr("امتحان تجريبي", "Mock exams"), d: tr("بأسلوب الممتحن، وبابل شيت بالوقت، وبيتصحح فورًا.", "In the examiner's style, timed bubble sheet, graded instantly.") },
+    { icon: I.tutor, t: tr("اسأل توقّع", "Ask Tawaqqa"), d: tr("مدرّس بيشرح من ملزمتك أنت، بالعامية، في أي وقت.", "A tutor that explains from your own material, any time.") },
+    { icon: I.studio, t: tr("استوديو المحاضرة", "Lecture studio"), d: tr("PDF أو تسجيل ← ملخص، خريطة ذهنية، اختبار، وبودكاست بالمصري.", "PDF or recording → notes, mind map, quiz and a podcast.") },
+    { icon: I.scan, t: tr("صوّرها وخلاص", "Snap & clean"), d: tr("الشيت المصوّر يطلع ملف نضيف جاهز للطباعة.", "Photographed sheets become clean printable notes.") },
+    { icon: I.bell, t: tr("الجدول والتذكيرات", "Schedule & reminders"), d: tr("عدّاد لكل امتحان وتذكير قبل كل محاضرة.", "A countdown for every exam and a reminder before every lecture.") },
+    { icon: I.library, t: tr("مكتبة المادة", "Course library"), d: tr("امتحانات قديمة ومحاضرات لكل جامعة وكلية، من دفعتك.", "Past exams and lectures for every faculty, from your batch.") },
   ];
 
   const faq = [
     [tr("هل الأسئلة دي هتيجي في الامتحان؟", "Will these questions come in the exam?"), tr("محدش يقدر يضمن ده. إحنا بنرتب المواضيع حسب تكرارها في امتحانات مدرسك القديمة واهتمامه في المحاضرات. النسب بين 5% و95% وعمرها ما بتوصل 100%.", "No one can guarantee that. We rank topics by how often they appeared in your teacher's past exams and how much they were emphasised. Probabilities stay between 5% and 95%.")],
+    [tr("ليه توقّع مش غش؟", "Why isn't Tawaqqa cheating?"), tr("مفيش عندنا ولا هيبقى عندنا أي امتحان لسه ما اتعملش — بنحلل بس الامتحانات القديمة اللي إنت بترفعها، بالظبط زي ما المدرس الشاطر بيعمل في المراجعة النهائية. الخطة بتغطي المنهج كله، وأدوات الحل بتقف تلقائيًا وقت امتحانات الثانوية العامة الرسمية.", "We never have any upcoming exam — we only analyse past papers you upload, like a good teacher's final review. The plan covers the whole syllabus, and solving tools pause during official exam hours.")],
     [tr("ده تسريب امتحانات؟", "Is this exam leaking?"), tr("لأ خالص. مفيش عندنا ولا هيبقى عندنا أي امتحان لسه ما اتعملش. بنحلل بس الامتحانات القديمة اللي إنت بترفعها. وأي محتوى مسرّب بيتمسح والحساب بيتقفل.", "Absolutely not. We never have any upcoming exam — we only analyse past papers you upload. Leaked content is removed and the account closed.")],
     [tr("ملفاتي بيشوفها مين؟", "Who sees my files?"), tr("إنت بس. الملفات بتتحلل وبتتمسح بعدها، ومش بنبيعها ولا بنشاركها ولا بنستخدمها في تدريب أي ذكاء اصطناعي.", "Only you. Files are analysed and then deleted; never sold, shared or used to train AI.")],
     [tr("ينفع يغني عن الدرس أو المدرس؟", "Does it replace my teacher?"), tr("لأ. توقّع بيخليك تستفيد من درسك أكتر وتذاكر بترتيب. المدرس هو الأساس، وإحنا بنرتبلك مذاكرتك.", "No. It helps you get more out of your lessons and study in order.")],
@@ -64,183 +94,152 @@ export function Landing({ onLang, onLocalStart }: { onLang: (l: Lang) => void; o
   ];
 
   return (
-    <div className="landing">
-      <header className="l-nav">
-        <div className="l-wrap row between">
-          <div className="brand">
+    <div className="landing lp">
+      <header className="lp-nav">
+        <div className="lp-wrap lp-nav-row">
+          <a className="lp-brand" href="#top" aria-label={tr("توقّع", "Tawaqqa")}>
             <span className="logo"><IconLogo /></span>
-            <b className="l-brand">{tr("توقّع", "Tawaqqa")}</b>
-          </div>
-          <nav className="row l-links">
+            <b>{tr("توقّع", "Tawaqqa")}</b>
+          </a>
+          <nav className="lp-links" aria-label={tr("أقسام الصفحة", "Page sections")}>
             <a href="#how">{tr("إزاي بيشتغل", "How it works")}</a>
+            <a href="#services">{tr("الخدمات", "Services")}</a>
             <a href="#pricing">{tr("السعر", "Pricing")}</a>
             <a href="#faq">{tr("الأسئلة", "FAQ")}</a>
-            <a href="#suggest">{tr("اقتراحات", "Suggestions")}</a>
-            <button className="pill" style={{ border: 0, cursor: "pointer" }} onClick={() => onLang(ar ? "en" : "ar")}>{ar ? "EN" : "ع"}</button>
-            <button className="btn primary l-cta-sm" onClick={start}>{tr("ابدأ مجانًا", "Start free")}</button>
           </nav>
+          <div className="lp-nav-cta">
+            <button className="lp-lang" onClick={() => onLang(ar ? "en" : "ar")}>{ar ? "EN" : "ع"}</button>
+            <button className="btn lp-ghost" onClick={start}>{tr("دخول", "Sign in")}</button>
+            <button className="btn primary lp-cta-sm" onClick={start}>{tr("ابدأ مجانًا", "Start free")}</button>
+          </div>
         </div>
       </header>
 
-      <section className="l-hero">
-        <div className="l-blobs" aria-hidden><i /><i /><i /></div>
-        <div className="l-wrap l-hero-grid">
-          <div className="l-hero-copy">
-            <span className="pill brand">{tr("لطلاب الثانوية العامة والبكالوريا وكل جامعات مصر", "For Thanaweya, Baccalaureate & every Egyptian university")}</span>
-            <h1>{tr("المنهج كبير والوقت قليل..", "Huge syllabus, little time..")}<br /><span className="grad">{tr("اعرف تبدأ منين.", "know where to start.")}</span></h1>
-            <p className="l-lede">{tr("ارفع محاضراتك وامتحانات مدرسك القديمة، والذكاء الاصطناعي يقولك أنهي مواضيع أقرب تيجي، ويعملك امتحان تجريبي بأسلوبه، وخطة مذاكرة لحد يوم الامتحان، ومدرّس يرد عليك الساعة 2 بالليل.", "Upload your lectures and your teacher's past exams. AI tells you which topics are most likely, builds a mock exam in their style, a study plan to exam day, and a tutor that answers at 2 a.m.")}</p>
-            {cloud ? (
-              <div className="l-hero-cta" id="start">
-                {GOOGLE_LOGIN && (
-                  <>
-                    <GoogleButton />
-                    <div className="or-sep">{tr("أو ادخل بالإيميل", "or use your email")}</div>
-                  </>
-                )}
-                <EmailLogin />
-                <span className="muted small">{tr("تجربة مجانية حقيقية: تحليل مادة كاملة + أسئلة للمدرّس الذكي — من غير ما تدفع.", "A real free trial: one full subject analysis + tutor questions — no payment.")}</span>
-              </div>
-            ) : (
-              <div className="l-hero-cta" id="start">
-                <div className="row" style={{ gap: 8 }}>
-                  <input className="input" value={name} onChange={(e) => setName(e.target.value.slice(0, 40))} placeholder={tr("اسمك", "Your name")} />
-                  <button className="btn primary" onClick={() => onLocalStart(name.trim())}>{tr("ابدأ", "Start")}</button>
-                </div>
-                <span className="muted small">{tr("وضع العرض المحلي — من غير تسجيل.", "Local demo mode — no sign-up.")}</span>
-              </div>
-            )}
-            <ul className="l-trust">
-              <li>✓ {tr("احتمالات مش ضمان", "Probabilities, not guarantees")}</li>
-              <li>✓ {tr("مفيش أي أسئلة مسرّبة", "No leaked questions — ever")}</li>
-              <li>✓ {tr("ملفاتك ليك إنت بس", "Your files stay yours")}</li>
-            </ul>
-          </div>
-          <div className="l-hero-art">
-            <div className="l-demo-tabs" role="group" aria-label={tr("جرّب مثال", "Try an example")}>
-              {demos.map((d, i) => <button key={d.key} aria-pressed={demo === i} onClick={() => setDemo(i)}>{d.label}</button>)}
-            </div>
-            <div className="l-phone" key={demos[demo].key} aria-live="polite">
-              <div className="l-phone-head"><b>{demos[demo].subject}</b><span className="pill brand">{tr("دقة التحليل: عالية", "Confidence: high")}</span></div>
-              {demos[demo].rows.map(([n, p]) => (
-                <div key={n as string} className="l-row">
-                  <span className="l-pct" style={{ color: tone(p as number) }}>{p}%</span>
-                  <span className="l-name">{n}<span className="l-bar"><i style={{ ["--w" as string]: `${p}%`, background: tone(p as number) }} /></span></span>
-                </div>
+      <section className="lp-hero" id="top">
+        <div className="lp-wrap lp-hero-grid">
+          <div className="lp-hero-copy">
+            <span className="lp-eyebrow">{tr("لكل طالب في مصر — ثانوي، أزهري، بكالوريا، وكل الجامعات", "For every student in Egypt — secondary, Azhar, Baccalaureate & every university")}</span>
+            <h1>{ar ? <>ذاكر <span className="mark">الأهم</span> الأول.<br />وتوقّع يعلّملك عليه.</> : <>Study <span className="mark">what matters</span> first.<br />Tawaqqa highlights it for you.</>}</h1>
+            <p className="lp-lede">{tr("ارفع ملازمك ومحاضراتك وامتحانات السنين اللي فاتت — وتوقّع يرتبلك المنهج حسب الأهم، ويعملك خطة يوم بيوم، وامتحانات تجريبية، ومدرّس يشرحلك بالعامية في أي وقت.", "Upload your handouts, lectures and past exams — Tawaqqa ranks the syllabus by what matters, builds a daily plan, mock exams and a tutor that explains any time.")}</p>
+
+            <div className="lp-stage" role="radiogroup" aria-label={tr("إنت في أنهي مرحلة؟", "Which stage are you in?")}>
+              {stages.map((s) => (
+                <button key={s.id} role="radio" aria-checked={stage === s.id} onClick={() => setStage(s.id)}>
+                  <b>{s.title}</b>
+                  <small>{s.sub}</small>
+                </button>
               ))}
             </div>
-            <Mascot className="l-mascot" />
-            <p className="l-demo-note">{tr("مثال توضيحي — التوقعات الحقيقية بتطلع من امتحانات مدرسك أنت", "Illustrative example — real predictions come from your own teacher's exams")}</p>
+
+            <div className="lp-cta-row">
+              <button className="btn primary lp-cta" onClick={start}>{tr(`ابدأ مجانًا — ${cur.title}`, `Start free — ${cur.title}`)}</button>
+              <a className="lp-link" href="#how">{tr("شوف إزاي بيشتغل ↓", "See how it works ↓")}</a>
+            </div>
+            <ul className="lp-trust">
+              <li><Ico d={I.check} size={16} /> {tr("من غير فيزا", "No card needed")}</li>
+              <li><Ico d={I.check} size={16} /> {tr("احتمالات مش ضمانات", "Probabilities, not guarantees")}</li>
+              <li><Ico d={I.check} size={16} /> {tr("ملفاتك ليك إنت بس", "Your files stay yours")}</li>
+            </ul>
+          </div>
+
+          <div className="lp-preview" aria-live="polite">
+            <div className="lp-preview-head">
+              <b>{tr("خريطة الأهم", "What matters most")}</b>
+              <span className="lp-chip">{tr("مثال توضيحي", "Example")}</span>
+            </div>
+            {cur.rows.map(([n, p]) => (
+              <div key={n} className="lp-row">
+                <span className="lp-pct" style={{ color: tone(p) }} dir="ltr">{p}%</span>
+                <span className="lp-name">{n}<span className="lp-bar"><i style={{ width: `${p}%`, background: tone(p) }} /></span></span>
+              </div>
+            ))}
+            <p className="lp-foot">{tr("مثال توضيحي — التوقع الحقيقي بيطلع من امتحانات مدرسك أو دكتورك أنت.", "Illustrative — real predictions come from your own teacher's exams.")}</p>
           </div>
         </div>
       </section>
 
-      <section className="l-stats">
-        <div className="l-wrap l-stats-grid">
-          <div className="reveal"><b data-count="880" data-prefix="+" data-suffix={tr(" ألف", "k")}>{tr("+880 ألف", "880k+")}</b><span>{tr("طالب ثانوية عامة دخلوا الامتحانات في 2026", "Thanaweya students registered in 2026")}</span></div>
-          <div className="reveal"><b data-count="4" data-prefix="+" data-suffix={tr(" مليون", "M")}>{tr("+4 مليون", "4M+")}</b><span>{tr("طالب في التعليم العالي في مصر", "students in Egyptian higher education")}</span></div>
-          <div className="reveal"><b>{tr("عشرات المليارات", "Tens of billions")}</b><span>{tr("جنيه بتتصرف كل سنة على الدروس الخصوصية", "EGP spent on private tutoring every year")}</span></div>
-          <div className="reveal"><b data-count={UNIVERSITIES.length} data-prefix="" data-suffix="">{UNIVERSITIES.length}</b><span>{tr("جامعة مصرية مدعومة، وكل الكليات", "Egyptian universities supported, every faculty")}</span></div>
+      <section className="lp-proof">
+        <div className="lp-wrap lp-proof-grid">
+          <div><b>{tr("+880 ألف", "880k+")}</b><span>{tr("طالب ثانوية عامة في 2026", "Thanaweya students in 2026")}</span></div>
+          <div><b>{tr("+4 مليون", "4M+")}</b><span>{tr("طالب جامعي في مصر", "university students in Egypt")}</span></div>
+          <div><b dir="ltr">{UNIVERSITIES.length}</b><span>{tr("جامعة · 27 محافظة", "universities · 27 governorates")}</span></div>
+          <div><b dir="ltr">{PLAN.egp}</b><span>{tr("جنيه للترم كله", "EGP for the whole term")}</span></div>
         </div>
-        <p className="l-wrap l-source">{tr("المصادر: أرقام وزارة التربية والتعليم المنشورة في الصحافة (2026)، والجهاز المركزي للتعبئة العامة والإحصاء (2025/2026، أولي)، وتصريحات رسمية عن الدروس الخصوصية.", "Sources: Ministry of Education figures reported in the press (2026), CAPMAS (2025/26, preliminary), official statements on tutoring spend.")}</p>
-      </section>
-
-      <section className="l-section">
-        <div className="l-wrap">
-          <h2 className="l-h2 reveal">{tr("مشاكل حقيقية.. وحلول بتشتغل من أول يوم", "Real problems, solutions that work from day one")}</h2>
-          <p className="l-sub">{tr("اتصممت مع مدرسين ومعيدين وطلاب مصريين، علشان تحل اللي بيعطّلك فعلًا عن المذاكرة.", "Designed with Egyptian teachers, TAs and students to fix what actually blocks your studying.")}</p>
-          <div className="l-problems">
-            {problems.map((p) => (
-              <article key={p.pain} className="l-problem reveal">
-                <span className="l-emoji">{p.icon}</span>
-                <span className="l-pain">{p.pain}</span>
-                <p>{p.fix}</p>
-              </article>
+        {quotes.length >= 3 && (
+          <div className="lp-wrap lp-quotes">
+            {quotes.slice(0, 8).map((q) => (
+              <blockquote key={q.id} className="lp-quote">
+                {q.comment && <p>«{q.comment}»</p>}
+                <footer>{q.first_name} · {q.subject}</footer>
+              </blockquote>
             ))}
           </div>
-        </div>
+        )}
       </section>
 
-      <section className="l-section l-alt" id="how">
-        <div className="l-wrap">
-          <h2 className="l-h2 reveal">{tr("3 خطوات وبس", "Three steps")}</h2>
-          <ol className="l-steps reveal-group">
-            <li className="reveal"><b>1</b><span><strong>{tr("ارفع", "Upload")}</strong>{tr("المحاضرات والملازم وامتحانات مدرسك القديمة (صور أو PDF).", "Lectures, handouts and your teacher's past exams (photos or PDF).")}</span></li>
-            <li className="reveal"><b>2</b><span><strong>{tr("توقّع يحلل", "Tawaqqa analyses")}</strong>{tr("نمط الممتحن، والمواضيع المتكررة، وتركيز المدرس، في دقيقتين.", "The examiner's pattern, recurring topics and teacher emphasis — in two minutes.")}</span></li>
-            <li className="reveal"><b>3</b><span><strong>{tr("ذاكر بخطة", "Study with a plan")}</strong>{tr("خريطة التوقع، وامتحان تجريبي، وخطة يوم بيوم، ومدرّس ذكي، وتذكيرات بكل حاجة.", "Prediction map, mock exam, daily plan, AI tutor and reminders for everything.")}</span></li>
+      <section className="lp-section" id="how">
+        <div className="lp-wrap">
+          <h2 className="lp-h2">{tr("3 خطوات وتبقى عارف تذاكر إيه", "Three steps to knowing what to study")}</h2>
+          <ol className="lp-steps">
+            <li><span className="lp-num">1</span><b>{tr("صوّر أو ارفع", "Snap or upload")}</b><p>{tr("الملزمة، المحاضرة، أو امتحانات السنين اللي فاتت — صور أو PDF أو تسجيل صوت.", "Handouts, lectures or past exams — photos, PDF or audio.")}</p></li>
+            <li><span className="lp-num">2</span><b>{tr("توقّع يرتّب", "Tawaqqa ranks")}</b><p>{tr("في دقايق بيطلعلك المواضيع مرتبة من الأهم للأقل، بأسلوب ممتحنك.", "In minutes: topics ranked from most to least likely, in your examiner's style.")}</p></li>
+            <li><span className="lp-num">3</span><b>{tr("ذاكر بخطة", "Study with a plan")}</b><p>{tr("خطة يوم بيوم لحد الامتحان، وامتحان تجريبي، ومدرّس يرد عليك 24 ساعة.", "A daily plan to exam day, mock exams and a tutor around the clock.")}</p></li>
           </ol>
         </div>
       </section>
 
-      <section className="l-section">
-        <div className="l-wrap l-honest reveal">
-          <div>
-            <h2 className="l-h2" style={{ textAlign: "start" }}>{tr("ليه «توقّع» مش غش؟", "Why Tawaqqa isn't cheating")}</h2>
-            <ul className="l-checks">
-              <li>{tr("مفيش عندنا ولا هيبقى عندنا أي امتحان لسه ما اتعملش. بنحلل بس الامتحانات القديمة اللي إنت بترفعها.", "We never have any upcoming exam — only the past papers you upload.")}</li>
-              <li>{tr("التحليل إحصاء: الموضوع ده جه كام مرة قبل كده. نفس اللي أي مدرس شاطر بيعمله في المراجعة النهائية، بس بشكل منظم.", "It's statistics — how often a topic appeared before — what any good teacher does in a final review, but systematic.")}</li>
-              <li>{tr("مش بنقولك تسيب أي جزء. الخطة بتغطي المنهج كله، والمواضيع الأقل احتمالًا اسمها «راجعه بسرعة» مش «مش هييجي».", "We never tell you to skip anything: the plan covers the whole syllabus.")}</li>
-              <li>{tr("أدوات الحل بتقف تلقائيًا في مواعيد امتحانات الثانوية العامة الرسمية. الغش جريمة، وإحنا ضده.", "Solving tools pause automatically during official exam hours. Cheating is a crime — we're against it.")}</li>
-            </ul>
+      <section className="lp-section lp-alt" id="services">
+        <div className="lp-wrap">
+          <h2 className="lp-h2">{tr("كل اللي محتاجه للمذاكرة.. في مكان واحد", "Everything you need to study, in one place")}</h2>
+          <div className="lp-services">
+            {services.map((s) => (
+              <article key={s.t} className={`lp-service ${s.featured ? "featured" : ""}`}>
+                <span className="lp-ico"><Ico d={s.icon} /></span>
+                <b>{s.t}</b>
+                <p>{s.d}</p>
+              </article>
+            ))}
           </div>
-          <Mascot className="l-honest-mascot" mood="think" />
+          <p className="lp-honest"><Ico d={I.shield} size={18} /> {tr("مفيش امتحانات مسرّبة — بنحلل بس الامتحانات القديمة اللي إنت بترفعها. وأدوات الحل بتقف وقت امتحانات الثانوية العامة الرسمية.", "No leaked exams — we only analyse past papers you upload. Solving tools pause during official exam hours.")}</p>
         </div>
       </section>
 
-      <section className="l-section l-alt" id="pricing">
-        <div className="l-wrap">
-          <h2 className="l-h2 reveal">{tr("سعر واحد. كل حاجة.", "One price. Everything.")}</h2>
-          <p className="l-sub">{tr("من غير باقات ملخبطة. جرّب ببلاش، ولما تقتنع اشترك.", "No confusing tiers. Try free; subscribe when you're convinced.")}</p>
-          <div className="l-pricing">
-            <div className="l-price-card reveal">
-              <span className="pill brand">{tr("للترم كله — لحد آخر امتحان", "Whole term — until your last exam")}</span>
-              <div className="plan-price"><span>{PLAN.egp}</span><small>{tr("جنيه", "EGP")}</small></div>
-              <span className="muted">{tr("أقل من تمن حصة سنتر واحدة في الشهر", "Less than one tutoring session a month")}</span>
-              <ul className="plan-features">{(ar ? PLAN.featuresAr : PLAN.featuresEn).map((f) => <li key={f}>{f}</li>)}</ul>
-              <button className="btn primary block" onClick={start}>{tr("جرّب مجانًا الأول", "Try free first")}</button>
-              <span className="muted small">🛡️ {tr("مش عاجبك؟ فلوسك ترجعلك كاملة خلال 7 أيام.", "Not for you? Full refund within 7 days.")}</span>
+      <section className="lp-section" id="pricing">
+        <div className="lp-wrap">
+          <h2 className="lp-h2">{tr("سعر واحد للترم كله", "One price for the whole term")}</h2>
+          <p className="lp-sub">{tr("جرّب ببلاش الأول. ولما تقتنع، اشترك.", "Try it free first. Subscribe when you're convinced.")}</p>
+          <div className="lp-pricing">
+            <div className="lp-plan paid">
+              <span className="lp-badge">{tr("الأكثر اختيارًا", "Most chosen")}</span>
+              <b className="lp-plan-name">{tr("الترم كله", "Whole term")}</b>
+              <div className="lp-price"><span dir="ltr">{PLAN.egp}</span><small>{tr("جنيه — مرة واحدة", "EGP — once")}</small></div>
+              <span className="lp-sub-note">{tr("يعني أقل من 2 جنيه في اليوم", "Less than 2 EGP a day")}</span>
+              <ul>{(ar ? PLAN.featuresAr : PLAN.featuresEn).map((f) => <li key={f}><Ico d={I.check} size={16} /> {f}</li>)}</ul>
+              <button className="btn primary block" onClick={start}>{tr(`ابدأ ببلاش واشترك بـ ${PLAN.egp} جنيه`, `Start free, then ${PLAN.egp} EGP`)}</button>
+              <span className="lp-pay">{tr("فودافون كاش · InstaPay", "Vodafone Cash · InstaPay")}</span>
+              <span className="lp-refund"><Ico d={I.shield} size={16} /> {tr("فلوسك ترجعلك كاملة خلال 7 أيام", "Full refund within 7 days")}</span>
             </div>
-            <div className="l-free-card reveal">
-              <b>{tr("التجربة المجانية فيها:", "The free trial includes:")}</b>
-              <ul className="l-checks">
-                <li>{tr("تحليل مادة كاملة بامتحاناتها القديمة", "One full subject analysis with past exams")}</li>
-                <li>{tr("أعلى 3 مواضيع متوقعة + خطة المذاكرة", "Top 3 predicted topics + the study plan")}</li>
-                <li>{tr("امتحان تجريبي بأسلوب الممتحن", "A mock exam in the examiner's style")}</li>
-                <li>{tr("5 أسئلة للمدرّس الذكي + تنضيف 3 صفحات", "5 tutor questions + 3 cleaned pages")}</li>
-                <li>{tr("الجدول والتذكيرات وتحدّي الدفعة ببلاش دايمًا", "Schedule, reminders & class challenges — always free")}</li>
+            <div className="lp-plan">
+              <b className="lp-plan-name">{tr("مجاني", "Free")}</b>
+              <div className="lp-price"><span dir="ltr">0</span><small>{tr("جنيه", "EGP")}</small></div>
+              <ul>
+                <li><Ico d={I.check} size={16} /> {tr("تحليل مادة كاملة بامتحاناتها القديمة", "One full subject analysis")}</li>
+                <li><Ico d={I.check} size={16} /> {tr("أعلى 3 مواضيع متوقعة + أول 3 أيام من الخطة", "Top 3 topics + first 3 days of the plan")}</li>
+                <li><Ico d={I.check} size={16} /> {tr("امتحان تجريبي بأسلوب الممتحن", "A mock exam in the examiner's style")}</li>
+                <li><Ico d={I.check} size={16} /> {tr("5 أسئلة للمدرّس الذكي", "5 tutor questions")}</li>
+                <li><Ico d={I.check} size={16} /> {tr("الجدول والتذكيرات ببلاش دايمًا", "Schedule & reminders — always free")}</li>
               </ul>
+              <button className="btn block" onClick={start}>{tr("ابدأ مجانًا", "Start free")}</button>
             </div>
           </div>
         </div>
       </section>
 
-      {quotes.length > 0 && (
-        <section className="l-section">
-          <div className="l-wrap">
-            <h2 className="l-h2 reveal">{tr("الطلاب بيقولوا إيه", "What students say")}</h2>
-            <div className="l-quotes">
-              {quotes.slice(0, 6).map((q) => (
-                <blockquote key={q.id} className="l-quote">
-                  <span>{"★".repeat(q.rating)}</span>
-                  {q.comment && <p>«{q.comment}»</p>}
-                  <footer>{q.first_name} · {q.subject}{q.topics_hit !== null ? ` · ${tr(`${q.topics_hit} من 5 مواضيع جم`, `${q.topics_hit}/5 topics came`)}` : ""}</footer>
-                </blockquote>
-              ))}
-            </div>
-          </div>
-        </section>
-      )}
-
-      <section className="l-section l-alt" id="suggest">
-        <div className="l-wrap">
-          <SuggestionsBoard compact defaultRole="parent" />
-        </div>
-      </section>
-
-      <section className="l-section" id="faq">
-        <div className="l-wrap l-faq">
-          <h2 className="l-h2 reveal">{tr("أسئلة الطلاب والأهالي", "Questions from students & parents")}</h2>
+      <section className="lp-section lp-alt" id="faq">
+        <div className="lp-wrap lp-faq">
+          <h2 className="lp-h2">{tr("أسئلة الطلاب والأهالي", "Questions from students & parents")}</h2>
           {faq.map(([q, a]) => (
-            <details key={q}>
+            <details key={q} name="faq">
               <summary>{q}</summary>
               <p>{a}</p>
             </details>
@@ -248,25 +247,51 @@ export function Landing({ onLang, onLocalStart }: { onLang: (l: Lang) => void; o
         </div>
       </section>
 
-      <section className="l-final">
-        <div className="l-wrap" style={{ textAlign: "center" }}>
+      <section className="lp-final">
+        <div className="lp-wrap">
           <h2>{tr("ذاكر بخطة، مش بخوف.", "Study with a plan, not with fear.")}</h2>
-          <button className="btn light" onClick={start}>{tr("ابدأ مجانًا دلوقتي", "Start free now")}</button>
+          <button className="btn lp-hl-btn" onClick={start}>{tr("ابدأ مجانًا دلوقتي", "Start free now")}</button>
         </div>
       </section>
 
-      <a className="sugg-fab" href="#suggest" aria-label={tr("اقترح علينا", "Suggest an idea")}><span className="fab-ico" aria-hidden>💡</span><span className="fab-txt">{tr("اقترح علينا", "Suggest an idea")}</span></a>
-
-      <footer className="l-footer">
-        <div className="l-wrap row between wrap">
-          <span>© {new Date().getFullYear()} {tr("توقّع", "Tawaqqa")}</span>
-          <span className="row wrap" style={{ gap: 16 }}>
+      <footer className="lp-footer">
+        <div className="lp-wrap lp-footer-row">
+          <span className="lp-brand small"><span className="logo"><IconLogo /></span>© {new Date().getFullYear()} {tr("توقّع", "Tawaqqa")}</span>
+          <span className="lp-footer-links">
             <a href="/privacy.html">{tr("سياسة الخصوصية", "Privacy")}</a>
             {SUPPORT_WHATSAPP && <a href={waLink(SUPPORT_WHATSAPP, tr("أهلًا فريق توقّع", "Hi Tawaqqa"))} target="_blank" rel="noreferrer">{tr("الدعم على واتساب", "WhatsApp support")}</a>}
           </span>
         </div>
       </footer>
+
+      {sheet && (
+        <div className="lp-sheet-back" onClick={() => setSheet(false)}>
+          <div className="lp-sheet" role="dialog" aria-modal="true" aria-label={tr("ابدأ مجانًا", "Start free")} onClick={(e) => e.stopPropagation()}>
+            <button className="lp-sheet-x" onClick={() => setSheet(false)} aria-label={tr("قفل", "Close")}>×</button>
+            <span className="logo lp-sheet-logo"><IconLogo /></span>
+            <h2>{tr("ابدأ مجانًا", "Start free")}</h2>
+            <p className="lp-sub">{tr("ادخل في ثانية — من غير باسورد ومن غير فيزا.", "Sign in in seconds — no password, no card.")}</p>
+            {cloud ? (
+              <div className="lp-sheet-body" id="start">
+                {GOOGLE_LOGIN && (
+                  <>
+                    <GoogleButton />
+                    <div className="or-sep">{tr("أو بالإيميل", "or with email")}</div>
+                  </>
+                )}
+                <EmailLogin />
+              </div>
+            ) : (
+              <div className="lp-sheet-body" id="start">
+                <input className="input" value={name} onChange={(e) => setName(e.target.value.slice(0, 40))} placeholder={tr("اسمك", "Your name")} />
+                <button className="btn primary block" onClick={() => onLocalStart(name.trim())}>{tr("ابدأ", "Start")}</button>
+                <span className="tiny lp-sub">{tr("وضع العرض المحلي — من غير تسجيل.", "Local demo mode — no sign-up.")}</span>
+              </div>
+            )}
+            <span className="tiny lp-sub">{tr("بالدخول إنت موافق على ", "By continuing you agree to the ")}<a href="/privacy.html">{tr("سياسة الخصوصية", "privacy policy")}</a>.</span>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
-
