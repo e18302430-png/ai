@@ -247,8 +247,9 @@ export function tutorContext(a: AnalysisResult): string {
   for (const q of a.mock_exam.questions.slice(0, 12)) lines.push(`Q${q.n}: ${q.prompt}`, `  answer: ${q.model_answer}`);
   return lines.join("\n").slice(0, 18_000);
 }
-export async function askTutor(a: AnalysisResult, history: ChatTurn[], question: string, lang: Mode): Promise<{ answer: string; quota?: QuotaStatus }> {
-  const body = { analysisId: a.id, history: history.slice(-10), question, lang, context: cloud ? undefined : tutorContext(a) };
+export type TutorStyle = "explain" | "socratic" | "feynman" | "drill";
+export async function askTutor(a: AnalysisResult, history: ChatTurn[], question: string, lang: Mode, style: TutorStyle = "explain"): Promise<{ answer: string; quota?: QuotaStatus }> {
+  const body = { analysisId: a.id, history: history.slice(-10), question, lang, style, context: cloud ? undefined : tutorContext(a) };
   return call("/api/tutor", { method: "POST", headers: { ...(await headers()), "content-type": "application/json" }, body: JSON.stringify(body) });
 }
 

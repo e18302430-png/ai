@@ -1,6 +1,6 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { randomUUID } from "node:crypto";
-import { BLIND_SYSTEM, BOOK_SYSTEM, EXTRACT_SYSTEM, GENERATE_SYSTEM, GRADE_SYSTEM, LECTURE_SYSTEM, QBANK_SYSTEM, SCAN_SYSTEM, TUTOR_SYSTEM, extractUserText, generateUserText } from "./prompts.js";
+import { BLIND_SYSTEM, BOOK_SYSTEM, EXTRACT_SYSTEM, GENERATE_SYSTEM, GRADE_SYSTEM, LECTURE_SYSTEM, QBANK_SYSTEM, SCAN_SYSTEM, TUTOR_STYLES, TUTOR_SYSTEM, type TutorStyle, extractUserText, generateUserText } from "./prompts.js";
 import { baseLang, langDirective, resolveMode, type Mode } from "./langmode.js";
 import { timestamped, type Transcript } from "./stt.js";
 import { geminiChat, geminiConfigured, geminiStructured, GeminiError, type GPart, type GTask } from "./ai-gemini.js";
@@ -347,8 +347,10 @@ export async function tutorAnswer(
   history: { role: "user" | "assistant"; content: string }[],
   question: string,
   mode: Mode,
+  style: TutorStyle = "explain",
 ): Promise<string> {
   const lang = baseLang(mode);
+  const styleNote = TUTOR_STYLES[style] ? `\n\n${TUTOR_STYLES[style]}` : "";
   if (isMockMode()) {
     return lang === "ar"
       ? `(عرض تجريبي) سؤال حلو! من ملزمتك: «${question.slice(0, 60)}» مرتبط بقانون أوم V = I × R. يعني لو المقاومة 10 أوم والتيار 2 أمبير، يبقى فرق الجهد 20 فولت. تحب أديك سؤال زي بتاع الامتحان؟`
@@ -356,7 +358,7 @@ export async function tutorAnswer(
   }
   if (geminiConfigured()) {
     try {
-      const r = await geminiChat({ system: `${TUTOR_SYSTEM}\n\n<course_material>\n${context}\n</course_material>\n${langDirective(mode, "chat")}`, history, question });
+      const r = await geminiChat({ system: `${TUTOR_SYSTEM}\n\n<course_material>\n${context}\n</course_material>\n${langDirective(mode, "chat")}${styleNote}`, history, question });
       return r.text || (lang === "ar" ? "مقدرتش أجاوب دلوقتي، جرّب تسأل بطريقة تانية." : "I couldn't answer that — try rephrasing.");
     } catch (e) {
       if (e instanceof GeminiError) throw new AnalysisError(e.code, e.message);
@@ -374,6 +376,7 @@ export async function tutorAnswer(
       system: [
         { type: "text", text: TUTOR_SYSTEM, cache_control: { type: "ephemeral" } },
         { type: "text", text: `<course_material>\n${context}\n</course_material>\n${langDirective(mode, "chat")}`, cache_control: { type: "ephemeral" } },
+        ...(styleNote ? [{ type: "text" as const, text: styleNote.trim() }] : []),
       ],
       output_config: { effort: "low" },
       messages: [...turns.map((t) => ({ role: t.role, content: t.content })), { role: "user" as const, content: question }],

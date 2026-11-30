@@ -5,6 +5,7 @@ import { EmailLogin } from "../ui/EmailLogin";
 import { GOOGLE_LOGIN, PLAN, SUPPORT_WHATSAPP, waLink } from "../lib/config";
 import { testimonials } from "../lib/cloudData";
 import { UNIVERSITIES } from "../lib/catalog";
+import { ChaosToOrder, PlanBuilder, UniMarquee, useReveal, useSpotlight } from "./LandingMotion";
 import { IconLogo } from "../ui/icons";
 import { useT } from "../ui/context";
 import type { Lang } from "../lib/types";
@@ -126,6 +127,8 @@ export function Landing({ onLang, onLocalStart }: { onLang: (l: Lang) => void; o
     return () => window.removeEventListener("keydown", esc);
   }, [sheet]);
 
+  useReveal();
+  const heroRef = useSpotlight<HTMLElement>();
   const start = () => setSheet(true);
 
   const stages: { id: Stage; title: string; sub: string; rows: [string, number][] }[] = [
@@ -179,7 +182,7 @@ export function Landing({ onLang, onLocalStart }: { onLang: (l: Lang) => void; o
         </div>
       </header>
 
-      <section className="lp-hero" id="top">
+      <section className="lp-hero" id="top" ref={heroRef}>
         <div className="lp-wrap lp-hero-grid">
           <div className="lp-hero-copy">
             <span className="lp-eyebrow">{tr("لكل طالب في مصر — ثانوي، أزهري، بكالوريا، وكل الجامعات", "For every student in Egypt — secondary, Azhar, Baccalaureate & every university")}</span>
@@ -212,7 +215,7 @@ export function Landing({ onLang, onLocalStart }: { onLang: (l: Lang) => void; o
       </section>
 
       <section className="lp-proof">
-        <div className="lp-wrap lp-proof-grid">
+        <div className="lp-wrap lp-proof-grid lp-reveal">
           <div><b>{tr("+880 ألف", "880k+")}</b><span>{tr("طالب ثانوية عامة في 2026", "Thanaweya students in 2026")}</span></div>
           <div><b>{tr("+4 مليون", "4M+")}</b><span>{tr("طالب جامعي في مصر", "university students in Egypt")}</span></div>
           <div><b dir="ltr">{UNIVERSITIES.length}</b><span>{tr("جامعة · 27 محافظة", "universities · 27 governorates")}</span></div>
@@ -230,10 +233,13 @@ export function Landing({ onLang, onLocalStart }: { onLang: (l: Lang) => void; o
         )}
       </section>
 
+      <UniMarquee ar={ar} />
+      <ChaosToOrder ar={ar} />
+
       <section className="lp-section" id="how">
         <div className="lp-wrap">
           <h2 className="lp-h2">{tr("3 خطوات وتبقى عارف تذاكر إيه", "Three steps to knowing what to study")}</h2>
-          <ol className="lp-steps">
+          <ol className="lp-steps lp-reveal">
             <li><span className="lp-num">1</span><b>{tr("صوّر أو ارفع", "Snap or upload")}</b><p>{tr("الملزمة، المحاضرة، أو امتحانات السنين اللي فاتت — صور أو PDF أو تسجيل صوت.", "Handouts, lectures or past exams — photos, PDF or audio.")}</p></li>
             <li><span className="lp-num">2</span><b>{tr("توقّع يرتّب", "Tawaqqa ranks")}</b><p>{tr("في دقايق بيطلعلك المواضيع مرتبة من الأهم للأقل، بأسلوب ممتحنك.", "In minutes: topics ranked from most to least likely, in your examiner's style.")}</p></li>
             <li><span className="lp-num">3</span><b>{tr("ذاكر بخطة", "Study with a plan")}</b><p>{tr("خطة يوم بيوم لحد الامتحان، وامتحان تجريبي، ومدرّس يرد عليك 24 ساعة.", "A daily plan to exam day, mock exams and a tutor around the clock.")}</p></li>
@@ -244,7 +250,7 @@ export function Landing({ onLang, onLocalStart }: { onLang: (l: Lang) => void; o
       <section className="lp-section lp-alt" id="services">
         <div className="lp-wrap">
           <h2 className="lp-h2">{tr("كل اللي محتاجه للمذاكرة.. في مكان واحد", "Everything you need to study, in one place")}</h2>
-          <div className="lp-services">
+          <div className="lp-services lp-reveal">
             {services.map((s) => (
               <article key={s.t} className={`lp-service ${s.featured ? "featured" : ""}`}>
                 <span className="lp-ico"><Ico d={s.icon} /></span>
@@ -256,6 +262,8 @@ export function Landing({ onLang, onLocalStart }: { onLang: (l: Lang) => void; o
           <p className="lp-honest"><Ico d={I.shield} size={18} /> {tr("مفيش امتحانات مسرّبة — بنحلل بس الامتحانات القديمة اللي إنت بترفعها. وأدوات الحل بتقف وقت امتحانات الثانوية العامة الرسمية.", "No leaked exams — we only analyse past papers you upload. Solving tools pause during official exam hours.")}</p>
         </div>
       </section>
+
+      <PlanBuilder ar={ar} />
 
       <section className="lp-section" id="pricing">
         <div className="lp-wrap">

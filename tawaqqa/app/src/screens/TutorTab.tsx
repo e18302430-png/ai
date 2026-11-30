@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { askTutor, modeOf, report, ApiError, type ChatTurn } from "../lib/api";
+import { askTutor, modeOf, report, ApiError, type ChatTurn, type TutorStyle } from "../lib/api";
 import type { SavedAnalysis } from "../lib/types";
 import { Mascot } from "../ui/art";
 import { Paywall } from "../ui/Paywall";
@@ -21,6 +21,7 @@ export function TutorTab({ item, onUpgrade }: { item: SavedAnalysis; onUpgrade?:
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [left, setLeft] = useState<number | null>(null);
+  const [style, setStyle] = useState<TutorStyle>("explain");
   const end = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -33,13 +34,24 @@ export function TutorTab({ item, onUpgrade }: { item: SavedAnalysis; onUpgrade?:
   }, [turns, key]);
 
   const top = item.result.topics[0]?.name ?? "";
-  const chips = [
-    tr(`اشرحلي «${top}» من الأول`, `Explain "${top}" from scratch`),
-    tr("اشرحها أبسط", "Explain it simpler"),
-    tr("هات مثال محلول", "Give me a worked example"),
-    tr("اختبرني بسؤال زي الامتحان", "Quiz me like the exam"),
-    tr("لخّصلي المادة في 5 نقط", "Summarise the subject in 5 points"),
+  const STYLES: { id: TutorStyle; icon: string; t: string; d: string }[] = [
+    { id: "explain", icon: "💡", t: tr("اشرحلي", "Explain"), d: tr("شرح مباشر بأمثلة من ملزمتك.", "Direct explanations with examples from your material.") },
+    { id: "socratic", icon: "🧭", t: tr("وصّلني للإجابة", "Lead me there"), d: tr("مش هيقولك الإجابة — هيسألك أسئلة صغيرة لحد ما توصلها بنفسك. (طريقة سقراط — اللي بتثبّت المعلومة أكتر بكتير من الحفظ)", "No answers — small questions until you get there yourself (Socratic method).") },
+    { id: "feynman", icon: "🎓", t: tr("اشرحها إنت", "You teach it"), d: tr("إنت تشرح الدرس بكلامك، وهو يصححلك ويديك درجة من 10 ويوريك الثغرات. (تقنية فاينمان — لو عرفت تشرحها يبقى فهمتها)", "You explain, it corrects you, scores you /10 and shows the gaps (Feynman technique).") },
+    { id: "drill", icon: "⚡", t: tr("مراجعة سريعة متلخبطة", "Mixed rapid review"), d: tr("أسئلة سريعة من مواضيع مختلفة ورا بعض بالعدّاد. (الاسترجاع المتداخل — أقوى طريقة مذاكرة في الأبحاث)", "Quick questions mixing topics, with a running score (interleaved retrieval).") },
   ];
+  const cur = STYLES.find((x) => x.id === style)!;
+  const chips =
+    style === "socratic" ? [tr(`وصّلني أفهم «${top}»`, `Lead me to understand "${top}"`), tr("وصّلني لحل مسألة صعبة من المادة", "Lead me through a hard problem")]
+    : style === "feynman" ? [tr(`عايز أشرحلك «${top}»`, `I'll explain "${top}"`), tr("اختارلي إنت موضوع أشرحه", "Pick a topic for me to explain")]
+    : style === "drill" ? [tr("ابدأ المراجعة السريعة", "Start the rapid review"), tr("ركّز على المواضيع الأهم بس", "Only the most likely topics")]
+    : [
+        tr(`اشرحلي «${top}» من الأول`, `Explain "${top}" from scratch`),
+        tr("اشرحها أبسط", "Explain it simpler"),
+        tr("هات مثال محلول", "Give me a worked example"),
+        tr("اختبرني بسؤال زي الامتحان", "Quiz me like the exam"),
+        tr("لخّصلي المادة في 5 نقط", "Summarise the subject in 5 points"),
+      ];
 
   async function send(text: string) {
     const question = text.trim();
@@ -49,7 +61,7 @@ export function TutorTab({ item, onUpgrade }: { item: SavedAnalysis; onUpgrade?:
     setTurns((t) => [...t, { role: "user", content: question }]);
     setQ("");
     try {
-      const r = await askTutor(item.result, turns, question, modeOf(item.result, lang));
+      const r = await askTutor(item.result, turns, question, modeOf(item.result, lang), style);
       setTurns((t) => [...t, { role: "assistant", content: r.answer }]);
       const tutorLeft = r.quota?.tutor?.remaining;
       if (typeof tutorLeft === "number") setLeft(tutorLeft);
@@ -76,6 +88,15 @@ export function TutorTab({ item, onUpgrade }: { item: SavedAnalysis; onUpgrade?:
           <span className="muted small">{tr("بيرد من ملخص مادتك أنت وبأسلوب الممتحن. لو حاجة مش في ملزمتك هيقولك.", "Answers from your own material in your examiner's style — and tells you when something isn't in it.")}</span>
         </span>
       </div>
+
+      <div className="tutor-modes" role="radiogroup" aria-label={tr("طريقة المذاكرة", "Study mode")}>
+        {STYLES.map((x) => (
+          <button key={x.id} role="radio" aria-checked={style === x.id} onClick={() => { if (x.id !== style) { setStyle(x.id); if (turns.length) setTurns([]); } }}>
+            <span aria-hidden>{x.icon}</span> {x.t}
+          </button>
+        ))}
+      </div>
+      <p className="muted small" style={{ margin: 0 }}>{cur.d}</p>
 
       <div className="chat" aria-live="polite">
         {turns.length === 0 && <p className="muted small" style={{ textAlign: "center" }}>{tr("ابدأ بسؤال، أو اختار من الاقتراحات تحت 👇", "Ask anything, or pick a suggestion below 👇")}</p>}
@@ -107,7 +128,7 @@ export function TutorTab({ item, onUpgrade }: { item: SavedAnalysis; onUpgrade?:
       ) : null}
       {left === 1 && <div className="banner small">{tr("فاضل سؤال واحد ببلاش النهارده.", "One free question left today.")}</div>}
       <form className="composer" onSubmit={(e) => { e.preventDefault(); send(q); }}>
-        <textarea className="input" rows={2} maxLength={2000} value={q} onChange={(e) => setQ(e.target.value)} placeholder={tr("اكتب سؤالك بالعامية عادي…", "Type your question…")} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(q); } }} />
+        <textarea className="input" rows={2} maxLength={2000} value={q} onChange={(e) => setQ(e.target.value)} placeholder={style === "feynman" ? tr("اشرح بكلامك كأنك بتشرح لأخوك الصغير…", "Explain in your own words…") : style === "drill" || style === "socratic" ? tr("اكتب إجابتك…", "Type your answer…") : tr("اكتب سؤالك بالعامية عادي…", "Type your question…")} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(q); } }} />
         <button className="btn primary" disabled={!q.trim() || busy}>{tr("اسأل", "Ask")}</button>
       </form>
       {left !== null && left !== 1 && <span className="muted tiny">{tr(`فاضل ${left} سؤال`, `${left} questions left`)}</span>}

@@ -301,6 +301,7 @@ const TutorBody = z.object({
   history: z.array(z.object({ role: z.enum(["user", "assistant"]), content: z.string().max(4000) })).max(12),
   question: z.string().min(1).max(2000),
   lang: z.enum(["ar", "en", "mixed"]).default("ar"),
+  style: z.enum(["explain", "socratic", "feynman", "drill"]).default("explain"),
 });
 
 app.post("/api/tutor", json, async (req, res, next) => {
@@ -329,7 +330,7 @@ app.post("/api/tutor", json, async (req, res, next) => {
     }
     if (!charged) return res.status(402).json({ error: "quota_exceeded" });
     res.locals.tutorKind = kind;
-    const answer = await tutorAnswer(context, body.data.history, body.data.question, body.data.lang);
+    const answer = await tutorAnswer(context, body.data.history, body.data.question, body.data.lang, body.data.style);
     res.json({ answer, quota: cloud.cloudMode ? await cloud.quotaStatus(who.id) : quota.status(who.id) });
   } catch (err) {
     const k = (res.locals.tutorKind as "tutor" | "tutor_daily" | undefined) ?? "tutor";
