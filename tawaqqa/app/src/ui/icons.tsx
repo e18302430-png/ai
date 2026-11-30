@@ -10,3 +10,13 @@ export const IconCamera = () => <svg {...P}><path d="M4 8h3l2-3h6l2 3h3v12H4z" /
 export const IconUpload = () => <svg {...P}><path d="M12 16V4M6 10l6-6 6 6M4 20h16" /></svg>;
 export const IconShare = () => <svg {...P}><circle cx="18" cy="5" r="3" /><circle cx="6" cy="12" r="3" /><circle cx="18" cy="19" r="3" /><path d="m8.6 13.5 6.8 4M15.4 6.5l-6.8 4" /></svg>;
 export const IconFlag = () => <svg {...P}><path d="M4 22V4M4 4h13l-2 4 2 4H4" /></svg>;
+export const IconHome = () => <svg {...P}><path d="M3 11 12 4l9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z" /></svg>;
+export const IconChart = () => <svg {...P}><circle cx="12" cy="12" r="9" /><path d="M12 3v9l6.5 6" /></svg>;
+export const IconUser = () => <svg {...P}><circle cx="12" cy="8" r="4" /><path d="M4 21a8 8 0 0 1 16 0" /></svg>;
+export const IconClock = () => <svg {...P}><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></svg>;
+export const IconBook = () => <svg {...P}><path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z" /><path d="M4 19V5M8 7h7" /></svg>;
+export const IconRepeat = () => <svg {...P}><path d="M17 2l4 4-4 4" /><path d="M3 12V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4" /><path d="M21 12v3a3 3 0 0 1-3 3H3" /></svg>;
+export const IconTarget = () => <svg {...P}><circle cx="12" cy="12" r="9" /><circle cx="12" cy="12" r="5" /><circle cx="12" cy="12" r="1" /></svg>;
+export const IconFire = () => <svg {...P}><path d="M12 22c4 0 7-3 7-7 0-4-3-6-4-9-1 2-2 3-4 3 0-2 0-4-2-6-1 4-4 6-4 12 0 4 3 7 7 7z" /></svg>;
+export const IconChevron = ({ rtl }: { rtl: boolean }) => <svg {...P} style={{ transform: rtl ? "scaleX(-1)" : undefined }}><path d="M9 6l6 6-6 6" /></svg>;
+export const IconLogo = () => <svg viewBox="0 0 24 24" aria-hidden><rect x="4" y="13" width="3.5" height="7" rx="1" fill="#fff" opacity=".55" /><rect x="10.2" y="5" width="3.5" height="15" rx="1" fill="#fff" /><rect x="16.5" y="10" width="3.5" height="10" rx="1" fill="#fff" opacity=".55" /></svg>;

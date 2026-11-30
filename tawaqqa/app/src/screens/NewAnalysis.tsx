@@ -66,7 +66,7 @@ export function NewAnalysis(props: { onBack: () => void; onSubmit: (input: Analy
   }
 
   return (
-    <main className="screen stack-lg">
+    <main className="screen stack-lg" style={{ maxWidth: 760 }}>
       <header className="topbar">
         <button className="icon-btn" onClick={props.onBack} aria-label={t.back}>
           <IconBack rtl={lang === "ar"} />

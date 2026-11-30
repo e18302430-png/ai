@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { useT } from "../ui/context";
+import { Mascot } from "../ui/art";
 
 export function Processing({ onCancel }: { onCancel: () => void }) {
   const { t } = useT();
@@ -16,8 +17,8 @@ export function Processing({ onCancel }: { onCancel: () => void }) {
   return (
     <main className="screen">
       <div className="process" aria-live="polite">
-        <div className="scan" aria-hidden />
-        <ul className="steps" style={{ padding: 0, margin: "0 auto" }}>
+        <Mascot mood="think" />
+        <ul className="steps">
           {t.processing.map((label, i) => (
             <li key={label} className={i < step ? "done" : i === step ? "on" : ""}>
               <i /> {label}

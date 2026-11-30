@@ -56,6 +56,7 @@ export interface QuotaStatus {
 export interface SavedAnalysis {
   result: AnalysisResult;
   mastery: Record<string, 0 | 1 | 2>; // 0 = weak, 1 = ok, 2 = strong
-  done: Record<string, boolean>; // plan task ids completed
+  /** plan task id → completion date (YYYY-MM-DD). Legacy `true` values count as done with no date. */
+  done: Record<string, string | boolean>;
   examDate: string; // editable after analysis
 }

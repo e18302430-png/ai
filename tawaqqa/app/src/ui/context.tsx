@@ -12,3 +12,7 @@ export const fmtDate = (iso: string, lang: Lang) => {
   const [y, m, d] = iso.split("-").map(Number);
   return new Date(y, m - 1, d).toLocaleDateString(lang === "ar" ? "ar-EG" : "en-GB", { weekday: "short", day: "numeric", month: "short" });
 };
+
+/** Stable colour per subject (by its position in the saved list — follows the entity, not its rank). */
+export const SUBJECT_COLORS = ["var(--s1)", "var(--s2)", "var(--s3)", "var(--s4)", "var(--s5)"];
+export const subjectColor = (i: number) => SUBJECT_COLORS[i % SUBJECT_COLORS.length];

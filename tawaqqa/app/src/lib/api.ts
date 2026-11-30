@@ -1,9 +1,11 @@
 import type { AnalysisResult, Lang, QuotaStatus } from "./types";
 import { getDeviceId } from "./store";
 
-// Set VITE_API_URL at build time (e.g. https://api.tawaqqa.app). The localhost
-// fallback exists for development only; vite.config warns on release builds without it.
-export const API_URL = (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/$/, "") || "http://localhost:8787";
+// Web platform: the API is served from the same origin (""), so nothing to configure.
+// Android build (Capacitor): set VITE_API_URL to the deployed server at build time.
+// Dev: the local server on :8787.
+const envUrl = (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/$/, "");
+export const API_URL = envUrl ?? (import.meta.env.DEV ? "http://localhost:8787" : "");
 
 export type FileKind = "lecture" | "past_exam" | "notes";
 export interface PendingFile {

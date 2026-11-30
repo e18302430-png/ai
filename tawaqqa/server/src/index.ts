@@ -141,6 +141,18 @@ app.post("/api/report", express.json({ limit: "20kb" }), (req, res) => {
   res.json({ ok: true });
 });
 
+/**
+ * Web platform: serve the built app (app/dist) from the same origin as the API.
+ * APP_DIST overrides the location; skipped when the folder doesn't exist.
+ */
+const APP_DIST = process.env.APP_DIST || path.resolve("../app/dist");
+if (fs.existsSync(path.join(APP_DIST, "index.html"))) {
+  app.use(express.static(APP_DIST, { index: "index.html", maxAge: "1h", setHeaders: (res, file) => {
+    if (/\/assets\//.test(file)) res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
+  } }));
+  app.get(/^\/(?!api\/).*/, (_req, res) => res.sendFile(path.join(APP_DIST, "index.html")));
+}
+
 // JSON errors only — never HTML stack traces.
 app.use((err: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
   if (err instanceof UnsupportedType) return res.status(415).json({ error: "unsupported_type" });

@@ -7,17 +7,18 @@ import { qTypeLabel, tierLabel } from "../lib/i18n";
 import { IconBack, IconExam, IconFlag, IconMap, IconMoon, IconPlan, IconShare } from "../ui/icons";
 import { fmtDate, tierColor, useT } from "../ui/context";
 
-type Tab = "map" | "exam" | "plan" | "summary";
+export type Tab = "map" | "exam" | "plan" | "summary";
 
 export function Result(props: {
   item: SavedAnalysis;
+  initialTab?: Tab;
   demo: boolean;
   onBack: () => void;
   onChange: (a: SavedAnalysis) => void;
   onDelete: () => void;
 }) {
   const { t, lang } = useT();
-  const [tab, setTab] = useState<Tab>("map");
+  const [tab, setTab] = useState<Tab>(props.initialTab ?? "map");
   const { item } = props;
   const r = item.result;
 
@@ -37,7 +38,7 @@ export function Result(props: {
   ];
 
   return (
-    <main className="screen">
+    <main className="screen wide">
       <header className="topbar">
         <button className="icon-btn" onClick={props.onBack} aria-label={t.back}>
           <IconBack rtl={lang === "ar"} />
@@ -51,13 +52,24 @@ export function Result(props: {
         <span className="muted small">{r.meta.track}{r.meta.teacher ? ` · ${r.meta.teacher}` : ""}</span>
         <h2>{r.meta.subject}</h2>
         <div className="row wrap">
-          <span className={r.confidence === "high" ? "pill signal" : "pill"}>
+          <span className={r.confidence === "high" ? "pill brand" : "pill"}>
             {t.confidence}: {r.confidence === "high" ? t.conf_high : r.confidence === "medium" ? t.conf_medium : t.conf_low}
           </span>
           <span className="pill">{t.disclaimer_short}</span>
+          {item.examDate && <span className="pill">{t.days_left(daysUntil(item.examDate))}</span>}
         </div>
         {props.demo && <div className="banner">{t.demo_banner}</div>}
       </section>
+
+      <div className="result-tabs">
+        <div className="seg block" role="tablist">
+          {tabs.map((x) => (
+            <button key={x.id} role="tab" aria-selected={tab === x.id} onClick={() => setTab(x.id)}>
+              {x.label}
+            </button>
+          ))}
+        </div>
+      </div>
 
       {tab === "map" && <MapTab item={item} onChange={props.onChange} />}
       {tab === "exam" && <ExamTab item={item} />}
@@ -66,20 +78,10 @@ export function Result(props: {
 
       {tab === "map" && (
         <div style={{ marginTop: 28, textAlign: "center" }}>
-          <button className="link-btn danger" onClick={props.onDelete}>{t.delete_analysis}</button>
+          <button className="link-btn muted-link" onClick={props.onDelete}>{t.delete_analysis}</button>
         </div>
       )}
 
-      <nav className="tabs" role="tablist">
-        <div className="inner">
-          {tabs.map((x) => (
-            <button key={x.id} role="tab" aria-selected={tab === x.id} onClick={() => { setTab(x.id); window.scrollTo({ top: 0 }); }}>
-              {x.icon}
-              {x.label}
-            </button>
-          ))}
-        </div>
-      </nav>
     </main>
   );
 }
@@ -111,6 +113,7 @@ function MapTab({ item, onChange }: { item: SavedAnalysis; onChange: (a: SavedAn
           <span key={k}><i style={{ background: tierColor([0.8, 0.6, 0.4, 0.1][i]) }} />{tierLabel[lang][k]}</span>
         ))}
       </div>
+      <div className="topics-grid">
       {r.topics.map((tp) => (
         <TopicCard
           key={tp.id}
@@ -122,6 +125,7 @@ function MapTab({ item, onChange }: { item: SavedAnalysis; onChange: (a: SavedAn
           analysisId={r.id}
         />
       ))}
+      </div>
       <p className="muted small">{r.disclaimer}</p>
     </div>
   );
@@ -162,7 +166,7 @@ function TopicCard(props: {
           )}
           {tp.emphasis_evidence.length > 0 && (
             <div className="row wrap" style={{ gap: 6 }}>
-              {tp.emphasis_evidence.map((e, i) => <span key={i} className="pill signal">“{e}”</span>)}
+              {tp.emphasis_evidence.map((e, i) => <span key={i} className="pill brand">“{e}”</span>)}
             </div>
           )}
           <div className="signals">
@@ -349,8 +353,8 @@ function PlanTab({ item, onChange }: { item: SavedAnalysis; onChange: (a: SavedA
               const done = !!item.done[task.id];
               return (
                 <label key={task.id} className={done ? "task done" : "task"}>
-                  <input type="checkbox" checked={done} onChange={(e) => onChange({ ...item, done: { ...item.done, [task.id]: e.target.checked } })} />
-                  <span style={{ flex: 1 }}>{label(task)}</span>
+                  <input type="checkbox" checked={done} onChange={(e) => onChange({ ...item, done: { ...item.done, [task.id]: e.target.checked ? toISODate(new Date()) : false } })} />
+                  <span className="lbl" style={{ flex: 1 }}>{label(task)}</span>
                   <span className={`kind ${task.kind}`}>{t.minutes(task.minutes)}</span>
                 </label>
               );

@@ -1,87 +1,149 @@
 import type { QuotaStatus, SavedAnalysis } from "../lib/types";
 import { daysUntil } from "../lib/plan";
-import { IconGear, IconPlus } from "../ui/icons";
-import { tierColor, useT } from "../ui/context";
+import { nextExam, tip, todayItems } from "../lib/stats";
+import { BooksArt, Mascot } from "../ui/art";
+import { IconBook, IconChevron, IconClock, IconRepeat, IconTarget } from "../ui/icons";
+import { Ring } from "../ui/Ring";
+import { subjectColor, tierColor, useT } from "../ui/context";
 
 export function Home(props: {
+  name: string;
   items: SavedAnalysis[];
   quota: QuotaStatus | null;
   onNew: () => void;
-  onOpen: (id: string) => void;
-  onSettings: () => void;
+  onOpen: (id: string, tab?: "map" | "exam" | "plan" | "summary") => void;
+  onSeeAll: () => void;
 }) {
-  const { t } = useT();
+  const { t, lang } = useT();
   const { items, quota } = props;
+  const hour = new Date().getHours();
+  const greeting = hour < 15 ? t.greet_morning : t.greet_evening;
+  const display = props.name || t.student;
+
+  const today = todayItems(items);
+  const next = nextExam(items);
+  const nextToday = next ? today.filter((x) => x.analysisId === next.result.id) : [];
+  const nextDone = nextToday.filter((x) => x.done).length;
+  const advice = tip(items);
+
+  // Group today's tasks by subject.
+  const groups = items
+    .map((a, i) => {
+      const tasks = today.filter((x) => x.analysisId === a.result.id);
+      return { a, i, tasks, done: tasks.filter((x) => x.done).length, minutes: tasks.reduce((s, x) => s + x.task.minutes, 0) };
+    })
+    .filter((g) => g.tasks.length > 0);
 
   return (
-    <main className="screen stack-lg">
-      <header className="topbar">
-        <div className="brand">
-          <h1>{t.appName}</h1>
-          <span className="dot" />
+    <main className="screen wide stack-lg">
+      <header className="topbar" style={{ marginBottom: 0 }}>
+        <div className="greet">
+          <span className="avatar" aria-hidden>{display.trim().charAt(0).toUpperCase() || "✦"}</span>
+          <div>
+            <div className="hello">{greeting}</div>
+            <div className="who">{display}</div>
+          </div>
         </div>
-        <button className="icon-btn" onClick={props.onSettings} aria-label={t.settings}>
-          <IconGear />
-        </button>
+        {quota && <span className={quota.paid ? "pill brand" : "pill"}>{quota.paid ? t.premium : t.free_left(quota.remaining ?? 0)}</span>}
       </header>
 
-      <section className="hero">
-        <h2>{t.tagline}</h2>
-        {items.length === 0 && <p>{t.home_empty_body}</p>}
-        <div className="bars" aria-hidden>
-          {[0.35, 0.8, 0.5, 0.95, 0.3, 0.65, 0.2, 0.55].map((h, i) => (
-            <span key={i} className={h > 0.75 ? "hot" : ""} style={{ height: `${h * 100}%` }} />
-          ))}
-        </div>
-      </section>
+      <div className="home-grid">
+        <div className="stack-lg">
+          <section className="hero">
+            {next ? (
+              <>
+                <h2>{next.result.meta.subject}</h2>
+                <p>{t.days_left(daysUntil(next.examDate))} · {t.hero_tasks(nextDone, nextToday.length)}</p>
+                <div className="progress"><span style={{ width: `${nextToday.length ? (nextDone / nextToday.length) * 100 : 0}%` }} /></div>
+                <button className="btn light" onClick={() => props.onOpen(next.result.id, "plan")}>{t.continue_btn}</button>
+              </>
+            ) : (
+              <>
+                <h2>{t.hero_no_exam_title}</h2>
+                <p>{t.hero_no_exam_body}</p>
+                <div style={{ height: 14 }} />
+                <button className="btn light" onClick={props.onNew}>{t.start_btn}</button>
+              </>
+            )}
+            <BooksArt />
+          </section>
 
-      {quota && (
-        <div className="row between">
-          <span className={quota.paid ? "pill signal" : "pill"}>
-            {quota.paid ? t.premium : t.free_left(quota.remaining ?? 0)}
-          </span>
-        </div>
-      )}
-
-      {items.length > 0 && (
-        <section className="stack">
-          <h2 style={{ fontSize: 20 }}>{t.my_subjects}</h2>
-          {items.map((a) => {
-            const top = a.result.topics.slice(0, 8);
-            const left = daysUntil(a.examDate);
-            return (
-              <button key={a.result.id} className="card subject-card" onClick={() => props.onOpen(a.result.id)}>
-                <div className="stack" style={{ gap: 4 }}>
-                  <h3>{a.result.meta.subject}</h3>
-                  <span className="muted small">
-                    {a.result.meta.track}
-                    {a.examDate ? ` · ${t.days_left(left)}` : ""}
+          <section className="stack">
+            <div className="section-head">
+              <h2>{t.todays_plan}</h2>
+              {items.length > 0 && <button className="link-btn" onClick={props.onSeeAll}>{t.see_all}</button>}
+            </div>
+            {groups.length === 0 && (
+              <div className="card empty">
+                <Mascot mood="think" />
+                <p className="muted small">{items.length === 0 ? t.home_empty_body : t.no_tasks_today}</p>
+                {items.length === 0 && <button className="btn primary" onClick={props.onNew}>{t.start_btn}</button>}
+              </div>
+            )}
+            {groups.map((g) => {
+              const color = subjectColor(g.i);
+              const learn = g.tasks.some((x) => x.task.kind === "learn");
+              const mock = g.tasks.some((x) => x.task.kind === "mock");
+              return (
+                <button key={g.a.result.id} className="task-card" onClick={() => props.onOpen(g.a.result.id, "plan")}>
+                  <span className="ico" style={{ background: color }}>{mock ? <IconTarget /> : learn ? <IconBook /> : <IconRepeat />}</span>
+                  <span>
+                    <b>{g.a.result.meta.subject}</b>
+                    <span className="meta">
+                      <span className="row" style={{ gap: 4 }}><span style={{ width: 14, height: 14, display: "inline-flex" }}><IconClock /></span>{t.fmt_hm(g.minutes)}</span>
+                      <span>{t.tasks_count(g.tasks.length)}</span>
+                    </span>
                   </span>
-                </div>
-                <div className="mini-bars" aria-hidden>
-                  {top.map((tp) => (
-                    <span key={tp.id} style={{ height: `${tp.probability * 100}%`, background: tierColor(tp.probability) }} />
-                  ))}
-                </div>
-              </button>
-            );
-          })}
-        </section>
-      )}
+                  <Ring value={g.tasks.length ? g.done / g.tasks.length : 0} color={color} />
+                </button>
+              );
+            })}
+          </section>
+        </div>
 
-      {items.length === 0 && (
-        <section className="card stack">
-          <h3>{t.home_empty_title}</h3>
-          <ol className="muted small" style={{ margin: 0, paddingInlineStart: 20 }}>
-            <li>{t.files_help}</li>
-            <li>{t.analyze}</li>
-          </ol>
-        </section>
-      )}
+        <div className="stack-lg">
+          {advice && (
+            <button className="card tip" onClick={() => props.onOpen(advice.analysisId, "map")}>
+              <Mascot />
+              <span>
+                <b>{t.ai_tip}</b>
+                <span className="muted small" style={{ display: "block" }}>
+                  {advice.topic ? t.tip_text(advice.subject, advice.topic, Math.round(advice.probability * 100)) : t.tip_generic}
+                </span>
+              </span>
+            </button>
+          )}
 
-      <button className="btn primary block fab" onClick={props.onNew}>
-        <IconPlus /> {t.new_analysis}
-      </button>
+          {items.length > 0 && (
+            <section className="stack">
+              <div className="section-head">
+                <h2>{t.my_subjects}</h2>
+                <span className="muted small">{t.subjects_count(items.length)}</span>
+              </div>
+              {items.map((a) => {
+                const top = a.result.topics.slice(0, 8);
+                return (
+                  <button key={a.result.id} className="card subject-card" onClick={() => props.onOpen(a.result.id)}>
+                    <div className="stack" style={{ gap: 2 }}>
+                      <h3>{a.result.meta.subject}</h3>
+                      <span className="muted small">
+                        {a.result.meta.track}
+                        {a.examDate ? ` · ${t.days_left(daysUntil(a.examDate))}` : ""}
+                      </span>
+                    </div>
+                    <div className="row" style={{ gap: 8 }}>
+                      <div className="mini-bars" aria-hidden>
+                        {top.map((tp) => <span key={tp.id} style={{ height: `${tp.probability * 100}%`, background: tierColor(tp.probability) }} />)}
+                      </div>
+                      <span style={{ width: 18, height: 18, display: "inline-flex", color: "var(--muted)" }}><IconChevron rtl={lang === "ar"} /></span>
+                    </div>
+                  </button>
+                );
+              })}
+            </section>
+          )}
+        </div>
+      </div>
     </main>
   );
 }

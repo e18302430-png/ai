@@ -1,11 +1,10 @@
 import { useEffect, useState } from "react";
 import { getDeviceId } from "../lib/store";
 import type { Settings as S } from "../lib/store";
-import { IconBack } from "../ui/icons";
 import { useT } from "../ui/context";
 
-export function Settings(props: { settings: S; onChange: (s: S) => void; onBack: () => void; onDeleteAll: () => Promise<void> }) {
-  const { t, lang } = useT();
+export function Settings(props: { settings: S; onChange: (s: S) => void; onDeleteAll: () => Promise<void> }) {
+  const { t } = useT();
   const [msg, setMsg] = useState<string | null>(null);
   const [deviceId, setDeviceId] = useState("");
   useEffect(() => {
@@ -15,14 +14,14 @@ export function Settings(props: { settings: S; onChange: (s: S) => void; onBack:
   return (
     <main className="screen stack-lg">
       <header className="topbar">
-        <button className="icon-btn" onClick={props.onBack} aria-label={t.back}>
-          <IconBack rtl={lang === "ar"} />
-        </button>
-        <h2 style={{ fontSize: 20 }}>{t.settings}</h2>
-        <span style={{ width: 44 }} />
+        <h2 style={{ fontSize: 24 }}>{t.nav_profile}</h2>
       </header>
 
       <section className="card stack">
+        <label className="field">
+          <span>{t.your_name}</span>
+          <input className="input" value={s.name} maxLength={40} onChange={(e) => props.onChange({ ...s, name: e.target.value })} />
+        </label>
         <div className="field">
           <span>{t.language}</span>
           <div className="seg" role="group">

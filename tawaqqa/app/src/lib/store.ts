@@ -7,7 +7,11 @@ const K = { device: "device_id", settings: "settings", index: "analyses_index", 
 export interface Settings {
   lang: Lang;
   theme: "system" | "light" | "dark";
+  name: string;
+  onboarded: boolean;
 }
+
+export const DEFAULT_SETTINGS: Settings = { lang: "ar", theme: "system", name: "", onboarded: false };
 
 async function get<T>(key: string, fallback: T): Promise<T> {
   try {
@@ -29,8 +33,7 @@ export async function getDeviceId(): Promise<string> {
   return id;
 }
 
-export const getSettings = () =>
-  get<Settings>(K.settings, { lang: "ar", theme: "system" });
+export const getSettings = async () => ({ ...DEFAULT_SETTINGS, ...(await get<Partial<Settings>>(K.settings, {})) });
 export const saveSettings = (s: Settings) => set(K.settings, s);
 
 export async function listAnalyses(): Promise<SavedAnalysis[]> {
