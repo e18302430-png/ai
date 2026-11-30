@@ -9,7 +9,8 @@ import type { UploadedFile } from "./engine.js";
  * per user in Postgres, uploads are read from the private "uploads" bucket.
  * The service-role key never leaves the server.
  */
-const URL = process.env.SUPABASE_URL;
+// Accept the project URL however it was pasted (".../rest/v1/", trailing slashes) → "https://<ref>.supabase.co".
+const URL = process.env.SUPABASE_URL?.trim().replace(/\/+(rest|auth|storage)\/v1.*$/i, "").replace(/\/+$/, "") || undefined;
 const SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
 export const cloudMode = !!(URL && SERVICE_KEY);
 

@@ -4,7 +4,9 @@ import { createClient, type SupabaseClient, type Session } from "@supabase/supab
  * Cloud mode (production): Supabase Auth (Google) + Postgres + Storage.
  * Local mode (no env vars): everything stays on the device — used for demos and tests.
  */
-const url = import.meta.env.VITE_SUPABASE_URL as string | undefined;
+/** Accept the project URL however it was pasted (".../rest/v1/", trailing slashes, spaces) → "https://<ref>.supabase.co". */
+export const cleanSupabaseUrl = (u?: string) => u?.trim().replace(/\/+(rest|auth|storage)\/v1.*$/i, "").replace(/\/+$/, "") || undefined;
+const url = cleanSupabaseUrl(import.meta.env.VITE_SUPABASE_URL as string | undefined);
 const anon = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined;
 
 export const supabase: SupabaseClient | null = url && anon ? createClient(url, anon, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: "pkce" } }) : null;
