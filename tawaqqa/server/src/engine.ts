@@ -156,8 +156,9 @@ async function callStructured<T>(args: {
   }
 }
 
-export async function analyze(files: UploadedFile[], meta: AnalyzeMeta, signal?: AbortSignal): Promise<AnalysisResult> {
-  const mock = isMockMode();
+export async function analyze(files: UploadedFile[], meta: AnalyzeMeta, signal?: AbortSignal, opts: { demo?: boolean } = {}): Promise<AnalysisResult> {
+  // demo: the first-login sample subject — canned data, never an AI call.
+  const mock = opts.demo || isMockMode();
 
   // ---- Step 1: read the material ----
   let extraction: Extraction;
@@ -245,7 +246,7 @@ export async function analyze(files: UploadedFile[], meta: AnalyzeMeta, signal?:
     log("generate", res.usage);
   }
   generation = sanitizeGeneration(generation, new Set(extraction.topics.map((t) => t.id)));
-  {
+  if (!mock) {
     // Mock exam answer keys: a wrong key is worse than no key — unverified MCQs become written questions.
     const qs = generation.mock_exam.questions;
     const keep = await verifyMcqKeys(qs.map((q) => ({ stem: q.prompt, options: q.options, correct: q.correct_option })), JSON.stringify(extraction.topics.map((t) => ({ name: t.name, key_points: t.key_points }))));

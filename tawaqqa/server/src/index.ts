@@ -126,6 +126,20 @@ app.get("/api/health", (_req, res) => {
   });
 });
 
+/** First-login sample subject (canned demo data — no AI call, no quota). */
+app.get("/api/sample", async (req, res, next) => {
+  try {
+    if (!guard.allow(`sample:${ipOf(req)}`, 30)) return res.status(429).json({ error: "rate_limited" });
+    const lang = req.query.lang === "en" ? "en" : "ar";
+    const level = req.query.level === "university" ? "university" : "thanaweya";
+    const meta = AnalyzeMeta.parse({ subject: lang === "ar" ? "فيزياء — مادة تجريبية" : "Physics — sample subject", level, track: "", lang, files: [{ kind: "past_exam", label: "2024" }] });
+    const r = await analyze([], meta, undefined, { demo: true });
+    res.json({ result: { ...r, id: `sample-${r.id}`, course_title: lang === "ar" ? "🎓 مادة تجريبية: فيزياء" : "🎓 Sample subject: Physics" } });
+  } catch (e) {
+    next(e);
+  }
+});
+
 app.get("/api/quota", async (req, res, next) => {
   try {
     const who = await identify(req, res);

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { App as CapApp } from "@capacitor/app";
 import { dict } from "./lib/i18n";
-import { analyze, ApiError, getQuota, health, sendWelcome, type AnalyzeInput } from "./lib/api";
+import { analyze, ApiError, fetchSample, getQuota, health, sendWelcome, type AnalyzeInput } from "./lib/api";
 import * as store from "./lib/store";
 import { cloud, consumeEmailLink, loadProfile, signOut, supabase, updateProfile, type Profile } from "./lib/supabase";
 import type { Lang, QuotaStatus, SavedAnalysis } from "./lib/types";
@@ -64,7 +64,18 @@ export default function App() {
 
   const refreshSchedule = useCallback(async () => setSched({ lectures: await listLectures(), exams: await listExams() }), []);
   const refreshData = useCallback(async () => {
-    setItems(await store.listAnalyses());
+    let list = await store.listAnalyses();
+    // First login: a ready sample subject to explore (canned data — no AI call, no quota).
+    if (list.length === 0 && !store.sampleDismissed()) {
+      const place = decodePlace((await loadProfile().catch(() => null))?.track);
+      const r = await fetchSample(place?.kind === "uni" ? "university" : "thanaweya", (await store.getSettings()).lang);
+      if (r) {
+        const sample = { result: r, mastery: {}, done: {}, examDate: "", srs: {}, extras: {} };
+        store.putSample(sample);
+        list = [sample];
+      }
+    }
+    setItems(list);
     getQuota().then(setQuota);
     refreshSchedule();
   }, [refreshSchedule]);
@@ -347,8 +358,9 @@ export default function App() {
           item={item}
           initialTab={route.tab}
           demo={demo}
-          paid={!quota || quota.paid}
+          paid={store.isSample(item.result.id) || !quota || quota.paid}
           onUpgrade={upgrade}
+          onNew={openNew}
           onBack={goHome}
           onChange={updateItem}
           onDelete={async () => {
