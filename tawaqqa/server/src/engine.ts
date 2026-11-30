@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { BLIND_SYSTEM, BOOK_SYSTEM, EXTRACT_SYSTEM, GENERATE_SYSTEM, GRADE_SYSTEM, LECTURE_SYSTEM, QBANK_SYSTEM, SCAN_SYSTEM, TUTOR_SYSTEM, extractUserText, generateUserText } from "./prompts.js";
 import { baseLang, langDirective, resolveMode, type Mode } from "./langmode.js";
 import { timestamped, type Transcript } from "./stt.js";
+import { geminiChat, geminiConfigured, geminiStructured, GeminiError, type GPart, type GTask } from "./ai-gemini.js";
 import { facultyStyle } from "./faculty.js";
 import { confidenceFor, rankTopics } from "./scoring.js";
 import {
@@ -44,7 +45,21 @@ let client: Anthropic | null = null;
 const getClient = () => (client ??= new Anthropic());
 
 export const isMockMode = () =>
-  process.env.MOCK_AI === "1" || (!process.env.ANTHROPIC_API_KEY && !process.env.ANTHROPIC_AUTH_TOKEN);
+  process.env.MOCK_AI === "1" || (!geminiConfigured() && !process.env.ANTHROPIC_API_KEY && !process.env.ANTHROPIC_AUTH_TOKEN);
+
+/** Which AI is answering: Gemini when GEMINI_API_KEY is set (primary), else Claude. */
+export const aiProvider = (): "gemini" | "claude" | "demo" => (isMockMode() ? "demo" : geminiConfigured() ? "gemini" : "claude");
+
+/** Our content blocks (built for Claude) → provider-neutral parts for Gemini. */
+function blocksToParts(blocks: Anthropic.Beta.BetaContentBlockParam[], extra: UploadedFile[] = []): GPart[] {
+  const out: GPart[] = [];
+  for (const b of blocks) {
+    if (b.type === "text") out.push({ text: b.text });
+    else if ((b.type === "document" || b.type === "image") && b.source.type === "base64")
+      out.push({ file: { buffer: Buffer.from(b.source.data, "base64"), mimetype: b.source.media_type, originalname: b.type === "document" ? (b.title ?? "file.pdf") : "image" } });
+  }
+  return [...extra.map((file) => ({ file })), ...out];
+}
 
 /** Turn uploads into Claude content blocks (PDF → document, image → image, text → text). */
 export function toContentBlocks(
@@ -88,7 +103,20 @@ async function callStructured<T>(args: {
   effort: "low" | "medium" | "high";
   maxTokens: number;
   signal?: AbortSignal;
+  /** Gemini model tier for this step (smart = analysis/grading, fast = generation/lectures/scans, chat = checks). */
+  task?: GTask;
+  /** Raw files only Gemini can read directly (lecture audio). */
+  rawFiles?: UploadedFile[];
 }): Promise<{ data: T; usage: Anthropic.Beta.BetaUsage }> {
+  if (geminiConfigured()) {
+    try {
+      const r = await geminiStructured({ task: args.task ?? (args.model === MODEL_EXTRACT ? "smart" : "fast"), system: args.system, parts: blocksToParts(args.content, args.rawFiles), schema: args.schema, jsonSchema: args.jsonSchema, effort: args.effort, maxTokens: args.maxTokens, signal: args.signal });
+      return { data: r.data, usage: { input_tokens: r.usage.input, output_tokens: r.usage.output + r.usage.thinking, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 } as Anthropic.Beta.BetaUsage };
+    } catch (e) {
+      if (e instanceof GeminiError) throw new AnalysisError(e.code, e.message);
+      throw e;
+    }
+  }
   const withFallback = SUPPORTS_FALLBACKS.test(args.model);
   let message: Anthropic.Beta.BetaMessage;
   try {
@@ -298,6 +326,7 @@ export async function scanNotes(files: UploadedFile[], lang: Mode, signal?: Abor
   content.push({ type: "text", text: `Write the "unclear" notes in ${lang === "en" ? "English" : "Arabic"}. Produce the clean document.` });
   const res = await callStructured({
     model: MODEL_EXTRACT,
+    task: "fast",
     system: SCAN_SYSTEM,
     content,
     schema: ScanResult,
@@ -324,6 +353,15 @@ export async function tutorAnswer(
     return lang === "ar"
       ? `(عرض تجريبي) سؤال حلو! من ملزمتك: «${question.slice(0, 60)}» مرتبط بقانون أوم V = I × R. يعني لو المقاومة 10 أوم والتيار 2 أمبير، يبقى فرق الجهد 20 فولت. تحب أديك سؤال زي بتاع الامتحان؟`
       : `(demo) Great question! From your material: "${question.slice(0, 60)}" relates to Ohm's law V = I × R. With 10 Ω and 2 A, V = 20 V. Want an exam-style question?`;
+  }
+  if (geminiConfigured()) {
+    try {
+      const r = await geminiChat({ system: `${TUTOR_SYSTEM}\n\n<course_material>\n${context}\n</course_material>\n${langDirective(mode, "chat")}`, history, question });
+      return r.text || (lang === "ar" ? "مقدرتش أجاوب دلوقتي، جرّب تسأل بطريقة تانية." : "I couldn't answer that — try rephrasing.");
+    } catch (e) {
+      if (e instanceof GeminiError) throw new AnalysisError(e.code, e.message);
+      throw e;
+    }
   }
   const withFallback = SUPPORTS_FALLBACKS.test(MODEL_TUTOR);
   // Mid-conversation turns must alternate; the first must be from the user.
@@ -398,7 +436,7 @@ export async function summarizeBook(files: UploadedFile[], lang: Mode, topicName
   if (isMockMode()) return mockBook(baseLang(lang), topicNames);
   const content = fileBlocks(files, "Book part");
   content.push({ type: "text", text: `${langDirective(lang, "notes")}${topicNames.length ? `\nThe student's prediction map topics (most likely first): ${topicNames.slice(0, 30).join(" | ")}` : ""}\nProduce the study guide.` });
-  const res = await callStructured({ model: MODEL_EXTRACT, system: BOOK_SYSTEM, content, schema: BookSummary, jsonSchema: toOutputSchema(BookSummary), effort: "medium", maxTokens: 48000 });
+  const res = await callStructured({ model: MODEL_EXTRACT, task: "fast", system: BOOK_SYSTEM, content, schema: BookSummary, jsonSchema: toOutputSchema(BookSummary), effort: "medium", maxTokens: 48000 });
   log("book", res.usage);
   return res.data;
 }
@@ -415,7 +453,7 @@ export async function gradeAnswer(args: { files: UploadedFile[]; question: strin
 
 /** «استوديو المحاضرة»: a recording transcript and/or lecture files (PDF, photos) → full study pack. */
 export async function lectureNotes(
-  src: { transcript?: Transcript; files?: UploadedFile[] },
+  src: { transcript?: Transcript; files?: UploadedFile[]; audio?: UploadedFile },
   args: { subject: string; level: string; track: string; lang: Mode },
 ): Promise<LectureNotes> {
   if (isMockMode()) return mockLecture(baseLang(args.lang), src.transcript);
@@ -423,10 +461,12 @@ export async function lectureNotes(
   const style = facultyStyle(args.level, args.track);
   content.push({
     type: "text",
-    text: `Subject: ${args.subject || "not given"}\nLevel/faculty: ${args.level} — ${args.track || "not given"}\nHow this field is examined (for quiz & likely questions): ${style.instructions}\n${langDirective(args.lang, "notes")}${src.transcript ? `\n\n<transcript>\n${timestamped(src.transcript)}\n</transcript>` : ""}\n\nBuild the study pack for this lecture.`,
+    text: `Subject: ${args.subject || "not given"}\nLevel/faculty: ${args.level} — ${args.track || "not given"}\nHow this field is examined (for quiz & likely questions): ${style.instructions}\n${langDirective(args.lang, "notes")}${src.transcript ? `\n\n<transcript>\n${timestamped(src.transcript)}\n</transcript>` : ""}${src.audio ? "\n\nThe attached audio is the RECORDED LECTURE itself: listen to all of it (speech, tone, repetition, pauses). Use mm:ss timestamps from the recording for emphasis and sections." : ""}\n\nBuild the study pack for this lecture.`,
   });
   const res = await callStructured({
     model: MODEL_EXTRACT,
+    task: "fast",
+    rawFiles: src.audio ? [src.audio] : undefined,
     system: LECTURE_SYSTEM,
     content,
     schema: LectureNotes,
@@ -455,6 +495,7 @@ export async function verifyMcqKeys(items: { stem: string; options: string[]; co
     const listing = mcq.map(({ q, i }) => `#${i}\n${q.stem}\n${q.options.map((o, k) => `  ${k}) ${o}`).join("\n")}`).join("\n\n");
     const res = await callStructured({
       model: MODEL_GENERATE,
+      task: "chat",
       system: BLIND_SYSTEM,
       content: [{ type: "text", text: `${context ? `<course_material>\n${context.slice(0, 15000)}\n</course_material>\n\n` : ""}Answer each question; use its # number as n.\n\n${listing}` }],
       schema: BlindAnswers,

@@ -348,10 +348,10 @@ function SetupStatus() {
   if (!s) return null;
   const rows: { k: keyof Services; label: string; need: string; free: string }[] = [
     { k: "supabase", label: tr("قاعدة البيانات والدخول (Supabase)", "Database & login (Supabase)"), need: "SUPABASE_URL + SUPABASE_SERVICE_ROLE_KEY", free: tr("مجاني", "Free") },
-    { k: "claude", label: tr("الذكاء الاصطناعي (Claude)", "AI (Claude)"), need: "ANTHROPIC_API_KEY", free: tr("بالاستخدام — رصيد صغير يكفي البداية", "Pay per use") },
+    { k: "claude", label: tr("الذكاء الاصطناعي (Gemini)", "AI (Gemini)"), need: "GEMINI_API_KEY", free: tr("من Google AI Studio — فعّل الدفع قبل الطلاب الحقيقيين", "From Google AI Studio") },
     { k: "email", label: tr("الإيميلات (Resend)", "Emails (Resend)"), need: "RESEND_API_KEY", free: tr("مجاني لحد 3000 إيميل/شهر", "Free tier") },
     { k: "cron", label: tr("التذكيرات المجدولة", "Scheduled reminders"), need: "CRON_SECRET", free: tr("مجاني", "Free") },
-    { k: "stt", label: tr("تحويل صوت المحاضرة لنص (Groq)", "Lecture speech-to-text (Groq)"), need: "STT_PROVIDER=groq + STT_API_KEY", free: tr("فيه باقة مجانية", "Free tier") },
+    { k: "stt", label: tr("تحويل الصوت لنص (اختياري — Gemini بيسمع التسجيل لوحده)", "Speech-to-text (optional with Gemini)"), need: "STT_PROVIDER=groq + STT_API_KEY", free: tr("مش لازم مع Gemini", "Not needed with Gemini") },
     { k: "voice", label: tr("الصوت البشري للبودكاست (Azure)", "Human-voice podcast (Azure)"), need: "AZURE_SPEECH_KEY + AZURE_SPEECH_REGION", free: tr("مجاني لحد 500 ألف حرف/شهر", "Free tier") },
   ];
   const done = rows.filter((r) => s[r.k]).length;

@@ -136,6 +136,8 @@ export interface LectureNotes {
   unclear: string[];
 }
 export interface LectureResult {
+  /** "audio" when Gemini listened to the recording directly (no transcript returned). */
+  source?: "audio" | "doc";
   /** Absent when the lecture came from a PDF/photos instead of a recording. */
   transcript?: { text: string; language: string; duration: number; segments: { start: number; end: number; text: string }[] };
   notes: LectureNotes;

@@ -1,0 +1,215 @@
+/**
+ * Google Gemini provider (docs/experts/24-gemini-migration.md).
+ * Gemini is the primary AI when GEMINI_API_KEY is set; Claude stays as a fallback.
+ *
+ * Models are env-overridable because names move fast:
+ *   GEMINI_MODEL_SMART  (analysis, grading)            default gemini-4-neon (paid) / gemini-4-hydrogen (free tier)
+ *   GEMINI_MODEL_FAST   (generation, lectures, scans)  default gemini-4-hydrogen
+ *   GEMINI_MODEL_CHAT   (tutor, answer-key checks)     default gemini-3.8-flash
+ * If a configured model is rejected (404), the call is retried once on GEMINI_MODEL_FALLBACK
+ * (default gemini-flash-latest) so a renamed model never takes the platform down.
+ */
+import { GoogleGenAI, ApiError, FinishReason, FileState, ThinkingLevel, createPartFromBase64, createPartFromUri, type Content, type GenerateContentConfig, type GenerateContentResponse, type Part } from "@google/genai";
+
+export type GTask = "smart" | "fast" | "chat";
+export type GEffort = "low" | "medium" | "high";
+export interface GFile {
+  buffer: Buffer;
+  mimetype: string;
+  originalname: string;
+}
+/** A provider-neutral content piece: text, or a file (PDF / image / audio / text). */
+export type GPart = { text: string } | { file: GFile };
+
+export class GeminiError extends Error {
+  constructor(
+    public code: "refused" | "unreadable" | "upstream" | "rate_limited" | "bad_output" | "aborted",
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+export const geminiConfigured = () => !!process.env.GEMINI_API_KEY;
+
+let client: GoogleGenAI | null = null;
+const ai = () => (client ??= new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY!, httpOptions: { timeout: 270_000 } }));
+
+const free = () => process.env.GEMINI_TIER === "free";
+export function geminiModel(task: GTask): string {
+  if (task === "smart") return process.env.GEMINI_MODEL_SMART || (free() ? "gemini-4-hydrogen" : "gemini-4-neon");
+  if (task === "fast") return process.env.GEMINI_MODEL_FAST || "gemini-4-hydrogen";
+  return process.env.GEMINI_MODEL_CHAT || "gemini-3.8-flash";
+}
+const FALLBACK = () => process.env.GEMINI_MODEL_FALLBACK || "gemini-flash-latest";
+const LEVEL: Record<GEffort, ThinkingLevel> = { low: ThinkingLevel.LOW, medium: ThinkingLevel.MEDIUM, high: ThinkingLevel.HIGH };
+
+/* ---------- files → parts ---------- */
+const INLINE_MAX = Number(process.env.GEMINI_INLINE_MAX_MB || 18) * 1024 * 1024;
+const IMAGE = /^image\/(jpeg|png|webp|heic|heif)$/;
+const AUDIO: Record<string, string> = {
+  "audio/webm": "audio/webm", "video/webm": "video/webm",
+  "audio/mp4": "audio/mp4", "audio/m4a": "audio/mp4", "audio/x-m4a": "audio/mp4", "video/mp4": "video/mp4",
+  "audio/mpeg": "audio/mp3", "audio/mp3": "audio/mp3", "audio/aac": "audio/aac",
+  "audio/ogg": "audio/ogg", "audio/opus": "audio/ogg",
+  "audio/wav": "audio/wav", "audio/x-wav": "audio/wav", "audio/wave": "audio/wav",
+  "audio/flac": "audio/flac", "audio/3gpp": "video/3gpp",
+};
+export const geminiAudioMime = (m: string) => AUDIO[m.split(";")[0]];
+
+async function uploadFile(f: GFile, mimeType: string, signal?: AbortSignal) {
+  let file = await ai().files.upload({ file: new Blob([new Uint8Array(f.buffer)], { type: mimeType }), config: { mimeType, displayName: f.originalname.slice(0, 60), abortSignal: signal } });
+  for (let i = 0; file.state === FileState.PROCESSING && i < 60; i++) {
+    await new Promise((r) => setTimeout(r, 2000));
+    file = await ai().files.get({ name: file.name! });
+  }
+  if (file.state !== FileState.ACTIVE) throw new GeminiError("unreadable", "The file could not be processed");
+  return file;
+}
+
+async function toParts(parts: GPart[], signal?: AbortSignal): Promise<{ parts: Part[]; uploaded: string[] }> {
+  const out: Part[] = [];
+  const uploaded: string[] = [];
+  for (const p of parts) {
+    if ("text" in p) {
+      out.push({ text: p.text });
+      continue;
+    }
+    const f = p.file;
+    const mime = f.mimetype.split(";")[0];
+    if (mime.startsWith("text/")) {
+      out.push({ text: f.buffer.toString("utf8").slice(0, 200_000) });
+      continue;
+    }
+    const gm = mime === "application/pdf" || IMAGE.test(mime) ? mime : geminiAudioMime(mime);
+    if (!gm) continue;
+    if (f.buffer.length <= INLINE_MAX) out.push(createPartFromBase64(f.buffer.toString("base64"), gm));
+    else {
+      const file = await uploadFile(f, gm, signal);
+      uploaded.push(file.name!);
+      out.push(createPartFromUri(file.uri!, file.mimeType!));
+    }
+  }
+  return { parts: out, uploaded };
+}
+
+/* ---------- zod JSON Schema → Gemini responseJsonSchema ---------- */
+export function toGeminiSchema(node: unknown): unknown {
+  if (Array.isArray(node)) return node.map(toGeminiSchema);
+  if (!node || typeof node !== "object") return node;
+  const rest: Record<string, unknown> = { ...(node as Record<string, unknown>) };
+  for (const k of ["$schema", "$id", "default", "additionalProperties"]) delete rest[k];
+  for (const k of ["minimum", "maximum"]) if (typeof rest[k] === "number" && Math.abs(rest[k] as number) > 1e15) delete rest[k];
+  if (Array.isArray(rest.anyOf) && rest.anyOf.length === 2) {
+    const [a, b] = rest.anyOf as Record<string, unknown>[];
+    const nonNull = a?.type === "null" ? b : b?.type === "null" ? a : undefined;
+    if (nonNull && typeof nonNull.type === "string") {
+      delete rest.anyOf;
+      const merged = toGeminiSchema({ ...nonNull, ...rest }) as Record<string, unknown>;
+      return { ...merged, type: [nonNull.type, "null"] };
+    }
+  }
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(rest))
+    out[k] = k === "properties" && v && typeof v === "object" ? Object.fromEntries(Object.entries(v).map(([n, s]) => [n, toGeminiSchema(s)])) : toGeminiSchema(v);
+  return out;
+}
+
+/* ---------- errors ---------- */
+function mapError(err: unknown, signal?: AbortSignal): never {
+  if (signal?.aborted || (err as Error)?.name === "AbortError") throw new GeminiError("aborted", "Cancelled");
+  if (err instanceof GeminiError) throw err;
+  if (err instanceof ApiError) {
+    if (err.status === 429) throw new GeminiError("rate_limited", "AI is busy, retry shortly");
+    if (err.status === 400 || err.status === 413) {
+      console.error("Gemini bad request", err.message);
+      throw new GeminiError("unreadable", "The files could not be processed");
+    }
+    console.error("Gemini error", err.status, err.message);
+    throw new GeminiError("upstream", `AI error ${err.status}`);
+  }
+  throw err;
+}
+const REFUSALS = new Set<string>([FinishReason.SAFETY, FinishReason.PROHIBITED_CONTENT, FinishReason.BLOCKLIST, FinishReason.SPII, FinishReason.RECITATION]);
+function textOf(res: GenerateContentResponse): string {
+  if (res.promptFeedback?.blockReason) throw new GeminiError("refused", "The material could not be analysed");
+  const reason = res.candidates?.[0]?.finishReason;
+  if (reason && REFUSALS.has(reason)) throw new GeminiError("refused", "The material could not be analysed");
+  if (reason === FinishReason.MAX_TOKENS) throw new GeminiError("bad_output", "Output too long; upload fewer files");
+  return res.text ?? "";
+}
+export interface GUsage {
+  input: number;
+  output: number;
+  thinking: number;
+}
+const usageOf = (r: GenerateContentResponse): GUsage => ({ input: r.usageMetadata?.promptTokenCount ?? 0, output: r.usageMetadata?.candidatesTokenCount ?? 0, thinking: r.usageMetadata?.thoughtsTokenCount ?? 0 });
+
+const notFound = (e: unknown) => e instanceof ApiError && (e.status === 404 || (e.status === 400 && /model/i.test(e.message) && /not (found|supported)/i.test(e.message)));
+
+async function generate(model: string, contents: Content[], config: GenerateContentConfig) {
+  try {
+    return await ai().models.generateContent({ model, contents, config });
+  } catch (e) {
+    if (!notFound(e) || model === FALLBACK()) throw e;
+    console.error(`Gemini model ${model} unavailable; using ${FALLBACK()}`);
+    return ai().models.generateContent({ model: FALLBACK(), contents, config });
+  }
+}
+
+/* ---------- structured JSON call ---------- */
+export async function geminiStructured<T>(a: {
+  task: GTask;
+  system: string;
+  parts: GPart[];
+  schema: { parse: (v: unknown) => T };
+  jsonSchema: Record<string, unknown>;
+  effort: GEffort;
+  maxTokens: number;
+  signal?: AbortSignal;
+}): Promise<{ data: T; usage: GUsage }> {
+  let uploaded: string[] = [];
+  try {
+    const built = await toParts(a.parts, a.signal);
+    uploaded = built.uploaded;
+    const schema = toGeminiSchema(a.jsonSchema);
+    const base: GenerateContentConfig = {
+      systemInstruction: a.system,
+      maxOutputTokens: Math.min(a.maxTokens + 8000, 65_536),
+      thinkingConfig: { thinkingLevel: LEVEL[a.effort] },
+      abortSignal: a.signal,
+    };
+    const contents: Content[] = [{ role: "user", parts: built.parts }];
+    let res: GenerateContentResponse;
+    try {
+      res = await generate(geminiModel(a.task), contents, { ...base, responseMimeType: "application/json", responseJsonSchema: schema });
+    } catch (err) {
+      // Very large schemas can be rejected as too complex → retry once in plain JSON mode.
+      if (!(err instanceof ApiError && err.status === 400 && /schema/i.test(err.message))) throw err;
+      res = await generate(geminiModel(a.task), contents, { ...base, responseMimeType: "application/json", systemInstruction: `${a.system}\n\nReturn ONLY JSON matching this JSON Schema:\n${JSON.stringify(schema)}` });
+    }
+    const text = textOf(res);
+    try {
+      return { data: a.schema.parse(JSON.parse(text)), usage: usageOf(res) };
+    } catch {
+      throw new GeminiError("bad_output", "AI returned malformed data");
+    }
+  } catch (err) {
+    return mapError(err, a.signal);
+  } finally {
+    // Student files never outlive the request (the Files API would keep them 48 h).
+    for (const name of uploaded) ai().files.delete({ name }).catch(() => {});
+  }
+}
+
+/* ---------- tutor chat ---------- */
+export async function geminiChat(a: { system: string; history: { role: "user" | "assistant"; content: string }[]; question: string }): Promise<{ text: string; usage: GUsage }> {
+  const turns = a.history.filter((h, i) => !(i === 0 && h.role === "assistant")).slice(-10);
+  const contents: Content[] = [...turns.map((t) => ({ role: t.role === "assistant" ? "model" : "user", parts: [{ text: t.content }] })), { role: "user", parts: [{ text: a.question }] }];
+  try {
+    const res = await generate(geminiModel("chat"), contents, { systemInstruction: a.system, thinkingConfig: { thinkingLevel: ThinkingLevel.LOW }, maxOutputTokens: 6000, httpOptions: { timeout: 60_000 } });
+    return { text: textOf(res).trim(), usage: usageOf(res) };
+  } catch (err) {
+    return mapError(err);
+  }
+}

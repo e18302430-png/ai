@@ -5,7 +5,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { z } from "zod";
 import { AnalyzeMeta, Generation } from "./schemas.js";
-import { analyze, gradeAnswer, generateQBank, lectureNotes, scanNotes, summarizeBook, tutorAnswer, AnalysisError, isMockMode, type UploadedFile } from "./engine.js";
+import { aiProvider, analyze, gradeAnswer, generateQBank, lectureNotes, scanNotes, summarizeBook, tutorAnswer, AnalysisError, isMockMode, type UploadedFile } from "./engine.js";
+import { geminiAudioMime, geminiConfigured, geminiModel } from "./ai-gemini.js";
 import { mockTranscript, sttConfigured, transcribe, SttError, type Transcript } from "./stt.js";
 import type { Mode } from "./langmode.js";
 import { podcastChars, podcastKey, synthesize, ttsConfigured } from "./tts.js";
@@ -104,6 +105,8 @@ app.get("/api/health", (_req, res) => {
     services: {
       supabase: cloud.cloudMode,
       claude: !isMockMode(),
+      ai: aiProvider(),
+      ai_models: geminiConfigured() ? { smart: geminiModel("smart"), fast: geminiModel("fast"), chat: geminiModel("chat") } : undefined,
       email: !!process.env.RESEND_API_KEY,
       cron: !!process.env.CRON_SECRET,
       stt: sttConfigured(),
@@ -470,7 +473,10 @@ const LectureMeta = z.object({
 });
 async function lectureFlow(res: express.Response, who: Who, audio: UploadedFile, meta: z.infer<typeof LectureMeta>) {
   if (!guard.allow(`audio:${who.id}`, 12)) return res.status(429).json({ error: "rate_limited" });
-  if (!sttConfigured() && !isMockMode()) return res.status(503).json({ error: "stt_unconfigured" });
+  // Gemini listens to the recording itself (no speech-to-text step); otherwise use the STT provider.
+  const direct = geminiConfigured() && !!geminiAudioMime(audio.mimetype);
+  if (!direct && !sttConfigured() && !isMockMode()) return res.status(503).json({ error: "stt_unconfigured" });
+  if (direct) return runCharged(res, who, "audio", async () => ({ notes: await lectureNotes({ audio }, meta), source: "audio" }));
   await runCharged(res, who, "audio", async () => {
     let transcript: Transcript;
     try {

@@ -287,7 +287,7 @@ export function LectureView({ r, onUse }: { r: LectureResult; onUse?: () => void
     <article className="card stack lecture-view">
       <div className="row between wrap">
         <h3 style={{ fontSize: 18 }}>{n.title}</h3>
-        {r.transcript ? <span className="pill" dir="ltr">⏱ {clock(r.transcript.duration)}</span> : <span className="pill">📄 PDF</span>}
+        {r.transcript ? <span className="pill" dir="ltr">⏱ {clock(r.transcript.duration)}</span> : r.source === "audio" ? <span className="pill">🎙️ {tr("تسجيل", "Recording")}</span> : <span className="pill">📄 PDF</span>}
       </div>
       {n.tldr?.length ? (
         <div className="tldr">
