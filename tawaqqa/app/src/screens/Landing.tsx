@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { perDay } from "../lib/paywall";
 import { cloud } from "../lib/supabase";
 import { GoogleButton } from "../ui/GoogleButton";
 import { EmailLogin } from "../ui/EmailLogin";
@@ -273,10 +274,10 @@ export function Landing({ onLang, onLocalStart }: { onLang: (l: Lang) => void; o
           <p className="lp-sub">{tr("جرّب ببلاش الأول. ولما تقتنع، اشترك.", "Try it free first. Subscribe when you're convinced.")}</p>
           <div className="lp-pricing">
             <div className="lp-plan paid">
-              <span className="lp-badge">{tr("الأكثر اختيارًا", "Most chosen")}</span>
+              <span className="lp-badge">{tr("كل المواد في اشتراك واحد", "Every subject, one plan")}</span>
               <b className="lp-plan-name">{tr("الترم كله", "Whole term")}</b>
               <div className="lp-price"><span dir="ltr">{PLAN.egp}</span><small>{tr("جنيه — مرة واحدة", "EGP — once")}</small></div>
-              <span className="lp-sub-note">{tr("يعني أقل من 2 جنيه في اليوم", "Less than 2 EGP a day")}</span>
+              <span className="lp-sub-note">{tr(`يعني حوالي ${perDay().egp} جنيه في اليوم لحد آخر الترم — أقل من تمن حصة واحدة`, `About ${perDay().egp} EGP a day until term end — less than one private lesson`)}</span>
               <ul>{(ar ? PLAN.featuresAr : PLAN.featuresEn).map((f) => <li key={f}><Ico d={I.check} size={16} /> {f}</li>)}</ul>
               <button className="btn primary block" onClick={start}>{tr(`ابدأ ببلاش واشترك بـ ${PLAN.egp} جنيه`, `Start free, then ${PLAN.egp} EGP`)}</button>
               <span className="lp-pay">{tr("فودافون كاش · InstaPay", "Vodafone Cash · InstaPay")}</span>
