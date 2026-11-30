@@ -46,7 +46,17 @@ export function buildPlan(
   mastery: Record<string, 0 | 1 | 2>,
   examDate: string,
   today = new Date(),
+  /** Ticked tasks: id → ISO date it was done (or legacy `true`). Makes the plan continue from real progress. */
+  done: Record<string, string | boolean> = {},
 ): PlanDay[] {
+  const todayIso = toISODate(today);
+  /** Day offset (≤ 0) when a task was ticked; null if not done. */
+  const doneAt = (id: string): number | null => {
+    const v = done[id];
+    if (!v) return null;
+    if (typeof v !== "string" || !/^\d{4}-\d{2}-\d{2}/.test(v)) return -3;
+    return Math.min(0, -daysUntil(todayIso, new Date(+v.slice(0, 4), +v.slice(5, 7) - 1, +v.slice(8, 10))));
+  };
   const left = daysUntil(examDate, today);
   const D = Math.max(1, Math.min(90, left)); // study days before the exam day
   // Calendar arithmetic (not +24h) so daylight-saving changes never skip or repeat a day.
@@ -83,11 +93,20 @@ export function buildPlan(
   order.forEach((t, i) => {
     const m = mastery[t.id] ?? 0;
     const target = Math.floor((i / Math.max(1, order.length)) * learnWindow);
-    const learnDay = place(target, 0, { id: `learn:${t.id}`, kind: "learn", topicId: t.id, minutes: minutesFor(t, m, "learn") });
+    const learnTask: PlanTask = { id: `learn:${t.id}`, kind: "learn", topicId: t.id, minutes: minutesFor(t, m, "learn") };
+    const learnedAt = doneAt(learnTask.id);
+    // Already learned on an earlier day → don't schedule it again; reviews count from that real date.
+    // Learned today → keep it on today's list (shown ticked).
+    const learnDay = learnedAt === null ? place(target, 0, learnTask) : learnedAt === 0 ? place(0, 0, learnTask) : learnedAt;
     const reviews = m === 2 ? [3] : t.probability >= 0.5 ? [2, 5] : [4];
     reviews.forEach((gap, k) => {
-      if (learnDay + gap < studyDays || k === 0)
-        place(learnDay + gap, learnDay + 1, { id: `review:${t.id}:${k}`, kind: "review", topicId: t.id, minutes: minutesFor(t, m, "review") });
+      const id = `review:${t.id}:${k}`;
+      const reviewedAt = doneAt(id);
+      if (reviewedAt !== null && reviewedAt < 0) return; // done on an earlier day
+      const task: PlanTask = { id, kind: "review", topicId: t.id, minutes: minutesFor(t, m, "review") };
+      if (reviewedAt === 0) return void place(0, 0, task);
+      const due = Math.max(0, learnDay + gap); // overdue reviews land today, not in the past
+      if (due < studyDays || k === 0) place(due, Math.max(0, learnDay + 1), task);
     });
   });
 

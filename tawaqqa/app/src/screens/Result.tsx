@@ -406,7 +406,7 @@ function PlanTab({ item, onChange, paid, onUpgrade }: { item: SavedAnalysis; onC
   const topics = item.result.topics;
   const byId = useMemo(() => new Map(topics.map((x) => [x.id, x])), [topics]);
   const examDate = item.examDate || toISODate(new Date(Date.now() + 14 * 86_400_000));
-  const plan = useMemo(() => buildPlan(topics, item.mastery, examDate), [topics, item.mastery, examDate]);
+  const plan = useMemo(() => buildPlan(topics, item.mastery, examDate, new Date(), item.done), [topics, item.mastery, examDate, item.done]);
   const todayIso = toISODate(new Date());
   const left = daysUntil(examDate);
 

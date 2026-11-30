@@ -16,8 +16,11 @@ const isoDaysAgo = (n: number, from = new Date()) =>
   toISODate(new Date(from.getFullYear(), from.getMonth(), from.getDate() - n));
 
 export function planFor(a: SavedAnalysis, today = new Date()): PlanDay[] {
-  const exam = a.examDate || isoDaysAgo(-14, today);
-  return buildPlan(a.result.topics, a.mastery, exam, today);
+  // No exam date: a fixed 14-day horizon from when the analysis was made (not a window that slides forever).
+  const created = new Date(a.result.created_at);
+  const fallback = toISODate(new Date(created.getFullYear(), created.getMonth(), created.getDate() + 14));
+  const exam = a.examDate || (daysUntil(fallback, today) >= 3 ? fallback : isoDaysAgo(-3, today));
+  return buildPlan(a.result.topics, a.mastery, exam, today, a.done);
 }
 
 /** Everything scheduled for today across all subjects with an upcoming exam. */

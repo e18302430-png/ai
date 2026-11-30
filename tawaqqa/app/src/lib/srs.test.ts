@@ -28,3 +28,15 @@ describe("flashcards SRS", () => {
     expect(srsStats(forgot).total).toBe(3);
   });
 });
+
+describe("session order", () => {
+  it("a missed card goes to the end instead of coming straight back", async () => {
+    const { dueCards, review } = await import("./srs");
+    const a = { result: { topics: [{ id: "t1", name: "T1", probability: 0.9, key_points: [] }, { id: "t2", name: "T2", probability: 0.5, key_points: [] }], flashcards: [{ front: "1", back: "1", topic_id: "t1" }, { front: "2", back: "2", topic_id: "t1" }, { front: "3", back: "3", topic_id: "t2" }] }, srs: {} } as never;
+    const first = dueCards(a)[0];
+    const after = dueCards(review(a, first.id, false));
+    expect(after[0].id).not.toBe(first.id);
+    expect(after[after.length - 1].id).toBe(first.id);
+    expect(dueCards(a).map((c) => c.topicId)).toEqual(["t1", "t2", "t1"]); // interleaved
+  });
+});

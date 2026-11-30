@@ -34,16 +34,29 @@ export function cardsFor(r: AnalysisResult): Card[] {
   return cards.sort((a, b) => b.probability - a.probability);
 }
 
+/**
+ * Due cards, interleaved across topics (round-robin, likely topics first), with cards the student just
+ * missed («لسه») pushed to the END of the session instead of coming straight back.
+ */
 export function dueCards(a: SavedAnalysis, today = new Date()): Card[] {
   const iso = toISODate(today);
-  return cardsFor(a.result).filter((c) => (a.srs?.[c.id]?.due ?? iso) <= iso);
+  const due = cardsFor(a.result).filter((c) => (a.srs?.[c.id]?.due ?? iso) <= iso);
+  const seen = (c: Card) => a.srs?.[c.id]?.seen ?? 0;
+  const fresh = due.filter((c) => !seen(c) || toISODate(new Date(seen(c))) !== iso);
+  const missedToday = due.filter((c) => !fresh.includes(c)).sort((x, y) => seen(x) - seen(y));
+  const byTopic = new Map<string, Card[]>();
+  for (const c of fresh) byTopic.set(c.topicId, [...(byTopic.get(c.topicId) ?? []), c]);
+  const queues = [...byTopic.values()];
+  const mixed: Card[] = [];
+  for (let i = 0; mixed.length < fresh.length; i++) for (const q of queues) if (q[i]) mixed.push(q[i]);
+  return [...mixed, ...missedToday];
 }
 
 export function review(a: SavedAnalysis, cardId: string, knew: boolean, today = new Date()): SavedAnalysis {
   const cur = a.srs?.[cardId]?.box ?? 1;
   const box = knew ? Math.min(5, cur + 1) : 1;
   const due = new Date(today.getFullYear(), today.getMonth(), today.getDate() + INTERVALS[box]);
-  return { ...a, srs: { ...(a.srs ?? {}), [cardId]: { box, due: toISODate(due) } } };
+  return { ...a, srs: { ...(a.srs ?? {}), [cardId]: { box, due: toISODate(due), seen: today.getTime() } } };
 }
 
 export function srsStats(a: SavedAnalysis) {

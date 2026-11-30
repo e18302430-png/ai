@@ -42,3 +42,21 @@ describe("study plan", () => {
     expect(plan.flatMap((d) => d.tasks).filter((t) => t.kind === "review")).toHaveLength(4);
   });
 });
+
+describe("plan continues from real progress", () => {
+  it("brings a review due after a past learn session to today", () => {
+    const today = new Date(2026, 11, 10);
+    const t = [{ id: "a", name: "A", probability: 0.9 }] as never;
+    const done = { "learn:a": "2026-12-07" };
+    const plan = buildPlan(t, {}, "2026-12-24", today, done);
+    const all = plan.flatMap((d) => d.tasks.map((x) => [d.date, x.id]));
+    expect(all.find(([, id]) => id === "learn:a")).toBeUndefined();
+    expect(plan[0].tasks.map((x) => x.id)).toContain("review:a:0"); // 7th + 2 days is overdue → today
+  });
+  it("keeps a task ticked today on today's list", () => {
+    const today = new Date(2026, 11, 10);
+    const t = [{ id: "a", name: "A", probability: 0.9 }] as never;
+    const plan = buildPlan(t, {}, "2026-12-24", today, { "learn:a": "2026-12-10" });
+    expect(plan[0].tasks.map((x) => x.id)).toContain("learn:a");
+  });
+});

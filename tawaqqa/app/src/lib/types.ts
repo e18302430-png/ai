@@ -73,7 +73,7 @@ export interface SavedAnalysis {
   done: Record<string, string | boolean>;
   examDate: string; // editable after analysis
   /** Flashcard spaced-repetition state: card index → Leitner box (1–5) and next due date. */
-  srs?: Record<string, { box: number; due: string }>;
+  srs?: Record<string, { box: number; due: string; seen?: number }>;
   /** Question-bank sets, book guides and grading history. */
   extras?: Extras;
 }
