@@ -3,5 +3,10 @@
   "framework": null,
   "installCommand": "npm --prefix tawaqqa/app ci && npm --prefix tawaqqa/server ci",
   "buildCommand": "node tawaqqa/scripts/build-vercel.mjs --out .vercel/output",
-  "outputDirectory": ".vercel/output"
+  "outputDirectory": ".vercel/output",
+  "git": {
+    "deploymentEnabled": {
+      "claude/*": false
+    }
+  }
 }

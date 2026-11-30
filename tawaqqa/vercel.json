@@ -3,5 +3,10 @@
   "framework": null,
   "installCommand": "npm --prefix app ci && npm --prefix server ci",
   "buildCommand": "node scripts/build-vercel.mjs",
-  "outputDirectory": ".vercel/output"
+  "outputDirectory": ".vercel/output",
+  "git": {
+    "deploymentEnabled": {
+      "claude/*": false
+    }
+  }
 }
