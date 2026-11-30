@@ -823,7 +823,8 @@ app.post("/api/admin/test-email", async (req, res, next) => {
     const who = await identify(req, res);
     if (!who) return;
     const prof = await cloud.profileOf(who.id);
-    if (prof?.role !== "admin") return res.status(403).json({ error: "forbidden" });
+    // identify() verified the token with Supabase; admin also needs 2-step verification (aal2).
+    if (prof?.role !== "admin" || cloud.tokenAal(req) !== "aal2") return res.status(403).json({ error: "forbidden" });
     const p = await cloud.emailProfile(who.id);
     if (!p?.email) return res.status(400).json({ error: "no_email" });
     const appUrl = (process.env.APP_URL || `https://${req.header("host")}`).replace(/\/$/, "");

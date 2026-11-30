@@ -21,7 +21,8 @@ import { Settings } from "./screens/Settings";
 import { Tools } from "./screens/Tools";
 import { Support } from "./screens/Support";
 import { Checkout } from "./screens/Checkout";
-import { Admin } from "./screens/Admin";
+import { AdminGate } from "./screens/AdminGate";
+import { isAdminPath } from "./lib/config";
 import { ChallengePage } from "./screens/ChallengePage";
 import { Schedule } from "./screens/Schedule";
 import { Suggestions } from "./screens/Suggestions";
@@ -36,6 +37,7 @@ type Route =
   | { name: "result"; id: string; tab?: Tab };
 
 const BOTTOM_NAV: string[] = ["home", "lectures", "bank", "suggestions", "schedule", "plan", "progress", "tools", "support", "settings", "admin", "checkout"];
+const adminEntry = isAdminPath(location.pathname);
 const challengeId = location.pathname.match(/^\/c\/([A-Za-z0-9]{6,12})\/?$/)?.[1] ?? null;
 
 type AuthState = "loading" | "signed_out" | "need_profile" | "ready";
@@ -45,7 +47,7 @@ export default function App() {
   const [loaded, setLoaded] = useState(false);
   const [auth, setAuth] = useState<AuthState>(cloud ? "loading" : "ready");
   const [profile, setProfile] = useState<Profile | null>(null);
-  const [route, setRoute] = useState<Route>({ name: "home" });
+  const [route, setRoute] = useState<Route>(adminEntry ? { name: "admin" } : { name: "home" });
   const [items, setItems] = useState<SavedAnalysis[]>([]);
   const [quota, setQuota] = useState<QuotaStatus | null>(null);
   const [demo, setDemo] = useState(false);
@@ -186,6 +188,14 @@ export default function App() {
     }
   }
 
+  // Secret admin address opened by someone who isn't an admin → plain home page, address cleaned.
+  useEffect(() => {
+    if (route.name === "admin" && auth === "ready" && profile?.role !== "admin") {
+      history.replaceState(null, "", "/");
+      setRoute({ name: "home" });
+    }
+  }, [route.name, auth, profile?.role]);
+
   if (!loaded) return null;
 
   const wrap = (node: React.ReactNode) => <LangCtx.Provider value={ctx}>{node}</LangCtx.Provider>;
@@ -286,7 +296,8 @@ export default function App() {
       screen = <Checkout paidUntil={profile?.paid_until ?? null} onDone={() => go({ name: "settings" })} />;
       break;
     case "admin":
-      screen = isAdmin ? <Admin /> : null;
+      // Only reachable from the secret address; a non-admin sees the normal home page.
+      screen = isAdmin && adminEntry ? <AdminGate onExit={() => { history.replaceState(null, "", "/"); go({ name: "home" }); }} /> : null;
       break;
     case "settings":
       screen = (
@@ -295,7 +306,6 @@ export default function App() {
           onChange={changeSettings}
           account={profile ? { email: profile.email, whatsapp: profile.whatsapp, paidUntil: profile.paid_until, plan: profile.plan, isAdmin } : null}
           onUpgrade={upgrade}
-          onAdmin={() => go({ name: "admin" })}
           onSignOut={cloud ? () => signOut() : undefined}
           onDeleteAll={async () => {
             await store.deleteEverything();
@@ -334,7 +344,7 @@ export default function App() {
 
   const isMain = BOTTOM_NAV.includes(route.name);
   return wrap(
-    <Shell active={isMain ? (route.name as MainTab) : null} showBottomNav={isMain} isAdmin={isAdmin} onNav={(tab) => go({ name: tab })} onNew={openNew}>
+    <Shell active={isMain ? (route.name as MainTab) : null} showBottomNav={isMain} isAdmin={false} onNav={(tab) => go({ name: tab })} onNew={openNew}>
       {formAlive && (
         <div hidden={route.name !== "new"}>
           <NewAnalysis key={formKey} onBack={goHome} onSubmit={runAnalysis} error={error} />
