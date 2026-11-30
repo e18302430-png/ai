@@ -1042,3 +1042,49 @@ textarea.input { min-height: 96px; resize: vertical; }
 .avatar { background: var(--ink) !important; color: var(--hl) !important; }
 @media (max-width: 959px) { .sugg-fab { display: none !important; } }
 .lp-stage-line { font-weight: 600; color: var(--ink-2); border-inline-start: 3px solid var(--hl); padding-inline-start: 10px; }
+
+/* ───────── Hero animation (Landing HeroDemo) ───────── */
+.lp-preview { position: relative; overflow: hidden; }
+.lp-rows { position: relative; }
+.lp-rows .lp-row { position: absolute; inset-inline: 0; top: 0; height: 52px; transition: transform 700ms var(--ease-out), background var(--dur-3) var(--ease); border-radius: var(--r-sm); padding-inline: 6px; }
+.lp-row.top { background: var(--hl-soft); }
+.lp-row.top .lp-name-t { background: linear-gradient(transparent 60%, var(--hl) 60% 92%, transparent 92%); }
+.lp-bar i { transition: width 900ms var(--ease-out); }
+.lp-chip { transition: background var(--dur-3) var(--ease), color var(--dur-3) var(--ease); }
+.lp-chip.done { background: color-mix(in srgb, var(--ok) 14%, var(--card)); color: var(--ok); }
+.demo-files .lp-chip, .demo-scan .lp-chip { animation: chipPulse 1s ease-in-out infinite; }
+@keyframes chipPulse { 50% { opacity: .55; } }
+.lp-scan { position: absolute; inset-inline: -10px; top: 0; height: 46px; background: linear-gradient(180deg, transparent, color-mix(in srgb, var(--brand) 18%, transparent), transparent); border-bottom: 2px solid var(--brand); animation: scanMove 1.7s var(--ease) infinite; pointer-events: none; }
+@keyframes scanMove { from { transform: translateY(-46px); } to { transform: translateY(240px); } }
+.demo-scan .lp-row { opacity: .75; }
+.lp-flying { position: absolute; inset: 0; pointer-events: none; z-index: 2; }
+.lp-file { position: absolute; top: 46%; inset-inline-start: 50%; background: var(--card); border: 1px solid var(--line-strong); box-shadow: var(--shadow-2); border-radius: var(--r-sm); padding: 6px 10px; font-size: 13px; font-weight: 600; white-space: nowrap; opacity: 0; }
+.demo-files .lp-file { animation: fileIn 1.2s var(--ease-out) both; animation-delay: calc(var(--i) * 160ms); }
+@keyframes fileIn {
+  0% { opacity: 0; transform: translate(calc(-50% + (var(--i) - 1.5) * 90px), -140px) rotate(calc((var(--i) - 1.5) * 8deg)) scale(1.05); }
+  35% { opacity: 1; }
+  100% { opacity: 0; transform: translate(-50%, 10px) rotate(0) scale(.6); }
+}
+/* the highlighter draws itself under «متوقّعه» */
+.lp-hero h1 .mark { background: linear-gradient(var(--hl), var(--hl)) no-repeat; background-size: 0% 34%; background-position: 100% 88%; animation: markDraw 900ms var(--ease-out) 700ms forwards; }
+[dir="ltr"] .lp-hero h1 .mark { background-position: 0% 88%; }
+@keyframes markDraw { to { background-size: 100% 34%; } }
+/* hero copy rises in, one line after another */
+.lp-hero-copy > * { animation: heroRise 700ms var(--ease-out) both; }
+.lp-hero-copy > *:nth-child(1) { animation-delay: 0ms; }
+.lp-hero-copy > *:nth-child(2) { animation-delay: 90ms; }
+.lp-hero-copy > *:nth-child(3) { animation-delay: 180ms; }
+.lp-hero-copy > *:nth-child(4) { animation-delay: 260ms; }
+.lp-hero-copy > *:nth-child(5) { animation-delay: 340ms; }
+.lp-hero-copy > *:nth-child(6) { animation-delay: 420ms; }
+.lp-hero-copy > *:nth-child(7) { animation-delay: 500ms; }
+.lp-preview { animation: heroRise 800ms var(--ease-out) 200ms both; }
+@keyframes heroRise { from { opacity: 0; transform: translateY(16px); } }
+.lp-cta { position: relative; overflow: hidden; }
+.lp-cta::after { content: ""; position: absolute; inset: 0; background: linear-gradient(110deg, transparent 30%, rgb(255 255 255 / .28) 50%, transparent 70%); transform: translateX(-120%); animation: ctaShine 3.2s ease-in-out 1.6s infinite; }
+@keyframes ctaShine { 0%, 60% { transform: translateX(-120%); } 100% { transform: translateX(120%); } }
+@media (prefers-reduced-motion: reduce) {
+  .lp-hero h1 .mark { animation: none; background-size: 100% 34%; }
+  .lp-hero-copy > *, .lp-preview, .lp-cta::after, .lp-scan, .demo-files .lp-file, .lp-chip { animation: none !important; }
+}
+.lp-name-t { justify-self: start; }

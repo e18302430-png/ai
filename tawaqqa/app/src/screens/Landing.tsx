@@ -29,6 +29,72 @@ const Ico = ({ d, size = 22 }: { d: React.ReactNode; size?: number }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>{d}</svg>
 );
 
+/**
+ * Hero animation — the product in 6 seconds: files fly into the card, the AI "reads" them
+ * (scan line + status), then the topics re-order themselves from most to least likely,
+ * the bars fill, the percentages count up and the top topic gets the highlighter.
+ * Loops; replays on stage change; reduced-motion shows the final state.
+ */
+function HeroDemo({ rows, ar }: { rows: [string, number][]; ar: boolean }) {
+  const tr = (a: string, e: string) => (ar ? a : e);
+  const reduce = typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+  const [phase, setPhase] = useState<"files" | "scan" | "ranked">(reduce ? "ranked" : "files");
+  const [cycle, setCycle] = useState(0);
+  useEffect(() => {
+    if (reduce) return;
+    setPhase("files");
+    const t1 = setTimeout(() => setPhase("scan"), 1300);
+    const t2 = setTimeout(() => setPhase("ranked"), 3000);
+    const t3 = setTimeout(() => setCycle((c) => c + 1), 11000);
+    return () => [t1, t2, t3].forEach(clearTimeout);
+  }, [cycle, reduce]);
+  // Unranked order first (as the files come in), ranked order after the analysis.
+  const shuffled = [2, 0, 3, 1];
+  const order = rows.map((_, i) => (phase === "ranked" ? i : shuffled.indexOf(i)));
+  const tone = (p: number) => (p >= 75 ? "var(--t-very)" : p >= 50 ? "var(--t-likely)" : "var(--t-possible)");
+  const files = [tr("امتحان 2023", "Exam 2023"), tr("محاضرة 4", "Lecture 4"), tr("الملزمة", "Handout"), tr("امتحان 2021", "Exam 2021")];
+  return (
+    <div className={`lp-preview demo-${phase}`} aria-live="polite">
+      <div className="lp-flying" aria-hidden>
+        {files.map((f, i) => <span key={f} className="lp-file" style={{ ["--i" as string]: i }}>📄 {f}</span>)}
+      </div>
+      <div className="lp-preview-head">
+        <b>{tr("خريطة الأهم", "What matters most")}</b>
+        <span className={`lp-chip ${phase === "ranked" ? "done" : ""}`}>
+          {phase === "files" ? tr("بنستلم ملفاتك…", "Receiving files…") : phase === "scan" ? tr("بنحلل امتحانات السنين…", "Analysing past exams…") : tr("✓ اترتبت من الأهم للأقل", "✓ Ranked by likelihood")}
+        </span>
+      </div>
+      <div className="lp-rows" style={{ height: rows.length * 60 }}>
+        {rows.map(([n, p], i) => (
+          <div key={n} className={`lp-row ${phase === "ranked" && i === 0 ? "top" : ""}`} style={{ transform: `translateY(${order[i] * 60}px)` }}>
+            <span className="lp-pct" style={{ color: tone(p) }} dir="ltr"><Counter to={phase === "ranked" ? p : 0} /></span>
+            <span className="lp-name"><span className="lp-name-t">{n}</span><span className="lp-bar"><i style={{ width: phase === "ranked" ? `${p}%` : "0%", background: tone(p), transitionDelay: `${order[i] * 120}ms` }} /></span></span>
+          </div>
+        ))}
+        {phase === "scan" && <span className="lp-scan" aria-hidden />}
+      </div>
+      <p className="lp-foot">{tr("مثال توضيحي — التوقع الحقيقي بيطلع من امتحانات مدرسك أو دكتورك أنت.", "Illustrative — real predictions come from your own teacher's exams.")}</p>
+    </div>
+  );
+}
+
+function Counter({ to }: { to: number }) {
+  const [v, setV] = useState(to);
+  useEffect(() => {
+    if (to === 0) return setV(0);
+    let raf = 0;
+    const t0 = performance.now();
+    const step = (t: number) => {
+      const k = Math.min(1, (t - t0) / 900);
+      setV(Math.round(to * (1 - Math.pow(1 - k, 3))));
+      if (k < 1) raf = requestAnimationFrame(step);
+    };
+    raf = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(raf);
+  }, [to]);
+  return <>{v}%</>;
+}
+
 export function Landing({ onLang, onLocalStart }: { onLang: (l: Lang) => void; onLocalStart: (name: string) => void }) {
   const { lang } = useT();
   const ar = lang === "ar";
@@ -68,8 +134,6 @@ export function Landing({ onLang, onLocalStart }: { onLang: (l: Lang) => void; o
     { id: "uni", title: tr("جامعة", "University"), sub: tr(`${UNIVERSITIES.length} جامعة · كل الكليات`, `${UNIVERSITIES.length} universities · every faculty`), rows: [[tr("مواضيع الميدترم المتكررة", "Recurring midterm topics"), 90], [tr("أسئلة الدكتور المفضلة", "The professor's favourite questions"), 76], [tr("Chapter 4–6", "Chapters 4–6"), 55], [tr("المقدمة والتعريفات", "Intro & definitions"), 35]] },
   ];
   const cur = stages.find((s) => s.id === stage)!;
-  const tone = (p: number) => (p >= 75 ? "var(--t-very)" : p >= 50 ? "var(--t-likely)" : "var(--t-possible)");
-
   const services: { icon: React.ReactNode; t: string; d: string; featured?: boolean }[] = [
     { icon: I.map, t: tr("خريطة الأهم", "What matters most"), d: tr("كل مواضيع المادة مرتبة حسب احتمال إنها تيجي — من امتحانات مدرسك أو دكتورك أنت، ومعاها السبب.", "Every topic ranked by how likely it is to come — from your own teacher's past exams, with the reason."), featured: true },
     { icon: I.plan, t: tr("خطة يوم بيوم", "A day-by-day plan"), d: tr("بتغطي المنهج كله وبتبدأ بالأهم، ومتظبطة على ميعاد امتحانك.", "Covers everything, most important first, fitted to your exam date.") },
@@ -143,19 +207,7 @@ export function Landing({ onLang, onLocalStart }: { onLang: (l: Lang) => void; o
             </ul>
           </div>
 
-          <div className="lp-preview" aria-live="polite">
-            <div className="lp-preview-head">
-              <b>{tr("خريطة الأهم", "What matters most")}</b>
-              <span className="lp-chip">{tr("مثال توضيحي", "Example")}</span>
-            </div>
-            {cur.rows.map(([n, p]) => (
-              <div key={n} className="lp-row">
-                <span className="lp-pct" style={{ color: tone(p) }} dir="ltr">{p}%</span>
-                <span className="lp-name">{n}<span className="lp-bar"><i style={{ width: `${p}%`, background: tone(p) }} /></span></span>
-              </div>
-            ))}
-            <p className="lp-foot">{tr("مثال توضيحي — التوقع الحقيقي بيطلع من امتحانات مدرسك أو دكتورك أنت.", "Illustrative — real predictions come from your own teacher's exams.")}</p>
-          </div>
+          <HeroDemo key={stage} rows={cur.rows} ar={ar} />
         </div>
       </section>
 
