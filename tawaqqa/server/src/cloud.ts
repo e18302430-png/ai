@@ -158,3 +158,16 @@ export async function addExamFromAnalysis(uid: string, analysisId: string, subje
   const { fromCairo } = await import("./reminders.js");
   await admin!.from("exams").insert({ user_id: uid, subject, exam_at: fromCairo(examDate, "09:00").toISOString(), analysis_id: analysisId });
 }
+
+export async function emailProfile(uid: string): Promise<ProfileRow | null> {
+  const { data } = await admin!.from("profiles").select("id,email,full_name,lang,email_lectures,email_exams,email_daily,email_weekly").eq("id", uid).maybeSingle();
+  return (data as ProfileRow) ?? null;
+}
+export async function setEmailPrefs(uid: string, on: boolean) {
+  await admin!.from("profiles").update({ email_lectures: on, email_exams: on, email_daily: on, email_weekly: on }).eq("id", uid);
+}
+/** Insert a once-only key; false if it already existed. */
+export async function claimOnce(key: string, uid: string) {
+  const { error } = await admin!.from("reminders_sent").insert({ key, user_id: uid });
+  return !error;
+}

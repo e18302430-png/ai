@@ -1,0 +1,85 @@
+import { useEffect, useRef, useState } from "react";
+import { isEmail, sendEmailCode, verifyEmailCode } from "../lib/supabase";
+import { useT } from "./context";
+
+/** «ادخل بالإيميل»: email → 6-digit code → signed in. */
+export function EmailLogin() {
+  const { lang } = useT();
+  const tr = (a: string, e: string) => (lang === "ar" ? a : e);
+  const [step, setStep] = useState<"email" | "code">("email");
+  const [email, setEmail] = useState("");
+  const [code, setCode] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const [wait, setWait] = useState(0);
+  const codeRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (wait <= 0) return;
+    const id = setTimeout(() => setWait((w) => w - 1), 1000);
+    return () => clearTimeout(id);
+  }, [wait]);
+
+  async function send() {
+    setBusy(true);
+    setErr(null);
+    const { error } = await sendEmailCode(email);
+    setBusy(false);
+    if (error) {
+      setErr(/rate|seconds/i.test(error.message) ? tr("استنى دقيقة قبل ما تطلب كود تاني.", "Wait a minute before requesting another code.") : tr("مقدرناش نبعت الكود. اتأكد من الإيميل.", "Couldn't send the code. Check the email."));
+      return;
+    }
+    setStep("code");
+    setWait(60);
+    setTimeout(() => codeRef.current?.focus(), 50);
+  }
+
+  async function verify(value = code) {
+    if (value.length < 6) return;
+    setBusy(true);
+    setErr(null);
+    const { error } = await verifyEmailCode(email, value);
+    setBusy(false);
+    if (error) setErr(tr("الكود غلط أو انتهى. جرّب تاني.", "Wrong or expired code. Try again."));
+    // On success, onAuthStateChange in App takes over.
+  }
+
+  if (step === "email")
+    return (
+      <form className="email-login" onSubmit={(e) => { e.preventDefault(); if (isEmail(email)) send(); }}>
+        <input className="input" type="email" inputMode="email" autoComplete="email" dir="ltr" placeholder={tr("إيميلك (Gmail أو أي إيميل)", "Your email")} value={email} onChange={(e) => setEmail(e.target.value)} />
+        <button className="btn" disabled={!isEmail(email) || busy}>{busy ? "…" : tr("ابعتلي كود", "Send code")}</button>
+        {err && <span className="small" style={{ color: "var(--bad)", gridColumn: "1 / -1" }}>{err}</span>}
+      </form>
+    );
+
+  return (
+    <div className="email-login code">
+      <span className="small" style={{ gridColumn: "1 / -1" }}>
+        {tr(`بعتنالك كود من 6 أرقام على `, "We sent a 6-digit code to ")}<b dir="ltr">{email}</b>
+        {tr(" — لو مش لاقيه بُص في Spam أو Promotions.", " — check Spam/Promotions if you don't see it.")}
+      </span>
+      <input
+        ref={codeRef}
+        className="input otp"
+        inputMode="numeric"
+        autoComplete="one-time-code"
+        maxLength={6}
+        dir="ltr"
+        placeholder="••••••"
+        value={code}
+        onChange={(e) => {
+          const v = e.target.value.replace(/\D/g, "").slice(0, 6);
+          setCode(v);
+          if (v.length === 6) verify(v);
+        }}
+      />
+      <button className="btn primary" disabled={code.length < 6 || busy} onClick={() => verify()}>{busy ? "…" : tr("ادخل", "Sign in")}</button>
+      <span className="row between wrap" style={{ gridColumn: "1 / -1" }}>
+        <button className="link-btn muted-link" onClick={() => { setStep("email"); setCode(""); }}>{tr("غيّر الإيميل", "Change email")}</button>
+        <button className="link-btn" disabled={wait > 0 || busy} onClick={send}>{wait > 0 ? tr(`ابعت تاني بعد ${wait} ث`, `Resend in ${wait}s`) : tr("ابعت الكود تاني", "Resend code")}</button>
+      </span>
+      {err && <span className="small" style={{ color: "var(--bad)", gridColumn: "1 / -1" }}>{err}</span>}
+    </div>
+  );
+}

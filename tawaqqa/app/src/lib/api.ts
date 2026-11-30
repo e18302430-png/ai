@@ -275,3 +275,20 @@ export async function postSuggestion(s: Pick<SuggestionItem, "role" | "category"
 export async function voteSuggestion(id: string): Promise<{ votes: number; voted: boolean }> {
   return call(`/api/suggestions/${id}/vote`, { method: "POST", headers: await publicHeaders() });
 }
+
+/** Ask the server to send the welcome email (once). */
+export async function sendWelcome() {
+  try {
+    await fetch(`${API_URL}/api/welcome`, { method: "POST", headers: await headers() });
+  } catch {
+    /* best effort */
+  }
+}
+export async function adminTestEmail(): Promise<{ ok: boolean; to?: string; configured?: boolean; error?: string }> {
+  try {
+    const r = await fetch(`${API_URL}/api/admin/test-email`, { method: "POST", headers: await headers() });
+    return await r.json();
+  } catch {
+    return { ok: false, error: "network" };
+  }
+}

@@ -70,13 +70,44 @@
 
 > لو اسم الـ CNAME مستخدم قبل كده في Hostinger، امسح السجل القديم الأول.
 
-## 5) الإيميلات والتذكيرات (Resend)
+## 5) الإيميلات: الدخول بالإيميل، والتذكيرات، وإنها توصل للـ Inbox
 
-1. اعمل حساب على [resend.com](https://resend.com). المجاني فيه 3000 إيميل في الشهر.
-2. ادخل **Domains → Add Domain**، واكتب `mail.دومينك.com` (دومين فرعي للإيميل).
-3. Resend هيطلعلك سجلات **TXT** و**MX** (SPF وDKIM). ضيفهم بالظبط في Hostinger DNS زي خطوة 4.
-4. لما الدومين يبقى **Verified**، اعمل **API Key** وحطه في Vercel باسم `RESEND_API_KEY`.
-5. التذكيرات بتشتغل لوحدها كل 15 دقيقة، والإعداد ده موجود في `scripts/build-vercel.mjs`. وتقدر تشوف كل تشغيل في Vercel تحت **Settings → Cron Jobs**.
+### (أ) Resend
+1. اعمل حساب على [resend.com](https://resend.com)، وادخل **Domains → Add Domain**، واكتب `mail.دومينك.com`.
+2. Resend هيطلعلك سجلات **SPF** و**DKIM** و**MX**. ضيفهم بالظبط في Hostinger DNS.
+3. **ضيف سجل DMARC** (من غيره جيميل بيحط الرسايل في Spam):
+   - **Type:** `TXT`
+   - **Name:** `_dmarc.mail`
+   - **Value:** `v=DMARC1; p=none; rua=mailto:إيميلك@gmail.com`
+4. لما الدومين يبقى **Verified**، اعمل **API Key**.
+
+### (ب) إيميلات الدخول (الكود) عن طريق Supabase
+خدمة الإيميل الافتراضية في Supabase **محدودة جدًا**: حوالي إيميلين في الساعة، ومش معمولة للإنتاج. لازم تربطها بـ Resend:
+1. في Supabase افتح **Authentication → Emails → SMTP Settings → Enable custom SMTP**، واكتب:
+   - **Host:** `smtp.resend.com`
+   - **Port:** `465`
+   - **Username:** `resend`
+   - **Password:** الـ API Key بتاع Resend
+   - **Sender email:** `noreply@mail.دومينك.com`
+   - **Sender name:** `توقّع`
+2. في **Authentication → Providers → Email**: فعّل **Email**، وسيب **Confirm email** شغال.
+3. في **Authentication → Email Templates** الصق القالبين العربي اللي فيهم الكود:
+   - **Magic Link** ← `supabase/email-templates/magic-link.html`
+   - **Confirm signup** ← `supabase/email-templates/confirm-signup.html`
+4. في **Authentication → Rate Limits**: خلّي «Emails per hour» مناسب لعدد طلابك (مثلًا 200).
+
+### (ج) متغيرات Vercel
+`RESEND_API_KEY` و`EMAIL_FROM` (مثلًا `توقّع <noreply@mail.دومينك.com>`) و`EMAIL_REPLY_TO` (إيميل الدعم بتاعك، عشان الطلاب يقدروا يردوا).
+
+### (د) اتأكد إن الإيميلات بتوصل
+- من لوحة الإدارة دوس **«📧 ابعت إيميل تجربة لنفسي»**. لو وصلت الـ Inbox يبقى SPF وDKIM وDMARC شغالين.
+- جرّب الدخول بالإيميل من Gmail وOutlook وYahoo.
+- كل إيميل تذكير فيه **نسخة نص عادي**، و**زرار إلغاء اشتراك بضغطة واحدة** (جيميل وياهو بيطلبوه عشان الرسايل ماتروحش Spam)، و**رد على إيميل الدعم**.
+- أول ما الطالب يسجّل، بيوصله **إيميل ترحيب** بيقوله ينقل الرسالة للـ Inbox لو وصلت في Promotions.
+
+### (هـ) التذكيرات
+
+التذكيرات بتشتغل لوحدها كل 15 دقيقة، والإعداد ده موجود في `scripts/build-vercel.mjs`. وتقدر تشوف كل تشغيل في Vercel تحت **Settings → Cron Jobs**.
 
 **التذكيرات اللي الطالب بيستقبلها** (وكل نوع يقدر يقفله من «جدولي»):
 - قبل كل محاضرة (15، 30، 60، أو 120 دقيقة، حسب اختياره).

@@ -43,6 +43,17 @@ export async function signInWithGoogle() {
   });
 }
 
+/** Email sign-in with a 6-digit code (works on any phone; no password to forget). */
+export async function sendEmailCode(email: string) {
+  if (!supabase) return { error: new Error("no backend") };
+  return supabase.auth.signInWithOtp({ email: email.trim().toLowerCase(), options: { shouldCreateUser: true, emailRedirectTo: window.location.origin } });
+}
+export async function verifyEmailCode(email: string, token: string) {
+  if (!supabase) return { error: new Error("no backend") };
+  return supabase.auth.verifyOtp({ email: email.trim().toLowerCase(), token: token.trim(), type: "email" });
+}
+export const isEmail = (s: string) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(s.trim());
+
 export async function signOut() {
   await supabase?.auth.signOut();
 }

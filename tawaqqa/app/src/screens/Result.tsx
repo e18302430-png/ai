@@ -7,6 +7,7 @@ import { TutorTab } from "./TutorTab";
 import { Paywall } from "../ui/Paywall";
 import { FREE_TOPICS, lockedSummary, visibleTopicIds } from "../lib/paywall";
 import { CardsTab } from "./CardsTab";
+import { BubbleSheet } from "./BubbleSheet";
 import { waShare } from "../lib/config";
 import { submitFeedback } from "../lib/cloudData";
 import { cloud } from "../lib/supabase";
@@ -272,9 +273,20 @@ function ExamTab({ item, paid, onUpgrade }: { item: SavedAnalysis; paid: boolean
 
   const objective = exam.questions.filter((q) => q.correct_option !== null && q.options.length > 0);
   const score = objective.filter((q) => answers[q.n] === q.correct_option).length;
+  const [bubble, setBubble] = useState(false);
+  if (bubble) return <BubbleSheet questions={exam.questions} minutesPerQuestion={item.result.meta.level === "thanaweya" ? 1.5 : 2} revealAnswers={paid} onExit={() => setBubble(false)} />;
 
   return (
     <div className="stack">
+      {objective.length >= 3 && (
+        <button className="card bubble-cta" onClick={() => setBubble(true)}>
+          <span aria-hidden>⏱️</span>
+          <span>
+            <b>{lang === "ar" ? "محاكي البابل شيت" : "Bubble-sheet simulator"}</b>
+            <span className="muted small" style={{ display: "block" }}>{lang === "ar" ? "حل الأسئلة بالوقت على ورقة إجابة زي الامتحان الحقيقي، واعرف الوقت راح فين." : "Timed, on a real-style answer sheet — see where your time went."}</span>
+          </span>
+        </button>
+      )}
       <ChallengeCard item={item} />
       <div className="card stack" style={{ gap: 6 }}>
         <h3>{exam.title}</h3>

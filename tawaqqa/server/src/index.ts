@@ -13,7 +13,7 @@ import * as challenges from "./challenges.js";
 import * as suggestions from "./suggestions.js";
 import { tutorContext } from "./tutor.js";
 import { inExamBlackout } from "./limits.js";
-import { computeDue, sendEmail } from "./reminders.js";
+import { computeDue, sendEmail, testEmail, unsubscribeUrl, verifyUnsubscribe, welcomeEmail, type ProfileRow } from "./reminders.js";
 
 /**
  * One Express app, two modes:
@@ -369,7 +369,7 @@ app.get("/api/cron/reminders", async (req, res, next) => {
     const emails = new Map(data.profiles.map((p) => [p.id, p.email!]));
     const sent: { key: string; user_id: string }[] = [];
     for (const d of due.slice(0, 400)) {
-      const ok = await sendEmail(emails.get(d.user_id)!, d.subject, d.html).catch(() => false);
+      const ok = await sendEmail(emails.get(d.user_id)!, d.subject, d.html, { unsubscribeUrl: unsubscribeUrl(appUrl, d.user_id) }).catch(() => false);
       if (ok) sent.push({ key: d.key, user_id: d.user_id });
     }
     await cloud.markSent(sent);
@@ -426,6 +426,54 @@ app.post("/api/suggestions/:id/vote", async (req, res, next) => {
     const r = await suggestions.vote(req.params.id, voter);
     if (!r) return res.status(404).json({ error: "not_found" });
     res.json(r);
+  } catch (e) {
+    next(e);
+  }
+});
+
+/* One-click unsubscribe (GET from the email footer, POST from Gmail's button). */
+const unsubscribe = async (req: express.Request, res: express.Response) => {
+  const uid = String(req.query.u || "");
+  const t = String(req.query.t || "");
+  if (!/^[0-9a-f-]{36}$/.test(uid) || !verifyUnsubscribe(uid, t)) return res.status(400).send("Invalid link");
+  if (cloud.cloudMode) await cloud.setEmailPrefs(uid, false);
+  if (req.method === "POST") return res.json({ ok: true });
+  res.type("html").send(`<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>توقّع</title><body style="font-family:Tahoma,Arial;background:#f1eefc;display:grid;place-items:center;min-height:100vh;margin:0"><div style="background:#fff;padding:28px;border-radius:20px;max-width:420px;text-align:center"><h2>اتوقفت الإيميلات ✓</h2><p>مش هيوصلك تذكيرات تاني. تقدر ترجّعها في أي وقت من «جدولي» جوه المنصة.</p><a href="/" style="color:#6a4ce2">ارجع لتوقّع</a></div></body></html>`);
+};
+app.get("/api/unsubscribe", unsubscribe);
+app.post("/api/unsubscribe", unsubscribe);
+
+/** Welcome email once, right after onboarding. */
+app.post("/api/welcome", async (req, res, next) => {
+  try {
+    if (!cloud.cloudMode) return res.json({ ok: true, skipped: "local" });
+    const who = await identify(req, res, { needProfile: true });
+    if (!who) return;
+    const p = await cloud.emailProfile(who.id);
+    if (!p?.email || !(await cloud.claimOnce(`welcome:${who.id}`, who.id))) return res.json({ ok: true, skipped: "sent" });
+    const appUrl = (process.env.APP_URL || `https://${req.header("host")}`).replace(/\/$/, "");
+    const m = welcomeEmail(p, appUrl);
+    await sendEmail(p.email, m.subject, m.html, { unsubscribeUrl: unsubscribeUrl(appUrl, who.id) });
+    res.json({ ok: true });
+  } catch (e) {
+    next(e);
+  }
+});
+
+/** Admin: send a delivery test to yourself (checks SPF/DKIM/DMARC end to end). */
+app.post("/api/admin/test-email", async (req, res, next) => {
+  try {
+    if (!cloud.cloudMode) return res.status(400).json({ error: "local_mode" });
+    const who = await identify(req, res);
+    if (!who) return;
+    const prof = await cloud.profileOf(who.id);
+    if (prof?.role !== "admin") return res.status(403).json({ error: "forbidden" });
+    const p = await cloud.emailProfile(who.id);
+    if (!p?.email) return res.status(400).json({ error: "no_email" });
+    const appUrl = (process.env.APP_URL || `https://${req.header("host")}`).replace(/\/$/, "");
+    const m = testEmail(p, appUrl);
+    const ok = await sendEmail(p.email, m.subject, m.html);
+    res.json({ ok, to: p.email, configured: !!process.env.RESEND_API_KEY });
   } catch (e) {
     next(e);
   }

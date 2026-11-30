@@ -183,6 +183,19 @@ function subjectLine(kind: string, lang: string, subject: string) {
   return (lang === "ar" ? ar : en)[kind] ?? "Tawaqqa";
 }
 
+/** Signed one-click unsubscribe link (HMAC of the user id). */
+import { createHmac, timingSafeEqual } from "node:crypto";
+const unsubSecret = () => process.env.CRON_SECRET || process.env.SUPABASE_SERVICE_ROLE_KEY || "dev-secret";
+export function unsubscribeToken(uid: string) {
+  return createHmac("sha256", unsubSecret()).update(`unsub:${uid}`).digest("base64url").slice(0, 32);
+}
+export function verifyUnsubscribe(uid: string, token: string) {
+  const a = Buffer.from(unsubscribeToken(uid));
+  const b = Buffer.from(String(token));
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+export const unsubscribeUrl = (appUrl: string, uid: string) => `${appUrl}/api/unsubscribe?u=${uid}&t=${unsubscribeToken(uid)}`;
+
 function layout(p: ProfileRow, title: string, body: string, cta: { label: string; url: string }) {
   const rtl = p.lang === "ar";
   return `<!doctype html><html lang="${p.lang}" dir="${rtl ? "rtl" : "ltr"}"><body style="margin:0;background:#f1eefc;font-family:Tahoma,Arial,sans-serif;color:#1d1b2e">
@@ -193,7 +206,7 @@ function layout(p: ProfileRow, title: string, body: string, cta: { label: string
 <div style="font-size:15px;opacity:.9;margin-top:4px">${esc(title)}</div></td></tr>
 <tr><td style="padding:22px 24px;font-size:15px;line-height:1.8;text-align:${rtl ? "right" : "left"}">${body}
 <p style="margin:22px 0 0"><a href="${cta.url}" style="display:inline-block;background:#6a4ce2;color:#ffffff;text-decoration:none;padding:12px 22px;border-radius:12px;font-weight:bold">${esc(cta.label)}</a></p></td></tr>
-<tr><td style="padding:14px 24px;background:#f7f5ff;color:#6b6886;font-size:12px;text-align:${rtl ? "right" : "left"}">${rtl ? "بتوصلك الرسالة دي لأنك مفعّل التذكيرات. تقدر توقفها من حسابي ← التذكيرات." : "You get this because reminders are on. Turn them off in Profile → Reminders."}</td></tr>
+<tr><td style="padding:14px 24px;background:#f7f5ff;color:#6b6886;font-size:12px;text-align:${rtl ? "right" : "left"}">${rtl ? "بتوصلك الرسالة دي لأنك مفعّل التذكيرات في توقّع." : "You get this because reminders are on in Tawaqqa."} <a href="${cta.url.split("/").slice(0, 3).join("/")}/api/unsubscribe?u=${p.id}&t=${unsubscribeToken(p.id)}" style="color:#6b6886">${rtl ? "إيقاف كل الإيميلات" : "Unsubscribe from all"}</a></td></tr>
 </table></td></tr></table></body></html>`;
 }
 
@@ -246,18 +259,59 @@ function weeklyEmail(p: ProfileRow, done: number, exams: ExamRow[], now: Date, a
 
 /* ───────────── delivery ───────────── */
 
-export async function sendEmail(to: string, subject: string, html: string): Promise<boolean> {
+/** Plain-text alternative: mail providers trust multipart emails more (better inbox placement). */
+export function htmlToText(html: string) {
+  return html
+    .replace(/<style[\s\S]*?<\/style>/gi, "")
+    .replace(/<a [^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/gi, "$2: $1")
+    .replace(/<(br|\/p|\/li|\/tr|\/div)>/gi, "\n")
+    .replace(/<li[^>]*>/gi, "• ")
+    .replace(/<[^>]+>/g, "")
+    .replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'")
+    .replace(/[ \t]+/g, " ")
+    .replace(/\n\s*\n\s*\n+/g, "\n\n")
+    .trim();
+}
+
+export async function sendEmail(to: string, subject: string, html: string, opts: { unsubscribeUrl?: string } = {}): Promise<boolean> {
   const key = process.env.RESEND_API_KEY;
   const from = process.env.EMAIL_FROM || "Tawaqqa <noreply@example.com>";
   if (!key) {
     console.log(JSON.stringify({ type: "email_dry_run", to: to.replace(/(.).+(@.+)/, "$1***$2"), subject }));
     return true;
   }
+  const headers: Record<string, string> = {};
+  if (opts.unsubscribeUrl) {
+    // Gmail/Yahoo bulk-sender rules: one-click unsubscribe (RFC 8058).
+    headers["List-Unsubscribe"] = `<${opts.unsubscribeUrl}>`;
+    headers["List-Unsubscribe-Post"] = "List-Unsubscribe=One-Click";
+  }
   const r = await fetch("https://api.resend.com/emails", {
     method: "POST",
     headers: { authorization: `Bearer ${key}`, "content-type": "application/json" },
-    body: JSON.stringify({ from, to: [to], subject, html }),
+    body: JSON.stringify({ from, to: [to], subject, html, text: htmlToText(html), headers, ...(process.env.EMAIL_REPLY_TO ? { reply_to: process.env.EMAIL_REPLY_TO } : {}) }),
   });
   if (!r.ok) console.error("email failed", r.status, (await r.text()).slice(0, 200));
   return r.ok;
+}
+
+export function welcomeEmail(p: ProfileRow, appUrl: string) {
+  const ar = p.lang === "ar";
+  const body = ar
+    ? `<p>أهلًا ${first(p)} 👋 نوّرت توقّع!</p><p>من النهارده مذاكرتك بقت بخطة. ابدأ بالـ 3 خطوات دول:</p>${li([
+        "<b>ارفع محاضرات مادة وامتحاناتها القديمة</b> — وخلال دقيقتين هتعرف أنهي مواضيع أقرب تيجي.",
+        "<b>ضيف جدول محاضراتك وامتحاناتك</b> — وهنفكّرك بكل حاجة هنا على الإيميل.",
+        "<b>اسأل توقّع</b> — مدرّسك الذكي اللي بيرد من ملزمتك الساعة 2 بالليل.",
+      ])}<p style="color:#6b6886;font-size:13px">لو الرسالة دي وصلت في «Spam» أو «Promotions»، انقلها للـ Inbox عشان تذكيرات الامتحانات توصلك في وقتها.</p>`
+    : `<p>Welcome ${first(p)} 👋</p><p>Start with three steps:</p>${li([
+        "<b>Upload a subject's lectures and past exams</b> — see the most likely topics in two minutes.",
+        "<b>Add your lectures and exams</b> — we'll remind you by email.",
+        "<b>Ask Tawaqqa</b> — your AI tutor that answers from your own material.",
+      ])}<p style="color:#6b6886;font-size:13px">If this landed in Spam or Promotions, move it to your inbox so exam reminders arrive on time.</p>`;
+  return { subject: ar ? "👋 أهلًا بيك في توقّع — ابدأ من هنا" : "👋 Welcome to Tawaqqa — start here", html: layout(p, ar ? "أهلًا بيك" : "Welcome", body, { label: ar ? "ابدأ أول تحليل" : "Start your first analysis", url: `${appUrl}/` }) };
+}
+
+export function testEmail(p: ProfileRow, appUrl: string) {
+  const ar = p.lang === "ar";
+  return { subject: ar ? "✅ تجربة إيميلات توقّع" : "✅ Tawaqqa email test", html: layout(p, ar ? "تجربة الإرسال" : "Delivery test", ar ? "<p>لو الرسالة دي وصلتك في الـ Inbox، يبقى إعدادات الإيميل (SPF وDKIM وDMARC) شغالة صح ✅</p>" : "<p>If this reached your inbox, email (SPF/DKIM/DMARC) is set up correctly ✅</p>", { label: ar ? "افتح توقّع" : "Open Tawaqqa", url: `${appUrl}/` }) };
 }

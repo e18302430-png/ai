@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { App as CapApp } from "@capacitor/app";
 import { dict } from "./lib/i18n";
-import { analyze, ApiError, getQuota, health, type AnalyzeInput } from "./lib/api";
+import { analyze, ApiError, getQuota, health, sendWelcome, type AnalyzeInput } from "./lib/api";
 import * as store from "./lib/store";
 import { cloud, loadProfile, signOut, supabase, updateProfile, type Profile } from "./lib/supabase";
 import type { Lang, QuotaStatus, SavedAnalysis } from "./lib/types";
@@ -24,10 +24,11 @@ import { Admin } from "./screens/Admin";
 import { ChallengePage } from "./screens/ChallengePage";
 import { Schedule } from "./screens/Schedule";
 import { Suggestions } from "./screens/Suggestions";
+import { WelcomeParty } from "./ui/WelcomeParty";
 import { ensureExamFromAnalysis, listExams, listLectures, type Exam, type Lecture } from "./lib/schedule";
 
 type Route =
-  | { name: MainTab; tool?: "scan" | "nafas" | "parent" }
+  | { name: MainTab; tool?: "scan" | "nafas" | "parent" | "focus" }
   | { name: "new" }
   | { name: "processing" }
   | { name: "result"; id: string; tab?: Tab };
@@ -49,6 +50,7 @@ export default function App() {
   const [error, setError] = useState<string | null>(null);
   const [formKey, setFormKey] = useState(0);
   const [sched, setSched] = useState<{ lectures: Lecture[]; exams: Exam[] }>({ lectures: [], exams: [] });
+  const [welcome, setWelcome] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
 
   const t = dict[settings.lang];
@@ -202,6 +204,8 @@ export default function App() {
             const fresh = await loadProfile();
             setProfile(fresh);
             changeSettings({ ...settings, name: p.full_name, onboarded: true });
+            sendWelcome();
+            setWelcome(true);
             setAuth("ready");
             refreshData();
             return null;
@@ -209,7 +213,7 @@ export default function App() {
         />,
       );
   } else if (!settings.onboarded) {
-    return wrap(<Landing onLang={(l: Lang) => changeSettings({ ...settings, lang: l })} onLocalStart={(name) => changeSettings({ ...settings, name, onboarded: true })} />);
+    return wrap(<Landing onLang={(l: Lang) => changeSettings({ ...settings, lang: l })} onLocalStart={(name) => { changeSettings({ ...settings, name, onboarded: true }); setWelcome(true); }} />);
   }
 
   const displayName = profile?.full_name || settings.name;
@@ -325,6 +329,15 @@ export default function App() {
         </div>
       )}
       {screen}
+      {welcome && (
+        <WelcomeParty
+          name={displayName}
+          onAnalyze={() => { setWelcome(false); openNew(); }}
+          onSchedule={() => { setWelcome(false); go({ name: "schedule" }); }}
+          onFocus={() => { setWelcome(false); go({ name: "tools", tool: "focus" }); }}
+          onClose={() => setWelcome(false)}
+        />
+      )}
     </Shell>,
   );
 }

@@ -7,9 +7,10 @@ import { waLink } from "../lib/config";
 import type { SavedAnalysis } from "../lib/types";
 import { Mascot } from "../ui/art";
 import { Focus } from "./Focus";
+import { Calculators } from "./Calculators";
 import { useT } from "../ui/context";
 
-type ToolId = "scan" | "nafas" | "parent" | "focus" | null;
+type ToolId = "scan" | "nafas" | "parent" | "focus" | "calc" | null;
 
 export function Tools(props: {
   items: SavedAnalysis[];
@@ -24,6 +25,7 @@ export function Tools(props: {
   const [tool, setTool] = useState<ToolId>(props.initial ?? null);
 
   if (tool === "scan") return <ScanTool onBack={() => setTool(null)} />;
+  if (tool === "calc") return <Calculators onBack={() => setTool(null)} level={props.items[0]?.result.meta.level ?? "thanaweya"} />;
   if (tool === "focus") return <Focus subjects={[...new Set(props.items.map((x) => x.result.meta.subject))]} onBack={() => setTool(null)} />;
   if (tool === "nafas") return <Nafas items={props.items} onBack={() => setTool(null)} />;
   if (tool === "parent") return <ParentReport {...props} onBack={() => setTool(null)} />;
@@ -31,6 +33,7 @@ export function Tools(props: {
   const first = props.items[0];
   const tiles = [
     { id: "focus" as const, emoji: "🎧", title: tr("وضع التركيز", "Focus mode"), body: tr("جلسات تركيز 25 أو 45 دقيقة بعدّاد، والشاشة فاضلة منورة، وكل دقيقة بتتحسب في تقدّمك وإنجازاتك.", "25/45-minute focus sessions that keep the screen on and count toward your progress.") },
+    { id: "calc" as const, emoji: "🧮", title: tr("حاسبة المجموع والـ GPA", "Grade & GPA calculator"), body: tr("مجموع الثانوية ونسبتك وناقصك كام للهدف، وGPA الجامعة والتراكمي ولازم تجيب كام الترم ده.", "Thanaweya total & what you still need; university GPA, cumulative and what-if.") },
     { id: "scan" as const, emoji: "📸", title: tr("صوّرها وخلاص", "Snap & clean"), body: tr("صوّر الشيتات والملخصات بخط وحش، وخدها ملف نضيف مرتّب جاهز للطباعة.", "Photograph messy sheets and get a clean, organised printable document.") },
     { id: "challenge" as const, emoji: "🏆", title: tr("تحدّي الدفعة", "Class challenge"), body: tr("حوّل امتحانك التجريبي للينك تحدي وابعته لجروب الدفعة. مين هيقفل؟", "Turn your mock exam into a challenge link for your class group.") },
     { id: "sheet" as const, emoji: "📄", title: tr("ورقة الصفحة الواحدة", "One-page sheet"), body: tr("أهم حاجة في المادة في ورقة A4 واحدة مرتبة بالاحتمال، تطبعها بجنيهين.", "The highest-yield points on one A4 page, ordered by likelihood.") },

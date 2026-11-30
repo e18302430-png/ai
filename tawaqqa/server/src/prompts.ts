@@ -51,15 +51,27 @@ ${args.hints.trim() || "none"}
 Extract the structured analysis.`;
 }
 
+/** Official paper specs (مواصفات الورقة) so Thanaweya mock exams match the real format (docs/experts/12). */
+export function examSpecHint(level: string, track: string) {
+  if (level !== "thanaweya") return "";
+  if (/بكالوريا|Baccalaureate/i.test(track))
+    return "Format: Egyptian Baccalaureate — about half multiple-choice (4 options) and half written/essay questions; mirror that split.";
+  return "Format: Thanaweya Amma (revised system) — about 85% multiple-choice questions with 4 options answered on a bubble sheet, and about 15% short written/essay questions at the end; mirror that split and the ministry style (one clearly correct option, plausible distractors, no 'all of the above').";
+}
+
 export function generateUserText(args: {
   lang: "ar" | "en";
   subject: string;
   examDate: string;
   analysisJson: string;
+  level?: string;
+  track?: string;
 }) {
+  const spec = examSpecHint(args.level ?? "", args.track ?? "");
   return `Output language: ${args.lang === "ar" ? "Arabic" : "English"}
 Subject: ${args.subject}
-Exam date: ${args.examDate || "unknown"}
+Exam date: ${args.examDate || "unknown"}${spec ? `
+${spec}` : ""}
 
 Course analysis (topics already ranked by the likelihood model, highest first):
 ${args.analysisJson}

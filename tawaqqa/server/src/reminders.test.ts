@@ -44,3 +44,24 @@ describe("reminders", () => {
     expect(computeDue({ ...base, now, lectures, profiles: [{ ...p, email_lectures: false }] })).toHaveLength(0);
   });
 });
+
+import { htmlToText, unsubscribeToken, verifyUnsubscribe, welcomeEmail } from "./reminders.js";
+describe("deliverability", () => {
+  it("unsubscribe tokens are per user and verifiable", () => {
+    const t = unsubscribeToken("11111111-1111-4111-8111-111111111111");
+    expect(verifyUnsubscribe("11111111-1111-4111-8111-111111111111", t)).toBe(true);
+    expect(verifyUnsubscribe("22222222-2222-4222-8222-222222222222", t)).toBe(false);
+    expect(verifyUnsubscribe("11111111-1111-4111-8111-111111111111", "x")).toBe(false);
+  });
+  it("plain-text alternative keeps links and list items", () => {
+    const text = htmlToText('<p>أهلًا</p><ul><li>واحد</li></ul><a href="https://x.test">افتح</a>');
+    expect(text).toContain("• واحد");
+    expect(text).toContain("افتح: https://x.test");
+    expect(text).not.toContain("<");
+  });
+  it("welcome email has an unsubscribe footer", () => {
+    const m = welcomeEmail({ id: "11111111-1111-4111-8111-111111111111", email: "a@b.c", full_name: "منى", lang: "ar", email_lectures: true, email_exams: true, email_daily: true, email_weekly: true }, "https://app.test");
+    expect(m.html).toContain("/api/unsubscribe?u=11111111-1111-4111-8111-111111111111");
+    expect(m.subject).toContain("توقّع");
+  });
+});

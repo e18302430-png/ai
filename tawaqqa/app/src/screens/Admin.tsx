@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { adminTestEmail } from "../lib/api";
 import { admin, type Feedback, type Payment, type ProfileLite, type Ticket } from "../lib/cloudData";
 import { PLAN, termEnd, waLink } from "../lib/config";
 import { useT } from "../ui/context";
@@ -15,7 +16,10 @@ export function Admin() {
   const [tab, setTab] = useState<Tab>("payments");
   return (
     <main className="screen wide stack-lg">
-      <h2 style={{ fontSize: 24 }}>{tr("لوحة الإدارة", "Admin")}</h2>
+      <div className="row between wrap">
+        <h2 style={{ fontSize: 24 }}>{tr("لوحة الإدارة", "Admin")}</h2>
+        <TestEmailButton />
+      </div>
       <div className="seg block" role="tablist" style={{ maxWidth: 520 }}>
         <button role="tab" aria-selected={tab === "payments"} onClick={() => setTab("payments")}>{tr("المدفوعات", "Payments")}</button>
         <button role="tab" aria-selected={tab === "tickets"} onClick={() => setTab("tickets")}>{tr("الدعم", "Support")}</button>
@@ -274,5 +278,21 @@ function SuggestionsAdmin() {
         </article>
       ))}
     </div>
+  );
+}
+
+function TestEmailButton() {
+  const { lang } = useT();
+  const tr = (ar: string, en: string) => (lang === "ar" ? ar : en);
+  const [msg, setMsg] = useState<string | null>(null);
+  return (
+    <span className="row wrap" style={{ gap: 8 }}>
+      <button className="btn" onClick={async () => {
+        setMsg("…");
+        const r = await adminTestEmail();
+        setMsg(r.ok ? (r.configured ? tr(`اتبعت لـ ${r.to} — بُص على الـ Inbox`, `Sent to ${r.to}`) : tr("RESEND_API_KEY مش متضبط (تجربة بس)", "RESEND_API_KEY not set (dry run)")) : tr("فشل الإرسال", "Send failed"));
+      }}>📧 {tr("ابعت إيميل تجربة لنفسي", "Send me a test email")}</button>
+      {msg && <span className="muted small">{msg}</span>}
+    </span>
   );
 }

@@ -8,6 +8,7 @@ import { IconLogo } from "../ui/icons";
 import { useT } from "../ui/context";
 import { useCountUp, useReveal } from "../ui/motion";
 import { SuggestionsBoard } from "./Suggestions";
+import { EmailLogin } from "../ui/EmailLogin";
 import type { Lang } from "../lib/types";
 
 /**
@@ -26,6 +27,14 @@ export function Landing({ onLang, onLocalStart }: { onLang: (l: Lang) => void; o
   }, []);
   useReveal([quotes.length, lang]);
   useCountUp();
+
+  const demos = [
+    { key: "phys", label: tr("فيزياء · ثانوية عامة", "Physics · Thanaweya"), subject: tr("الفيزياء", "Physics"), rows: [[tr("الحث الكهرومغناطيسي", "Electromagnetic induction"), 92], [tr("قانون أوم", "Ohm's law"), 88], [tr("دوائر التيار المتردد", "AC circuits"), 71], [tr("قانونا كيرشوف", "Kirchhoff's laws"), 58], [tr("الليزر", "Lasers"), 34]] },
+    { key: "anat", label: tr("تشريح · طب", "Anatomy · Medicine"), subject: tr("التشريح", "Anatomy"), rows: [[tr("الضفيرة العضدية", "Brachial plexus"), 90], [tr("مثلث الرقبة الأمامي", "Anterior triangle of neck"), 81], [tr("مفصل الركبة", "Knee joint"), 69], [tr("الحجاب الحاجز", "Diaphragm"), 52], [tr("عظام الجمجمة", "Skull bones"), 31]] },
+    { key: "acc", label: tr("محاسبة · تجارة", "Accounting · Commerce"), subject: tr("المحاسبة المالية", "Financial accounting"), rows: [[tr("قائمة التدفقات النقدية", "Cash-flow statement"), 94], [tr("الإهلاك", "Depreciation"), 85], [tr("تسويات الجرد", "Year-end adjustments"), 66], [tr("المخزون FIFO/LIFO", "Inventory FIFO/LIFO"), 55], [tr("الأصول غير الملموسة", "Intangible assets"), 29]] },
+  ];
+  const [demo, setDemo] = useState(0);
+  const tone = (p: number) => (p >= 75 ? "var(--t-very)" : p >= 50 ? "var(--t-likely)" : "var(--t-possible)");
 
   const start = () => {
     if (cloud) {
@@ -85,6 +94,8 @@ export function Landing({ onLang, onLocalStart }: { onLang: (l: Lang) => void; o
                 <button className="btn block google-btn l-google" disabled={busy} onClick={start}>
                   <GoogleG /> {tr("ابدأ مجانًا بحساب جوجل", "Start free with Google")}
                 </button>
+                <div className="or-sep">{tr("أو ادخل بالإيميل", "or use your email")}</div>
+                <EmailLogin />
                 <span className="muted small">{tr("تجربة مجانية حقيقية: تحليل مادة كاملة + أسئلة للمدرّس الذكي — من غير ما تدفع.", "A real free trial: one full subject analysis + tutor questions — no payment.")}</span>
               </div>
             ) : (
@@ -102,23 +113,21 @@ export function Landing({ onLang, onLocalStart }: { onLang: (l: Lang) => void; o
               <li>✓ {tr("ملفاتك ليك إنت بس", "Your files stay yours")}</li>
             </ul>
           </div>
-          <div className="l-hero-art" aria-hidden>
-            <div className="l-phone">
-              <div className="l-phone-head"><b>{tr("الفيزياء", "Physics")}</b><span className="pill brand">{tr("دقة التحليل: عالية", "Confidence: high")}</span></div>
-              {[
-                [tr("الحث الكهرومغناطيسي", "Electromagnetic induction"), 92, "var(--t-very)"],
-                [tr("قانون أوم", "Ohm's law"), 88, "var(--t-very)"],
-                [tr("دوائر التيار المتردد", "AC circuits"), 71, "var(--t-likely)"],
-                [tr("قانونا كيرشوف", "Kirchhoff's laws"), 58, "var(--t-likely)"],
-                [tr("الليزر", "Lasers"), 34, "var(--t-possible)"],
-              ].map(([n, p, c]) => (
+          <div className="l-hero-art">
+            <div className="l-demo-tabs" role="group" aria-label={tr("جرّب مثال", "Try an example")}>
+              {demos.map((d, i) => <button key={d.key} aria-pressed={demo === i} onClick={() => setDemo(i)}>{d.label}</button>)}
+            </div>
+            <div className="l-phone" key={demos[demo].key} aria-live="polite">
+              <div className="l-phone-head"><b>{demos[demo].subject}</b><span className="pill brand">{tr("دقة التحليل: عالية", "Confidence: high")}</span></div>
+              {demos[demo].rows.map(([n, p]) => (
                 <div key={n as string} className="l-row">
-                  <span className="l-pct" style={{ color: c as string }}>{p}%</span>
-                  <span className="l-name">{n}<span className="l-bar"><i style={{ ["--w" as string]: `${p}%`, background: c as string }} /></span></span>
+                  <span className="l-pct" style={{ color: tone(p as number) }}>{p}%</span>
+                  <span className="l-name">{n}<span className="l-bar"><i style={{ ["--w" as string]: `${p}%`, background: tone(p as number) }} /></span></span>
                 </div>
               ))}
             </div>
             <Mascot className="l-mascot" />
+            <p className="l-demo-note">{tr("مثال توضيحي — التوقعات الحقيقية بتطلع من امتحانات مدرسك أنت", "Illustrative example — real predictions come from your own teacher's exams")}</p>
           </div>
         </div>
       </section>

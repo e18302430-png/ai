@@ -188,6 +188,8 @@ export async function analyze(files: UploadedFile[], meta: AnalyzeMeta, signal?:
             subject: meta.subject,
             examDate: meta.examDate,
             analysisJson: JSON.stringify(compact),
+            level: meta.level,
+            track: meta.track,
           }),
         },
       ],
