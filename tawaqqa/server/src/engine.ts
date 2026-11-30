@@ -1,11 +1,12 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { randomUUID } from "node:crypto";
-import { BOOK_SYSTEM, EXTRACT_SYSTEM, GENERATE_SYSTEM, GRADE_SYSTEM, LECTURE_SYSTEM, QBANK_SYSTEM, SCAN_SYSTEM, TUTOR_SYSTEM, extractUserText, generateUserText } from "./prompts.js";
+import { BLIND_SYSTEM, BOOK_SYSTEM, EXTRACT_SYSTEM, GENERATE_SYSTEM, GRADE_SYSTEM, LECTURE_SYSTEM, QBANK_SYSTEM, SCAN_SYSTEM, TUTOR_SYSTEM, extractUserText, generateUserText } from "./prompts.js";
 import { baseLang, langDirective, resolveMode, type Mode } from "./langmode.js";
 import { timestamped, type Transcript } from "./stt.js";
 import { facultyStyle } from "./faculty.js";
 import { confidenceFor, rankTopics } from "./scoring.js";
 import {
+  BlindAnswers,
   BookSummary,
   Extraction,
   Generation,
@@ -214,6 +215,12 @@ export async function analyze(files: UploadedFile[], meta: AnalyzeMeta, signal?:
     log("generate", res.usage);
   }
   generation = sanitizeGeneration(generation, new Set(extraction.topics.map((t) => t.id)));
+  {
+    // Mock exam answer keys: a wrong key is worse than no key — unverified MCQs become written questions.
+    const qs = generation.mock_exam.questions;
+    const keep = await verifyMcqKeys(qs.map((q) => ({ stem: q.prompt, options: q.options, correct: q.correct_option })), JSON.stringify(extraction.topics.map((t) => ({ name: t.name, key_points: t.key_points }))));
+    generation = { ...generation, mock_exam: { ...generation.mock_exam, questions: qs.map((q, i) => (keep.has(i) ? q : { ...q, correct_option: null })) } };
+  }
 
   const notes = new Map(generation.topic_notes.map((n) => [n.topic_id, n]));
   ranked = rankTopics({ extraction, notes, level: meta.level });
@@ -295,7 +302,7 @@ export async function scanNotes(files: UploadedFile[], lang: Mode, signal?: Abor
     content,
     schema: ScanResult,
     jsonSchema: toOutputSchema(ScanResult),
-    effort: "low",
+    effort: "medium",
     maxTokens: 32000,
     signal,
   });
@@ -382,7 +389,8 @@ export async function generateQBank(args: { context: string; level: string; trac
   });
   log("qbank", res.usage);
   const qs = res.data.questions.map((q) => ({ ...q, correct_option: q.correct_option !== null && q.correct_option >= 0 && q.correct_option < q.options.length ? q.correct_option : null }));
-  return { questions: qs.slice(0, 40) };
+  const keep = await verifyMcqKeys(qs.map((q) => ({ stem: q.stem, options: q.options, correct: q.correct_option })), args.context);
+  return { questions: qs.filter((_, i) => keep.has(i)).slice(0, 40) };
 }
 
 /** Textbook / long PDF / chapter photos → chapter map, summaries, likely questions (linked to the map). */
@@ -427,6 +435,38 @@ export async function lectureNotes(
     maxTokens: 40000,
   });
   log("lecture", res.usage);
-  const quiz = res.data.quiz.filter((q) => q.options.length >= 2 && q.correct >= 0 && q.correct < q.options.length);
+  let quiz = res.data.quiz.filter((q) => q.options.length >= 2 && q.correct >= 0 && q.correct < q.options.length);
+  const keep = await verifyMcqKeys(quiz.map((q) => ({ stem: q.question, options: q.options, correct: q.correct })), src.transcript ? timestamped(src.transcript, 15000) : JSON.stringify(res.data.sections ?? []));
+  quiz = quiz.filter((_, i) => keep.has(i));
   return { ...res.data, quiz };
+}
+
+/**
+ * Answer-key check (docs/experts/19 #2): the model re-answers every generated MCQ WITHOUT the key;
+ * questions where it disagrees, or finds no / two correct options, are dropped. Cheap (low effort,
+ * one call per batch) and removes the most harmful error: teaching a wrong answer.
+ * Returns the indexes of questions to KEEP. Never throws — on failure keeps everything.
+ */
+export async function verifyMcqKeys(items: { stem: string; options: string[]; correct: number | null }[], context = ""): Promise<Set<number>> {
+  const keep = new Set(items.map((_, i) => i));
+  const mcq = items.map((q, i) => ({ q, i })).filter(({ q }) => q.correct !== null && q.options.length >= 2);
+  if (isMockMode() || mcq.length === 0) return keep;
+  try {
+    const listing = mcq.map(({ q, i }) => `#${i}\n${q.stem}\n${q.options.map((o, k) => `  ${k}) ${o}`).join("\n")}`).join("\n\n");
+    const res = await callStructured({
+      model: MODEL_GENERATE,
+      system: BLIND_SYSTEM,
+      content: [{ type: "text", text: `${context ? `<course_material>\n${context.slice(0, 15000)}\n</course_material>\n\n` : ""}Answer each question; use its # number as n.\n\n${listing}` }],
+      schema: BlindAnswers,
+      jsonSchema: toOutputSchema(BlindAnswers),
+      effort: "low",
+      maxTokens: 12000,
+    });
+    log("verify", res.usage);
+    const got = new Map(res.data.answers.map((a) => [a.n, a.choice]));
+    for (const { q, i } of mcq) if (got.has(i) && got.get(i) !== q.correct) keep.delete(i);
+  } catch (e) {
+    console.error("verifyMcqKeys failed", (e as Error).message);
+  }
+  return keep;
 }

@@ -203,9 +203,9 @@ export const QBank = z.object({
       difficulty: z.enum(["easy", "medium", "hard"]),
       stem: z.string(),
       options: z.array(z.string()).describe("4 options for mcq/case MCQ, 2 for true_false, empty for problem/short_answer"),
-      correct_option: z.number().nullable(),
-      answer: z.string().describe("the correct answer / worked solution"),
+      answer: z.string().describe("the correct answer / worked solution — written BEFORE choosing correct_option"),
       explanation: z.string().describe("why it's correct and why the distractors are wrong, 1-3 sentences"),
+      correct_option: z.number().nullable().describe("0-based index of the option that matches `answer`; null for problem/short_answer"),
     }),
   ),
 });
@@ -282,3 +282,9 @@ export const LectureNotes = z.object({
   unclear: z.array(z.string()).describe("parts that were unreadable/inaudible, with page or time"),
 });
 export type LectureNotes = z.infer<typeof LectureNotes>;
+
+/* ---------- MCQ answer-key check: blind re-answer (docs/experts/19) ---------- */
+export const BlindAnswers = z.object({
+  answers: z.array(z.object({ n: z.number(), choice: z.number().nullable().describe("0-based index, or null if no option is clearly correct or more than one is") })),
+});
+export type BlindAnswers = z.infer<typeof BlindAnswers>;

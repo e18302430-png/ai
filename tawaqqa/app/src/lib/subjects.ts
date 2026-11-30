@@ -70,20 +70,24 @@ export function materialLang(facultyId: string, uniType?: string): MaterialLang 
   return base;
 }
 
-/* ---------- Al-Azhar secondary (الثانوية الأزهرية) — verify yearly with the Azhar sector ---------- */
+/* ---------- Al-Azhar secondary (الثانوية الأزهرية) — docs/experts/17; verify yearly ----------
+ * 2026/27: 1st year follows the Baccalaureate (one shared year: Azhar sharia/Arabic subjects +
+ * the ministry's general subjects). 2nd/3rd year keep the science/literary split. */
+const out = (ar: string, en: string): Subject => ({ ar, en, counted: false });
 const AZ_SHARIA = [s("القرآن الكريم", "Holy Quran"), s("التفسير", "Tafsir"), s("الحديث", "Hadith"), s("التوحيد", "Tawheed"), s("الفقه", "Fiqh")];
 const AZ_ARABIC = [s("النحو", "Grammar (Nahw)"), s("الصرف", "Morphology (Sarf)"), s("البلاغة", "Rhetoric (Balagha)"), s("الأدب والنصوص", "Literature & texts"), s("المطالعة", "Reading"), s("الإنشاء", "Composition")];
-const AZ_SCI = [s("الفيزياء", "Physics"), s("الكيمياء", "Chemistry"), s("الأحياء", "Biology"), s("الرياضيات", "Mathematics")];
-const AZ_LIT = [s("التاريخ", "History"), s("الجغرافيا", "Geography"), s("المنطق", "Logic"), s("علم النفس والاجتماع", "Psychology & sociology"), s("العروض والقافية", "Prosody")];
-const AZ_LANG = [s("اللغة الأجنبية الأولى", "First foreign language"), s("اللغة الأجنبية الثانية", "Second foreign language")];
+const AZ_MATH = [s("الجبر والهندسة الفراغية", "Algebra & solid geometry"), s("التفاضل والتكامل", "Calculus"), s("الاستاتيكا", "Statics"), s("الديناميكا", "Dynamics")];
+const AZ_SCI = [s("الفيزياء", "Physics"), s("الكيمياء", "Chemistry"), s("الأحياء", "Biology"), ...AZ_MATH];
+const AZ_LIT = [s("التاريخ", "History"), s("الجغرافيا", "Geography"), s("المنطق", "Logic"), s("علم النفس والاجتماع", "Psychology & sociology"), s("الإحصاء", "Statistics"), s("العروض والقافية", "Prosody")];
+const AZ_LANG = [s("اللغة الأجنبية الأولى", "First foreign language"), out("اللغة الأجنبية الثانية", "Second foreign language")];
+const AZ_G1 = [...AZ_SHARIA, ...AZ_ARABIC.slice(0, 4), s("العلوم المتكاملة", "Integrated science"), s("الرياضيات", "Mathematics"), s("الفلسفة والمنطق", "Philosophy & logic"), s("التاريخ المصري", "Egyptian history"), s("اللغة الأجنبية الأولى", "First foreign language"), out("اللغة الأجنبية الثانية", "Second foreign language"), out("البرمجة", "Programming")];
 
 export const AZHAR_TRACKS: Track[] = [
   { id: "az3:sci", ar: "الثانوية الأزهرية — الصف الثالث — علمي", en: "Azhar secondary — 3rd year — Science", subjects: [...AZ_SCI, ...AZ_SHARIA, ...AZ_ARABIC.slice(0, 4), ...AZ_LANG] },
   { id: "az3:lit", ar: "الثانوية الأزهرية — الصف الثالث — أدبي", en: "Azhar secondary — 3rd year — Literary", subjects: [...AZ_SHARIA, ...AZ_ARABIC, ...AZ_LIT, ...AZ_LANG] },
   { id: "az2:sci", ar: "الثانوية الأزهرية — الصف الثاني — علمي", en: "Azhar secondary — 2nd year — Science", subjects: [...AZ_SCI, ...AZ_SHARIA, ...AZ_ARABIC.slice(0, 4), ...AZ_LANG] },
   { id: "az2:lit", ar: "الثانوية الأزهرية — الصف الثاني — أدبي", en: "Azhar secondary — 2nd year — Literary", subjects: [...AZ_SHARIA, ...AZ_ARABIC, ...AZ_LIT, ...AZ_LANG] },
-  { id: "az1:sci", ar: "الثانوية الأزهرية — الصف الأول — علمي", en: "Azhar secondary — 1st year — Science", subjects: [...AZ_SCI, ...AZ_SHARIA, ...AZ_ARABIC.slice(0, 4), ...AZ_LANG] },
-  { id: "az1:lit", ar: "الثانوية الأزهرية — الصف الأول — أدبي", en: "Azhar secondary — 1st year — Literary", subjects: [...AZ_SHARIA, ...AZ_ARABIC, ...AZ_LIT, ...AZ_LANG] },
+  { id: "az1:general", ar: "الثانوية الأزهرية — الصف الأول (بكالوريا أزهرية)", en: "Azhar secondary — 1st year (Azhar Baccalaureate)", subjects: AZ_G1 },
 ];
 
 /** Thanaweya subjects taught in English in language schools — still Arabic by default. */

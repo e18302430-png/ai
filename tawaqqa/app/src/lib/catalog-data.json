@@ -328,8 +328,8 @@
    },
    {
     "id": "bac",
-    "ar": "البكالوريا المصرية",
-    "en": "Egyptian Baccalaureate",
+    "ar": "الصف الثاني — البكالوريا المصرية",
+    "en": "2nd secondary — Egyptian Baccalaureate",
     "note_ar": "الصف الثاني: 3 مواد مشتركة + مادة تخصصية واحدة يختارها الطالب (400 درجة)؛ الصف الثالث: مادتان تخصصيتان (200 درجة)؛ المجموع 600 درجة. أول تطبيق للصف الثالث بكالوريا في 2027/2028.",
     "tracks": [
      {
@@ -343,28 +343,23 @@
         "counted": true
        },
        {
-        "ar": "اللغة الأجنبية الأولى",
-        "en": "First foreign language",
-        "counted": true
-       },
-       {
         "ar": "التاريخ المصري",
         "en": "Egyptian history",
         "counted": true
        },
        {
-        "ar": "الرياضيات أو الفيزياء (الصف الثاني - اختيار واحدة)",
-        "en": "Mathematics or physics (2nd sec, choose one)",
+        "ar": "اللغة الأجنبية الأولى",
+        "en": "First foreign language",
         "counted": true
        },
        {
-        "ar": "الأحياء مستوى متقدم (الصف الثالث)",
-        "en": "Advanced biology (3rd sec)",
+        "ar": "الرياضيات (اختيار)",
+        "en": "Mathematics (elective)",
         "counted": true
        },
        {
-        "ar": "الكيمياء مستوى متقدم (الصف الثالث)",
-        "en": "Advanced chemistry (3rd sec)",
+        "ar": "الفيزياء (اختيار)",
+        "en": "Physics (elective)",
         "counted": true
        },
        {
@@ -375,11 +370,6 @@
        {
         "ar": "الثقافة المالية",
         "en": "Financial literacy",
-        "counted": false
-       },
-       {
-        "ar": "التربية الرياضية (نشاط)",
-        "en": "Physical education (activity)",
         "counted": false
        }
       ]
@@ -395,28 +385,23 @@
         "counted": true
        },
        {
-        "ar": "اللغة الأجنبية الأولى",
-        "en": "First foreign language",
-        "counted": true
-       },
-       {
         "ar": "التاريخ المصري",
         "en": "Egyptian history",
         "counted": true
        },
        {
-        "ar": "الكيمياء أو البرمجة والذكاء الاصطناعي (الصف الثاني - اختيار واحدة)",
-        "en": "Chemistry or programming & AI (2nd sec, choose one)",
+        "ar": "اللغة الأجنبية الأولى",
+        "en": "First foreign language",
         "counted": true
        },
        {
-        "ar": "الرياضيات مستوى متقدم (الصف الثالث)",
-        "en": "Advanced mathematics (3rd sec)",
+        "ar": "الكيمياء (اختيار)",
+        "en": "Chemistry (elective)",
         "counted": true
        },
        {
-        "ar": "الفيزياء مستوى متقدم (الصف الثالث)",
-        "en": "Advanced physics (3rd sec)",
+        "ar": "البرمجة وعلوم الحاسب (اختيار)",
+        "en": "Programming & computer science (elective)",
         "counted": true
        },
        {
@@ -427,11 +412,6 @@
        {
         "ar": "الثقافة المالية",
         "en": "Financial literacy",
-        "counted": false
-       },
-       {
-        "ar": "التربية الرياضية (نشاط)",
-        "en": "Physical education (activity)",
         "counted": false
        }
       ]
@@ -447,28 +427,23 @@
         "counted": true
        },
        {
-        "ar": "اللغة الأجنبية الأولى",
-        "en": "First foreign language",
-        "counted": true
-       },
-       {
         "ar": "التاريخ المصري",
         "en": "Egyptian history",
         "counted": true
        },
        {
-        "ar": "المحاسبة أو إدارة الأعمال (الصف الثاني - اختيار واحدة)",
-        "en": "Accounting or business administration (2nd sec, choose one)",
+        "ar": "اللغة الأجنبية الأولى",
+        "en": "First foreign language",
         "counted": true
        },
        {
-        "ar": "الاقتصاد مستوى متقدم (الصف الثالث)",
-        "en": "Advanced economics (3rd sec)",
+        "ar": "المحاسبة (اختيار)",
+        "en": "Accounting (elective)",
         "counted": true
        },
        {
-        "ar": "الرياضيات (الصف الثالث)",
-        "en": "Mathematics (3rd sec)",
+        "ar": "إدارة الأعمال (اختيار)",
+        "en": "Business administration (elective)",
         "counted": true
        },
        {
@@ -479,11 +454,6 @@
        {
         "ar": "الثقافة المالية",
         "en": "Financial literacy",
-        "counted": false
-       },
-       {
-        "ar": "التربية الرياضية (نشاط)",
-        "en": "Physical education (activity)",
         "counted": false
        }
       ]
@@ -499,28 +469,23 @@
         "counted": true
        },
        {
-        "ar": "اللغة الأجنبية الأولى",
-        "en": "First foreign language",
-        "counted": true
-       },
-       {
         "ar": "التاريخ المصري",
         "en": "Egyptian history",
         "counted": true
        },
        {
-        "ar": "علم النفس أو اللغة الأجنبية الثانية (الصف الثاني - اختيار واحدة)",
-        "en": "Psychology or second foreign language (2nd sec, choose one)",
+        "ar": "اللغة الأجنبية الأولى",
+        "en": "First foreign language",
         "counted": true
        },
        {
-        "ar": "الجغرافيا مستوى متقدم (الصف الثالث)",
-        "en": "Advanced geography (3rd sec)",
+        "ar": "علم النفس (اختيار)",
+        "en": "Psychology (elective)",
         "counted": true
        },
        {
-        "ar": "الإحصاء (الصف الثالث)",
-        "en": "Statistics (3rd sec)",
+        "ar": "اللغة الأجنبية الثانية (اختيار)",
+        "en": "Second foreign language (elective)",
         "counted": true
        },
        {
@@ -532,17 +497,13 @@
         "ar": "الثقافة المالية",
         "en": "Financial literacy",
         "counted": false
-       },
-       {
-        "ar": "التربية الرياضية (نشاط)",
-        "en": "Physical education (activity)",
-        "counted": false
        }
       ]
      }
     ]
    }
-  ]
+  ],
+  "bac_note_ar": "2026/2027: الصف الثاني بكالوريا (4 مواد مجموع × 100: العربية والتاريخ المصري والأجنبية الأولى + مادة اختيار). الصف الثالث بكالوريا يبدأ 2027/2028. الامتحان 50% اختيار من متعدد و50% مقالي. المصدر: docs/experts/17."
  },
  "universities": [
   {

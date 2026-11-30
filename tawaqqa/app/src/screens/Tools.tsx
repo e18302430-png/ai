@@ -22,7 +22,7 @@ export function Tools(props: {
   onParentSaved: (phone: string | null, consent: boolean) => void;
   onOpen: (id: string, tab: "exam" | "summary") => void;
   onChange?: (a: SavedAnalysis) => void;
-  onNav?: (to: "progress" | "bank") => void;
+  onNav?: (to: "progress" | "bank" | "suggestions") => void;
   initial?: ToolId;
 }) {
   const { lang } = useT();
@@ -49,6 +49,7 @@ export function Tools(props: {
   const first = props.items[0];
   const tiles = [
     { id: "progress" as const, emoji: "📈", title: tr("تقدّمي وإنجازاتي", "My progress"), body: tr("ذاكرت قد إيه، وخلّصت إيه، وسلسلة أيامك، وشاراتك.", "Study time, completed tasks, streaks and badges.") },
+    { id: "suggest" as const, emoji: "💡", title: tr("اقترح علينا", "Suggest an idea"), body: tr("عندك فكرة أو مشكلة؟ اكتبها وصوّت على اقتراحات زمايلك — بنبني اللي الطلاب عايزينه.", "Got an idea or a problem? Post it and vote — we build what students ask for.") },
     { id: "library" as const, emoji: "📚", title: tr("مكتبة المادة", "Course library"), body: tr("محاضرات وامتحانات قديمة وتوصيف مقررات لكل جامعة وكلية — من دفعتك.", "Lectures, past exams and syllabi by your batch.") },
     { id: "lecture" as const, emoji: "🎙️", title: tr("سجّل المحاضرة", "Record the lecture"), body: tr("سجّل المحاضرة من موبايلك أو ارفع فويس واتساب: هنكتبها، ونلخّصها، ونطلعلك كل لحظة الدكتور قال فيها «مهم» بالدقيقة.", "Record or upload a lecture: transcript, summary and every moment the lecturer said 'important', with timestamps.") },
     { id: "focus" as const, emoji: "🎧", title: tr("وضع التركيز", "Focus mode"), body: tr("جلسات تركيز 25 أو 45 دقيقة بعدّاد، والشاشة فاضلة منورة، وكل دقيقة بتتحسب في تقدّمك وإنجازاتك.", "25/45-minute focus sessions that keep the screen on and count toward your progress.") },
@@ -71,8 +72,8 @@ export function Tools(props: {
             key={x.id}
             className="card tool-tile"
             onClick={() => {
-              if (x.id === "progress" || x.id === "library") {
-                props.onNav?.(x.id === "progress" ? "progress" : "bank");
+              if (x.id === "progress" || x.id === "library" || x.id === "suggest") {
+                props.onNav?.(x.id === "progress" ? "progress" : x.id === "suggest" ? "suggestions" : "bank");
                 return;
               }
               if (x.id === "challenge" || x.id === "sheet") {
