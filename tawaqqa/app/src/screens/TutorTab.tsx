@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { askTutor, report, ApiError, type ChatTurn } from "../lib/api";
 import type { SavedAnalysis } from "../lib/types";
 import { Mascot } from "../ui/art";
+import { Paywall } from "../ui/Paywall";
 import { useT } from "../ui/context";
 
 /** «اسأل توقّع» — a private tutor that answers from the student's own material. */
@@ -57,7 +58,7 @@ export function TutorTab({ item, onUpgrade }: { item: SavedAnalysis; onUpgrade?:
       setTurns((t) => t.slice(0, -1));
       setQ(question);
       setErr(
-        code === "quota_exceeded" ? tr("خلصت أسئلة التجربة المجانية (أو حد النهارده). اشترك عشان تكمل مع المدرّس.", "You've used your free (or today's) tutor questions.")
+        code === "quota_exceeded" ? "__paywall"
         : code === "exam_blackout" ? tr("المدرّس واقف مؤقتًا وقت الامتحانات الرسمية. بالتوفيق يا بطل 💜", "The tutor is paused during official exam hours. Good luck!")
         : tr("حصلت مشكلة، جرّب تاني.", "Something went wrong, try again."),
       );
@@ -93,16 +94,23 @@ export function TutorTab({ item, onUpgrade }: { item: SavedAnalysis; onUpgrade?:
           <button key={c} className="pill" style={{ border: 0, cursor: "pointer" }} disabled={busy} onClick={() => send(c)}>{c}</button>
         ))}
       </div>
-      {err && (
-        <div className="error">
-          {err} {onUpgrade && err.includes(tr("اشترك", "free")) && <button className="link-btn" onClick={onUpgrade}>{tr("اشترك", "Subscribe")}</button>}
-        </div>
-      )}
+      {err === "__paywall" ? (
+        <Paywall
+          headline={tr("سؤالك محفوظ، كمّل من مكان ما وقفت", "Your question is saved — continue where you left off")}
+          value={tr("خلصت أسئلة التجربة المجانية (وبتاخد سؤال واحد كل يوم ببلاش). المشتركين بياخدوا 40 سؤال في اليوم من ملزمتهم.", "You've used the free tutor questions (1 free question a day). Subscribers get 40 a day.")}
+          cta={tr("كمّل المذاكرة", "Keep studying")}
+          onUpgrade={onUpgrade}
+          subject={item.result.meta.subject}
+        />
+      ) : err ? (
+        <div className="error">{err}</div>
+      ) : null}
+      {left === 1 && <div className="banner small">{tr("فاضل سؤال واحد ببلاش النهارده.", "One free question left today.")}</div>}
       <form className="composer" onSubmit={(e) => { e.preventDefault(); send(q); }}>
         <textarea className="input" rows={2} maxLength={2000} value={q} onChange={(e) => setQ(e.target.value)} placeholder={tr("اكتب سؤالك بالعامية عادي…", "Type your question…")} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(q); } }} />
         <button className="btn primary" disabled={!q.trim() || busy}>{tr("اسأل", "Ask")}</button>
       </form>
-      {left !== null && <span className="muted tiny">{tr(`فاضل ${left} سؤال`, `${left} questions left`)}</span>}
+      {left !== null && left !== 1 && <span className="muted tiny">{tr(`فاضل ${left} سؤال`, `${left} questions left`)}</span>}
     </div>
   );
 }

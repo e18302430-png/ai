@@ -7,6 +7,7 @@ process.env.FREE_ANALYSES = "2";
 process.env.QUOTA_FILE = `/tmp/tawaqqa-quota-${process.pid}.json`;
 process.env.REPORTS_FILE = `/tmp/tawaqqa-reports-${process.pid}.jsonl`;
 process.env.CHALLENGES_FILE = `/tmp/tawaqqa-ch-${process.pid}.json`;
+process.env.SUGGESTIONS_FILE = `/tmp/tawaqqa-sg-${process.pid}.json`;
 const { default: app } = await import("./index.js");
 
 let base = "";
@@ -97,6 +98,39 @@ describe("api", () => {
     expect(r.status).toBe(200);
     const { notes } = await r.json();
     expect(notes.sections.length).toBeGreaterThan(0);
+  });
+
+  it("suggestions: parents can post without an account, one vote per visitor", async () => {
+    const post = await fetch(`${base}/api/suggestions`, {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-visitor-id": "parent-1" },
+      body: JSON.stringify({ author_name: "أم أحمد", role: "parent", category: "feature", title: "تقرير شهري مطبوع للأهل" }),
+    });
+    expect(post.status).toBe(200);
+    const { item } = await post.json();
+    expect(item.votes).toBe(1);
+    expect(item.voted).toBe(true);
+    const vote = (v: string) => fetch(`${base}/api/suggestions/${item.id}/vote`, { method: "POST", headers: { "x-visitor-id": v } }).then((r) => r.json());
+    expect((await vote("student-2")).votes).toBe(2);
+    expect((await vote("student-2")).votes).toBe(1); // toggle off
+    const list = await (await fetch(`${base}/api/suggestions?sort=top`, { headers: { "x-visitor-id": "parent-1" } })).json();
+    expect(list.items[0].title).toContain("تقرير");
+    expect(list.items[0].voted).toBe(true);
+    expect(JSON.stringify(list)).not.toContain("author_id");
+    const spam = await fetch(`${base}/api/suggestions`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ author_name: "x", role: "other", category: "other", title: "visit https://spam.example" }) });
+    expect(spam.status).toBe(400);
+  });
+
+  it("free tutor: 5 welcome questions, then 1 per day, then the paywall", async () => {
+    const ask = () =>
+      fetch(`${base}/api/tutor`, {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-device-id": "device-tutor-01" },
+        body: JSON.stringify({ analysisId: "a", context: "Course: Physics\n- Ohm's law", history: [], question: "اشرحلي قانون أوم", lang: "ar" }),
+      });
+    const codes: number[] = [];
+    for (let i = 0; i < 7; i++) codes.push((await ask()).status);
+    expect(codes).toEqual([200, 200, 200, 200, 200, 200, 402]);
   });
 
   it("rejects missing device id", async () => {

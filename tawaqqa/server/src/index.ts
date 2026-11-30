@@ -10,6 +10,7 @@ import * as quota from "./quota.js";
 import * as guard from "./guard.js";
 import * as cloud from "./cloud.js";
 import * as challenges from "./challenges.js";
+import * as suggestions from "./suggestions.js";
 import { tutorContext } from "./tutor.js";
 import { inExamBlackout } from "./limits.js";
 import { computeDue, sendEmail } from "./reminders.js";
@@ -34,6 +35,7 @@ app.use(
   cors({
     // Web platform is same-origin; these are for the Android app (Capacitor) and local dev.
     origin: (process.env.CORS_ORIGINS || "https://localhost,capacitor://localhost").split(",").map((s) => s.trim()),
+    allowedHeaders: ["content-type", "authorization", "x-device-id", "x-visitor-id"],
   }),
 );
 
@@ -279,12 +281,20 @@ app.post("/api/tutor", json, async (req, res, next) => {
       context = tutorContext(a);
     }
     if (!context) return res.status(400).json({ error: "no_material" });
+    let kind: "tutor" | "tutor_daily" = "tutor";
     charged = cloud.cloudMode ? await cloud.consume(who.id, "tutor") : quota.consume(who.id, "tutor");
+    if (!charged) {
+      // Free users: after the welcome questions, one free question per day (paid users have tutor_daily = 0).
+      kind = "tutor_daily";
+      charged = cloud.cloudMode ? await cloud.consume(who.id, "tutor_daily") : quota.consume(who.id, "tutor_daily");
+    }
     if (!charged) return res.status(402).json({ error: "quota_exceeded" });
+    res.locals.tutorKind = kind;
     const answer = await tutorAnswer(context, body.data.history, body.data.question, body.data.lang);
     res.json({ answer, quota: cloud.cloudMode ? await cloud.quotaStatus(who.id) : quota.status(who.id) });
   } catch (err) {
-    if (charged && who) await (cloud.cloudMode ? cloud.refund(who.id, "tutor") : quota.refund(who.id, "tutor"));
+    const k = (res.locals.tutorKind as "tutor" | "tutor_daily" | undefined) ?? "tutor";
+    if (charged && who) await (cloud.cloudMode ? cloud.refund(who.id, k) : quota.refund(who.id, k));
     if (err instanceof AnalysisError) return res.status(errorStatus(err)).json({ error: err.code });
     next(err);
   }
@@ -364,6 +374,58 @@ app.get("/api/cron/reminders", async (req, res, next) => {
     }
     await cloud.markSent(sent);
     res.json({ ok: true, due: due.length, sent: sent.length });
+  } catch (e) {
+    next(e);
+  }
+});
+
+/* ───────────────────────── «صوتك بيفرق» suggestions (public, students & parents) ───────────────────────── */
+
+async function voterOf(req: express.Request) {
+  const user = cloud.cloudMode ? await cloud.userFrom(req) : null;
+  if (user) return { voter: user.id, userId: user.id };
+  const visitor = String(req.header("x-visitor-id") || req.header("x-device-id") || "anon").slice(0, 64);
+  return { voter: suggestions.voterKey(visitor, ipOf(req)), userId: null };
+}
+
+app.get("/api/suggestions", async (req, res, next) => {
+  try {
+    const { voter } = await voterOf(req);
+    res.json({ items: await suggestions.list(req.query.sort === "new" ? "new" : "top", voter) });
+  } catch (e) {
+    next(e);
+  }
+});
+
+const NewSuggestion = z.object({
+  author_name: z.string().trim().min(1).max(40),
+  role: z.enum(["student", "parent", "teacher", "other"]),
+  category: z.enum(["feature", "tool", "content", "bug", "other"]),
+  title: z.string().trim().min(4).max(120),
+  body: z.string().trim().max(1500).optional().default(""),
+});
+app.post("/api/suggestions", json, async (req, res, next) => {
+  try {
+    if (!guard.allow(`sugg:${ipOf(req)}`, 6)) return res.status(429).json({ error: "rate_limited" });
+    const body = NewSuggestion.safeParse(req.body);
+    if (!body.success) return res.status(400).json({ error: "bad_meta" });
+    if (/https?:\/\/|www\./i.test(body.data.title + body.data.body)) return res.status(400).json({ error: "no_links" }); // spam guard
+    const { voter, userId } = await voterOf(req);
+    const item = await suggestions.create({ ...body.data, body: body.data.body || null, author_id: userId }, voter);
+    res.json({ item });
+  } catch (e) {
+    next(e);
+  }
+});
+
+app.post("/api/suggestions/:id/vote", async (req, res, next) => {
+  try {
+    if (!/^[0-9a-f-]{36}$/.test(req.params.id)) return res.status(404).json({ error: "not_found" });
+    if (!guard.allow(`vote:${ipOf(req)}`, 120)) return res.status(429).json({ error: "rate_limited" });
+    const { voter } = await voterOf(req);
+    const r = await suggestions.vote(req.params.id, voter);
+    if (!r) return res.status(404).json({ error: "not_found" });
+    res.json(r);
   } catch (e) {
     next(e);
   }

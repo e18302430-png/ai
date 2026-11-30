@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { PAY_INSTAPAY, PAY_VODAFONE_CASH, PLAN, termEnd } from "../lib/config";
+import { PAY_INSTAPAY, PAY_VODAFONE_CASH, PLAN, termEnd, waShare } from "../lib/config";
+import { parentPayText, perDay } from "../lib/paywall";
 import { myPayments, submitPayment, type PayMethod, type Payment } from "../lib/cloudData";
 import { cloud, normalizeEgyptPhone } from "../lib/supabase";
 import { compressImage } from "../lib/api";
@@ -42,7 +43,7 @@ export function Checkout({ paidUntil, onDone }: { paidUntil: string | null; onDo
         reference: reference.trim().slice(0, 80),
         receipt: receipt ? await compressImage(receipt) : null,
       });
-      setMsg({ ok: true, text: tr("وصلنا طلبك ✅ هنراجع التحويل ونفعّل الباقة خلال ساعات (غالبًا أقل من ساعة في أوقات الشغل).", "Request received ✅ We'll verify the transfer and activate your plan within hours.") });
+      setMsg({ ok: true, text: tr("وصلنا طلبك ✅ فتحنالك كل حاجة دلوقتي لمدة 24 ساعة لحد ما نراجع التحويل (غالبًا أقل من ساعتين)، وبعدها الاشتراك بيتفعّل للترم كله.", "Request received ✅ Everything is unlocked for 24 hours while we verify the transfer (usually under 2 hours).") });
       setReceipt(null);
       setReference("");
       refresh();
@@ -137,11 +138,14 @@ function PlanCard() {
         <b className="plan-name">{PLAN[lang]}</b>
         <div className="plan-price"><span>{PLAN.egp}</span><small>{tr("جنيه", "EGP")}</small></div>
         <span className="muted">{lang === "ar" ? PLAN.periodAr : PLAN.periodEn} · {tr(`شغال لحد ${until}`, `active until ${until}`)}</span>
-        <span className="tiny muted">{tr("يعني أقل من تمن حصة سنتر واحدة في الشهر", "Less than one tutoring session a month")}</span>
+        <span className="tiny muted">{tr(`الترم كله بتمن حصة واحدة · حوالي ${perDay().egp} ج في اليوم لحد آخر الترم`, `The whole term for the price of one tutoring session · about EGP ${perDay().egp}/day`)}</span>
       </div>
       <ul className="plan-features">
         {(lang === "ar" ? PLAN.featuresAr : PLAN.featuresEn).map((f) => <li key={f}>{f}</li>)}
       </ul>
+      <a className="plan-parent" href={waShare(parentPayText(lang, tr("المذاكرة", "my subjects"), location.origin))} target="_blank" rel="noreferrer">
+        👨‍👩‍👦 {tr("ولي أمرك هيدفع؟ ابعتله رسالة جاهزة على واتساب", "Parent paying? Send them a ready message on WhatsApp")}
+      </a>
       <div className="plan-guarantee">🛡️ {tr("مش عاجبك؟ فلوسك ترجعلك كاملة خلال 7 أيام من الاشتراك (مرة واحدة لكل طالب).", "Not for you? Full refund within 7 days (once per student).")}</div>
     </section>
   );

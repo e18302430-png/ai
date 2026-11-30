@@ -3,7 +3,7 @@
  * the value before paying; subscribers get generous monthly fair-use caps that protect
  * AI costs (see docs/experts/09-growth-competition.md).
  */
-export type Kind = "analysis" | "tutor" | "scan";
+export type Kind = "analysis" | "tutor" | "scan" | "tutor_daily";
 
 const n = (v: string | undefined, d: number) => (Number.isFinite(Number(v)) && Number(v) >= 0 ? Number(v) : d);
 
@@ -12,6 +12,7 @@ export const FREE: Record<Kind, number> = {
   analysis: n(process.env.FREE_ANALYSES, 1),
   tutor: n(process.env.FREE_TUTOR_QUESTIONS, 5),
   scan: n(process.env.FREE_SCANS, 3),
+  tutor_daily: n(process.env.FREE_TUTOR_PER_DAY, 1), // after the 5 welcome questions
 };
 
 /** Subscriber fair use: analyses & scans per term, tutor questions per day. */
@@ -19,6 +20,7 @@ export const PAID: Record<Kind, number> = {
   analysis: n(process.env.PAID_ANALYSES_PER_TERM, 8),
   tutor: n(process.env.PAID_TUTOR_PER_DAY, 40),
   scan: n(process.env.PAID_SCANS_PER_TERM, 300),
+  tutor_daily: 0,
 };
 /** @deprecated name kept for imports */
 export const PAID_PER_MONTH = PAID;
@@ -37,7 +39,7 @@ export function cairoDay(d = new Date()) {
 }
 
 /** Counter period for a paid user. */
-export const paidPeriod = (kind: Kind, d = new Date()) => (kind === "tutor" ? cairoDay(d) : termKey(d));
+export const paidPeriod = (kind: Kind, d = new Date()) => (kind === "tutor" || kind === "tutor_daily" ? cairoDay(d) : termKey(d));
 
 /**
  * Official exam windows (e.g. Thanaweya Amma papers) during which solving tools

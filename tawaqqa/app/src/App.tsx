@@ -23,6 +23,7 @@ import { Checkout } from "./screens/Checkout";
 import { Admin } from "./screens/Admin";
 import { ChallengePage } from "./screens/ChallengePage";
 import { Schedule } from "./screens/Schedule";
+import { Suggestions } from "./screens/Suggestions";
 import { ensureExamFromAnalysis, listExams, listLectures, type Exam, type Lecture } from "./lib/schedule";
 
 type Route =
@@ -31,7 +32,7 @@ type Route =
   | { name: "processing" }
   | { name: "result"; id: string; tab?: Tab };
 
-const BOTTOM_NAV: string[] = ["home", "schedule", "plan", "progress", "tools", "support", "settings", "admin", "checkout"];
+const BOTTOM_NAV: string[] = ["home", "suggestions", "schedule", "plan", "progress", "tools", "support", "settings", "admin", "checkout"];
 const challengeId = location.pathname.match(/^\/c\/([A-Za-z0-9]{6,12})\/?$/)?.[1] ?? null;
 
 type AuthState = "loading" | "signed_out" | "need_profile" | "ready";
@@ -236,6 +237,9 @@ export default function App() {
           onSchedule={() => go({ name: "schedule" })}
         />
       );
+      break;
+    case "suggestions":
+      screen = <Suggestions name={displayName} />;
       break;
     case "schedule":
       screen = <Schedule key={route.name} subjects={[...new Set(items.map((x) => x.result.meta.subject))]} />;

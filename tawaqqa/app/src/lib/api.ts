@@ -236,3 +236,42 @@ export async function askTutor(a: AnalysisResult, history: ChatTurn[], question:
   const body = { analysisId: a.id, history: history.slice(-10), question, lang, context: cloud ? undefined : tutorContext(a) };
   return call("/api/tutor", { method: "POST", headers: { ...(await headers()), "content-type": "application/json" }, body: JSON.stringify(body) });
 }
+
+/* ---------- «صوتك بيفرق» suggestions ---------- */
+export interface SuggestionItem {
+  id: string;
+  author_name: string;
+  role: "student" | "parent" | "teacher" | "other";
+  category: "feature" | "tool" | "content" | "bug" | "other";
+  title: string;
+  body: string | null;
+  status: "new" | "reviewing" | "planned" | "done" | "declined";
+  admin_reply: string | null;
+  votes: number;
+  created_at: string;
+  voted: boolean;
+}
+function visitorId() {
+  try {
+    let v = localStorage.getItem("visitor_id");
+    if (!v) {
+      v = crypto.randomUUID();
+      localStorage.setItem("visitor_id", v);
+    }
+    return v;
+  } catch {
+    return "anon";
+  }
+}
+async function publicHeaders(): Promise<Record<string, string>> {
+  return { ...(await headers().catch(() => ({}))), "x-visitor-id": visitorId() };
+}
+export async function listSuggestions(sort: "top" | "new"): Promise<SuggestionItem[]> {
+  return (await call<{ items: SuggestionItem[] }>(`/api/suggestions?sort=${sort}`, { headers: await publicHeaders() })).items;
+}
+export async function postSuggestion(s: Pick<SuggestionItem, "role" | "category" | "title"> & { author_name: string; body: string }): Promise<SuggestionItem> {
+  return (await call<{ item: SuggestionItem }>("/api/suggestions", { method: "POST", headers: { ...(await publicHeaders()), "content-type": "application/json" }, body: JSON.stringify(s) })).item;
+}
+export async function voteSuggestion(id: string): Promise<{ votes: number; voted: boolean }> {
+  return call(`/api/suggestions/${id}/vote`, { method: "POST", headers: await publicHeaders() });
+}

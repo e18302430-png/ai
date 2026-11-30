@@ -4,6 +4,8 @@ import type { MockQuestion, RankedTopic, SavedAnalysis } from "../lib/types";
 import { buildPlan, daysUntil, toISODate, type PlanTask } from "../lib/plan";
 import { createChallenge, report } from "../lib/api";
 import { TutorTab } from "./TutorTab";
+import { Paywall } from "../ui/Paywall";
+import { FREE_TOPICS, lockedSummary, visibleTopicIds } from "../lib/paywall";
 import { CardsTab } from "./CardsTab";
 import { waShare } from "../lib/config";
 import { submitFeedback } from "../lib/cloudData";
@@ -82,11 +84,11 @@ export function Result(props: {
       </div>
 
       {tab === "map" && <MapTab item={item} onChange={props.onChange} paid={props.paid ?? true} onUpgrade={props.onUpgrade} />}
-      {tab === "exam" && <ExamTab item={item} />}
-      {tab === "plan" && <PlanTab item={item} onChange={props.onChange} />}
+      {tab === "exam" && <ExamTab item={item} paid={props.paid ?? true} onUpgrade={props.onUpgrade} />}
+      {tab === "plan" && <PlanTab item={item} onChange={props.onChange} paid={props.paid ?? true} onUpgrade={props.onUpgrade} />}
       {tab === "tutor" && <TutorTab item={item} onUpgrade={props.onUpgrade} />}
-      {tab === "cards" && <CardsTab item={item} onChange={props.onChange} />}
-      {tab === "summary" && <SummaryTab item={item} />}
+      {tab === "cards" && <CardsTab item={item} onChange={props.onChange} visibleOnly={props.paid === false ? visibleTopicIds(item.result) : undefined} onUpgrade={props.onUpgrade} />}
+      {tab === "summary" && <SummaryTab item={item} paid={props.paid ?? true} onUpgrade={props.onUpgrade} />}
 
       {tab === "map" && (
         <div style={{ marginTop: 28, textAlign: "center" }}>
@@ -127,16 +129,23 @@ function MapTab({ item, onChange, paid, onUpgrade }: { item: SavedAnalysis; onCh
       </div>
       <div className="topics-grid">
       {r.topics.map((tp, i) => {
-        const locked = !paid && i >= 3;
+        const locked = !paid && i >= FREE_TOPICS;
         return (
         <div key={tp.id} style={{ display: "contents" }}>
-        {!paid && i === 3 && (
-          <div className="lock-cta" style={{ gridColumn: "1 / -1" }}>
-            <b>{lang === "ar" ? `🔒 فاضل ${r.topics.length - 3} ${r.topics.length - 3 <= 10 ? "مواضيع" : "موضوع"} مرتبين بالاحتمال` : `🔒 ${r.topics.length - 3} more topics ranked by likelihood`}</b>
-            <span className="small muted">{lang === "ar" ? "إنت شايف أعلى 3 مواضيع في التجربة المجانية. اشترك عشان تشوف الخريطة كاملة وتستخدم كل الأدوات." : "The free trial shows the top 3. Subscribe to unlock the full map and every tool."}</span>
-            {onUpgrade && <button className="btn primary" onClick={onUpgrade}>{lang === "ar" ? "افتح الخريطة كاملة — 250 ج للترم" : "Unlock — EGP 250 per term"}</button>}
-          </div>
-        )}
+        {!paid && i === FREE_TOPICS && (() => {
+          const L = lockedSummary(r);
+          return (
+            <div style={{ gridColumn: "1 / -1" }}>
+              <Paywall
+                headline={lang === "ar" ? `فاضل ${L.count} موضوع، منهم ${L.high} احتمالهم عالي ولسه ما شفتهمش` : `${L.count} more topics — ${L.high} of them high-probability`}
+                value={lang === "ar" ? `المواضيع المقفولة فيها حوالي ${L.mass}% من وزن الامتحان المتوقع. افتحها وذاكر بالترتيب الصح.` : `Locked topics hold about ${L.mass}% of the expected exam weight.`}
+                cta={lang === "ar" ? "افتح الخريطة كاملة — 250 ج للترم" : "Unlock the full map — EGP 250/term"}
+                onUpgrade={onUpgrade}
+                subject={r.meta.subject}
+              />
+            </div>
+          );
+        })()}
         <div className={locked ? "locked" : undefined} aria-hidden={locked || undefined}>
         <TopicCard
           key={tp.id}
@@ -254,7 +263,7 @@ function ReportButton({ analysisId, itemRef, content }: { analysisId: string; it
 
 /* ---------------- Mock exam ---------------- */
 
-function ExamTab({ item }: { item: SavedAnalysis }) {
+function ExamTab({ item, paid, onUpgrade }: { item: SavedAnalysis; paid: boolean; onUpgrade?: () => void }) {
   const { t, lang } = useT();
   const exam = item.result.mock_exam;
   const [answers, setAnswers] = useState<Record<number, number>>({});
@@ -278,6 +287,15 @@ function ExamTab({ item }: { item: SavedAnalysis }) {
           <span className="score">{t.your_score(score, objective.length)}</span>
           <span className="muted small">{t.self_grade}</span>
         </div>
+      )}
+      {submitted && !paid && (
+        <Paywall
+          headline={lang === "ar" ? `جبت ${score} من ${objective.length}. شوف الدكتور كان مستني تكتب إيه` : `You scored ${score}/${objective.length}. See what the examiner expected`}
+          value={lang === "ar" ? "الإجابة النموذجية والشرح لكل سؤال، عشان تعرف غلطت فين بالظبط وما تتكررش في الامتحان." : "Model answers and explanations for every question."}
+          cta={lang === "ar" ? "اعرف غلطت فين" : "See where I went wrong"}
+          onUpgrade={onUpgrade}
+          subject={item.result.meta.subject}
+        />
       )}
 
       {exam.questions.map((q, i) => (
@@ -307,6 +325,7 @@ function ExamTab({ item }: { item: SavedAnalysis }) {
 }
 
 function QuestionCard(props: {
+  lockedAnswer?: boolean;
   q: MockQuestion;
   chosen: number | undefined;
   submitted: boolean;
@@ -327,7 +346,11 @@ function QuestionCard(props: {
       <p style={{ whiteSpace: "pre-wrap" }}>{q.prompt}</p>
       {objective &&
         q.options.map((o, i) => {
-          const cls = props.submitted ? (i === q.correct_option ? "opt correct" : props.chosen === i ? "opt wrong" : "opt") : "opt";
+          const cls = !props.submitted
+            ? "opt"
+            : props.lockedAnswer // trial: show right/wrong on the student's choice only, never reveal the answer
+              ? props.chosen === i ? (i === q.correct_option ? "opt correct" : "opt wrong") : "opt"
+              : i === q.correct_option ? "opt correct" : props.chosen === i ? "opt wrong" : "opt";
           return (
             <button key={i} className={cls} aria-pressed={props.chosen === i} onClick={() => props.onChoose(i)}>
               <b>{(lang === "ar" ? ["أ", "ب", "ج", "د"] : ["A", "B", "C", "D"])[i] ?? i + 1}</b>
@@ -335,10 +358,11 @@ function QuestionCard(props: {
             </button>
           );
         })}
-      {!objective && !props.submitted && (
+      {!objective && !props.submitted && !props.lockedAnswer && (
         <button className="link-btn" onClick={props.onToggle}>{props.shown ? t.hide_answer : t.show_answer}</button>
       )}
-      {(props.shown || (objective && props.submitted)) && <div className="answer">{q.model_answer}</div>}
+      {!props.lockedAnswer && (props.shown || (objective && props.submitted)) && <div className="answer">{q.model_answer}</div>}
+      {props.lockedAnswer && props.submitted && <div className="answer muted small">🔒 {lang === "ar" ? "الإجابة النموذجية والشرح للمشتركين" : "Model answer for subscribers"}</div>}
       <ReportButton analysisId={props.analysisId} itemRef={`question:${q.n}`} content={JSON.stringify({ prompt: q.prompt, options: q.options, answer: q.model_answer })} />
     </article>
   );
@@ -346,7 +370,7 @@ function QuestionCard(props: {
 
 /* ---------------- Study plan ---------------- */
 
-function PlanTab({ item, onChange }: { item: SavedAnalysis; onChange: (a: SavedAnalysis) => void }) {
+function PlanTab({ item, onChange, paid, onUpgrade }: { item: SavedAnalysis; onChange: (a: SavedAnalysis) => void; paid: boolean; onUpgrade?: () => void }) {
   const { t, lang } = useT();
   const topics = item.result.topics;
   const byId = useMemo(() => new Map(topics.map((x) => [x.id, x])), [topics]);
@@ -368,10 +392,21 @@ function PlanTab({ item, onChange }: { item: SavedAnalysis; onChange: (a: SavedA
         <b>{t.days_left(left)}</b>
         <span className="muted small">{t.plan_hint}</span>
       </div>
-      {plan.map((d) => {
+      {plan.map((d, di) => {
         const mins = d.tasks.reduce((a, x) => a + x.minutes, 0);
+        const lockedDay = !paid && di >= 3;
         return (
-          <section key={d.date} className="card day">
+          <div key={d.date} style={{ display: "contents" }}>
+          {!paid && di === 3 && (
+            <Paywall
+              headline={lang === "ar" ? `خطتك لحد يوم الامتحان جاهزة — فاضل ${plan.length - 3} يوم` : `Your plan to exam day is ready — ${plan.length - 3} more days`}
+              value={lang === "ar" ? "الأيام الجاية فيها المواضيع المقفولة والمراجعات المتباعدة وامتحان ليلة الامتحان." : "The coming days cover the locked topics, spaced reviews and the final mock."}
+              cta={lang === "ar" ? "افتح الخطة كاملة" : "Unlock the full plan"}
+              onUpgrade={onUpgrade}
+              subject={item.result.meta.subject}
+            />
+          )}
+          <section className={lockedDay ? "card day locked-day" : "card day"} aria-hidden={lockedDay || undefined}>
             <div className="day-head">
               <b>{d.date === todayIso ? t.today : fmtDate(d.date, lang)}</b>
               <span className="muted small">{mins > 0 ? t.minutes(mins) : ""}</span>
@@ -381,13 +416,14 @@ function PlanTab({ item, onChange }: { item: SavedAnalysis; onChange: (a: SavedA
               const done = !!item.done[task.id];
               return (
                 <label key={task.id} className={done ? "task done" : "task"}>
-                  <input type="checkbox" checked={done} onChange={(e) => onChange({ ...item, done: { ...item.done, [task.id]: e.target.checked ? toISODate(new Date()) : false } })} />
+                  <input type="checkbox" disabled={lockedDay} checked={done} onChange={(e) => onChange({ ...item, done: { ...item.done, [task.id]: e.target.checked ? toISODate(new Date()) : false } })} />
                   <span className="lbl" style={{ flex: 1 }}>{label(task)}</span>
                   <span className={`kind ${task.kind}`}>{t.minutes(task.minutes)}</span>
                 </label>
               );
             })}
           </section>
+          </div>
         );
       })}
     </div>
@@ -396,11 +432,11 @@ function PlanTab({ item, onChange }: { item: SavedAnalysis; onChange: (a: SavedA
 
 /* ---------------- Night before ---------------- */
 
-function SummaryTab({ item }: { item: SavedAnalysis }) {
+function SummaryTab({ item, paid, onUpgrade }: { item: SavedAnalysis; paid: boolean; onUpgrade?: () => void }) {
   const { t, lang } = useT();
   const tr = (ar: string, en: string) => (lang === "ar" ? ar : en);
   const r = item.result;
-  const top = r.topics.filter((x) => x.probability >= 0.3).slice(0, 10);
+  const top = (paid ? r.topics.filter((x) => x.probability >= 0.3) : r.topics.slice(0, FREE_TOPICS)).slice(0, 10);
   return (
     <div className="stack">
       <section className="card stack no-print-wrap">
@@ -430,6 +466,15 @@ function SummaryTab({ item }: { item: SavedAnalysis }) {
           </div>
         </div>
       </section>
+      {!paid && (
+        <Paywall
+          compact
+          headline={lang === "ar" ? "الورقة دي فيها أعلى 3 مواضيع بس" : "This sheet shows the top 3 topics only"}
+          value={lang === "ar" ? "اشترك عشان تطلع الورقة بكل المواضيع المهمة." : "Subscribe for the full sheet."}
+          cta={lang === "ar" ? "طلّع الورقة كاملة" : "Get the full sheet"}
+          onUpgrade={onUpgrade}
+        />
+      )}
       <section className="card summary print-hide">
         <h3 style={{ marginBottom: 8 }}>{t.tab_summary}</h3>
         <ul>{item.result.last_night_summary.map((s, i) => <li key={i}>{s}</li>)}</ul>

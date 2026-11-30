@@ -6,6 +6,8 @@ import { UNIVERSITIES } from "../lib/catalog";
 import { Mascot } from "../ui/art";
 import { IconLogo } from "../ui/icons";
 import { useT } from "../ui/context";
+import { useCountUp, useReveal } from "../ui/motion";
+import { SuggestionsBoard } from "./Suggestions";
 import type { Lang } from "../lib/types";
 
 /**
@@ -22,6 +24,8 @@ export function Landing({ onLang, onLocalStart }: { onLang: (l: Lang) => void; o
   useEffect(() => {
     testimonials().then(setQuotes).catch(() => {});
   }, []);
+  useReveal([quotes.length, lang]);
+  useCountUp();
 
   const start = () => {
     if (cloud) {
@@ -62,6 +66,7 @@ export function Landing({ onLang, onLocalStart }: { onLang: (l: Lang) => void; o
             <a href="#how">{tr("إزاي بيشتغل", "How it works")}</a>
             <a href="#pricing">{tr("السعر", "Pricing")}</a>
             <a href="#faq">{tr("الأسئلة", "FAQ")}</a>
+            <a href="#suggest">{tr("اقتراحات", "Suggestions")}</a>
             <button className="pill" style={{ border: 0, cursor: "pointer" }} onClick={() => onLang(ar ? "en" : "ar")}>{ar ? "EN" : "ع"}</button>
             <button className="btn primary l-cta-sm" onClick={start}>{tr("ابدأ مجانًا", "Start free")}</button>
           </nav>
@@ -69,6 +74,7 @@ export function Landing({ onLang, onLocalStart }: { onLang: (l: Lang) => void; o
       </header>
 
       <section className="l-hero">
+        <div className="l-blobs" aria-hidden><i /><i /><i /></div>
         <div className="l-wrap l-hero-grid">
           <div className="l-hero-copy">
             <span className="pill brand">{tr("لطلاب الثانوية العامة والبكالوريا وكل جامعات مصر", "For Thanaweya, Baccalaureate & every Egyptian university")}</span>
@@ -108,7 +114,7 @@ export function Landing({ onLang, onLocalStart }: { onLang: (l: Lang) => void; o
               ].map(([n, p, c]) => (
                 <div key={n as string} className="l-row">
                   <span className="l-pct" style={{ color: c as string }}>{p}%</span>
-                  <span className="l-name">{n}<span className="l-bar"><i style={{ width: `${p}%`, background: c as string }} /></span></span>
+                  <span className="l-name">{n}<span className="l-bar"><i style={{ ["--w" as string]: `${p}%`, background: c as string }} /></span></span>
                 </div>
               ))}
             </div>
@@ -119,21 +125,21 @@ export function Landing({ onLang, onLocalStart }: { onLang: (l: Lang) => void; o
 
       <section className="l-stats">
         <div className="l-wrap l-stats-grid">
-          <div><b>{tr("+880 ألف", "880k+")}</b><span>{tr("طالب ثانوية عامة دخلوا الامتحانات في 2026", "Thanaweya students registered in 2026")}</span></div>
-          <div><b>{tr("+4 مليون", "4M+")}</b><span>{tr("طالب في التعليم العالي في مصر", "students in Egyptian higher education")}</span></div>
-          <div><b>{tr("عشرات المليارات", "Tens of billions")}</b><span>{tr("جنيه بتتصرف كل سنة على الدروس الخصوصية", "EGP spent on private tutoring every year")}</span></div>
-          <div><b>{UNIVERSITIES.length}</b><span>{tr("جامعة مصرية مدعومة، وكل الكليات", "Egyptian universities supported, every faculty")}</span></div>
+          <div className="reveal"><b data-count="880" data-prefix="+" data-suffix={tr(" ألف", "k")}>{tr("+880 ألف", "880k+")}</b><span>{tr("طالب ثانوية عامة دخلوا الامتحانات في 2026", "Thanaweya students registered in 2026")}</span></div>
+          <div className="reveal"><b data-count="4" data-prefix="+" data-suffix={tr(" مليون", "M")}>{tr("+4 مليون", "4M+")}</b><span>{tr("طالب في التعليم العالي في مصر", "students in Egyptian higher education")}</span></div>
+          <div className="reveal"><b>{tr("عشرات المليارات", "Tens of billions")}</b><span>{tr("جنيه بتتصرف كل سنة على الدروس الخصوصية", "EGP spent on private tutoring every year")}</span></div>
+          <div className="reveal"><b data-count={UNIVERSITIES.length} data-prefix="" data-suffix="">{UNIVERSITIES.length}</b><span>{tr("جامعة مصرية مدعومة، وكل الكليات", "Egyptian universities supported, every faculty")}</span></div>
         </div>
         <p className="l-wrap l-source">{tr("المصادر: أرقام وزارة التربية والتعليم المنشورة في الصحافة (2026)، والجهاز المركزي للتعبئة العامة والإحصاء (2025/2026، أولي)، وتصريحات رسمية عن الدروس الخصوصية.", "Sources: Ministry of Education figures reported in the press (2026), CAPMAS (2025/26, preliminary), official statements on tutoring spend.")}</p>
       </section>
 
       <section className="l-section">
         <div className="l-wrap">
-          <h2 className="l-h2">{tr("مشاكل حقيقية.. وحلول بتشتغل من أول يوم", "Real problems, solutions that work from day one")}</h2>
+          <h2 className="l-h2 reveal">{tr("مشاكل حقيقية.. وحلول بتشتغل من أول يوم", "Real problems, solutions that work from day one")}</h2>
           <p className="l-sub">{tr("اتصممت مع مدرسين ومعيدين وطلاب مصريين، علشان تحل اللي بيعطّلك فعلًا عن المذاكرة.", "Designed with Egyptian teachers, TAs and students to fix what actually blocks your studying.")}</p>
           <div className="l-problems">
             {problems.map((p) => (
-              <article key={p.pain} className="l-problem">
+              <article key={p.pain} className="l-problem reveal">
                 <span className="l-emoji">{p.icon}</span>
                 <span className="l-pain">{p.pain}</span>
                 <p>{p.fix}</p>
@@ -145,17 +151,17 @@ export function Landing({ onLang, onLocalStart }: { onLang: (l: Lang) => void; o
 
       <section className="l-section l-alt" id="how">
         <div className="l-wrap">
-          <h2 className="l-h2">{tr("3 خطوات وبس", "Three steps")}</h2>
-          <ol className="l-steps">
-            <li><b>1</b><span><strong>{tr("ارفع", "Upload")}</strong>{tr("المحاضرات والملازم وامتحانات مدرسك القديمة (صور أو PDF).", "Lectures, handouts and your teacher's past exams (photos or PDF).")}</span></li>
-            <li><b>2</b><span><strong>{tr("توقّع يحلل", "Tawaqqa analyses")}</strong>{tr("نمط الممتحن، والمواضيع المتكررة، وتركيز المدرس، في دقيقتين.", "The examiner's pattern, recurring topics and teacher emphasis — in two minutes.")}</span></li>
-            <li><b>3</b><span><strong>{tr("ذاكر بخطة", "Study with a plan")}</strong>{tr("خريطة التوقع، وامتحان تجريبي، وخطة يوم بيوم، ومدرّس ذكي، وتذكيرات بكل حاجة.", "Prediction map, mock exam, daily plan, AI tutor and reminders for everything.")}</span></li>
+          <h2 className="l-h2 reveal">{tr("3 خطوات وبس", "Three steps")}</h2>
+          <ol className="l-steps reveal-group">
+            <li className="reveal"><b>1</b><span><strong>{tr("ارفع", "Upload")}</strong>{tr("المحاضرات والملازم وامتحانات مدرسك القديمة (صور أو PDF).", "Lectures, handouts and your teacher's past exams (photos or PDF).")}</span></li>
+            <li className="reveal"><b>2</b><span><strong>{tr("توقّع يحلل", "Tawaqqa analyses")}</strong>{tr("نمط الممتحن، والمواضيع المتكررة، وتركيز المدرس، في دقيقتين.", "The examiner's pattern, recurring topics and teacher emphasis — in two minutes.")}</span></li>
+            <li className="reveal"><b>3</b><span><strong>{tr("ذاكر بخطة", "Study with a plan")}</strong>{tr("خريطة التوقع، وامتحان تجريبي، وخطة يوم بيوم، ومدرّس ذكي، وتذكيرات بكل حاجة.", "Prediction map, mock exam, daily plan, AI tutor and reminders for everything.")}</span></li>
           </ol>
         </div>
       </section>
 
       <section className="l-section">
-        <div className="l-wrap l-honest">
+        <div className="l-wrap l-honest reveal">
           <div>
             <h2 className="l-h2" style={{ textAlign: "start" }}>{tr("ليه «توقّع» مش غش؟", "Why Tawaqqa isn't cheating")}</h2>
             <ul className="l-checks">
@@ -171,10 +177,10 @@ export function Landing({ onLang, onLocalStart }: { onLang: (l: Lang) => void; o
 
       <section className="l-section l-alt" id="pricing">
         <div className="l-wrap">
-          <h2 className="l-h2">{tr("سعر واحد. كل حاجة.", "One price. Everything.")}</h2>
+          <h2 className="l-h2 reveal">{tr("سعر واحد. كل حاجة.", "One price. Everything.")}</h2>
           <p className="l-sub">{tr("من غير باقات ملخبطة. جرّب ببلاش، ولما تقتنع اشترك.", "No confusing tiers. Try free; subscribe when you're convinced.")}</p>
           <div className="l-pricing">
-            <div className="l-price-card">
+            <div className="l-price-card reveal">
               <span className="pill brand">{tr("للترم كله — لحد آخر امتحان", "Whole term — until your last exam")}</span>
               <div className="plan-price"><span>{PLAN.egp}</span><small>{tr("جنيه", "EGP")}</small></div>
               <span className="muted">{tr("أقل من تمن حصة سنتر واحدة في الشهر", "Less than one tutoring session a month")}</span>
@@ -182,7 +188,7 @@ export function Landing({ onLang, onLocalStart }: { onLang: (l: Lang) => void; o
               <button className="btn primary block" onClick={start}>{tr("جرّب مجانًا الأول", "Try free first")}</button>
               <span className="muted small">🛡️ {tr("مش عاجبك؟ فلوسك ترجعلك كاملة خلال 7 أيام.", "Not for you? Full refund within 7 days.")}</span>
             </div>
-            <div className="l-free-card">
+            <div className="l-free-card reveal">
               <b>{tr("التجربة المجانية فيها:", "The free trial includes:")}</b>
               <ul className="l-checks">
                 <li>{tr("تحليل مادة كاملة بامتحاناتها القديمة", "One full subject analysis with past exams")}</li>
@@ -199,7 +205,7 @@ export function Landing({ onLang, onLocalStart }: { onLang: (l: Lang) => void; o
       {quotes.length > 0 && (
         <section className="l-section">
           <div className="l-wrap">
-            <h2 className="l-h2">{tr("الطلاب بيقولوا إيه", "What students say")}</h2>
+            <h2 className="l-h2 reveal">{tr("الطلاب بيقولوا إيه", "What students say")}</h2>
             <div className="l-quotes">
               {quotes.slice(0, 6).map((q) => (
                 <blockquote key={q.id} className="l-quote">
@@ -213,9 +219,15 @@ export function Landing({ onLang, onLocalStart }: { onLang: (l: Lang) => void; o
         </section>
       )}
 
+      <section className="l-section l-alt" id="suggest">
+        <div className="l-wrap">
+          <SuggestionsBoard compact defaultRole="parent" />
+        </div>
+      </section>
+
       <section className="l-section" id="faq">
         <div className="l-wrap l-faq">
-          <h2 className="l-h2">{tr("أسئلة الطلاب والأهالي", "Questions from students & parents")}</h2>
+          <h2 className="l-h2 reveal">{tr("أسئلة الطلاب والأهالي", "Questions from students & parents")}</h2>
           {faq.map(([q, a]) => (
             <details key={q}>
               <summary>{q}</summary>
@@ -231,6 +243,8 @@ export function Landing({ onLang, onLocalStart }: { onLang: (l: Lang) => void; o
           <button className="btn light" onClick={start}>{tr("ابدأ مجانًا دلوقتي", "Start free now")}</button>
         </div>
       </section>
+
+      <a className="sugg-fab" href="#suggest" aria-label={tr("اقترح علينا", "Suggest an idea")}><span className="fab-ico" aria-hidden>💡</span><span className="fab-txt">{tr("اقترح علينا", "Suggest an idea")}</span></a>
 
       <footer className="l-footer">
         <div className="l-wrap row between wrap">

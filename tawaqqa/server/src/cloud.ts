@@ -17,7 +17,7 @@ export const admin: SupabaseClient | null = cloudMode
   ? createClient(URL!, SERVICE_KEY!, { auth: { persistSession: false, autoRefreshToken: false } })
   : null;
 
-import { FREE, PAID, paidPeriod, type Kind } from "./limits.js";
+import { FREE, PAID, cairoDay as cairoDayKey, paidPeriod, type Kind } from "./limits.js";
 
 export async function userFrom(req: express.Request): Promise<User | null> {
   if (!admin) return null;
@@ -42,8 +42,14 @@ export async function quotaStatus(uid: string) {
   const used = Object.fromEntries(rows.filter((r) => !paid || r.period === paidPeriod(r.kind)).map((r) => [r.kind, r.used])) as Partial<Record<Kind, number>>;
   const limits = paid ? PAID : FREE;
   const of = (k: Kind) => ({ used: used[k] ?? 0, limit: limits[k], remaining: Math.max(0, limits[k] - (used[k] ?? 0)) });
+  if (!paid) {
+    const { data: d } = await admin!.from("usage_counters").select("used").eq("user_id", uid).eq("kind", "tutor_daily").eq("period", cairoDayKey()).maybeSingle();
+    used.tutor_daily = (d?.used as number | undefined) ?? 0;
+  }
   const analysis = of("analysis");
-  return { paid, paid_until: profile?.paid_until ?? null, used: analysis.used, limit: analysis.limit, remaining: analysis.remaining, analysis, tutor: of("tutor"), scan: of("scan") };
+  const tutor = of("tutor");
+  if (!paid) tutor.remaining += of("tutor_daily").remaining;
+  return { paid, paid_until: profile?.paid_until ?? null, used: analysis.used, limit: analysis.limit, remaining: analysis.remaining, analysis, tutor, scan: of("scan") };
 }
 
 /** Atomically use one unit of a feature (trial for free users, monthly fair use for subscribers). */

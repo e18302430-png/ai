@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from "react";
+import { listFocus, type FocusSession } from "../lib/focus";
+import { badges } from "../lib/achievements";
 import type { SavedAnalysis } from "../lib/types";
 import { overview, type Range } from "../lib/stats";
 import { IconClock, IconFire, IconPlan, IconTarget } from "../ui/icons";
@@ -10,7 +12,12 @@ export function Progress({ items }: { items: SavedAnalysis[] }) {
   const { t, lang } = useT();
   const [range, setRange] = useState<Range>("week");
   const [table, setTable] = useState(false);
-  const o = overview(items, range);
+  const [focus, setFocus] = useState<FocusSession[]>([]);
+  useEffect(() => {
+    listFocus().then(setFocus);
+  }, []);
+  const o = overview(items, range, new Date(), focus);
+  const earned = badges(items, focus);
   const ranges: Range[] = ["day", "week", "month", "all"];
   const rLabel = { day: t.range_day, week: t.range_week, month: t.range_month, all: t.range_all };
 
@@ -36,6 +43,23 @@ export function Progress({ items }: { items: SavedAnalysis[] }) {
         <div className="stat c"><span className="ico"><IconTarget /></span><span className="val">{o.mastery}%</span><span className="lbl">{t.stat_mastery}</span></div>
         <div className="stat d"><span className="ico"><IconFire /></span><span className="val">{o.streak}</span><span className="lbl">{t.stat_streak}</span></div>
       </div>
+
+      <section className="stack">
+        <div className="section-head">
+          <h2>{lang === "ar" ? "إنجازاتك" : "Achievements"}</h2>
+          <span className="muted small">{earned.filter((b) => b.earned).length}/{earned.length}</span>
+        </div>
+        <div className="badges">
+          {earned.map((b) => (
+            <div key={b.id} className={b.earned ? "badge earned" : "badge"} title={lang === "ar" ? b.descAr : b.descEn}>
+              <span className="em" aria-hidden>{b.emoji}</span>
+              <b>{lang === "ar" ? b.ar : b.en}</b>
+              <small>{lang === "ar" ? b.descAr : b.descEn}</small>
+              {!b.earned && <span className="meter"><i style={{ width: `${b.progress * 100}%` }} /></span>}
+            </div>
+          ))}
+        </div>
+      </section>
 
       <div className="overview-grid">
         <section className="card stack">

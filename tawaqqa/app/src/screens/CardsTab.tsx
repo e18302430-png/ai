@@ -4,10 +4,10 @@ import { dueCards, review, srsStats } from "../lib/srs";
 import { tierColor, useT } from "../ui/context";
 
 /** Active recall with spaced repetition — the single most effective study technique, built in. */
-export function CardsTab({ item, onChange }: { item: SavedAnalysis; onChange: (a: SavedAnalysis) => void }) {
+export function CardsTab({ item, onChange, visibleOnly, onUpgrade }: { item: SavedAnalysis; onChange: (a: SavedAnalysis) => void; visibleOnly?: Set<string>; onUpgrade?: () => void }) {
   const { lang } = useT();
   const tr = (ar: string, en: string) => (lang === "ar" ? ar : en);
-  const due = useMemo(() => dueCards(item), [item]);
+  const due = useMemo(() => dueCards(item).filter((c) => !visibleOnly || visibleOnly.has(c.topicId)), [item, visibleOnly]);
   const stats = srsStats(item);
   const [flipped, setFlipped] = useState(false);
   const [session, setSession] = useState({ knew: 0, again: 0 });
@@ -33,6 +33,12 @@ export function CardsTab({ item, onChange }: { item: SavedAnalysis; onChange: (a
         <span className="muted tiny">{tr("اللي بتعرفه بيرجعلك بعد أيام، واللي بتنساه بيرجعلك النهارده — زي ما المخ بيحفظ بالظبط.", "Cards you know come back days later; ones you forget come back today.")}</span>
       </div>
 
+      {visibleOnly && (
+        <div className="banner small">
+          {tr("في التجربة المجانية البطاقات بتاعة أعلى 3 مواضيع بس.", "The free trial includes cards for the top 3 topics.")}{" "}
+          {onUpgrade && <button className="link-btn" onClick={onUpgrade}>{tr("افتح كل البطاقات", "Unlock all cards")}</button>}
+        </div>
+      )}
       {card ? (
         <>
           <button className={`flash ${flipped ? "is-flipped" : ""}`} onClick={() => setFlipped((f) => !f)} aria-label={tr("اقلب البطاقة", "Flip card")}>

@@ -142,6 +142,14 @@ export const admin = {
     const { error } = await supabase!.from("tickets").update({ admin_reply, status, updated_at: new Date().toISOString() }).eq("id", id);
     if (error) throw error;
   },
+  async suggestions() {
+    const { data } = await supabase!.from("suggestions").select("*").order("votes", { ascending: false }).order("created_at", { ascending: false }).limit(200);
+    return (data as { id: string; author_name: string; role: string; category: string; title: string; body: string | null; status: string; admin_reply: string | null; votes: number; hidden: boolean; created_at: string }[]) ?? [];
+  },
+  async updateSuggestion(id: string, patch: { status?: string; admin_reply?: string | null; hidden?: boolean }) {
+    const { error } = await supabase!.from("suggestions").update(patch).eq("id", id);
+    if (error) throw error;
+  },
   async feedback() {
     const { data } = await supabase!.from("exam_feedback").select("*").order("created_at", { ascending: false }).limit(100);
     return (data as Feedback[]) ?? [];

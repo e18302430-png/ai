@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { IconChart, IconFlag, IconGear, IconHome, IconLogo, IconPlan, IconPlus, IconUser } from "./icons";
 import { useT } from "./context";
 
-export type MainTab = "home" | "schedule" | "plan" | "progress" | "tools" | "support" | "settings" | "admin" | "checkout";
+export type MainTab = "home" | "suggestions" | "schedule" | "plan" | "progress" | "tools" | "support" | "settings" | "admin" | "checkout";
 
 const IconTools = () => (
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
@@ -12,6 +12,11 @@ const IconTools = () => (
 const IconCal = () => (
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
     <rect x="3" y="5" width="18" height="16" rx="3" /><path d="M3 10h18M8 3v4M16 3v4M8 14h3v3H8z" />
+  </svg>
+);
+const IconBulb = () => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+    <path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2V17h5v-1.1c0-.8.4-1.5 1-2A6 6 0 0 0 12 3z" />
   </svg>
 );
 const IconHelp = () => (
@@ -28,6 +33,7 @@ export function Shell(props: { active: MainTab | null; showBottomNav: boolean; i
     { id: "plan", label: t.nav_plan, icon: <IconPlan /> },
     { id: "progress", label: t.nav_progress, icon: <IconChart /> },
     { id: "tools", label: t.nav_tools, icon: <IconTools /> },
+    { id: "suggestions", label: t.nav_suggest, icon: <IconBulb /> },
     { id: "support", label: t.nav_support, icon: <IconHelp /> },
     { id: "settings", label: t.nav_profile, icon: <IconUser /> },
     ...(props.isAdmin ? [{ id: "admin" as MainTab, label: t.nav_admin, icon: <IconGear /> }] : []),
@@ -53,6 +59,9 @@ export function Shell(props: { active: MainTab | null; showBottomNav: boolean; i
         <p className="side-foot muted tiny"><span style={{ display: "inline-flex", width: 12, height: 12, verticalAlign: "middle" }}><IconFlag /></span> {t.disclaimer_short}</p>
       </aside>
       <div className="content">{props.children}</div>
+      {props.active && props.active !== "suggestions" && props.active !== "admin" && (
+        <button className="sugg-fab" onClick={() => props.onNav("suggestions")} aria-label={t.nav_suggest} title={t.nav_suggest}><span className="fab-ico" aria-hidden>💡</span><span className="fab-txt">{t.nav_suggest}</span></button>
+      )}
       {props.showBottomNav && (
         <nav className="bottom-nav" aria-label={t.appName}>
           <div className="bar">

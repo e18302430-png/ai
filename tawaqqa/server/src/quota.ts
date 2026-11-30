@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { FREE, PAID, paidPeriod, type Kind } from "./limits.js";
+import { FREE, PAID, cairoDay, paidPeriod, type Kind } from "./limits.js";
 
 /**
  * Local-mode quota (no Supabase): per device, same rules as cloud — a lifetime free
@@ -26,7 +26,7 @@ function save() {
 
 const rec = (id: string) => (store[id] ??= { counters: {} });
 const isPaid = (id: string) => !!store[id]?.paidUntil && store[id]!.paidUntil! > new Date().toISOString();
-const key = (id: string, kind: Kind) => `${kind}:${isPaid(id) ? paidPeriod(kind) : "trial"}`;
+const key = (id: string, kind: Kind) => `${kind}:${kind === "tutor_daily" ? cairoDay() : isPaid(id) ? paidPeriod(kind) : "trial"}`;
 const limit = (id: string, kind: Kind) => (isPaid(id) ? PAID : FREE)[kind];
 
 export function status(id: string) {
@@ -35,7 +35,9 @@ export function status(id: string) {
     return { used, limit: limit(id, k), remaining: Math.max(0, limit(id, k) - used) };
   };
   const analysis = of("analysis");
-  return { paid: isPaid(id), paid_until: store[id]?.paidUntil ?? null, used: analysis.used, limit: analysis.limit, remaining: analysis.remaining, analysis, tutor: of("tutor"), scan: of("scan") };
+  const tutor = of("tutor");
+  if (!isPaid(id)) tutor.remaining += of("tutor_daily").remaining;
+  return { paid: isPaid(id), paid_until: store[id]?.paidUntil ?? null, used: analysis.used, limit: analysis.limit, remaining: analysis.remaining, analysis, tutor, scan: of("scan") };
 }
 
 export function canUse(id: string, kind: Kind = "analysis") {

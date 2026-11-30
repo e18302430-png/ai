@@ -1,5 +1,6 @@
 import { buildPlan, toISODate, daysUntil, type PlanDay, type PlanTask } from "./plan";
 import type { SavedAnalysis } from "./types";
+import type { FocusSession } from "./focus";
 
 export type Range = "day" | "week" | "month" | "all";
 
@@ -68,9 +69,12 @@ export function rangeStart(range: Range, today = new Date()): string {
   return "0000-00-00";
 }
 
-export function overview(items: SavedAnalysis[], range: Range, today = new Date()) {
+export function overview(items: SavedAnalysis[], range: Range, today = new Date(), focus: FocusSession[] = []) {
   const start = rangeStart(range, today);
-  const done = completed(items, today).filter((c) => c.date >= start);
+  // Focus-mode minutes count as study time too.
+  const focusDone: Completed[] = focus.map((f) => ({ date: toISODate(new Date(f.started_at)), minutes: f.minutes, subject: f.subject || "🎧" }));
+  const allDone = [...completed(items, today), ...focusDone];
+  const done = allDone.filter((c) => c.date >= start);
   const minutes = done.reduce((a, c) => a + c.minutes, 0);
 
   // Mastery across every topic of every subject: weak 0, ok 50, strong 100.
@@ -83,7 +87,7 @@ export function overview(items: SavedAnalysis[], range: Range, today = new Date(
     }
 
   // Streak: consecutive days up to today (or yesterday) with at least one completed task.
-  const days = new Set(completed(items, today).map((c) => c.date));
+  const days = new Set(allDone.map((c) => c.date));
   let streak = 0;
   let i = days.has(isoDaysAgo(0, today)) ? 0 : 1;
   while (days.has(isoDaysAgo(i, today))) {
@@ -98,7 +102,7 @@ export function overview(items: SavedAnalysis[], range: Range, today = new Date(
     for (let w = 11; w >= 0; w--) {
       const from = isoDaysAgo(w * 7 + 6, today);
       const to = isoDaysAgo(w * 7, today);
-      series.push({ label: from.slice(5), date: from, minutes: completed(items, today).filter((c) => c.date >= from && c.date <= to).reduce((a, c) => a + c.minutes, 0) });
+      series.push({ label: from.slice(5), date: from, minutes: allDone.filter((c) => c.date >= from && c.date <= to).reduce((a, c) => a + c.minutes, 0) });
     }
   } else {
     for (let d = n - 1; d >= 0; d--) {

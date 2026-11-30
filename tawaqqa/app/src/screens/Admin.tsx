@@ -7,7 +7,7 @@ import { useT } from "../ui/context";
  * Lightweight admin: payments (approve/reject), support tickets (reply/close),
  * and student feedback (approve as testimonials). Access is enforced by RLS (role = 'admin').
  */
-type Tab = "payments" | "tickets" | "feedback";
+type Tab = "payments" | "tickets" | "suggestions" | "feedback";
 
 export function Admin() {
   const { lang } = useT();
@@ -19,10 +19,12 @@ export function Admin() {
       <div className="seg block" role="tablist" style={{ maxWidth: 520 }}>
         <button role="tab" aria-selected={tab === "payments"} onClick={() => setTab("payments")}>{tr("المدفوعات", "Payments")}</button>
         <button role="tab" aria-selected={tab === "tickets"} onClick={() => setTab("tickets")}>{tr("الدعم", "Support")}</button>
+        <button role="tab" aria-selected={tab === "suggestions"} onClick={() => setTab("suggestions")}>{tr("الاقتراحات", "Suggestions")}</button>
         <button role="tab" aria-selected={tab === "feedback"} onClick={() => setTab("feedback")}>{tr("آراء الطلاب", "Feedback")}</button>
       </div>
       {tab === "payments" && <Payments />}
       {tab === "tickets" && <Tickets />}
+      {tab === "suggestions" && <SuggestionsAdmin />}
       {tab === "feedback" && <FeedbackTab />}
     </main>
   );
@@ -239,6 +241,38 @@ function FeedbackTab() {
           </article>
         ))}
       </div>
+    </div>
+  );
+}
+
+function SuggestionsAdmin() {
+  const { lang } = useT();
+  const tr = (ar: string, en: string) => (lang === "ar" ? ar : en);
+  const [rows, setRows] = useState<Awaited<ReturnType<typeof admin.suggestions>>>([]);
+  const [replies, setReplies] = useState<Record<string, string>>({});
+  const load = () => admin.suggestions().then(setRows).catch(() => {});
+  useEffect(() => {
+    load();
+  }, []);
+  const statuses: [string, string][] = [["new", tr("جديد", "New")], ["reviewing", tr("بندرسه", "Reviewing")], ["planned", tr("هيتعمل", "Planned")], ["done", tr("اتعمل", "Done")], ["declined", tr("مش دلوقتي", "Not now")]];
+  return (
+    <div className="admin-grid">
+      {rows.length === 0 && <p className="muted">{tr("مفيش اقتراحات لسه.", "No suggestions yet.")}</p>}
+      {rows.map((s) => (
+        <article key={s.id} className="card stack" style={{ gap: 8, opacity: s.hidden ? 0.5 : 1 }}>
+          <div className="row between"><b>▲ {s.votes} · {s.title}</b></div>
+          <span className="muted tiny">{s.author_name} · {s.role} · {s.category}</span>
+          {s.body && <p className="small">{s.body}</p>}
+          <div className="seg" role="group">
+            {statuses.map(([v, l]) => <button key={v} aria-pressed={s.status === v} onClick={() => admin.updateSuggestion(s.id, { status: v }).then(load)}>{l}</button>)}
+          </div>
+          <textarea className="input" placeholder={tr("رد علني يظهر للكل…", "Public reply…")} value={replies[s.id] ?? s.admin_reply ?? ""} onChange={(e) => setReplies({ ...replies, [s.id]: e.target.value })} />
+          <div className="row" style={{ gap: 8 }}>
+            <button className="btn primary" onClick={() => admin.updateSuggestion(s.id, { admin_reply: (replies[s.id] ?? "").trim() || null }).then(load)}>{tr("احفظ الرد", "Save reply")}</button>
+            <button className="btn" onClick={() => admin.updateSuggestion(s.id, { hidden: !s.hidden }).then(load)}>{s.hidden ? tr("اظهره", "Unhide") : tr("اخفيه (سبام)", "Hide (spam)")}</button>
+          </div>
+        </article>
+      ))}
     </div>
   );
 }

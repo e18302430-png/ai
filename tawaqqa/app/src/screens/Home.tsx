@@ -1,5 +1,7 @@
 import type { QuotaStatus, SavedAnalysis } from "../lib/types";
 import { countdown, nextLecture, type Exam, type Lecture } from "../lib/schedule";
+import { Paywall } from "../ui/Paywall";
+import { lockedSummary } from "../lib/paywall";
 import { daysUntil } from "../lib/plan";
 import { nextExam, tip, todayItems } from "../lib/stats";
 import { BooksArt, Mascot } from "../ui/art";
@@ -74,6 +76,13 @@ export function Home(props: {
                 <div className="progress"><span style={{ width: `${nextToday.length ? (nextDone / nextToday.length) * 100 : 0}%` }} /></div>
                 <button className="btn light" onClick={() => props.onOpen(next.result.id, "plan")}>{t.continue_btn}</button>
               </>
+            ) : items.length > 0 ? (
+              <>
+                <h2>{items[0].result.meta.subject}</h2>
+                <p>{lang === "ar" ? "حدد ميعاد الامتحان عشان الخطة والعدّاد والتذكيرات يتظبطوا عليه." : "Set the exam date so your plan, countdown and reminders fit it."}</p>
+                <div style={{ height: 14 }} />
+                <button className="btn light" onClick={() => props.onOpen(items[0].result.id, "plan")}>{lang === "ar" ? "حدد ميعاد الامتحان" : "Set exam date"}</button>
+              </>
             ) : (
               <>
                 <h2>{t.hero_no_exam_title}</h2>
@@ -84,6 +93,23 @@ export function Home(props: {
             )}
             <BooksArt />
           </section>
+
+          {quota && !quota.paid && (() => {
+            // Paywall moment 4: an exam on the student's own schedule is ≤ 3 days away.
+            const soon = props.exams.find((e) => { const d = (new Date(e.exam_at).getTime() - Date.now()) / 86_400_000; return d > 0 && d <= 3; });
+            if (!soon) return null;
+            const a = items.find((x) => x.result.meta.subject === soon.subject) ?? items[0];
+            const L = a ? lockedSummary(a.result) : null;
+            return (
+              <Paywall
+                headline={lang === "ar" ? `امتحان ${soon.subject} ${countdown(new Date(soon.exam_at), lang)}` : `${soon.subject} exam ${countdown(new Date(soon.exam_at), lang)}`}
+                value={L && L.mass > 0 ? (lang === "ar" ? `حوالي ${L.mass}% من الأسئلة المتوقعة في مواضيع لسه مقفولة عندك.` : `About ${L.mass}% of the expected questions are in topics still locked for you.`) : (lang === "ar" ? "افتح الخريطة كاملة والمدرّس الذكي والخطة لحد الامتحان." : "Unlock the full map, tutor and plan.")}
+                cta={lang === "ar" ? "افتح كل حاجة قبل الامتحان" : "Unlock everything before the exam"}
+                onUpgrade={props.onUpgrade}
+                subject={soon.subject}
+              />
+            );
+          })()}
 
           <UpNext lectures={props.lectures} exams={props.exams} onOpen={props.onSchedule} />
 
