@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
-import { AdminStudents, LeakTrace } from "./AdminStudents";
-import { adminTestEmail, serviceStatus, type Services } from "../lib/api";
+import { AdminStudents, Broadcast, LeakTrace } from "./AdminStudents";
+import { adminApi, adminTestEmail, serviceStatus, type Services } from "../lib/api";
 import { admin, type Feedback, type Payment, type ProfileLite, type Ticket } from "../lib/cloudData";
 import { PLAN, termEnd, waLink } from "../lib/config";
 import { useT } from "../ui/context";
@@ -9,7 +9,7 @@ import { useT } from "../ui/context";
  * Lightweight admin: payments (approve/reject), support tickets (reply/close),
  * and student feedback (approve as testimonials). Access is enforced by RLS (role = 'admin').
  */
-type Tab = "students" | "trace" | "payments" | "tickets" | "bank" | "suggestions" | "feedback" | "admins";
+type Tab = "students" | "broadcast" | "trace" | "payments" | "tickets" | "bank" | "suggestions" | "feedback" | "admins";
 
 export function Admin() {
   const { lang } = useT();
@@ -24,6 +24,7 @@ export function Admin() {
       <SetupStatus />
       <div className="seg block" role="tablist" style={{ maxWidth: 760, flexWrap: "wrap" }}>
         <button role="tab" aria-selected={tab === "students"} onClick={() => setTab("students")}>{tr("الطلاب", "Students")}</button>
+        <button role="tab" aria-selected={tab === "broadcast"} onClick={() => setTab("broadcast")}>{tr("📣 إعلان للطلاب", "📣 Announce")}</button>
         <button role="tab" aria-selected={tab === "trace"} onClick={() => setTab("trace")}>{tr("تتبّع تسريب", "Leak trace")}</button>
         <button role="tab" aria-selected={tab === "payments"} onClick={() => setTab("payments")}>{tr("المدفوعات", "Payments")}</button>
         <button role="tab" aria-selected={tab === "tickets"} onClick={() => setTab("tickets")}>{tr("الدعم", "Support")}</button>
@@ -33,6 +34,7 @@ export function Admin() {
         <button role="tab" aria-selected={tab === "admins"} onClick={() => setTab("admins")}>{tr("المشرفين", "Admins")}</button>
       </div>
       {tab === "students" && <AdminStudents />}
+      {tab === "broadcast" && <Broadcast />}
       {tab === "trace" && <LeakTrace />}
       {tab === "payments" && <Payments />}
       {tab === "tickets" && <Tickets />}
@@ -151,10 +153,10 @@ function PaymentCard({ p, who, onDone }: { p: Payment; who?: ProfileLite; onDone
         <>
           <input className="input" placeholder={tr("ملاحظة للطالب (اختياري للقبول، مطلوبة للرفض)", "Note to student (required to reject)")} value={note} onChange={(e) => setNote(e.target.value)} />
           <div className="row" style={{ gap: 8 }}>
-            <button className="btn primary" style={{ flex: 1 }} disabled={busy} onClick={() => act(() => admin.approveTerm(p.id, note))}>
+            <button className="btn primary" style={{ flex: 1 }} disabled={busy} onClick={() => act(async () => { await admin.approveTerm(p.id, note); void adminApi.notify(p.user_id, "activated"); })}>
               {tr(`فعّل لحد ${termEnd().toLocaleDateString("ar-EG", { day: "numeric", month: "short" })}`, `Approve until ${termEnd().toLocaleDateString("en-GB", { day: "numeric", month: "short" })}`)}
             </button>
-            <button className="btn danger" style={{ flex: 1 }} disabled={busy || note.trim().length < 3} onClick={() => act(() => admin.reject(p.id, note))}>{tr("ارفض", "Reject")}</button>
+            <button className="btn danger" style={{ flex: 1 }} disabled={busy || note.trim().length < 3} onClick={() => act(async () => { await admin.reject(p.id, note); void adminApi.notify(p.user_id, "rejected", note); })}>{tr("ارفض", "Reject")}</button>
           </div>
         </>
       )}

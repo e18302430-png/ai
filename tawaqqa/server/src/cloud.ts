@@ -305,3 +305,18 @@ export async function cachedPodcast(key: string): Promise<Buffer | null> {
 export async function storePodcast(key: string, mp3: Buffer) {
   await admin!.storage.from("uploads").upload(`cache/podcast/${key}.mp3`, mp3, { contentType: "audio/mpeg", upsert: true });
 }
+
+/** Recipients for an admin announcement. Students who turned off all emails are skipped. */
+export async function announcementRecipients(audience: "all" | "paid" | "free") {
+  const rows: Record<string, unknown>[] = [];
+  for (let from = 0; ; from += 1000) {
+    let q = admin!.from("profiles").select("id,email,full_name,lang,email_lectures,email_exams,email_daily,email_weekly,paid_until,status").not("email", "is", null).eq("status", "active").range(from, from + 999);
+    if (audience === "paid") q = q.gt("paid_until", new Date().toISOString());
+    const { data, error } = await q;
+    if (error) throw error;
+    rows.push(...((data as Record<string, unknown>[]) ?? []));
+    if (!data || data.length < 1000) break;
+  }
+  const now = Date.now();
+  return rows.filter((r) => (r.email_lectures || r.email_exams || r.email_daily || r.email_weekly) && (audience !== "free" || !r.paid_until || Date.parse(r.paid_until as string) <= now));
+}

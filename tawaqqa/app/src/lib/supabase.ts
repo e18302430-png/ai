@@ -54,6 +54,22 @@ export async function verifyEmailCode(email: string, token: string) {
   if (!supabase) return { error: new Error("no backend") };
   return supabase.auth.verifyOtp({ email: email.trim().toLowerCase(), token: token.trim(), type: "email" });
 }
+/**
+ * The email's «دخول» button links straight to OUR domain with a one-time token_hash
+ * (see supabase/email-templates). Works on any device/browser — no PKCE verifier needed —
+ * and never bounces through Supabase's Site URL.
+ */
+export async function consumeEmailLink() {
+  if (!supabase) return;
+  const u = new URL(window.location.href);
+  const token_hash = u.searchParams.get("token_hash");
+  const type = (u.searchParams.get("type") || "email") as "email" | "signup" | "magiclink";
+  if (!token_hash) return;
+  u.searchParams.delete("token_hash");
+  u.searchParams.delete("type");
+  window.history.replaceState(null, "", u.pathname + (u.search || "") + u.hash);
+  await supabase.auth.verifyOtp({ token_hash, type }).catch(() => {});
+}
 export const isEmail = (s: string) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(s.trim());
 
 /** Sign out and wipe this device's copy of the student's data (shared phones), then start fresh. */

@@ -198,15 +198,15 @@ export const unsubscribeUrl = (appUrl: string, uid: string) => `${appUrl}/api/un
 
 function layout(p: ProfileRow, title: string, body: string, cta: { label: string; url: string }) {
   const rtl = p.lang === "ar";
-  return `<!doctype html><html lang="${p.lang}" dir="${rtl ? "rtl" : "ltr"}"><body style="margin:0;background:#f1eefc;font-family:Tahoma,Arial,sans-serif;color:#1d1b2e">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f1eefc;padding:24px 12px"><tr><td align="center">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#ffffff;border-radius:20px;overflow:hidden;border:1px solid #e4dff7">
-<tr><td style="background:linear-gradient(135deg,#7b5cf0,#9f8bff);background-color:#7b5cf0;padding:20px 24px;color:#ffffff;text-align:${rtl ? "right" : "left"}">
+  return `<!doctype html><html lang="${p.lang}" dir="${rtl ? "rtl" : "ltr"}"><body style="margin:0;background:#FAF8F3;font-family:Tahoma,Arial,sans-serif;color:#14161F">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#FAF8F3;padding:24px 12px"><tr><td align="center">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#ffffff;border-radius:20px;overflow:hidden;border:1px solid #E6E2D8">
+<tr><td style="background-color:#2445C8;border-bottom:4px solid #FFD23F;padding:20px 24px;color:#ffffff;text-align:${rtl ? "right" : "left"}">
 <div style="font-size:20px;font-weight:bold">${rtl ? "توقّع" : "Tawaqqa"}</div>
 <div style="font-size:15px;opacity:.9;margin-top:4px">${esc(title)}</div></td></tr>
 <tr><td style="padding:22px 24px;font-size:15px;line-height:1.8;text-align:${rtl ? "right" : "left"}">${body}
-<p style="margin:22px 0 0"><a href="${cta.url}" style="display:inline-block;background:#6a4ce2;color:#ffffff;text-decoration:none;padding:12px 22px;border-radius:12px;font-weight:bold">${esc(cta.label)}</a></p></td></tr>
-<tr><td style="padding:14px 24px;background:#f7f5ff;color:#6b6886;font-size:12px;text-align:${rtl ? "right" : "left"}">${rtl ? "بتوصلك الرسالة دي لأنك مفعّل التذكيرات في توقّع." : "You get this because reminders are on in Tawaqqa."} <a href="${cta.url.split("/").slice(0, 3).join("/")}/api/unsubscribe?u=${p.id}&t=${unsubscribeToken(p.id)}" style="color:#6b6886">${rtl ? "إيقاف كل الإيميلات" : "Unsubscribe from all"}</a></td></tr>
+<p style="margin:22px 0 0"><a href="${cta.url}" style="display:inline-block;background:#2445C8;color:#ffffff;text-decoration:none;padding:12px 22px;border-radius:12px;font-weight:bold">${esc(cta.label)}</a></p></td></tr>
+<tr><td style="padding:14px 24px;background:#F3F0E8;color:#5B6070;font-size:12px;text-align:${rtl ? "right" : "left"}">${rtl ? "بتوصلك الرسالة دي لأنك مفعّل التذكيرات في توقّع." : "You get this because reminders are on in Tawaqqa."} <a href="${cta.url.split("/").slice(0, 3).join("/")}/api/unsubscribe?u=${p.id}&t=${unsubscribeToken(p.id)}" style="color:#5B6070">${rtl ? "إيقاف كل الإيميلات" : "Unsubscribe from all"}</a></td></tr>
 </table></td></tr></table></body></html>`;
 }
 
@@ -314,4 +314,71 @@ export function welcomeEmail(p: ProfileRow, appUrl: string) {
 export function testEmail(p: ProfileRow, appUrl: string) {
   const ar = p.lang === "ar";
   return { subject: ar ? "✅ تجربة إيميلات توقّع" : "✅ Tawaqqa email test", html: layout(p, ar ? "تجربة الإرسال" : "Delivery test", ar ? "<p>لو الرسالة دي وصلتك في الـ Inbox، يبقى إعدادات الإيميل (SPF وDKIM وDMARC) شغالة صح ✅</p>" : "<p>If this reached your inbox, email (SPF/DKIM/DMARC) is set up correctly ✅</p>", { label: ar ? "افتح توقّع" : "Open Tawaqqa", url: `${appUrl}/` }) };
+}
+
+/* ---------- account notices (sent instantly on admin actions) ---------- */
+export type NoticeKind = "activated" | "rejected" | "suspended" | "unsuspended" | "deactivated";
+export function noticeEmail(p: ProfileRow, kind: NoticeKind, appUrl: string, extra: { until?: string | null; note?: string | null } = {}) {
+  const ar = p.lang !== "en";
+  const until = extra.until ? new Date(extra.until).toLocaleDateString(ar ? "ar-EG" : "en-GB", { timeZone: TZ, day: "numeric", month: "long", year: "numeric" }) : "";
+  const note = extra.note ? `<p style="background:#F3F0E8;border-radius:12px;padding:10px 14px">${esc(extra.note)}</p>` : "";
+  const M: Record<NoticeKind, { s: [string, string]; t: [string, string]; b: [string, string]; c: [string, string] }> = {
+    activated: {
+      s: ["🎉 اشتراكك في توقّع اتفعّل", "🎉 Your Tawaqqa subscription is active"], t: ["اشتراكك شغال", "You're all set"],
+      b: [`<p>أهلًا ${first(p)} 🎉</p><p>اشتراكك اتفعّل${until ? ` لحد <b>${until}</b>` : ""}. كل الأدوات بقت مفتوحة ليك: تحليل كل موادك، امتحانات تجريبية، المدرّس الذكي، واستوديو المحاضرات.</p><p>ابدأ دلوقتي بأقرب امتحان عندك 💪</p>`, `<p>Hi ${first(p)} 🎉</p><p>Your subscription is active${until ? ` until <b>${until}</b>` : ""}. Every tool is now unlocked.</p>`],
+      c: ["ابدأ المذاكرة", "Start studying"],
+    },
+    rejected: {
+      s: ["بخصوص طلب اشتراكك في توقّع", "About your Tawaqqa payment"], t: ["الدفع محتاج مراجعة", "Payment needs attention"],
+      b: [`<p>أهلًا ${first(p)}،</p><p>مقدرناش نأكد التحويل بتاعك. السبب:</p>${note}<p>تقدر تبعت الإيصال الصح من «اشتراكي» جوه المنصة، أو تكلمنا واتساب ونحلها فورًا.</p>`, `<p>Hi ${first(p)},</p><p>We couldn't confirm your transfer:</p>${note}<p>Re-send the right receipt from inside the app or contact us on WhatsApp.</p>`],
+      c: ["افتح اشتراكي", "Open subscription"],
+    },
+    suspended: {
+      s: ["تنبيه: حسابك في توقّع اتوقف مؤقتًا", "Your Tawaqqa account is paused"], t: ["الحساب متوقف مؤقتًا", "Account paused"],
+      b: [`<p>أهلًا ${first(p)}،</p><p>حسابك اتوقف مؤقتًا.</p>${note}<p>لو شايف إن ده غلط، كلّمنا واتساب من صفحة الدخول وهنراجعه بسرعة.</p>`, `<p>Hi ${first(p)},</p><p>Your account has been paused.</p>${note}<p>If you think this is a mistake, contact us on WhatsApp.</p>`],
+      c: ["افتح توقّع", "Open Tawaqqa"],
+    },
+    unsuspended: {
+      s: ["✅ حسابك في توقّع رجع شغال", "✅ Your Tawaqqa account is back"], t: ["رجعنا!", "Welcome back"],
+      b: [`<p>أهلًا ${first(p)} 👋</p><p>حسابك رجع شغال عادي، وكل تحليلاتك وملفاتك موجودة زي ما هي. كمّل من مكان ما وقفت.</p>`, `<p>Hi ${first(p)},</p><p>Your account is active again and all your work is still there.</p>`],
+      c: ["كمّل المذاكرة", "Continue"],
+    },
+    deactivated: {
+      s: ["اشتراكك في توقّع خلص", "Your Tawaqqa subscription ended"], t: ["الاشتراك خلص", "Subscription ended"],
+      b: [`<p>أهلًا ${first(p)}،</p><p>اشتراكك وقف. تحليلاتك محفوظة، وتقدر تجدد في أي وقت من «اشتراكي».</p>`, `<p>Hi ${first(p)},</p><p>Your subscription has ended. Your work is saved; renew any time.</p>`],
+      c: ["جدّد الاشتراك", "Renew"],
+    },
+  };
+  const m = M[kind];
+  const i = ar ? 0 : 1;
+  return { subject: m.s[i], html: layout({ ...p, lang: ar ? "ar" : "en" }, m.t[i], m.b[i], { label: m.c[i], url: `${appUrl}/` }) };
+}
+
+/** Admin announcement («إعلان لكل الطلاب»): plain text from the admin → safe HTML. */
+export function announcementEmail(p: ProfileRow, subject: string, text: string, appUrl: string, cta?: { label: string; url: string }) {
+  const ar = p.lang !== "en";
+  const body = `<p>أهلًا ${first(p)} 👋</p>` + esc(text).split(/\n{2,}/).map((para) => `<p>${para.replace(/\n/g, "<br>")}</p>`).join("");
+  return { subject, html: layout({ ...p, lang: ar ? "ar" : "en" }, ar ? "جديد في توقّع" : "News from Tawaqqa", body, cta ?? { label: ar ? "افتح توقّع" : "Open Tawaqqa", url: `${appUrl}/` }) };
+}
+
+/** Resend batch API: up to 100 emails per request — fast enough for thousands of students. */
+export async function sendBatch(msgs: { to: string; subject: string; html: string; unsubscribeUrl?: string }[]): Promise<number> {
+  const key = process.env.RESEND_API_KEY;
+  const from = process.env.EMAIL_FROM || "Tawaqqa <noreply@example.com>";
+  if (!key) {
+    console.log(JSON.stringify({ type: "email_dry_run_batch", count: msgs.length }));
+    return msgs.length;
+  }
+  let sent = 0;
+  for (let i = 0; i < msgs.length; i += 100) {
+    const chunk = msgs.slice(i, i + 100).map((m) => ({
+      from, to: [m.to], subject: m.subject, html: m.html, text: htmlToText(m.html),
+      ...(m.unsubscribeUrl ? { headers: { "List-Unsubscribe": `<${m.unsubscribeUrl}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" } } : {}),
+      ...(process.env.EMAIL_REPLY_TO ? { reply_to: process.env.EMAIL_REPLY_TO } : {}),
+    }));
+    const r = await fetch("https://api.resend.com/emails/batch", { method: "POST", headers: { authorization: `Bearer ${key}`, "content-type": "application/json" }, body: JSON.stringify(chunk) });
+    if (r.ok) sent += chunk.length;
+    else console.error("batch email failed", r.status, (await r.text()).slice(0, 200));
+  }
+  return sent;
 }

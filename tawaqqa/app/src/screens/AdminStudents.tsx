@@ -246,3 +246,50 @@ export function LeakTrace() {
     </div>
   );
 }
+
+/** «📣 إعلان للطلاب» — one email to every student (new feature, exam tips, offers…). */
+export function Broadcast() {
+  const [subject, setSubject] = useState("");
+  const [text, setText] = useState("");
+  const [audience, setAudience] = useState<"all" | "paid" | "free">("all");
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [tested, setTested] = useState(false);
+  const ready = subject.trim().length >= 3 && text.trim().length >= 10;
+  async function send(test: boolean) {
+    if (!test && !window.confirm(`هيتبعت الإعلان لـ ${audience === "all" ? "كل الطلاب" : audience === "paid" ? "المشتركين" : "غير المشتركين"} دلوقتي. متأكد؟`)) return;
+    setBusy(true);
+    setMsg(null);
+    try {
+      const r = await adminApi.broadcast({ subject: subject.trim(), text: text.trim(), audience, test });
+      if (!r.configured) setMsg({ ok: false, text: "الإيميلات مش متفعّلة لسه — لازم RESEND_API_KEY في Vercel." });
+      else if (test) {
+        setTested(true);
+        setMsg({ ok: true, text: "✓ اتبعتت نسخة تجربة لإيميلك — بُص عليها الأول." });
+      } else setMsg({ ok: true, text: `✓ اتبعت لـ ${r.sent} من ${r.total} طالب.` });
+    } catch {
+      setMsg({ ok: false, text: "محصلش إرسال، جرّب تاني." });
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <div className="stack admin-zone">
+      <section className="card stack">
+        <h3>📣 إعلان للطلاب على الإيميل</h3>
+        <p className="muted small">ميزة جديدة، نصيحة قبل الامتحانات، عرض… بيوصل لكل طالب في ثواني بتصميم توقّع. الطلاب اللي قفلوا الإيميلات مش هيوصلهم.</p>
+        <input className="input" placeholder="العنوان — مثلًا: 🎙️ جديد: سجّل المحاضرة وتوقّع يلخصهالك" value={subject} maxLength={120} onChange={(e) => { setSubject(e.target.value); setTested(false); }} />
+        <textarea className="input" rows={8} maxLength={5000} placeholder={"الرسالة… (سطر فاضي = فقرة جديدة)"} value={text} onChange={(e) => { setText(e.target.value); setTested(false); }} />
+        <div className="seg" role="group">
+          {([["all", "كل الطلاب"], ["paid", "المشتركين"], ["free", "غير المشتركين"]] as const).map(([v, l]) => <button key={v} aria-pressed={audience === v} onClick={() => setAudience(v)}>{l}</button>)}
+        </div>
+        <div className="row wrap" style={{ gap: 8 }}>
+          <button className="btn" disabled={busy || !ready} onClick={() => send(true)}>ابعت تجربة لنفسي</button>
+          <button className="btn primary" disabled={busy || !ready || !tested} onClick={() => send(false)}>{busy ? "…" : "ابعت للكل"}</button>
+        </div>
+        {!tested && ready && <span className="tiny muted">ابعت تجربة لنفسك الأول، وبعدها زرار «ابعت للكل» هيشتغل.</span>}
+        {msg && <div className={msg.ok ? "banner small" : "error small"}>{msg.text}</div>}
+      </section>
+    </div>
+  );
+}

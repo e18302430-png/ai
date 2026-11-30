@@ -18,7 +18,7 @@ import * as challenges from "./challenges.js";
 import * as suggestions from "./suggestions.js";
 import { tutorContext } from "./tutor.js";
 import { inExamBlackout, type Kind } from "./limits.js";
-import { computeDue, sendEmail, testEmail, unsubscribeUrl, verifyUnsubscribe, welcomeEmail, type ProfileRow } from "./reminders.js";
+import { announcementEmail, computeDue, noticeEmail, sendBatch, sendEmail, testEmail, unsubscribeUrl, verifyUnsubscribe, welcomeEmail, type NoticeKind, type ProfileRow } from "./reminders.js";
 
 /**
  * One Express app, two modes:
@@ -662,11 +662,63 @@ app.post("/api/admin/students/:id", json, async (req, res, next) => {
       await cloud.adminDelete(id);
     }
     if (a.action !== "delete") cloud.logActivity(id, `admin:${a.action}`, { by: me.email ?? me.id, reason: a.reason ?? null, days: a.days ?? null });
+    // The student hears about it instantly by email.
+    const notice: Partial<Record<string, NoticeKind>> = { activate: "activated", suspend: "suspended", unsuspend: "unsuspended", deactivate: "deactivated" };
+    const kind = notice[a.action];
+    if (kind) await notifyStudent(req, id, kind, { until: (out.paid_until as string) ?? null, note: a.reason ?? null }).catch((e) => console.error("notice email", e));
     res.json(out);
   } catch (e) {
     next(e);
   }
 });
+const appUrlOf = (req: express.Request) => (process.env.APP_URL || `https://${req.header("host")}`).replace(/\/$/, "");
+async function notifyStudent(req: express.Request, id: string, kind: NoticeKind, extra: { until?: string | null; note?: string | null }) {
+  const p = await cloud.emailProfile(id);
+  if (!p?.email) return false;
+  const m = noticeEmail(p, kind, appUrlOf(req), extra);
+  return sendEmail(p.email, m.subject, m.html);
+}
+/** Called by the admin panel right after approving/rejecting a payment (those run as RPCs from the browser). */
+app.post("/api/admin/notify", json, async (req, res, next) => {
+  try {
+    if (!(await requireAdmin(req, res))) return;
+    const id = String(req.body?.userId ?? "");
+    const kind = req.body?.kind as NoticeKind;
+    if (!uuidOk(id) || !["activated", "rejected"].includes(kind)) return res.status(400).json({ error: "bad_meta" });
+    const until = kind === "activated" ? ((await cloud.profileOf(id))?.paid_until as string | null) ?? null : null;
+    res.json({ ok: await notifyStudent(req, id, kind, { until, note: typeof req.body?.note === "string" ? req.body.note.slice(0, 500) : null }) });
+  } catch (e) {
+    next(e);
+  }
+});
+const Broadcast = z.object({
+  subject: z.string().trim().min(3).max(120),
+  text: z.string().trim().min(10).max(5000),
+  audience: z.enum(["all", "paid", "free"]).default("all"),
+  test: z.boolean().default(false),
+});
+/** «إعلان لكل الطلاب» — email an update to every student at once (or a test copy to yourself). */
+app.post("/api/admin/broadcast", json, async (req, res, next) => {
+  try {
+    const me = await requireAdmin(req, res);
+    if (!me) return;
+    const b = Broadcast.safeParse(req.body);
+    if (!b.success) return res.status(400).json({ error: "bad_meta" });
+    const appUrl = appUrlOf(req);
+    let list: ProfileRow[];
+    if (b.data.test) {
+      const p = await cloud.emailProfile(me.id);
+      list = p ? [p] : [];
+    } else list = (await cloud.announcementRecipients(b.data.audience)) as unknown as ProfileRow[];
+    const msgs = list.filter((p) => p.email).map((p) => ({ to: p.email!, ...announcementEmail(p, b.data.subject, b.data.text, appUrl), unsubscribeUrl: unsubscribeUrl(appUrl, p.id) }));
+    const sent = await sendBatch(msgs);
+    if (!b.data.test) cloud.logActivity(me.id, "admin:broadcast", { subject: b.data.subject, audience: b.data.audience, sent });
+    res.json({ ok: true, sent, total: msgs.length, configured: !!process.env.RESEND_API_KEY });
+  } catch (e) {
+    next(e);
+  }
+});
+
 /** Leak trace: paste leaked text → find the account whose invisible fingerprint it carries. */
 app.post("/api/admin/trace", json, async (req, res, next) => {
   try {

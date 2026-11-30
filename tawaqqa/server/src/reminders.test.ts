@@ -65,3 +65,19 @@ describe("deliverability", () => {
     expect(m.subject).toContain("توقّع");
   });
 });
+
+import { announcementEmail, noticeEmail } from "./reminders";
+describe("account notice & announcement emails", () => {
+  const p = { id: "00000000-0000-0000-0000-000000000001", email: "a@b.co", full_name: "منى أحمد", lang: "ar" as const, email_lectures: true, email_exams: true, email_daily: true, email_weekly: true };
+  it("activation email names the end date", () => {
+    const m = noticeEmail(p, "activated", "https://x.test", { until: "2027-01-31T00:00:00Z" });
+    expect(m.subject).toContain("اتفعّل");
+    expect(m.html).toContain("منى");
+    expect(m.html).toMatch(/2027|٢٠٢٧/);
+  });
+  it("announcement escapes admin text and keeps paragraphs", () => {
+    const m = announcementEmail(p, "جديد", "سطر <b>1</b>\n\nفقرة 2", "https://x.test");
+    expect(m.html).toContain("&lt;b&gt;1&lt;/b&gt;");
+    expect(m.html.match(/<p>/g)!.length).toBeGreaterThanOrEqual(3);
+  });
+});

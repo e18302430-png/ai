@@ -3,7 +3,7 @@ import { App as CapApp } from "@capacitor/app";
 import { dict } from "./lib/i18n";
 import { analyze, ApiError, getQuota, health, sendWelcome, type AnalyzeInput } from "./lib/api";
 import * as store from "./lib/store";
-import { cloud, loadProfile, signOut, supabase, updateProfile, type Profile } from "./lib/supabase";
+import { cloud, consumeEmailLink, loadProfile, signOut, supabase, updateProfile, type Profile } from "./lib/supabase";
 import type { Lang, QuotaStatus, SavedAnalysis } from "./lib/types";
 import { toISODate } from "./lib/plan";
 import { LangCtx } from "./ui/context";
@@ -90,7 +90,7 @@ export default function App() {
       setAuth("ready");
       refreshData();
     };
-    resolve();
+    consumeEmailLink().finally(resolve);
     const { data } = supabase!.auth.onAuthStateChange((event) => {
       if (event === "SIGNED_IN" || event === "SIGNED_OUT") resolve();
     });
