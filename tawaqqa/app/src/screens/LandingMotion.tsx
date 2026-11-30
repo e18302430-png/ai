@@ -82,7 +82,7 @@ const rnd = (i: number, s: number) => {
 /** The syllabus pile explodes, then snaps into a ranked stack: the few pages that matter rise to the top. */
 export function ChaosToOrder({ ar }: { ar: boolean }) {
   const tr = (a: string, e: string) => (ar ? a : e);
-  const [ref, seen] = useInView<HTMLDivElement>(0.4);
+  const [ref, seen] = useInView<HTMLDivElement>(0.7); // on the pile itself: play only once it's really on screen
   const [ordered, setOrdered] = useState(false);
   useEffect(() => {
     if (!seen) return;
@@ -95,7 +95,7 @@ export function ChaosToOrder({ ar }: { ar: boolean }) {
   // ranked order: hot pages first
   const rank = [...Array(N).keys()].sort((a, b) => Number(hot.has(b)) - Number(hot.has(a)) || a - b);
   return (
-    <section className="lp-section lp-chaos" ref={ref}>
+    <section className="lp-section lp-chaos">
       <div className="lp-wrap lp-chaos-grid">
         <div className="lp-chaos-copy lp-reveal">
           <span className="lp-eyebrow">{tr("السر اللي المدرس الشاطر عارفه", "What great teachers already know")}</span>
@@ -106,7 +106,7 @@ export function ChaosToOrder({ ar }: { ar: boolean }) {
             <i><b /></i>
           </div>
         </div>
-        <div className={`lp-pile ${seen ? "seen" : ""} ${ordered ? "ordered" : ""}`} aria-hidden>
+        <div ref={ref} className={`lp-pile ${seen ? "seen" : ""} ${ordered ? "ordered" : ""}`} aria-hidden>
           {[...Array(N).keys()].map((i) => {
             const pos = rank.indexOf(i);
             const isHot = hot.has(i);
