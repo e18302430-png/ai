@@ -7,11 +7,12 @@
 ## 1) Supabase (قاعدة البيانات وتسجيل الدخول والملفات)
 
 1. افتح [supabase.com](https://supabase.com) واعمل **New project**، واختار Region **Frankfurt (eu-central-1)** لأنها الأقرب لمصر.
-2. افتح **SQL Editor** وشغّل الملفين دول **بالترتيب**: الصق محتوى كل ملف ودوس **Run**.
+2. افتح **SQL Editor** وشغّل الملفات دي **بالترتيب**: الصق محتوى كل ملف ودوس **Run**.
    1. `tawaqqa/supabase/migrations/0001_init.sql`
    2. `tawaqqa/supabase/migrations/0002_single_plan_tutor_schedule.sql`
    3. `tawaqqa/supabase/migrations/0003_suggestions_focus.sql`
    4. `tawaqqa/supabase/migrations/0004_bank_qbank_book_grade.sql`
+   5. `tawaqqa/supabase/migrations/0005_lecture_audio.sql` (تسجيل المحاضرات: نوع استخدام `audio` وملفات صوت لحد 25 ميجا)
 3. من **Project Settings → API** خد القيم دي:
    - `Project URL`
    - `anon public key`، ودي تنفع تظهر في المتصفح عادي.
@@ -40,6 +41,9 @@
 | المتغير | القيمة |
 |---|---|
 | `ANTHROPIC_API_KEY` | مفتاح Claude (سرّي) |
+| `STT_PROVIDER` | خدمة تحويل صوت المحاضرة لنص: `groq` (الأرخص والأسرع) أو `openai` أو `elevenlabs` (الأقوى في العربي المخلوط بإنجليزي) |
+| `STT_API_KEY` | مفتاح خدمة الصوت (سرّي). من غيره «سجّل المحاضرة» بيرجع «الخدمة مش متفعّلة» |
+| `STT_MODEL` / `STT_BASE_URL` | اختياري: موديل أو endpoint تاني متوافق مع OpenAI |
 | `SUPABASE_URL` / `VITE_SUPABASE_URL` | Project URL (نفس القيمة في الاتنين) |
 | `SUPABASE_SERVICE_ROLE_KEY` | service_role (**سرّي**) |
 | `VITE_SUPABASE_ANON_KEY` | anon key |

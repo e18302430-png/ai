@@ -1,4 +1,4 @@
-import type { AnalysisResult, BookGuide, GradeResult, Lang, QItem, QuotaStatus } from "./types";
+import type { AnalysisResult, BookGuide, GradeResult, Lang, LectureResult, Mode, OutMode, QItem, QuotaStatus } from "./types";
 import { getDeviceId } from "./store";
 import { accessToken, cloud, getSession, supabase } from "./supabase";
 
@@ -24,9 +24,16 @@ export interface AnalyzeInput {
   teacher: string;
   examDate: string;
   lang: Lang;
+  /** Output mode; "auto" lets the server follow the material's language. */
+  out?: OutMode;
+  universityId?: string;
+  facultyId?: string;
   hints: string;
   files: PendingFile[];
 }
+
+/** The output mode an analysis settled on — every follow-up tool (tutor, qbank, book, grade) reuses it. */
+export const modeOf = (r: AnalysisResult | undefined, fallback: Lang): Mode => r?.meta.mode ?? r?.meta.lang ?? fallback;
 
 export class ApiError extends Error {
   code: string;
@@ -119,6 +126,9 @@ export async function analyze(input: AnalyzeInput, signal?: AbortSignal): Promis
       teacher: input.teacher,
       examDate: input.examDate,
       lang: input.lang,
+      out: input.out,
+      university_id: input.universityId ?? "",
+      faculty_id: input.facultyId ?? "",
       hints: input.hints,
       files: input.files.map((f) => ({ kind: f.kind, label: f.label })),
   };
@@ -136,6 +146,9 @@ export async function analyze(input: AnalyzeInput, signal?: AbortSignal): Promis
       teacher: input.teacher,
       examDate: input.examDate,
       lang: input.lang,
+      out: input.out,
+      university_id: input.universityId ?? "",
+      faculty_id: input.facultyId ?? "",
       hints: input.hints,
       files: input.files.map((f) => ({ kind: f.kind, label: f.label })),
     }),
@@ -163,7 +176,7 @@ export interface ScanNotes {
   sections: { heading: string; paragraphs: string[]; bullets: string[]; formulas: string[]; definitions: { term: string; meaning: string }[] }[];
   unclear: string[];
 }
-export async function scan(files: File[], lang: Lang, signal?: AbortSignal): Promise<ScanNotes> {
+export async function scan(files: File[], lang: Mode, signal?: AbortSignal): Promise<ScanNotes> {
   if (cloud) {
     const refs = await uploadToStorage(files);
     return (await call<{ notes: ScanNotes }>("/api/scan", { method: "POST", headers: { ...(await headers()), "content-type": "application/json" }, body: JSON.stringify({ files: refs, lang }) }, signal)).notes;
@@ -232,7 +245,7 @@ export function tutorContext(a: AnalysisResult): string {
   for (const q of a.mock_exam.questions.slice(0, 12)) lines.push(`Q${q.n}: ${q.prompt}`, `  answer: ${q.model_answer}`);
   return lines.join("\n").slice(0, 18_000);
 }
-export async function askTutor(a: AnalysisResult, history: ChatTurn[], question: string, lang: Lang): Promise<{ answer: string; quota?: QuotaStatus }> {
+export async function askTutor(a: AnalysisResult, history: ChatTurn[], question: string, lang: Mode): Promise<{ answer: string; quota?: QuotaStatus }> {
   const body = { analysisId: a.id, history: history.slice(-10), question, lang, context: cloud ? undefined : tutorContext(a) };
   return call("/api/tutor", { method: "POST", headers: { ...(await headers()), "content-type": "application/json" }, body: JSON.stringify(body) });
 }
@@ -306,19 +319,48 @@ async function postFiles<T>(path: string, files: File[], meta: Record<string, un
 }
 
 /* ---------- «بنك الأسئلة» ---------- */
-export async function makeQBank(r: AnalysisResult, count: number, lang: Lang, topicIds?: string[]): Promise<QItem[]> {
+export async function makeQBank(r: AnalysisResult, count: number, lang: Mode, topicIds?: string[]): Promise<QItem[]> {
   const body = { analysisId: r.id, count, lang, topicIds, level: r.meta.level, track: r.meta.track, context: cloud ? undefined : tutorContext(r) };
   return (await call<{ questions: QItem[] }>("/api/qbank", { method: "POST", headers: { ...(await headers()), "content-type": "application/json" }, body: JSON.stringify(body) })).questions;
 }
 
 /* ---------- «لخّص كتابك» ---------- */
-export async function summarizeBook(files: File[], lang: Lang, topicNames: string[], signal?: AbortSignal): Promise<BookGuide> {
+export async function summarizeBook(files: File[], lang: Mode, topicNames: string[], signal?: AbortSignal): Promise<BookGuide> {
   return (await postFiles<{ book: BookGuide }>("/api/book", files, { lang, topicNames }, signal)).book;
 }
 
 /* ---------- «صحّحلي» ---------- */
-export async function gradeAnswer(files: File[], question: string, modelAnswer: string, marks: number, lang: Lang): Promise<GradeResult> {
+export async function gradeAnswer(files: File[], question: string, modelAnswer: string, marks: number, lang: Mode): Promise<GradeResult> {
   return (await postFiles<{ grade: GradeResult }>("/api/grade", files, { question, modelAnswer, marks, lang })).grade;
+}
+
+/* ---------- «سجّل المحاضرة» ---------- */
+export const MAX_AUDIO_MB = 25;
+export async function lectureFromAudio(audio: File, meta: { subject: string; level: "thanaweya" | "university"; track: string; lang: Mode; consent: true }, signal?: AbortSignal): Promise<LectureResult> {
+  if (cloud) {
+    const [file] = await uploadToStorage([audio]);
+    return call<LectureResult>("/api/lecture", { method: "POST", headers: { ...(await headers()), "content-type": "application/json" }, body: JSON.stringify({ file, meta }) }, signal);
+  }
+  const fd = new FormData();
+  fd.append("meta", JSON.stringify(meta));
+  fd.append("audio", audio, audio.name);
+  return call<LectureResult>("/api/lecture", { method: "POST", body: fd, headers: await headers() }, signal);
+}
+
+/** Lecture notes as a text "lecture" file, so a recorded lecture feeds the prediction analysis. */
+export function lectureAsFile(l: LectureResult): File {
+  const n = l.notes;
+  const text = [
+    `[Recorded lecture transcript] ${n.title}`,
+    `Lecturer emphasis (said important / will come in the exam):`,
+    ...n.emphasis.map((e) => `- [${e.time}] ${e.point} — "${e.quote}"`),
+    `Key points:`,
+    ...n.key_points.map((k) => `- ${k}`),
+    ``,
+    `Transcript:`,
+    ...l.transcript.segments.map((s) => `[${String(Math.floor(s.start / 60)).padStart(2, "0")}:${String(Math.floor(s.start % 60)).padStart(2, "0")}] ${s.text}`),
+  ].join("\n");
+  return new File([text], `${n.title.replace(/[^\p{L}\p{N} ]/gu, "").slice(0, 40) || "lecture"}.txt`, { type: "text/plain" });
 }
 
 /* ---------- «بنك امتحانات الدفعة» ---------- */

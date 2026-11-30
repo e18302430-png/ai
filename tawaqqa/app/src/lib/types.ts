@@ -1,5 +1,8 @@
 // Mirrors server/src/schemas.ts response types.
 export type Lang = "ar" | "en";
+/** Output language: mixed = English exam terms + Arabic explanations (Egyptian university style). */
+export type Mode = "ar" | "en" | "mixed";
+export type OutMode = Mode | "auto";
 export type Tier = "very_likely" | "likely" | "possible" | "unlikely";
 export type QuestionType = "mcq" | "true_false" | "short_answer" | "essay" | "problem" | "definition" | "compare" | "diagram" | "case_study";
 
@@ -34,7 +37,7 @@ export interface MockQuestion {
 export interface AnalysisResult {
   id: string;
   created_at: string;
-  meta: { level: "thanaweya" | "university"; track: string; subject: string; teacher: string; examDate: string; lang: Lang; hints: string; file_count: number };
+  meta: { level: "thanaweya" | "university"; track: string; subject: string; teacher: string; examDate: string; lang: Lang; hints: string; file_count: number; mode?: Mode; out?: OutMode; detected_language?: Mode; university_id?: string; faculty_id?: string };
   course_title: string;
   confidence: "low" | "medium" | "high";
   confidence_reason: string;
@@ -108,7 +111,23 @@ export interface GradeResult {
   improved_answer: string;
   exam_tip: string;
 }
+export interface LectureNotes {
+  title: string;
+  summary: string;
+  key_points: string[];
+  emphasis: { time: string; quote: string; point: string }[];
+  terms: { term: string; meaning: string }[];
+  examples: string[];
+  assignments: string[];
+  likely_questions: { question: string; why: string }[];
+  unclear: string[];
+}
+export interface LectureResult {
+  transcript: { text: string; language: string; duration: number; segments: { start: number; end: number; text: string }[] };
+  notes: LectureNotes;
+}
 export interface Extras {
+  lectures?: (LectureResult & { id: string; created_at: string })[];
   qbank?: QSet[];
   books?: (BookGuide & { id: string; created_at: string })[];
   grades?: { id: string; created_at: string; question: string; result: GradeResult }[];

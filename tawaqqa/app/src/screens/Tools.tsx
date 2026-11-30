@@ -10,9 +10,10 @@ import { Focus } from "./Focus";
 import { Calculators } from "./Calculators";
 import { BookTool } from "./BookTool";
 import { GradeBox } from "./GradeBox";
+import { LectureTool } from "./LecturePage";
 import { useT } from "../ui/context";
 
-type ToolId = "scan" | "nafas" | "parent" | "focus" | "calc" | "book" | "grade" | null;
+type ToolId = "scan" | "nafas" | "parent" | "focus" | "calc" | "book" | "grade" | "lecture" | null;
 
 export function Tools(props: {
   items: SavedAnalysis[];
@@ -20,6 +21,7 @@ export function Tools(props: {
   parent: { phone: string | null; consent: boolean };
   onParentSaved: (phone: string | null, consent: boolean) => void;
   onOpen: (id: string, tab: "exam" | "summary") => void;
+  onChange?: (a: SavedAnalysis) => void;
   initial?: ToolId;
 }) {
   const { lang } = useT();
@@ -37,6 +39,7 @@ export function Tools(props: {
         <GradeBox question="" editable />
       </main>
     );
+  if (tool === "lecture") return <LectureTool items={props.items} onChange={props.onChange} onBack={() => setTool(null)} />;
   if (tool === "calc") return <Calculators onBack={() => setTool(null)} level={props.items[0]?.result.meta.level ?? "thanaweya"} />;
   if (tool === "focus") return <Focus subjects={[...new Set(props.items.map((x) => x.result.meta.subject))]} onBack={() => setTool(null)} />;
   if (tool === "nafas") return <Nafas items={props.items} onBack={() => setTool(null)} />;
@@ -44,6 +47,7 @@ export function Tools(props: {
 
   const first = props.items[0];
   const tiles = [
+    { id: "lecture" as const, emoji: "🎙️", title: tr("سجّل المحاضرة", "Record the lecture"), body: tr("سجّل المحاضرة من موبايلك أو ارفع فويس واتساب: هنكتبها، ونلخّصها، ونطلعلك كل لحظة الدكتور قال فيها «مهم» بالدقيقة.", "Record or upload a lecture: transcript, summary and every moment the lecturer said 'important', with timestamps.") },
     { id: "focus" as const, emoji: "🎧", title: tr("وضع التركيز", "Focus mode"), body: tr("جلسات تركيز 25 أو 45 دقيقة بعدّاد، والشاشة فاضلة منورة، وكل دقيقة بتتحسب في تقدّمك وإنجازاتك.", "25/45-minute focus sessions that keep the screen on and count toward your progress.") },
     { id: "grade" as const, emoji: "✍️", title: tr("صحّحلي", "Grade my answer"), body: tr("حل السؤال المقالي أو المسألة على ورقة، صوّرها، وخد درجتك وناقصك إيه والإجابة النموذجية بأسلوب الامتحان.", "Answer on paper, photograph it, get marks, what's missing and the full-mark answer.") },
     { id: "book" as const, emoji: "📘", title: tr("لخّص كتابك", "Summarise your book"), body: tr("ارفع كتابك أو صوّر الفصول: خريطة فصول، ملخصات، مصطلحات، وأسئلة متوقعة.", "Upload your book or chapter photos: chapter map, summaries, likely questions.") },

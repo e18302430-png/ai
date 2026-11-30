@@ -11,6 +11,18 @@ const has = (s: string, words: string[]) => words.some((w) => s.includes(w));
 
 export function facultyStyle(level: string, track: string): Style {
   const t = (track || "").toLowerCase();
+  // Azhar secondary tracks are named "ثانوية أزهرية …"; at university only the Azhar-specific
+  // faculties (not e.g. Azhar medicine, which is examined like any medicine faculty).
+  const azharSecondary = level === "thanaweya" && has(t, ["أزهر", "azhar"]);
+  const azharFaculty = level !== "thanaweya" && has(t, ["(أزهر)", "(azhar)", "أصول الدين", "الدعوة الإسلامية", "القرآن الكريم", "الدراسات الإسلامية", "usul al-din", "da'wa", "holy quran"]);
+  if (azharSecondary || azharFaculty)
+    return {
+      family: "azhar",
+      instructions:
+        level === "thanaweya"
+          ? "Al-Azhar secondary (الثانوية الأزهرية): written questions as in Azhar papers — إعراب ما تحته خط and extracting grammar/morphology rules with an example (نحو، صرف), balagha devices in a given text, explaining a verse/hadith/poem and its lessons, fiqh rulings with their evidence (الدليل) and the madhhab's opinion as given in the book, tawheed definitions with proofs, plus MCQs for science/literary subjects in ministry style. Quote Quran and hadith only exactly as in the material; never invent evidence."
+          : "Al-Azhar university: definitions (لغة واصطلاحًا), the scholars' opinions with their evidence and the preferred view (الراجح) as given in the material, إعراب and شواهد for Arabic subjects, explaining texts, compare questions and short essays; quote Quran/hadith only exactly as in the material.",
+    };
   if (level === "thanaweya") {
     if (has(t, ["بكالوريا", "baccalaureate"]))
       return { family: "baccalaureate", instructions: "Egyptian Baccalaureate: half multiple-choice (4 options, one best answer), half written answers that need reasoning; ministry wording and difficulty." };

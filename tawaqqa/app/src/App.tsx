@@ -269,6 +269,7 @@ export default function App() {
           parent={{ phone: (profile as Profile & { parent_whatsapp?: string | null })?.parent_whatsapp ?? null, consent: !!(profile as Profile & { parent_consent?: boolean })?.parent_consent }}
           onParentSaved={(phone, consent) => setProfile((p) => (p ? ({ ...p, parent_whatsapp: phone, parent_consent: consent } as Profile) : p))}
           onOpen={(id, tab) => go({ name: "result", id, tab })}
+          onChange={updateItem}
         />
       );
       break;

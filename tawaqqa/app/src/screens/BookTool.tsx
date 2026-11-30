@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { compressImage, summarizeBook, ApiError } from "../lib/api";
+import { compressImage, modeOf, summarizeBook, ApiError } from "../lib/api";
 import type { BookGuide, SavedAnalysis } from "../lib/types";
 import { Paywall } from "../ui/Paywall";
 import { useT } from "../ui/context";
@@ -32,7 +32,7 @@ export function BookTool({ item, onChange, onUpgrade, onBack }: { item?: SavedAn
     setErr(null);
     try {
       const topicNames = item ? item.result.topics.map((t) => t.name) : [];
-      const g = await summarizeBook(files, lang, topicNames);
+      const g = await summarizeBook(files, modeOf(item?.result, lang), topicNames);
       setGuide(g);
       setFiles([]);
       setOpen(0);

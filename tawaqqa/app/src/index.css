@@ -746,3 +746,67 @@ textarea.input { min-height: 96px; resize: vertical; }
 .row > .seg { min-width: 0; flex: 0 1 auto; }
 @media (max-width: 380px) { .seg button { padding: 8px 10px; } }
 @media (max-width: 340px) { .seg:not(.block) { flex-wrap: wrap; border-radius: 18px; } }
+
+/* ───────── smart workflow: University → Faculty → Subject ───────── */
+.choice.three { grid-template-columns: repeat(3, 1fr); }
+@media (max-width: 640px) { .choice.three { grid-template-columns: 1fr; } }
+.flow-steps { list-style: none; margin: 0; padding: 0; display: flex; gap: 6px; }
+.flow-steps li { flex: 1; display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 14px; background: var(--card); border: 1px solid var(--line); font-weight: 600; font-size: 13px; color: var(--muted); min-width: 0; }
+.flow-steps li span { width: 24px; height: 24px; flex: none; border-radius: 50%; display: grid; place-items: center; background: var(--sunk); font-size: 12px; }
+.flow-steps li.on { border-color: var(--brand); color: var(--ink); }
+.flow-steps li.on span { background: var(--brand); color: var(--brand-ink); }
+.flow-steps li.done span { background: var(--ok); color: #fff; }
+.cascade { display: grid; gap: 12px; position: relative; }
+.cas-n { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--brand-soft); color: var(--brand); font-style: normal; font-size: 12px; font-weight: 700; margin-inline-end: 4px; }
+.field.is-locked { opacity: .55; }
+.subject-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.subj-chip { border: 1.5px solid var(--line); background: var(--card); color: var(--ink); border-radius: 999px; padding: 8px 14px; font: inherit; font-weight: 600; font-size: 14px; cursor: pointer; min-height: 40px; max-width: 100%; overflow-wrap: anywhere; text-align: start; transition: transform .12s ease, border-color .12s; }
+.subj-chip:hover { border-color: var(--brand-2); }
+.subj-chip[aria-pressed="true"] { border-color: var(--brand); background: var(--brand-soft); color: var(--brand); transform: translateY(-1px); }
+.subj-chip.ghost { border-style: dashed; color: var(--muted); }
+.subj-chip small { color: var(--muted); font-weight: 400; }
+.smart-card { background: linear-gradient(160deg, var(--brand-soft), var(--card) 70%); border: 1.5px solid var(--brand-soft); border-radius: var(--r); padding: 16px; box-shadow: var(--shadow); }
+.seg.wrap-seg { flex-wrap: wrap; border-radius: 18px; }
+.seg.wrap-seg button { padding: 8px 12px; }
+.bank-found { display: grid; gap: 10px; padding: 12px; border-radius: 16px; background: var(--card); border: 1px dashed var(--brand-2); }
+.reveal-in { animation: revealIn .35s ease both; }
+@keyframes revealIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .reveal-in { animation: none; } }
+
+/* ───────── «سجّل المحاضرة» ───────── */
+.rec-btn { border-color: var(--t-very); color: var(--t-very); }
+.rec-live { display: grid; gap: 12px; justify-items: center; text-align: center; padding: 18px; border-radius: var(--r); background: var(--card-2); border: 1px solid var(--line); }
+.rec-dot { width: 18px; height: 18px; border-radius: 50%; background: var(--t-very); box-shadow: 0 0 0 0 rgb(226 85 45 / .5); animation: recPulse 1.4s infinite; }
+.rec-dot.paused { animation: none; background: var(--t-unlikely); }
+@keyframes recPulse { 0% { box-shadow: 0 0 0 0 rgb(226 85 45 / .5); } 70% { box-shadow: 0 0 0 14px rgb(226 85 45 / 0); } 100% { box-shadow: 0 0 0 0 rgb(226 85 45 / 0); } }
+.rec-clock { font-family: var(--f-display); font-size: 40px; font-variant-numeric: tabular-nums; }
+.rec-meter { width: min(260px, 100%); height: 8px; border-radius: 99px; background: var(--sunk); overflow: hidden; }
+.rec-meter i { display: block; height: 100%; background: linear-gradient(90deg, var(--ok), var(--t-likely), var(--t-very)); transform-origin: inline-start; transition: transform .08s linear; }
+[dir="rtl"] .rec-meter i { transform-origin: right; }
+[dir="ltr"] .rec-meter i { transform-origin: left; }
+.rec-part { padding: 8px 12px; border-radius: 12px; background: var(--sunk); gap: 8px; }
+.rec-part span { overflow-wrap: anywhere; min-width: 0; }
+.emph-row { display: grid; grid-template-columns: auto 1fr; gap: 10px; align-items: start; padding: 8px 10px; border-radius: 12px; background: var(--card-2); }
+.emph-time { display: inline-block; font-variant-numeric: tabular-nums; font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 8px; background: var(--brand-soft); color: var(--brand); }
+.transcript { max-height: 320px; overflow: auto; display: grid; gap: 6px; padding-top: 8px; }
+.transcript p { margin: 0; }
+.lecture-view ul { margin: 6px 0 0; padding-inline-start: 20px; display: grid; gap: 4px; }
+
+/* ───────── «خطوتك الجاية» next-best-action ───────── */
+.next-step { display: grid; grid-template-columns: auto 1fr auto; gap: 14px; align-items: center; padding: 16px; border-radius: var(--r); color: #fff; background: linear-gradient(135deg, var(--hero-a), var(--hero-b)); box-shadow: 0 10px 28px rgb(106 76 226 / .28); }
+.next-step .ns-emoji { font-size: 30px; width: 52px; height: 52px; display: grid; place-items: center; border-radius: 16px; background: rgb(255 255 255 / .18); }
+.next-step b { font-family: var(--f-display); font-size: 17px; display: block; }
+.next-step .ns-why { font-size: 13px; opacity: .9; }
+.next-step .ns-kicker { font-size: 12px; opacity: .8; font-weight: 600; }
+.next-step .btn { background: #fff; color: var(--hero-a); border-color: transparent; white-space: nowrap; }
+.ns-path { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+.ns-path span { font-size: 11px; padding: 2px 8px; border-radius: 99px; background: rgb(255 255 255 / .16); }
+.ns-path span.done { background: rgb(255 255 255 / .4); }
+@media (max-width: 520px) { .next-step { grid-template-columns: auto 1fr; } .next-step .btn { grid-column: 1 / -1; } }
+/* keep the last fields scrollable above the fixed «حلّل» button */
+.new-analysis { padding-bottom: calc(150px + var(--safe-bottom)); }
+@media (min-width: 1024px) { .new-analysis { padding-bottom: 48px; } }
+.btn.block.fab { white-space: normal; text-wrap: balance; }
+.new-analysis > * { min-width: 0; }
+.flow-steps li { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+@media (max-width: 340px) { .flow-steps li { padding: 6px; gap: 4px; font-size: 12px; } .flow-steps li span { width: 20px; height: 20px; } }

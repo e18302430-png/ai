@@ -1,39 +1,124 @@
-import { useEffect, useRef, useState } from "react";
-import { FACULTIES, THANAWEYA_TRACKS, UNIVERSITIES, UNI_GROUPS, type Level } from "../lib/catalog";
-import { bankFile, bankSearch, compressImage, type AnalyzeInput, type BankItem, type FileKind, type PendingFile } from "../lib/api";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { FACULTIES, THANAWEYA_TRACKS, UNIVERSITIES, UNI_GROUPS, type Subject } from "../lib/catalog";
+import { AZHAR_TRACKS, materialLang, subjectsFor, type MaterialLang } from "../lib/subjects";
+import { bankFile, bankSearch, compressImage, lectureAsFile, type AnalyzeInput, type BankItem, type FileKind, type PendingFile } from "../lib/api";
 import { BankResults } from "./Bank";
-import type { Lang } from "../lib/types";
+import { LectureRecorder } from "./LectureTool";
+import type { OutMode } from "../lib/types";
 import { IconBack, IconCamera, IconUpload } from "../ui/icons";
 import { useT } from "../ui/context";
 
 const MAX_FILES = 40;
+const PICK_KEY = "tawaqqa.pick";
+
+/** Where the student studies. Azhar secondary is sent to the engine as Thanaweya with an Azhar track. */
+type Stage = "thanaweya" | "azhar" | "university";
+const AZHAR_ONLY = new Set(["usul", "sharia_law", "islamic", "arabic_lang", "dawa", "quran"]);
+
+interface Pick {
+  stage: Stage;
+  uniId: string;
+  facultyId: string;
+  trackId: string;
+  azTrackId: string;
+}
+function loadPick(): Pick {
+  const d: Pick = { stage: "thanaweya", uniId: "", facultyId: "", trackId: THANAWEYA_TRACKS[0].id, azTrackId: AZHAR_TRACKS[0].id };
+  try {
+    return { ...d, ...JSON.parse(localStorage.getItem(PICK_KEY) || "{}") };
+  } catch {
+    return d;
+  }
+}
+
+/** Arabic-aware comparison so "الفسيولوجي" from the bank and "فسيولوجي" from the list merge. */
+const norm = (s: string) => s.trim().toLowerCase().replace(/^ال/, "").replace(/[أإآ]/g, "ا").replace(/ة$/, "ه").replace(/\s+/g, " ");
 
 export function NewAnalysis(props: { onBack: () => void; onSubmit: (input: AnalyzeInput) => void; error: string | null }) {
   const { t, lang } = useT();
-  const [level, setLevel] = useState<Level>("thanaweya");
-  const [trackId, setTrackId] = useState(THANAWEYA_TRACKS[0].id);
-  const [facultyId, setFacultyId] = useState(FACULTIES[0].id);
-  const [uniId, setUniId] = useState("");
+  const tr = (a: string, e: string) => (lang === "ar" ? a : e);
+  const initial = useMemo(loadPick, []);
+  const [stage, setStage] = useState<Stage>(initial.stage);
+  const [uniId, setUniId] = useState(initial.uniId);
+  const [facultyId, setFacultyId] = useState(initial.facultyId);
+  const [trackId, setTrackId] = useState(initial.trackId);
+  const [azTrackId, setAzTrackId] = useState(initial.azTrackId);
   const [subject, setSubject] = useState("");
+  const [typing, setTyping] = useState(false);
   const [teacher, setTeacher] = useState("");
   const [examDate, setExamDate] = useState("");
-  const [outLang, setOutLang] = useState<Lang>(lang);
+  const [out, setOut] = useState<OutMode>("auto");
   const [hints, setHints] = useState("");
   const [files, setFiles] = useState<PendingFile[]>([]);
   const [agreed, setAgreed] = useState(false);
-  const camRef = useRef<HTMLInputElement>(null);
-  const [bankOpen, setBankOpen] = useState(false);
+  const [recOpen, setRecOpen] = useState(false);
   const [bankItems, setBankItems] = useState<BankItem[]>([]);
+  const [bankSubjects, setBankSubjects] = useState<string[]>([]);
+  const [bankOpen, setBankOpen] = useState(false);
   const [bankBusy, setBankBusy] = useState<string | null>(null);
   const [picked, setPicked] = useState<Set<string>>(new Set());
+  const camRef = useRef<HTMLInputElement>(null);
   const pickRef = useRef<HTMLInputElement>(null);
 
-  const track = THANAWEYA_TRACKS.find((x) => x.id === trackId)!;
-  const faculty = FACULTIES.find((x) => x.id === facultyId)!;
   const uni = UNIVERSITIES.find((x) => x.id === uniId);
+  const faculty = FACULTIES.find((x) => x.id === facultyId);
+  const track = (stage === "azhar" ? AZHAR_TRACKS.find((x) => x.id === azTrackId) : THANAWEYA_TRACKS.find((x) => x.id === trackId)) ?? THANAWEYA_TRACKS[0];
+  const level = stage === "university" ? "university" : "thanaweya";
 
-  // Release object URLs when the screen closes.
+  // Remember the student's place so next time it's one tap to the subject.
+  useEffect(() => {
+    try {
+      localStorage.setItem(PICK_KEY, JSON.stringify({ stage, uniId, facultyId, trackId, azTrackId } satisfies Pick));
+    } catch {
+      /* private mode */
+    }
+  }, [stage, uniId, facultyId, trackId, azTrackId]);
+
   useEffect(() => () => files.forEach((f) => f.preview && URL.revokeObjectURL(f.preview)), []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  /** Faculties that make sense for this university: Azhar faculties only at Al-Azhar, first. */
+  const faculties = useMemo(() => {
+    if (!uni) return [];
+    if (uni.type === "azhar") return [...FACULTIES.filter((f) => AZHAR_ONLY.has(f.id)), ...FACULTIES.filter((f) => !AZHAR_ONLY.has(f.id))];
+    const list = FACULTIES.filter((f) => !AZHAR_ONLY.has(f.id));
+    return uni.type === "technological" ? [...list.filter((f) => f.id === "tech"), ...list.filter((f) => f.id !== "tech")] : list;
+  }, [uni]);
+
+  // Subjects other students of this university+faculty already used (exam bank).
+  useEffect(() => {
+    setBankSubjects([]);
+    if (stage !== "university" || !uniId || !facultyId) return;
+    let live = true;
+    bankSearch({ level: "university", university: uniId, faculty: facultyId })
+      .then((items) => live && setBankSubjects([...new Set(items.map((i) => i.subject))].slice(0, 20)))
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [stage, uniId, facultyId]);
+
+  const subjectOptions: Subject[] = useMemo(() => {
+    const base = stage === "university" ? subjectsFor(facultyId) : track.subjects;
+    const seen = new Set(base.map((s) => norm(s.ar)).concat(base.map((s) => norm(s.en))));
+    const extra = bankSubjects.filter((b) => !seen.has(norm(b))).map((b) => ({ ar: b, en: b }));
+    return [...extra, ...base];
+  }, [stage, facultyId, track, bankSubjects]);
+
+  // «لقينا امتحانات قديمة»: as soon as the subject is known, look for past papers automatically.
+  useEffect(() => {
+    setBankItems([]);
+    if (!subject.trim() || (stage === "university" && (!uniId || !facultyId))) return;
+    const id = setTimeout(() => {
+      bankSearch(stage === "university" ? { level, university: uniId, faculty: facultyId, subject } : { level, track: track[lang], subject })
+        .then(setBankItems)
+        .catch(() => setBankItems([]));
+    }, 350);
+    return () => clearTimeout(id);
+  }, [subject, stage, uniId, facultyId, trackId, azTrackId]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // What language is this material probably in? (the server confirms from the files themselves)
+  const guess: MaterialLang = stage === "university" ? (facultyId ? materialLang(facultyId, uni?.type) : "ar") : /English|Foreign|أجنبية|إنجليزي/i.test(subject) ? "en" : "ar";
+  const autoMeans = guess === "ar" ? tr("عربي", "Arabic") : lang === "ar" ? tr("مختلط: الأسئلة والمصطلحات بالإنجليزي زي الامتحان، والشرح بالعربي", "") : "English";
 
   async function addFiles(list: FileList | null, kind: FileKind) {
     if (!list) return;
@@ -53,17 +138,6 @@ export function NewAnalysis(props: { onBack: () => void; onSubmit: (input: Analy
     setFiles((f) => [...f, ...prepared]);
   }
 
-  // «من بنك الدفعة»: past papers for the same university/faculty/subject (or Thanaweya track).
-  useEffect(() => {
-    if (!bankOpen) return;
-    const id = setTimeout(() => {
-      bankSearch(level === "university" ? { level, university: uniId, faculty: facultyId, subject } : { level, track: track[lang], subject })
-        .then(setBankItems)
-        .catch(() => setBankItems([]));
-    }, 250);
-    return () => clearTimeout(id);
-  }, [bankOpen, level, uniId, facultyId, trackId, subject]); // eslint-disable-line react-hooks/exhaustive-deps
-
   async function addFromBank(b: BankItem) {
     setBankBusy(b.id);
     try {
@@ -74,28 +148,43 @@ export function NewAnalysis(props: { onBack: () => void; onSubmit: (input: Analy
       setBankBusy(null);
     }
   }
+  async function addAllFromBank() {
+    for (const b of bankItems.filter((x) => !picked.has(x.id)).slice(0, 10)) await addFromBank(b);
+  }
 
   const update = (key: string, patch: Partial<PendingFile>) => setFiles((fs) => fs.map((f) => (f.key === key ? { ...f, ...patch } : f)));
   const remove = (key: string) => setFiles((fs) => fs.filter((f) => f.key !== key));
 
-  const ready = subject.trim().length > 0 && files.length > 0 && agreed;
+  const placeReady = stage === "university" ? !!uni && !!faculty : true;
+  const ready = placeReady && subject.trim().length > 0 && files.length > 0 && agreed;
+  const trackText = stage === "university" ? (uni && faculty ? `${faculty[lang]} — ${uni[lang]}` : "") : track[lang];
+  const step = !placeReady ? 1 : !subject.trim() ? 2 : 3;
 
   function submit() {
     if (!ready) return;
     props.onSubmit({
       level,
-      track: level === "thanaweya" ? track[lang] : uni ? `${faculty[lang]} — ${uni[lang]}` : faculty[lang],
+      track: trackText,
       subject: subject.trim(),
       teacher: teacher.trim(),
       examDate,
-      lang: outLang,
+      lang: lang,
+      out,
+      universityId: stage === "university" ? uniId : "",
+      facultyId: stage === "university" ? facultyId : "",
       hints,
       files,
     });
   }
 
+  const chooseStage = (s: Stage) => {
+    setStage(s);
+    setSubject("");
+    setTyping(false);
+  };
+
   return (
-    <main className="screen stack-lg" style={{ maxWidth: 760 }}>
+    <main className="screen stack-lg new-analysis" style={{ maxWidth: 760 }}>
       <header className="topbar">
         <button className="icon-btn" onClick={props.onBack} aria-label={t.back}>
           <IconBack rtl={lang === "ar"} />
@@ -104,43 +193,52 @@ export function NewAnalysis(props: { onBack: () => void; onSubmit: (input: Analy
         <span style={{ width: 44 }} />
       </header>
 
+      <ol className="flow-steps" aria-label={tr("الخطوات", "Steps")}>
+        {[tr("مكانك", "Where"), tr("المادة", "Subject"), tr("ملفاتك", "Material")].map((x, i) => (
+          <li key={i} className={step > i + 1 ? "done" : step === i + 1 ? "on" : ""}><span>{step > i + 1 ? "✓" : i + 1}</span>{x}</li>
+        ))}
+      </ol>
+
+      {/* ── 1. where ── */}
       <section className="stack">
         <h3>{t.step_level}</h3>
-        <div className="choice">
-          <button aria-pressed={level === "thanaweya"} onClick={() => setLevel("thanaweya")}>
+        <div className="choice three">
+          <button aria-pressed={stage === "thanaweya"} onClick={() => chooseStage("thanaweya")}>
             <b>{t.thanaweya}</b>
             <small>{t.thanaweya_sub}</small>
           </button>
-          <button aria-pressed={level === "university"} onClick={() => setLevel("university")}>
+          <button aria-pressed={stage === "azhar"} onClick={() => chooseStage("azhar")}>
+            <b>{tr("ثانوية أزهرية", "Azhar secondary")}</b>
+            <small>{tr("علمي وأدبي — شرعي وعربي وعلوم", "Science & literary — sharia, Arabic, sciences")}</small>
+          </button>
+          <button aria-pressed={stage === "university"} onClick={() => chooseStage("university")}>
             <b>{t.university}</b>
             <small>{t.university_sub}</small>
           </button>
         </div>
-      </section>
 
-      <section className="stack">
-        {level === "thanaweya" ? (
-          <>
+        {stage === "thanaweya" && (
+          <label className="field">
+            <span>{t.track}</span>
+            <select className="input" value={trackId} onChange={(e) => { setTrackId(e.target.value); setSubject(""); }}>
+              {THANAWEYA_TRACKS.map((x) => <option key={x.id} value={x.id}>{x[lang]}</option>)}
+            </select>
+          </label>
+        )}
+        {stage === "azhar" && (
+          <label className="field">
+            <span>{tr("الصف والشعبة", "Year & track")}</span>
+            <select className="input" value={azTrackId} onChange={(e) => { setAzTrackId(e.target.value); setSubject(""); }}>
+              {AZHAR_TRACKS.map((x) => <option key={x.id} value={x.id}>{x[lang]}</option>)}
+            </select>
+          </label>
+        )}
+        {stage === "university" && (
+          <div className="cascade">
             <label className="field">
-              <span>{t.track}</span>
-              <select className="input" value={trackId} onChange={(e) => { setTrackId(e.target.value); setSubject(""); }}>
-                {THANAWEYA_TRACKS.map((x) => <option key={x.id} value={x.id}>{x[lang]}</option>)}
-              </select>
-            </label>
-            <label className="field">
-              <span>{t.subject}</span>
-              <select className="input" value={subject} onChange={(e) => setSubject(e.target.value)}>
-                <option value="">—</option>
-                {track.subjects.map((s) => <option key={s.en} value={s[lang]}>{s[lang]}{s.counted === false ? (lang === "ar" ? " (خارج المجموع)" : " (not counted)") : ""}</option>)}
-              </select>
-            </label>
-          </>
-        ) : (
-          <>
-            <label className="field">
-              <span>{lang === "ar" ? "الجامعة" : "University"}</span>
-              <select className="input" value={uniId} onChange={(e) => setUniId(e.target.value)}>
-                <option value="">{lang === "ar" ? "اختار جامعتك" : "Choose your university"}</option>
+              <span><i className="cas-n">1</i> {tr("الجامعة", "University")}</span>
+              <select className="input" value={uniId} onChange={(e) => { setUniId(e.target.value); setFacultyId(""); setSubject(""); }}>
+                <option value="">{tr("اختار جامعتك", "Choose your university")}</option>
                 {UNI_GROUPS.map((g) => (
                   <optgroup key={g.type} label={g[lang]}>
                     {UNIVERSITIES.filter((u) => u.type === g.type).map((u) => <option key={u.id} value={u.id}>{u[lang]}</option>)}
@@ -148,95 +246,166 @@ export function NewAnalysis(props: { onBack: () => void; onSubmit: (input: Analy
                 ))}
               </select>
             </label>
-            <label className="field">
-              <span>{t.faculty}</span>
-              <select className="input" value={facultyId} onChange={(e) => setFacultyId(e.target.value)}>
-                {FACULTIES.map((x) => <option key={x.id} value={x.id}>{x[lang]}</option>)}
+            <label className={`field ${uni ? "" : "is-locked"}`}>
+              <span><i className="cas-n">2</i> {t.faculty}</span>
+              <select className="input" value={facultyId} disabled={!uni} onChange={(e) => { setFacultyId(e.target.value); setSubject(""); setTyping(false); }}>
+                <option value="">{uni ? tr("اختار كليتك", "Choose your faculty") : tr("اختار الجامعة الأول", "Choose the university first")}</option>
+                {faculties.map((x) => <option key={x.id} value={x.id}>{x[lang]}</option>)}
               </select>
             </label>
-            <label className="field">
-              <span>{t.subject}</span>
-              <input className="input" value={subject} onChange={(e) => setSubject(e.target.value)} placeholder={t.subject_ph} maxLength={160} />
-            </label>
-          </>
-        )}
-        <label className="field">
-          <span>{t.teacher}</span>
-          <input className="input" value={teacher} onChange={(e) => setTeacher(e.target.value)} maxLength={120} />
-          <small className="muted">{t.teacher_ph}</small>
-        </label>
-        <div className="row wrap" style={{ gap: 12 }}>
-          <label className="field" style={{ flex: "1 1 180px" }}>
-            <span>{t.exam_date}</span>
-            <input className="input" type="date" value={examDate} onChange={(e) => setExamDate(e.target.value)} />
-          </label>
-          <div className="field">
-            <span>{t.output_lang}</span>
-            <div className="seg" role="group">
-              <button aria-pressed={outLang === "ar"} onClick={() => setOutLang("ar")}>العربية</button>
-              <button aria-pressed={outLang === "en"} onClick={() => setOutLang("en")}>English</button>
-            </div>
           </div>
-        </div>
+        )}
       </section>
 
-      <section className="stack">
-        <h3>{t.files_title}</h3>
-        <p className="muted small">{t.files_help}</p>
-        <div className="row">
-          <button className="btn" style={{ flex: 1 }} onClick={() => camRef.current?.click()}>
-            <IconCamera /> {t.add_camera}
-          </button>
-          <button className="btn" style={{ flex: 1 }} onClick={() => pickRef.current?.click()}>
-            <IconUpload /> {t.add_files}
-          </button>
-        </div>
-        <button className="btn block" onClick={() => setBankOpen((o) => !o)}>📚 {lang === "ar" ? "من بنك امتحانات الدفعة" : "From the batch exam bank"}</button>
-        {bankOpen && (
-          <div className="card stack bank-picker">
-            <span className="muted small">{lang === "ar" ? "امتحانات قديمة رفعها طلاب من نفس الجامعة والكلية والمادة (ورسمية للثانوية). اختار وضيف:" : "Past papers shared for the same university/faculty/subject:"}</span>
-            <BankResults items={bankItems} picked={picked} busyId={bankBusy} onPick={addFromBank} />
-          </div>
-        )}
-        {/* System pickers only — no storage permission needed (Play photo-picker policy). */}
-        <input ref={camRef} type="file" accept="image/*" capture="environment" hidden onChange={(e) => { addFiles(e.target.files, "lecture"); e.target.value = ""; }} />
-        <input ref={pickRef} type="file" accept="image/*,application/pdf" multiple hidden onChange={(e) => { addFiles(e.target.files, "lecture"); e.target.value = ""; }} />
+      {/* ── 2. subject ── */}
+      {placeReady && (
+        <section className="stack reveal-in">
+          <h3>{stage === "university" ? <><i className="cas-n">3</i> {t.subject}</> : t.subject}</h3>
+          {subjectOptions.length > 0 && (
+            <div className="subject-chips" role="group" aria-label={t.subject}>
+              {subjectOptions.map((s) => {
+                const label = s[lang];
+                const fromBank = bankSubjects.includes(s.ar);
+                return (
+                  <button key={`${s.en}-${s.ar}`} className="subj-chip" aria-pressed={subject === label} onClick={() => { setSubject(label); setTyping(false); }}>
+                    {fromBank && <span aria-hidden>👥 </span>}{label}
+                    {s.counted === false && <small> {tr("(خارج المجموع)", "(not counted)")}</small>}
+                  </button>
+                );
+              })}
+              <button className="subj-chip ghost" aria-pressed={typing} onClick={() => { setTyping(true); setSubject(""); }}>✍️ {tr("مادة تانية", "Another subject")}</button>
+            </div>
+          )}
+          {(typing || subjectOptions.length === 0) && (
+            <input className="input" autoFocus value={subject} onChange={(e) => setSubject(e.target.value)} placeholder={t.subject_ph} maxLength={160} />
+          )}
+          {bankSubjects.length > 0 && <span className="tiny muted">👥 {tr("مواد رفع فيها طلاب من نفس كليتك امتحانات قديمة", "Subjects your faculty-mates shared past papers for")}</span>}
 
-        {files.map((f) => (
-          <div className="file-row" key={f.key}>
-            <div className="thumb" style={f.preview ? { backgroundImage: `url(${f.preview})` } : undefined}>{f.preview ? "" : "PDF"}</div>
-            <div style={{ minWidth: 0 }}>
-              <div className="name">{f.file.name}</div>
-              <div className="controls">
-                <select value={f.kind} onChange={(e) => update(f.key, { kind: e.target.value as FileKind })} aria-label={t.files_title}>
-                  <option value="lecture">{t.kind_lecture}</option>
-                  <option value="past_exam">{t.kind_past_exam}</option>
-                  <option value="notes">{t.kind_notes}</option>
-                </select>
-                {f.kind === "past_exam" && (
-                  <input value={f.label} onChange={(e) => update(f.key, { label: e.target.value.slice(0, 60) })} placeholder={t.year_ph} inputMode="numeric" />
-                )}
+          {subject.trim() && (
+            <div className="smart-card stack reveal-in">
+              <div className="row between wrap" style={{ gap: 8 }}>
+                <b>🧠 {tr("توقّع فهم مادتك", "Tawaqqa understood your subject")}</b>
+                <span className="pill brand">{subject}</span>
               </div>
+              <span className="small muted">
+                {stage === "azhar"
+                  ? tr("أسئلة بأسلوب الأزهر: إعراب، استخراج قواعد، شرح نصوص، وأحكام بأدلتها من كتابك.", "Azhar-style questions: i'rab, rules, texts and rulings with evidence from your book.")
+                  : guess === "ar"
+                    ? tr("المادة دي غالبًا بالعربي — هنكتب كل حاجة بالعربي.", "This subject is usually taught in Arabic.")
+                    : tr("المادة دي غالبًا كتابها بالإنجليزي — الامتحان هيبقى بالإنجليزي، فالأسئلة والمصطلحات هتفضل إنجليزي والشرح بالعربي عشان تفهم أسرع.", "This subject is usually in English.")}
+              </span>
+              <div className="field">
+                <span>{t.output_lang}</span>
+                <div className="seg wrap-seg" role="group">
+                  <button aria-pressed={out === "auto"} onClick={() => setOut("auto")}>✨ {tr("تلقائي", "Auto")}</button>
+                  <button aria-pressed={out === "ar"} onClick={() => setOut("ar")}>العربية</button>
+                  <button aria-pressed={out === "en"} onClick={() => setOut("en")}>English</button>
+                  <button aria-pressed={out === "mixed"} onClick={() => setOut("mixed")}>{tr("مختلط", "Mixed")}</button>
+                </div>
+                <small className="muted">
+                  {out === "auto" ? tr(`تلقائي = هنقرا ملفاتك ونمشي على لغتها (المتوقع: ${autoMeans}).`, "Auto = we follow your files' language.") : out === "mixed" ? tr("مختلط = الأسئلة والمصطلحات بالإنجليزي، والشرح والملاحظات بالعربي.", "Mixed = English questions & terms, Arabic explanations.") : ""}
+                </small>
+              </div>
+              {bankItems.length > 0 && (
+                <div className="bank-found">
+                  <b>📚 {tr(`لقينا ${bankItems.length} امتحان قديم لمادتك من دفعات قبلك`, `Found ${bankItems.length} past papers for this subject`)}</b>
+                  <div className="row wrap" style={{ gap: 8 }}>
+                    <button className="btn primary" disabled={!!bankBusy || bankItems.every((b) => picked.has(b.id))} onClick={addAllFromBank}>
+                      {bankItems.every((b) => picked.has(b.id)) ? tr("اتضافوا ✓", "Added ✓") : tr("ضيفهم للتحليل", "Add them")}
+                    </button>
+                    <button className="btn" onClick={() => setBankOpen((o) => !o)}>{bankOpen ? tr("إخفاء", "Hide") : tr("اختار بنفسك", "Pick")}</button>
+                  </div>
+                  {bankOpen && <BankResults items={bankItems} picked={picked} busyId={bankBusy} onPick={addFromBank} />}
+                </div>
+              )}
             </div>
-            <button className="link-btn" onClick={() => remove(f.key)}>{t.remove}</button>
-          </div>
-        ))}
-      </section>
+          )}
+        </section>
+      )}
 
-      <label className="field">
-        <span>{t.hints}</span>
-        <textarea className="input" value={hints} onChange={(e) => setHints(e.target.value)} placeholder={t.hints_ph} maxLength={4000} />
-      </label>
+      {/* ── 3. material ── */}
+      {placeReady && subject.trim() && (
+        <>
+          <section className="stack reveal-in">
+            <h3>{t.files_title}</h3>
+            <p className="muted small">{t.files_help}</p>
+            <div className="row wrap" style={{ gap: 8 }}>
+              <button className="btn" style={{ flex: "1 1 140px" }} onClick={() => camRef.current?.click()}>
+                <IconCamera /> {t.add_camera}
+              </button>
+              <button className="btn" style={{ flex: "1 1 140px" }} onClick={() => pickRef.current?.click()}>
+                <IconUpload /> {t.add_files}
+              </button>
+              <button className="btn" style={{ flex: "1 1 140px" }} aria-pressed={recOpen} onClick={() => setRecOpen((o) => !o)}>
+                🎙️ {tr("محاضرة صوتية", "Audio lecture")}
+              </button>
+            </div>
+            {recOpen && (
+              <div className="card">
+                <LectureRecorder
+                  compact
+                  subject={subject}
+                  level={level}
+                  track={trackText}
+                  mode={out === "auto" ? (guess === "ar" ? "ar" : lang === "ar" ? "mixed" : "en") : out}
+                  onDone={(r) => {
+                    setFiles((fs) => [...fs, { key: crypto.randomUUID(), file: lectureAsFile(r), kind: "lecture", label: "" }]);
+                    setRecOpen(false);
+                  }}
+                />
+              </div>
+            )}
+            <input ref={camRef} type="file" accept="image/*" capture="environment" hidden onChange={(e) => { addFiles(e.target.files, "lecture"); e.target.value = ""; }} />
+            <input ref={pickRef} type="file" accept="image/*,application/pdf" multiple hidden onChange={(e) => { addFiles(e.target.files, "lecture"); e.target.value = ""; }} />
 
-      <label className="check">
-        <input type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} />
-        <span>{t.integrity}</span>
-      </label>
+            {files.map((f) => (
+              <div className="file-row" key={f.key}>
+                <div className="thumb" style={f.preview ? { backgroundImage: `url(${f.preview})` } : undefined}>{f.preview ? "" : f.file.type === "text/plain" ? "🎙️" : "PDF"}</div>
+                <div style={{ minWidth: 0 }}>
+                  <div className="name">{f.file.name}</div>
+                  <div className="controls">
+                    <select value={f.kind} onChange={(e) => update(f.key, { kind: e.target.value as FileKind })} aria-label={t.files_title}>
+                      <option value="lecture">{t.kind_lecture}</option>
+                      <option value="past_exam">{t.kind_past_exam}</option>
+                      <option value="notes">{t.kind_notes}</option>
+                    </select>
+                    {f.kind === "past_exam" && (
+                      <input value={f.label} onChange={(e) => update(f.key, { label: e.target.value.slice(0, 60) })} placeholder={t.year_ph} inputMode="numeric" />
+                    )}
+                  </div>
+                </div>
+                <button className="link-btn" onClick={() => remove(f.key)}>{t.remove}</button>
+              </div>
+            ))}
+          </section>
+
+          <section className="stack">
+            <label className="field">
+              <span>{t.teacher}</span>
+              <input className="input" value={teacher} onChange={(e) => setTeacher(e.target.value)} maxLength={120} />
+              <small className="muted">{t.teacher_ph}</small>
+            </label>
+            <label className="field">
+              <span>{t.exam_date}</span>
+              <input className="input" type="date" value={examDate} onChange={(e) => setExamDate(e.target.value)} />
+            </label>
+            <label className="field">
+              <span>{t.hints}</span>
+              <textarea className="input" value={hints} onChange={(e) => setHints(e.target.value)} placeholder={t.hints_ph} maxLength={4000} />
+            </label>
+          </section>
+
+          <label className="check">
+            <input type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} />
+            <span>{t.integrity}</span>
+          </label>
+        </>
+      )}
 
       {props.error && <div className="error" role="alert">{props.error}</div>}
 
       <button className="btn primary block fab" disabled={!ready} onClick={submit}>
-        {files.length === 0 ? t.need_files : t.analyze}
+        {!placeReady ? tr("اختار جامعتك وكليتك", "Choose university & faculty") : !subject.trim() ? tr("اختار المادة", "Choose the subject") : files.length === 0 ? t.need_files : t.analyze}
       </button>
     </main>
   );

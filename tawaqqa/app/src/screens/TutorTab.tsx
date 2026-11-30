@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { askTutor, report, ApiError, type ChatTurn } from "../lib/api";
+import { askTutor, modeOf, report, ApiError, type ChatTurn } from "../lib/api";
 import type { SavedAnalysis } from "../lib/types";
 import { Mascot } from "../ui/art";
 import { Paywall } from "../ui/Paywall";
@@ -49,7 +49,7 @@ export function TutorTab({ item, onUpgrade }: { item: SavedAnalysis; onUpgrade?:
     setTurns((t) => [...t, { role: "user", content: question }]);
     setQ("");
     try {
-      const r = await askTutor(item.result, turns, question, lang);
+      const r = await askTutor(item.result, turns, question, modeOf(item.result, lang));
       setTurns((t) => [...t, { role: "assistant", content: r.answer }]);
       const tutorLeft = r.quota?.tutor?.remaining;
       if (typeof tutorLeft === "number") setLeft(tutorLeft);

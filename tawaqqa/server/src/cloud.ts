@@ -71,12 +71,12 @@ export interface StoredFileRef {
 }
 
 /** Download the user's uploads. Paths must live under "<uid>/" (enforced here and by Storage RLS). */
-export async function fetchUploads(uid: string, refs: StoredFileRef[], maxTotalBytes: number): Promise<UploadedFile[]> {
+export async function fetchUploads(uid: string, refs: StoredFileRef[], maxTotalBytes: number, allowed: RegExp = ALLOWED): Promise<UploadedFile[]> {
   const out: UploadedFile[] = [];
   let total = 0;
   for (const ref of refs) {
     if (!ref.path.startsWith(`${uid}/`) || ref.path.includes("..")) throw new Error("forbidden_path");
-    if (!ALLOWED.test(ref.mimetype)) throw new Error("unsupported_type");
+    if (!allowed.test(ref.mimetype.split(";")[0])) throw new Error("unsupported_type");
     const { data, error } = await admin!.storage.from("uploads").download(ref.path);
     if (error || !data) throw new Error("missing_file");
     const buffer = Buffer.from(await data.arrayBuffer());

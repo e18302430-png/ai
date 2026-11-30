@@ -1,0 +1,309 @@
+import { useEffect, useRef, useState } from "react";
+import { lectureFromAudio, MAX_AUDIO_MB, ApiError } from "../lib/api";
+import type { LectureResult, Mode } from "../lib/types";
+import { useT } from "../ui/context";
+
+/**
+ * «سجّل المحاضرة» — record the lecture on the phone (or upload a WhatsApp voice note / recorder
+ * file) → speech-to-text → notes with every moment the lecturer said «مهم / هييجي في الامتحان»,
+ * with timestamps. The result can feed the prediction analysis as lecture material.
+ */
+
+// 32 kbps mono opus ≈ 14 MB/hour; roll over to a new part before the 25 MB STT limit.
+const BITRATE = 32_000;
+const PART_SECONDS = 95 * 60;
+
+const EXT_TYPES: Record<string, string> = { ogg: "audio/ogg", opus: "audio/ogg", oga: "audio/ogg", m4a: "audio/mp4", mp4: "audio/mp4", aac: "audio/aac", mp3: "audio/mpeg", wav: "audio/wav", webm: "audio/webm", amr: "audio/amr", "3gp": "audio/3gpp", flac: "audio/flac" };
+
+/** WhatsApp/Android often hand us files with an empty or odd type — infer it from the extension. */
+export function normalizeAudio(f: File): File {
+  const ext = f.name.split(".").pop()?.toLowerCase() ?? "";
+  const type = f.type && f.type.startsWith("audio/") ? f.type.split(";")[0] : EXT_TYPES[ext];
+  if (!type || type === f.type) return f;
+  return new File([f], f.name, { type });
+}
+
+function pickMime(): string {
+  const options = ["audio/webm;codecs=opus", "audio/mp4", "audio/ogg;codecs=opus", "audio/webm"];
+  if (typeof MediaRecorder === "undefined") return "";
+  return options.find((m) => MediaRecorder.isTypeSupported?.(m)) ?? "";
+}
+
+const clock = (sec: number) => {
+  const h = Math.floor(sec / 3600);
+  const m = String(Math.floor((sec % 3600) / 60)).padStart(2, "0");
+  const s = String(Math.floor(sec % 60)).padStart(2, "0");
+  return h ? `${h}:${m}:${s}` : `${m}:${s}`;
+};
+
+export function LectureRecorder(props: {
+  subject: string;
+  level: "thanaweya" | "university";
+  track: string;
+  mode: Mode;
+  onDone: (r: LectureResult) => void;
+  onUpgrade?: () => void;
+  compact?: boolean;
+}) {
+  const { lang } = useT();
+  const tr = (a: string, e: string) => (lang === "ar" ? a : e);
+  const [consent, setConsent] = useState(false);
+  const [recording, setRecording] = useState(false);
+  const [paused, setPaused] = useState(false);
+  const [elapsed, setElapsed] = useState(0);
+  const [parts, setParts] = useState<File[]>([]);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const [level, setLevel] = useState(0);
+  const rec = useRef<MediaRecorder | null>(null);
+  const stream = useRef<MediaStream | null>(null);
+  const chunks = useRef<Blob[]>([]);
+  const partStart = useRef(0);
+  const wake = useRef<{ release: () => Promise<void> } | null>(null);
+  const meter = useRef<{ ctx: AudioContext; raf: number } | null>(null);
+  const pick = useRef<HTMLInputElement>(null);
+  const supported = typeof window !== "undefined" && !!navigator.mediaDevices?.getUserMedia && typeof MediaRecorder !== "undefined";
+
+  useEffect(() => () => stopAll(), []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    if (!recording || paused) return;
+    const id = setInterval(() => setElapsed((e) => e + 1), 1000);
+    return () => clearInterval(id);
+  }, [recording, paused]);
+
+  useEffect(() => {
+    if (recording && elapsed - partStart.current >= PART_SECONDS) rollPart();
+  }, [elapsed, recording]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  function stopAll() {
+    stream.current?.getTracks().forEach((t) => t.stop());
+    if (meter.current) {
+      cancelAnimationFrame(meter.current.raf);
+      meter.current.ctx.close().catch(() => {});
+      meter.current = null;
+    }
+    wake.current?.release().catch(() => {});
+    wake.current = null;
+  }
+
+  function newRecorder(s: MediaStream) {
+    const mime = pickMime();
+    const r = new MediaRecorder(s, { ...(mime ? { mimeType: mime } : {}), audioBitsPerSecond: BITRATE });
+    chunks.current = [];
+    r.ondataavailable = (e) => e.data.size && chunks.current.push(e.data);
+    r.onstop = () => {
+      const type = (r.mimeType || mime || "audio/webm").split(";")[0];
+      const ext = type.includes("mp4") ? "m4a" : type.includes("ogg") ? "ogg" : "webm";
+      const blob = new Blob(chunks.current, { type });
+      if (blob.size > 2000) setParts((p) => [...p, new File([blob], `lecture-${p.length + 1}.${ext}`, { type })]);
+    };
+    r.start(10_000);
+    rec.current = r;
+  }
+
+  function rollPart() {
+    if (!rec.current || !stream.current) return;
+    rec.current.stop();
+    partStart.current = elapsed;
+    newRecorder(stream.current);
+  }
+
+  async function start() {
+    setErr(null);
+    try {
+      const s = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+      stream.current = s;
+      newRecorder(s);
+      setRecording(true);
+      setPaused(false);
+      setElapsed(0);
+      partStart.current = 0;
+      try {
+        wake.current = await (navigator as Navigator & { wakeLock?: { request: (t: "screen") => Promise<{ release: () => Promise<void> }> } }).wakeLock?.request("screen") ?? null;
+      } catch {
+        /* not supported — we warn in the UI */
+      }
+      try {
+        const ctx = new AudioContext();
+        const an = ctx.createAnalyser();
+        an.fftSize = 256;
+        ctx.createMediaStreamSource(s).connect(an);
+        const buf = new Uint8Array(an.frequencyBinCount);
+        const loop = () => {
+          an.getByteTimeDomainData(buf);
+          let peak = 0;
+          for (const v of buf) peak = Math.max(peak, Math.abs(v - 128));
+          setLevel(peak / 128);
+          meter.current!.raf = requestAnimationFrame(loop);
+        };
+        meter.current = { ctx, raf: requestAnimationFrame(loop) };
+      } catch {
+        /* meter is cosmetic */
+      }
+    } catch {
+      setErr(tr("محتاجين إذن الميكروفون. اسمح للمتصفح يستخدم الميكروفون وجرّب تاني.", "Microphone permission is needed."));
+    }
+  }
+
+  function stop() {
+    rec.current?.stop();
+    rec.current = null;
+    setRecording(false);
+    setPaused(false);
+    stopAll();
+  }
+
+  function togglePause() {
+    if (!rec.current) return;
+    if (paused) rec.current.resume();
+    else rec.current.pause();
+    setPaused(!paused);
+  }
+
+  function addFiles(list: FileList | null) {
+    setErr(null);
+    const files = Array.from(list ?? []).map(normalizeAudio);
+    const big = files.find((f) => f.size > MAX_AUDIO_MB * 1024 * 1024);
+    if (big) return setErr(tr(`الملف «${big.name}» أكبر من ${MAX_AUDIO_MB} ميجا. قسّمه لأجزاء (ساعة ونص لكل جزء) أو سجّل من هنا — التسجيل بيتقسم لوحده.`, `"${big.name}" is over ${MAX_AUDIO_MB} MB — split it into parts.`));
+    const bad = files.find((f) => !f.type.startsWith("audio/") && !f.type.startsWith("video/"));
+    if (bad) return setErr(tr("ده مش ملف صوت. ارفع تسجيل (ogg، m4a، mp3، wav) أو فويس واتساب.", "That isn't an audio file."));
+    setParts((p) => [...p, ...files].slice(0, 6));
+  }
+
+  async function process() {
+    setErr(null);
+    for (let i = 0; i < parts.length; i++) {
+      setBusy(parts.length > 1 ? tr(`بنكتب الجزء ${i + 1} من ${parts.length}…`, `Transcribing part ${i + 1}/${parts.length}…`) : tr("بنسمع المحاضرة ونكتبها…", "Listening and transcribing…"));
+      try {
+        const r = await lectureFromAudio(parts[i], { subject: props.subject, level: props.level, track: props.track, lang: props.mode, consent: true });
+        props.onDone(r);
+        setParts((p) => p.slice(1));
+      } catch (e) {
+        const code = e instanceof ApiError ? e.code : "";
+        setErr(
+          code === "quota_exceeded"
+            ? tr("خلص تسجيل المحاضرات في التجربة المجانية. المشتركين بيفرّغوا 40 محاضرة في الترم.", "Free lecture used. Subscribers get 40 per term.")
+            : code === "stt_unconfigured"
+              ? tr("خدمة تحويل الصوت لنص لسه مش متفعّلة على المنصة.", "Speech-to-text isn't enabled yet.")
+              : code === "unreadable"
+                ? tr("مسمعناش كلام واضح في التسجيل. قرّب الموبايل من الدكتور أو من السماعة.", "No clear speech found in the recording.")
+                : tr("حصلت مشكلة وإحنا بنفرّغ التسجيل. جرّب تاني.", "Something went wrong — try again."),
+        );
+        if (code === "quota_exceeded") props.onUpgrade?.();
+        break;
+      }
+    }
+    setBusy(null);
+  }
+
+  return (
+    <div className="lecture-rec stack">
+      {!recording && (
+        <label className="check">
+          <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
+          <span>{tr("الدكتور/المدرس موافق على تسجيل المحاضرة، والتسجيل لمذاكرتي أنا بس.", "The lecturer allows recording, and it's for my own study only.")}</span>
+        </label>
+      )}
+
+      {recording ? (
+        <div className="rec-live">
+          <span className={`rec-dot ${paused ? "paused" : ""}`} aria-hidden />
+          <b className="rec-clock" dir="ltr">{clock(elapsed)}</b>
+          <span className="rec-meter" aria-hidden><i style={{ transform: `scaleX(${paused ? 0 : Math.min(1, level * 2.5)})` }} /></span>
+          <div className="row" style={{ gap: 8 }}>
+            <button className="btn" onClick={togglePause}>{paused ? tr("كمّل", "Resume") : tr("وقفة", "Pause")}</button>
+            <button className="btn primary" onClick={stop}>{tr("خلّص التسجيل", "Stop")}</button>
+          </div>
+          <span className="tiny muted">{tr("سيب الصفحة دي مفتوحة والشاشة منورة طول المحاضرة. المحاضرات الطويلة بتتقسم لأجزاء لوحدها.", "Keep this page open with the screen on. Long lectures split into parts automatically.")}</span>
+        </div>
+      ) : (
+        <div className="row wrap" style={{ gap: 8 }}>
+          <button className="btn rec-btn" style={{ flex: "1 1 160px" }} disabled={!consent || !supported || !!busy} onClick={start}>🎙️ {tr("سجّل المحاضرة", "Record lecture")}</button>
+          <button className="btn" style={{ flex: "1 1 160px" }} disabled={!consent || !!busy} onClick={() => pick.current?.click()}>🎧 {tr("ارفع تسجيل / فويس", "Upload a recording")}</button>
+        </div>
+      )}
+      {!supported && !recording && <span className="tiny muted">{tr("المتصفح ده مبيدعمش التسجيل — سجّل من مسجّل الموبايل وارفع الملف.", "This browser can't record — use your phone's recorder and upload.")}</span>}
+      <input ref={pick} type="file" accept="audio/*,.ogg,.opus,.m4a,.mp3,.wav,.aac,.amr,.webm" multiple hidden onChange={(e) => { addFiles(e.target.files); e.target.value = ""; }} />
+
+      {parts.length > 0 && !recording && (
+        <div className="stack" style={{ gap: 6 }}>
+          {parts.map((p, i) => (
+            <div key={i} className="row between small rec-part">
+              <span>🎵 {p.name} · {(p.size / 1024 / 1024).toFixed(1)} MB</span>
+              {!busy && <button className="link-btn" onClick={() => setParts((x) => x.filter((_, k) => k !== i))}>{tr("شيل", "Remove")}</button>}
+            </div>
+          ))}
+          <button className="btn primary" disabled={!!busy} onClick={process}>{busy ?? tr("حوّلها لملخص وأهم النقط", "Turn it into notes")}</button>
+        </div>
+      )}
+      {!props.compact && !recording && parts.length === 0 && (
+        <span className="tiny muted">{tr(`لحد ${MAX_AUDIO_MB} ميجا للملف (حوالي ساعة ونص). بنمسح التسجيل من عندنا أول ما نفرّغه.`, `Up to ${MAX_AUDIO_MB} MB per file (~90 min). We delete the audio right after transcribing.`)}</span>
+      )}
+      {err && <div className="error small">{err}</div>}
+    </div>
+  );
+}
+
+/** The lecture notes view: emphasis moments first — that's what the exam is built from. */
+export function LectureView({ r, onUse }: { r: LectureResult; onUse?: () => void }) {
+  const { lang } = useT();
+  const tr = (a: string, e: string) => (lang === "ar" ? a : e);
+  const n = r.notes;
+  return (
+    <article className="card stack lecture-view">
+      <div className="row between wrap">
+        <h3 style={{ fontSize: 18 }}>{n.title}</h3>
+        <span className="pill" dir="ltr">⏱ {clock(r.transcript.duration)}</span>
+      </div>
+      <p className="small">{n.summary}</p>
+      {n.emphasis.length > 0 && (
+        <section className="stack" style={{ gap: 6 }}>
+          <b>🔥 {tr("الدكتور قال عليها مهمة", "What the lecturer stressed")}</b>
+          {n.emphasis.map((e, i) => (
+            <div key={i} className="emph-row">
+              <span className="emph-time" dir="ltr">{e.time}</span>
+              <div>
+                <b className="small">{e.point}</b>
+                <div className="tiny muted">«{e.quote}»</div>
+              </div>
+            </div>
+          ))}
+        </section>
+      )}
+      {n.key_points.length > 0 && (
+        <section>
+          <b>{tr("أهم النقط", "Key points")}</b>
+          <ul className="small">{n.key_points.map((k, i) => <li key={i}>{k}</li>)}</ul>
+        </section>
+      )}
+      {n.terms.length > 0 && (
+        <section>
+          <b>{tr("المصطلحات", "Terms")}</b>
+          <ul className="small">{n.terms.map((t, i) => <li key={i}><b dir="auto">{t.term}</b>: {t.meaning}</li>)}</ul>
+        </section>
+      )}
+      {n.likely_questions.length > 0 && (
+        <section>
+          <b>🎯 {tr("أسئلة متوقعة من المحاضرة دي", "Likely questions")}</b>
+          <ul className="small">{n.likely_questions.map((q, i) => <li key={i}><span dir="auto">{q.question}</span> <span className="muted">— {q.why}</span></li>)}</ul>
+        </section>
+      )}
+      {(n.examples.length > 0 || n.assignments.length > 0) && (
+        <section className="small">
+          {n.examples.length > 0 && <div><b>{tr("أمثلة:", "Examples:")}</b> {n.examples.join(" · ")}</div>}
+          {n.assignments.length > 0 && <div><b>📌 {tr("مطلوب:", "To do:")}</b> {n.assignments.join(" · ")}</div>}
+        </section>
+      )}
+      <details className="small">
+        <summary>{tr("النص الكامل للمحاضرة", "Full transcript")}</summary>
+        <div className="transcript">
+          {r.transcript.segments.map((s, i) => (
+            <p key={i}><span className="emph-time" dir="ltr">{clock(s.start)}</span> {s.text}</p>
+          ))}
+        </div>
+      </details>
+      {onUse && <button className="btn primary" onClick={onUse}>🔮 {tr("ضيفها لتوقعات الامتحان", "Use it for exam predictions")}</button>}
+    </article>
+  );
+}

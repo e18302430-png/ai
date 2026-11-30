@@ -17,6 +17,11 @@ describe("faculty-aware question style", () => {
     ["university", "آداب — جامعة حلوان", "humanities"],
     ["thanaweya", "الصف الثالث الثانوي — علمي علوم", "thanaweya"],
     ["thanaweya", "البكالوريا المصرية — الطب وعلوم الحياة", "baccalaureate"],
+    ["thanaweya", "الثانوية الأزهرية — الصف الثالث — علمي", "azhar"],
+    ["university", "الشريعة والقانون (أزهر) — جامعة الأزهر", "azhar"],
+    ["university", "أصول الدين (أزهر) — جامعة الأزهر", "azhar"],
+    ["university", "طب بشري — جامعة الأزهر", "medicine"],
+    ["university", "هندسة — جامعة الأزهر", "engineering"],
   ])("%s / %s → %s", (level, track, family) => expect(facultyStyle(level, track).family).toBe(family));
 });
 

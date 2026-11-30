@@ -1,8 +1,8 @@
 import { useMemo, useState } from "react";
 import { Share } from "@capacitor/share";
-import type { MockQuestion, RankedTopic, SavedAnalysis } from "../lib/types";
+import type { Mode, MockQuestion, RankedTopic, SavedAnalysis } from "../lib/types";
 import { buildPlan, daysUntil, toISODate, type PlanTask } from "../lib/plan";
-import { createChallenge, report } from "../lib/api";
+import { createChallenge, modeOf, report } from "../lib/api";
 import { TutorTab } from "./TutorTab";
 import { Paywall } from "../ui/Paywall";
 import { FREE_TOPICS, lockedSummary, visibleTopicIds } from "../lib/paywall";
@@ -11,6 +11,7 @@ import { BubbleSheet } from "./BubbleSheet";
 import { QBankTab } from "./QBankTab";
 import { BookTool } from "./BookTool";
 import { GradeBox } from "./GradeBox";
+import { NextStepCard } from "../ui/NextStepCard";
 import { waShare } from "../lib/config";
 import { submitFeedback } from "../lib/cloudData";
 import { cloud } from "../lib/supabase";
@@ -74,10 +75,15 @@ export function Result(props: {
             {t.confidence}: {r.confidence === "high" ? t.conf_high : r.confidence === "medium" ? t.conf_medium : t.conf_low}
           </span>
           <span className="pill">{t.disclaimer_short}</span>
+          {r.meta.mode && <span className="pill" title={lang === "ar" ? "لغة المحتوى" : "Content language"}>🌐 {r.meta.mode === "mixed" ? (lang === "ar" ? "إنجليزي + شرح عربي" : "English + Arabic notes") : r.meta.mode === "en" ? "English" : "العربية"}</span>}
           {item.examDate && <span className="pill">{t.days_left(daysUntil(item.examDate))}</span>}
         </div>
         {props.demo && <div className="banner">{t.demo_banner}</div>}
       </section>
+
+      <div style={{ marginBottom: 16 }}>
+        <NextStepCard item={item} onGo={(x) => { setTab(x); window.scrollTo({ top: 0, behavior: "smooth" }); }} />
+      </div>
 
       <div className="result-tabs">
         <div className="seg block" role="tablist">
@@ -320,6 +326,7 @@ function ExamTab({ item, paid, onUpgrade }: { item: SavedAnalysis; paid: boolean
       {exam.questions.map((q, i) => (
         <QuestionCard
           key={i}
+          mode={modeOf(item.result, lang)}
           q={q}
           chosen={answers[q.n]}
           submitted={submitted}
@@ -352,6 +359,7 @@ function QuestionCard(props: {
   onChoose: (i: number) => void;
   onToggle: () => void;
   analysisId: string;
+  mode: Mode;
 }) {
   const { t, lang } = useT();
   const { q } = props;
@@ -381,7 +389,7 @@ function QuestionCard(props: {
         <button className="link-btn" onClick={props.onToggle}>{props.shown ? t.hide_answer : t.show_answer}</button>
       )}
       {!props.lockedAnswer && (props.shown || (objective && props.submitted)) && <div className="answer">{q.model_answer}</div>}
-      {!objective && props.submitted && <GradeQuestion q={q} />}
+      {!objective && props.submitted && <GradeQuestion q={q} mode={props.mode} />}
       {props.lockedAnswer && props.submitted && <div className="answer muted small">🔒 {lang === "ar" ? "الإجابة النموذجية والشرح للمشتركين" : "Model answer for subscribers"}</div>}
       <ReportButton analysisId={props.analysisId} itemRef={`question:${q.n}`} content={JSON.stringify({ prompt: q.prompt, options: q.options, answer: q.model_answer })} />
     </article>
@@ -603,9 +611,9 @@ function FeedbackCard({ item }: { item: SavedAnalysis }) {
 }
 
 /** Written question → "photograph your answer and get graded". */
-function GradeQuestion({ q }: { q: MockQuestion }) {
+function GradeQuestion({ q, mode }: { q: MockQuestion; mode: Mode }) {
   const { lang } = useT();
   const [open, setOpen] = useState(false);
   if (!open) return <button className="link-btn" onClick={() => setOpen(true)}>📸 {lang === "ar" ? "اكتب إجابتك على ورقة وصحّحها بالصورة" : "Write it on paper and get it graded from a photo"}</button>;
-  return <GradeBox question={q.prompt} modelAnswer={q.model_answer} marks={q.marks} />;
+  return <GradeBox question={q.prompt} modelAnswer={q.model_answer} marks={q.marks} mode={mode} />;
 }

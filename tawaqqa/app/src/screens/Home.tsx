@@ -7,6 +7,8 @@ import { nextExam, tip, todayItems } from "../lib/stats";
 import { BooksArt, Mascot } from "../ui/art";
 import { IconBook, IconChevron, IconClock, IconRepeat, IconTarget } from "../ui/icons";
 import { Ring } from "../ui/Ring";
+import { NextStepCard } from "../ui/NextStepCard";
+import type { StepTab } from "../lib/nextStep";
 import { subjectColor, tierColor, useT } from "../ui/context";
 
 export function Home(props: {
@@ -14,7 +16,7 @@ export function Home(props: {
   items: SavedAnalysis[];
   quota: QuotaStatus | null;
   onNew: () => void;
-  onOpen: (id: string, tab?: "map" | "exam" | "plan" | "summary") => void;
+  onOpen: (id: string, tab?: StepTab) => void;
   onSeeAll: () => void;
   onProfile: () => void;
   onSupport: () => void;
@@ -94,6 +96,8 @@ export function Home(props: {
             )}
             <BooksArt />
           </section>
+
+          {(next ?? items[0]) && <NextStepCard item={(next ?? items[0])!} showSubject hide={["date"]} onGo={(tab) => props.onOpen((next ?? items[0])!.result.id, tab)} />}
 
           {quota && !quota.paid && (() => {
             // Paywall moment 4: an exam on the student's own schedule is ≤ 3 days away.

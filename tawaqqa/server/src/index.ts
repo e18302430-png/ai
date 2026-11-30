@@ -5,7 +5,9 @@ import fs from "node:fs";
 import path from "node:path";
 import { z } from "zod";
 import { AnalyzeMeta, Generation } from "./schemas.js";
-import { analyze, gradeAnswer, generateQBank, scanNotes, summarizeBook, tutorAnswer, AnalysisError, isMockMode, type UploadedFile } from "./engine.js";
+import { analyze, gradeAnswer, generateQBank, lectureNotes, scanNotes, summarizeBook, tutorAnswer, AnalysisError, isMockMode, type UploadedFile } from "./engine.js";
+import { mockTranscript, sttConfigured, transcribe, SttError, type Transcript } from "./stt.js";
+import type { Mode } from "./langmode.js";
 import * as bank from "./bank.js";
 import * as quota from "./quota.js";
 import * as guard from "./guard.js";
@@ -49,6 +51,17 @@ const upload = multer({
   fileFilter: (_req, file, cb) => (ALLOWED.test(file.mimetype) ? cb(null, true) : cb(new UnsupportedType(file.mimetype))),
 });
 const json = express.json({ limit: "200kb" });
+
+/** Recorded lectures: WhatsApp voice notes (ogg/opus), browser recordings (webm), phone recorders (m4a/mp3/wav). */
+const AUDIO = /^(audio\/(webm|ogg|opus|mpeg|mp3|mp4|m4a|x-m4a|aac|wav|x-wav|wave|flac|amr|3gpp)|video\/(webm|mp4))$/;
+const MAX_AUDIO_MB = 25; // the STT providers' per-file limit — longer lectures are split on the device
+const audioUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: MAX_AUDIO_MB * 1024 * 1024, files: 1, fields: 4, fieldSize: 16 * 1024 },
+  fileFilter: (_req, file, cb) => (AUDIO.test(file.mimetype.split(";")[0]) ? cb(null, true) : cb(new UnsupportedType(file.mimetype))),
+});
+/** Output language mode from a request field (Arabic by default). */
+const modeOf = (v: unknown): Mode => (v === "en" || v === "mixed" ? v : "ar");
 
 const deviceOf = (req: express.Request) => {
   const id = String(req.header("x-device-id") || "");
@@ -208,7 +221,7 @@ app.post("/api/analyze", async (req, res, next) => {
 /* ───────────────────────── «صوّرها وخلاص» scan ───────────────────────── */
 
 app.post("/api/scan", async (req, res, next) => {
-  const handle = async (who: { id: string }, files: UploadedFile[], lang: "ar" | "en", cleanup: () => Promise<void>) => {
+  const handle = async (who: { id: string }, files: UploadedFile[], lang: Mode, cleanup: () => Promise<void>) => {
     let charged = false;
     try {
       if (inExamBlackout()) return res.status(423).json({ error: "exam_blackout" });
@@ -233,7 +246,7 @@ app.post("/api/scan", async (req, res, next) => {
       json(req, res, async (err) => {
         if (err) return next(err);
         const body = CloudAnalyzeBody.shape.files.safeParse(req.body?.files);
-        const lang = req.body?.lang === "en" ? "en" : "ar";
+        const lang = modeOf(req.body?.lang);
         if (!body.success || body.data.length > 10) return res.status(400).json({ error: "bad_meta" });
         let files: UploadedFile[];
         try {
@@ -249,7 +262,7 @@ app.post("/api/scan", async (req, res, next) => {
     upload.array("files", 10)(req, res, async (err) => {
       if (err) return next(err);
       const files = (req.files as Express.Multer.File[] | undefined) ?? [];
-      await handle(who, files, req.body?.lang === "en" ? "en" : "ar", async () => {});
+      await handle(who, files, modeOf(req.body?.lang), async () => {});
     });
   } catch (e) {
     next(e);
@@ -263,7 +276,7 @@ const TutorBody = z.object({
   context: z.string().max(20_000).optional(), // local mode only (device-stored analysis)
   history: z.array(z.object({ role: z.enum(["user", "assistant"]), content: z.string().max(4000) })).max(12),
   question: z.string().min(1).max(2000),
-  lang: z.enum(["ar", "en"]).default("ar"),
+  lang: z.enum(["ar", "en", "mixed"]).default("ar"),
 });
 
 app.post("/api/tutor", json, async (req, res, next) => {
@@ -377,7 +390,7 @@ const QBankBody = z.object({
   track: z.string().max(200).optional(),
   count: z.number().int().min(5).max(30).default(15),
   topicIds: z.array(z.string().max(40)).max(30).optional(),
-  lang: z.enum(["ar", "en"]).default("ar"),
+  lang: z.enum(["ar", "en", "mixed"]).default("ar"),
 });
 app.post("/api/qbank", json, async (req, res, next) => {
   try {
@@ -408,7 +421,7 @@ app.post(
   withFiles(20, async (who, files, body, _req, res) => {
     if (files.length === 0) return res.status(400).json({ error: "no_material" });
     if (!guard.allow(`book:${who.id}`, 10)) return res.status(429).json({ error: "rate_limited" });
-    const lang = body.lang === "en" ? "en" : "ar";
+    const lang = modeOf(body.lang);
     const topics = Array.isArray(body.topicNames) ? (body.topicNames as unknown[]).map(String).slice(0, 30) : [];
     await runCharged(res, who, "book", async () => ({ book: await summarizeBook(files, lang, topics) }));
   }),
@@ -426,10 +439,79 @@ app.post(
     if (question.length < 3) return res.status(400).json({ error: "bad_meta" });
     const marks = Math.max(1, Math.min(100, Number(body.marks) || 5));
     await runCharged(res, who, "grade", async () => ({
-      grade: await gradeAnswer({ files, question, modelAnswer: String(body.modelAnswer ?? "").slice(0, 4000), marks, lang: body.lang === "en" ? "en" : "ar" }),
+      grade: await gradeAnswer({ files, question, modelAnswer: String(body.modelAnswer ?? "").slice(0, 4000), marks, lang: modeOf(body.lang) }),
     }));
   }),
 );
+
+/* ───────────────────────── «سجّل المحاضرة» — recorded lecture → transcript → notes ───────────────────────── */
+
+const LectureMeta = z.object({
+  subject: z.string().max(160).optional().default(""),
+  level: z.enum(["thanaweya", "university"]).optional().default("university"),
+  track: z.string().max(200).optional().default(""),
+  lang: z.enum(["ar", "en", "mixed"]).optional().default("ar"),
+  /** The student confirmed the lecturer allows recording. */
+  consent: z.literal(true),
+});
+async function lectureFlow(res: express.Response, who: Who, audio: UploadedFile, meta: z.infer<typeof LectureMeta>) {
+  if (!guard.allow(`audio:${who.id}`, 12)) return res.status(429).json({ error: "rate_limited" });
+  if (!sttConfigured() && !isMockMode()) return res.status(503).json({ error: "stt_unconfigured" });
+  await runCharged(res, who, "audio", async () => {
+    let transcript: Transcript;
+    try {
+      transcript = sttConfigured() ? await transcribe(audio.buffer, audio.mimetype.split(";")[0], audio.originalname || "lecture.webm", { subject: meta.subject }) : mockTranscript(meta.lang === "en" ? "en" : "ar");
+    } catch (e) {
+      if (e instanceof SttError) throw new AnalysisError(e.code === "stt_empty" ? "unreadable" : "upstream", e.message);
+      throw e;
+    }
+    const notes = await lectureNotes(transcript, meta);
+    return { transcript: { text: transcript.text, language: transcript.language, duration: transcript.duration, segments: transcript.segments.slice(0, 2000) }, notes };
+  });
+}
+app.post("/api/lecture", async (req, res, next) => {
+  try {
+    const who = await identify(req, res, { needProfile: true });
+    if (!who) return;
+    if (cloud.cloudMode) {
+      json(req, res, async (err) => {
+        if (err) return next(err);
+        const ref = z.object({ path: z.string().max(300), mimetype: z.string().max(80), name: z.string().max(200) }).safeParse(req.body?.file);
+        const meta = LectureMeta.safeParse(req.body?.meta);
+        if (!ref.success || !meta.success || !AUDIO.test(ref.data.mimetype.split(";")[0])) return res.status(400).json({ error: "bad_meta" });
+        try {
+          const [audio] = await cloud.fetchUploads(who.id, [ref.data], MAX_AUDIO_MB * 1024 * 1024, AUDIO);
+          await lectureFlow(res, who, audio, meta.data);
+        } catch (e) {
+          if (e instanceof Error && /forbidden_path|unsupported_type|missing_file|too_large/.test(e.message)) return res.status(400).json({ error: e.message });
+          next(e);
+        } finally {
+          await cloud.removeUploads([ref.data]).catch(() => {});
+        }
+      });
+      return;
+    }
+    audioUpload.single("audio")(req, res, async (err) => {
+      if (err) return next(err);
+      let meta;
+      try {
+        meta = LectureMeta.safeParse(JSON.parse(String(req.body?.meta ?? "{}")));
+      } catch {
+        return res.status(400).json({ error: "bad_meta" });
+      }
+      if (!meta.success) return res.status(400).json({ error: meta.error.issues.some((i) => i.path[0] === "consent") ? "consent_required" : "bad_meta" });
+      const f = req.file;
+      if (!f) return res.status(400).json({ error: "no_material" });
+      try {
+        await lectureFlow(res, who, f, meta.data);
+      } catch (e) {
+        next(e);
+      }
+    });
+  } catch (e) {
+    next(e);
+  }
+});
 
 /* ───────────────────────── «بنك امتحانات الدفعة» ───────────────────────── */
 

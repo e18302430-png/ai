@@ -1,6 +1,7 @@
 // Demo data used when no API key is configured (MOCK_AI=1), so the app can be
 // tried end-to-end. Clearly labelled as a demo in the result title.
-import type { AnalyzeMeta, BookSummary, Extraction, Generation, Grade, QBank, RankedTopic, ScanResult } from "./schemas.js";
+import type { AnalyzeMeta, BookSummary, Extraction, Generation, Grade, LectureNotes, QBank, RankedTopic, ScanResult } from "./schemas.js";
+import type { Transcript } from "./stt.js";
 
 const AR = [
   ["التيار الكهربي وقانون أوم", "الفصل 1", 0.14, 0.8, ["قانون أوم: V = IR", "المقاومة النوعية ρ = RA/L", "التوصيل على التوالي والتوازي"]],
@@ -192,5 +193,34 @@ export function mockGrade(lang: "ar" | "en", marks: number): Grade {
     mistakes: [],
     improved_answer: "V = I × R = 2 A × 10 Ω = 20 V",
     exam_tip: ar ? "دايمًا اكتب الوحدة في آخر خطوة — المصحح بيخصم عليها." : "Always write the unit — examiners deduct for it.",
+  };
+}
+
+const mmss = (s: number) => `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+
+export function mockLecture(lang: "ar" | "en", t: Transcript): LectureNotes {
+  const ar = lang === "ar";
+  const stressed = t.segments.filter((s) => /مهم|امتحان|هسأل|اكتبوا|important|exam|ask|write/i.test(s.text));
+  return {
+    title: ar ? "(عرض تجريبي) محاضرة: انقسام الخلية" : "(demo) Lecture: cell division",
+    summary: ar
+      ? "الدكتور كمّل الفصل التالت عن انقسام الخلية (Cell Division)، وفرّق بين الانقسام الميتوزي (Mitosis) والميوزي (Meiosis)، وشرح إن الـ Meiosis بيدّي 4 خلايا فيها نص عدد الكروموسومات، وإن العبور (Crossing over) بيحصل في Prophase I. وضرب مثال بـ 46 → 23 كروموسوم، وطلب قراية الفصل الرابع."
+      : "The lecturer continued chapter three on cell division, contrasted mitosis and meiosis, explained that meiosis yields four haploid cells, and that crossing over happens in prophase I. Example: 46 → 23 chromosomes. Read chapter four next.",
+    key_points: ar
+      ? ["Meiosis بيحصل في الخلايا التناسلية", "الناتج 4 خلايا كل واحدة n", "Crossing over في Prophase I", "46 كروموسوم → gamete فيها 23"]
+      : ["Meiosis occurs in germ cells", "Produces 4 haploid cells", "Crossing over in prophase I", "46 chromosomes → gamete has 23"],
+    emphasis: stressed.map((s) => ({ time: mmss(s.start), quote: s.text.slice(0, 90), point: ar ? "الدكتور قال إنها مهمة/هيسأل فيها" : "Lecturer stressed this for the exam" })),
+    terms: [
+      { term: "Mitosis", meaning: ar ? "انقسام بيدّي خليتين زي الأم بالظبط" : "Division giving two identical cells" },
+      { term: "Meiosis", meaning: ar ? "انقسام اختزالي بيدّي 4 خلايا n" : "Reduction division giving four haploid cells" },
+      { term: "Crossing over", meaning: ar ? "تبادل أجزاء بين الكروموسومات المتماثلة" : "Exchange between homologous chromosomes" },
+    ],
+    examples: [ar ? "خلية فيها 46 كروموسوم → الجاميت فيه 23" : "46 chromosomes → gamete has 23"],
+    assignments: [ar ? "قراية الفصل الرابع (Genetics) قبل المحاضرة الجاية" : "Read chapter four (genetics) before next lecture"],
+    likely_questions: [
+      { question: "Compare between mitosis and meiosis.", why: ar ? "الدكتور قال بييجي كل سنة" : "Said it comes every year" },
+      { question: "In which phase does crossing over occur? Explain its importance.", why: ar ? "قال «هسألكم فيها»" : "Said he will ask about it" },
+    ],
+    unclear: [],
   };
 }

@@ -1,13 +1,13 @@
 import { useRef, useState } from "react";
 import { compressImage, gradeAnswer, ApiError } from "../lib/api";
-import type { GradeResult } from "../lib/types";
+import type { GradeResult, Mode } from "../lib/types";
 import { useT } from "../ui/context";
 
 /**
  * «صحّحلي» — write your answer on paper (like the real exam), photograph it, and get graded
  * like an Egyptian examiner: marks, what's missing, mistakes and the full-mark answer.
  */
-export function GradeBox(props: { question: string; modelAnswer?: string; marks?: number; editable?: boolean; onUpgrade?: () => void; onGraded?: (q: string, r: GradeResult) => void }) {
+export function GradeBox(props: { question: string; modelAnswer?: string; marks?: number; editable?: boolean; mode?: Mode; onUpgrade?: () => void; onGraded?: (q: string, r: GradeResult) => void }) {
   const { lang } = useT();
   const tr = (a: string, e: string) => (lang === "ar" ? a : e);
   const [question, setQuestion] = useState(props.question);
@@ -29,7 +29,7 @@ export function GradeBox(props: { question: string; modelAnswer?: string; marks?
     setBusy(true);
     setErr(null);
     try {
-      const r = await gradeAnswer(files, question, props.modelAnswer ?? "", marks, lang);
+      const r = await gradeAnswer(files, question, props.modelAnswer ?? "", marks, props.mode ?? lang);
       setRes(r);
       setFiles([]);
       props.onGraded?.(question, r);

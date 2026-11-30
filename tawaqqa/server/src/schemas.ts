@@ -13,6 +13,11 @@ export const AnalyzeMeta = z.object({
   teacher: z.string().max(120).optional().default(""),
   examDate: z.string().max(40).optional().default(""),
   lang: Lang,
+  /** Output language mode: auto follows the material; mixed = English terms + Arabic explanations. */
+  out: z.enum(["auto", "ar", "en", "mixed"]).optional(),
+  /** Catalog ids for the cascading picker (university → faculty → subject). */
+  university_id: z.string().max(60).optional().default(""),
+  faculty_id: z.string().max(60).optional().default(""),
   /** One entry per uploaded file, same order as the files. */
   files: z
     .array(
@@ -45,7 +50,7 @@ export const Bloom = z.enum(["remember", "understand", "apply", "analyze", "eval
 
 export const Extraction = z.object({
   course_title: z.string(),
-  detected_language: Lang,
+  detected_language: z.enum(["ar", "en", "mixed"]).describe("main language of the material; mixed = English terms inside Arabic text or vice versa"),
   topics: z.array(
     z.object({
       id: z.string().describe("short stable id like t1, t2"),
@@ -153,7 +158,7 @@ export interface RankedTopic {
 export interface AnalysisResult {
   id: string;
   created_at: string;
-  meta: Omit<AnalyzeMeta, "files"> & { file_count: number };
+  meta: Omit<AnalyzeMeta, "files"> & { file_count: number; /** resolved output mode every follow-up tool reuses */ mode?: "ar" | "en" | "mixed"; detected_language?: "ar" | "en" | "mixed" };
   course_title: string;
   confidence: "low" | "medium" | "high";
   confidence_reason: string;
@@ -238,3 +243,19 @@ export const Grade = z.object({
   exam_tip: z.string(),
 });
 export type Grade = z.infer<typeof Grade>;
+
+/* ---------- recorded lecture → notes ---------- */
+export const LectureNotes = z.object({
+  title: z.string(),
+  summary: z.string().describe("6-10 sentence summary of the lecture"),
+  key_points: z.array(z.string()),
+  emphasis: z
+    .array(z.object({ time: z.string().describe("mm:ss from the transcript"), quote: z.string().describe("what the lecturer said, short"), point: z.string() }))
+    .describe("moments the lecturer stressed: 'مهم', 'هييجي في الامتحان', repeated, 'اكتبوا دي', 'I will ask about this'"),
+  terms: z.array(z.object({ term: z.string(), meaning: z.string() })),
+  examples: z.array(z.string()).describe("worked examples / numbers the lecturer gave"),
+  assignments: z.array(z.string()).describe("homework, reading, next-lecture announcements, exam dates mentioned"),
+  likely_questions: z.array(z.object({ question: z.string(), why: z.string() })),
+  unclear: z.array(z.string()).describe("parts where the audio/transcript was unclear, with time"),
+});
+export type LectureNotes = z.infer<typeof LectureNotes>;

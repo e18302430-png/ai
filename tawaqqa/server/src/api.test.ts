@@ -27,6 +27,17 @@ async function post(device: string) {
 }
 
 describe("api", () => {
+  it("auto language mode resolves from the material and is stored on the result", async () => {
+    const fd = new FormData();
+    fd.append("meta", JSON.stringify({ ...meta, lang: "ar", out: "auto", university_id: "cairo", faculty_id: "eng" }));
+    fd.append("files", new Blob(["notes"], { type: "text/plain" }), "l1.txt");
+    const r = await fetch(`${base}/api/analyze`, { method: "POST", body: fd, headers: { "x-device-id": "device-langmode-1" } });
+    expect(r.status).toBe(200);
+    const { result } = await r.json();
+    expect(result.meta.mode).toBe("ar"); // demo material is Arabic
+    expect(result.meta.faculty_id).toBe("eng");
+  });
+
   it("analyzes in demo mode and enforces the free quota", async () => {
     const r1 = await post("device-test-0001");
     expect(r1.status).toBe(200);
@@ -174,6 +185,24 @@ describe("api", () => {
     const { grade } = await gr.json();
     expect(grade.max).toBe(4);
     expect(grade.score).toBeLessThanOrEqual(4);
+  });
+
+  it("recorded lecture → transcript → notes with emphasis (demo); consent required; one free", async () => {
+    const send = (device: string, consent: boolean, type = "audio/webm") => {
+      const fd = new FormData();
+      fd.append("meta", JSON.stringify({ subject: "Biology", lang: "mixed", consent }));
+      fd.append("audio", new Blob([new Uint8Array(2048)], { type }), "lec.webm");
+      return fetch(`${base}/api/lecture`, { method: "POST", body: fd, headers: { "x-device-id": device } });
+    };
+    expect((await send("device-lecture-01", false)).status).toBe(400);
+    expect((await send("device-lecture-01", true, "application/zip")).status).toBe(415);
+    const r = await send("device-lecture-01", true);
+    expect(r.status).toBe(200);
+    const body = await r.json();
+    expect(body.transcript.segments.length).toBeGreaterThan(2);
+    expect(body.notes.emphasis.length).toBeGreaterThan(0);
+    expect(body.notes.emphasis[0].time).toMatch(/^\d\d:\d\d$/);
+    expect((await send("device-lecture-01", true)).status).toBe(402);
   });
 
   it("rejects missing device id", async () => {

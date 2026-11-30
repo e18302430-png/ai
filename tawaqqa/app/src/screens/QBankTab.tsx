@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { makeQBank, ApiError } from "../lib/api";
+import { makeQBank, modeOf, ApiError } from "../lib/api";
 import type { QItem, QSet, SavedAnalysis } from "../lib/types";
 import { Paywall } from "../ui/Paywall";
 import { tierColor, useT } from "../ui/context";
@@ -28,7 +28,7 @@ export function QBankTab({ item, onChange, onUpgrade }: { item: SavedAnalysis; o
     setErr(null);
     try {
       const weak = item.result.topics.filter((t) => (item.mastery[t.id] ?? 0) < 2).map((t) => t.id);
-      const questions = await makeQBank(item.result, count, lang, weakOnly && weak.length ? weak : undefined);
+      const questions = await makeQBank(item.result, count, modeOf(item.result, lang), weakOnly && weak.length ? weak : undefined);
       const s: QSet = { id: crypto.randomUUID(), created_at: new Date().toISOString(), questions, answers: {} };
       save([s, ...sets].slice(0, 20));
       setActive(s.id);
