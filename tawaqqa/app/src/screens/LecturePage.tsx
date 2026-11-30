@@ -23,9 +23,9 @@ export function LectureTool(props: { items: SavedAnalysis[]; onChange?: (a: Save
 
   return (
     <main className="screen stack-lg" style={{ maxWidth: 760 }}>
-      <button className="link-btn" style={{ justifySelf: "start" }} onClick={props.onBack}>{tr("← الأدوات", "← Tools")}</button>
-      <h2 style={{ fontSize: 24 }}>🎙️ {tr("سجّل المحاضرة", "Record the lecture")}</h2>
-      <p className="muted small">{tr("حط الموبايل قريب من الدكتور وسجّل، أو ارفع تسجيل أو فويس واتساب من جروب الدفعة. هنفرّغ الكلام، ونلخّصه، ونطلّعلك كل مرة الدكتور قال «مهم» أو «هييجي في الامتحان» بالدقيقة — والمحاضرة دي بتدخل في توقعات امتحانك.", "Record near the lecturer, or upload a recording/WhatsApp voice note. We transcribe, summarise and pull out every 'this is important' moment with its timestamp.")}</p>
+      <button className="link-btn" style={{ justifySelf: "start" }} onClick={props.onBack}>{tr("→ رجوع", "← Back")}</button>
+      <h2 style={{ fontSize: 24 }}>🎙️ {tr("استوديو المحاضرة", "Lecture studio")}</h2>
+      <p className="muted small">{tr("ارفع PDF المحاضرة أو صور الشيت، أو سجّلها صوت، أو ارفع فويس واتساب. هنفهمها ونطلّعلك: المحاضرة في 3 سطور، وملاحظات منظمة بشرح مبسّط، وكل مرة الدكتور قال «مهم»، وخريطة ذهنية، واختبار، وبطاقات، وبودكاست بالمصري — وكلها بتدخل في توقعات امتحانك.", "Record near the lecturer, or upload a recording/WhatsApp voice note. We transcribe, summarise and pull out every 'this is important' moment with its timestamp.")}</p>
 
       <section className="card stack">
         <label className="field">

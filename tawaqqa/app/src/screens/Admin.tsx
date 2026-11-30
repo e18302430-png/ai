@@ -320,7 +320,7 @@ function BankAdmin() {
       <div className="admin-grid">
         {rows.map((b) => (
           <article key={b.id} className="card stack" style={{ gap: 8 }}>
-            <b>{b.subject} · {b.year}{b.term ? ` · ${b.term}` : ""}</b>
+            <b>{({ exam: "📝", lecture: "🎓", syllabus: "🧭", notes: "🗒️" } as Record<string, string>)[(b as { kind?: string }).kind ?? "exam"]} {b.subject} · {b.year}{b.term ? ` · ${b.term}` : ""}</b>
             <span className="muted small">{b.level === "university" ? `${b.faculty_id ?? ""} — ${b.university_id ?? ""}` : b.track}{b.professor ? ` · ${b.professor}` : ""}</span>
             <span className="muted tiny">{new Date(b.created_at).toLocaleString(lang === "ar" ? "ar-EG" : "en-GB")} · {tr(`استخدام ${b.uses}`, `${b.uses} uses`)}</span>
             <div className="row wrap" style={{ gap: 8 }}>

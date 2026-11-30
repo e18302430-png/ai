@@ -347,6 +347,11 @@ export async function lectureFromAudio(audio: File, meta: { subject: string; lev
   return call<LectureResult>("/api/lecture", { method: "POST", body: fd, headers: await headers() }, signal);
 }
 
+/** «استوديو المحاضرة» from a PDF / slides / photos. */
+export async function lectureFromDocs(files: File[], meta: { subject: string; level: "thanaweya" | "university"; track: string; lang: Mode }, signal?: AbortSignal): Promise<LectureResult> {
+  return { notes: (await postFiles<{ notes: LectureResult["notes"] }>("/api/lecture-doc", files, meta, signal)).notes };
+}
+
 /** Lecture notes as a text "lecture" file, so a recorded lecture feeds the prediction analysis. */
 export function lectureAsFile(l: LectureResult): File {
   const n = l.notes;
@@ -358,14 +363,17 @@ export function lectureAsFile(l: LectureResult): File {
     ...n.key_points.map((k) => `- ${k}`),
     ``,
     `Transcript:`,
-    ...l.transcript.segments.map((s) => `[${String(Math.floor(s.start / 60)).padStart(2, "0")}:${String(Math.floor(s.start % 60)).padStart(2, "0")}] ${s.text}`),
+    ...(n.sections ?? []).flatMap((s) => [`## ${s.heading} ${s.ref}`, ...s.points.map((p) => `- ${p}`)]),
+    ...(l.transcript?.segments ?? []).map((s) => `[${String(Math.floor(s.start / 60)).padStart(2, "0")}:${String(Math.floor(s.start % 60)).padStart(2, "0")}] ${s.text}`),
   ].join("\n");
   return new File([text], `${n.title.replace(/[^\p{L}\p{N} ]/gu, "").slice(0, 40) || "lecture"}.txt`, { type: "text/plain" });
 }
 
 /* ---------- «بنك امتحانات الدفعة» ---------- */
+export type BankKind = "exam" | "lecture" | "syllabus" | "notes";
 export interface BankItem {
   id: string;
+  kind?: BankKind;
   level: "thanaweya" | "university";
   university_id: string | null;
   faculty_id: string | null;
@@ -381,6 +389,7 @@ export interface BankItem {
   created_at: string;
 }
 export interface BankMeta {
+  kind?: BankKind;
   level: "thanaweya" | "university";
   university_id: string | null;
   faculty_id: string | null;
@@ -390,7 +399,7 @@ export interface BankMeta {
   year: string;
   term: string | null;
 }
-export async function bankSearch(q: { level?: string; university?: string; faculty?: string; subject?: string; track?: string }): Promise<BankItem[]> {
+export async function bankSearch(q: { level?: string; university?: string; faculty?: string; subject?: string; track?: string; kind?: string }): Promise<BankItem[]> {
   const qs = new URLSearchParams(Object.entries(q).filter(([, v]) => v) as [string, string][]).toString();
   return (await call<{ items: BankItem[] }>(`/api/bank?${qs}`, {})).items;
 }

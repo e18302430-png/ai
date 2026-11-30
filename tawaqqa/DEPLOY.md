@@ -13,6 +13,7 @@
    3. `tawaqqa/supabase/migrations/0003_suggestions_focus.sql`
    4. `tawaqqa/supabase/migrations/0004_bank_qbank_book_grade.sql`
    5. `tawaqqa/supabase/migrations/0005_lecture_audio.sql` (تسجيل المحاضرات: نوع استخدام `audio` وملفات صوت لحد 25 ميجا)
+   6. `tawaqqa/supabase/migrations/0006_course_library.sql` (مكتبة المادة: نوع الملف محاضرة / امتحان / توصيف / ملخص)
 3. من **Project Settings → API** خد القيم دي:
    - `Project URL`
    - `anon public key`، ودي تنفع تظهر في المتصفح عادي.

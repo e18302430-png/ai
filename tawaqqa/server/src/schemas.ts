@@ -244,18 +244,41 @@ export const Grade = z.object({
 });
 export type Grade = z.infer<typeof Grade>;
 
-/* ---------- recorded lecture → notes ---------- */
+/* ---------- «استوديو المحاضرة»: PDF / photos / recording → everything a student needs ---------- */
+const Leaf = z.object({ label: z.string(), children: z.array(z.string()).describe("2-5 short leaf ideas") });
 export const LectureNotes = z.object({
   title: z.string(),
+  tldr: z.array(z.string()).describe("the lecture in exactly 3 short lines"),
   summary: z.string().describe("6-10 sentence summary of the lecture"),
+  sections: z
+    .array(
+      z.object({
+        heading: z.string(),
+        ref: z.string().describe("page number(s) for documents or mm:ss for recordings, empty if unknown"),
+        points: z.array(z.string()).describe("structured study notes for this part, complete enough to study from"),
+        simple: z.string().describe("one-paragraph explanation in simple Egyptian Arabic with an everyday analogy («تخيّل إن…»)"),
+      }),
+    )
+    .describe("the lecture re-organised into clean study sections, in teaching order"),
   key_points: z.array(z.string()),
   emphasis: z
-    .array(z.object({ time: z.string().describe("mm:ss from the transcript"), quote: z.string().describe("what the lecturer said, short"), point: z.string() }))
-    .describe("moments the lecturer stressed: 'مهم', 'هييجي في الامتحان', repeated, 'اكتبوا دي', 'I will ask about this'"),
-  terms: z.array(z.object({ term: z.string(), meaning: z.string() })),
+    .array(z.object({ time: z.string().describe("mm:ss for recordings or 'ص 12' for documents"), quote: z.string().describe("what the lecturer said / wrote, short"), point: z.string() }))
+    .describe("what the lecturer stressed: 'مهم', 'هييجي في الامتحان', repeated, 'اكتبوا دي', boxed/starred/bold, 'I will ask about this'"),
+  terms: z.array(z.object({ term: z.string(), meaning: z.string() })).describe("term exactly as in the course + meaning; for English terms add the Arabic word in the meaning"),
+  formulas: z.array(z.object({ name: z.string(), formula: z.string(), when: z.string().describe("when/how to use it") })),
   examples: z.array(z.string()).describe("worked examples / numbers the lecturer gave"),
+  common_mistakes: z.array(z.string()).describe("mistakes students typically make on this content and how to avoid them"),
   assignments: z.array(z.string()).describe("homework, reading, next-lecture announcements, exam dates mentioned"),
-  likely_questions: z.array(z.object({ question: z.string(), why: z.string() })),
-  unclear: z.array(z.string()).describe("parts where the audio/transcript was unclear, with time"),
+  mind_map: z.object({ center: z.string(), branches: z.array(z.object({ label: z.string(), children: z.array(Leaf) })).describe("4-7 main branches") }),
+  flashcards: z.array(z.object({ front: z.string(), back: z.string() })).describe("10-20 cards"),
+  quiz: z
+    .array(z.object({ question: z.string(), options: z.array(z.string()).describe("exactly 4"), correct: z.number().describe("index 0-3"), explanation: z.string() }))
+    .describe("6-10 exam-style multiple-choice questions"),
+  likely_questions: z.array(z.object({ question: z.string(), why: z.string(), model_answer: z.string() })),
+  podcast: z
+    .array(z.object({ speaker: z.enum(["A", "B"]), line: z.string() }))
+    .describe("a lively 3-5 minute study podcast in Egyptian Arabic between two students (A explains, B asks the questions a confused student would ask), covering the most important ideas and the lecturer's emphasis; English terms stay English"),
+  connections: z.array(z.string()).describe("how this lecture connects to earlier/later topics or other lectures if obvious"),
+  unclear: z.array(z.string()).describe("parts that were unreadable/inaudible, with page or time"),
 });
 export type LectureNotes = z.infer<typeof LectureNotes>;

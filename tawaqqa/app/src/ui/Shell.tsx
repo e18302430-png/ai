@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { IconChart, IconFlag, IconGear, IconHome, IconLogo, IconPlan, IconPlus, IconUser } from "./icons";
 import { useT } from "./context";
 
-export type MainTab = "home" | "bank" | "suggestions" | "schedule" | "plan" | "progress" | "tools" | "support" | "settings" | "admin" | "checkout";
+export type MainTab = "home" | "lectures" | "bank" | "suggestions" | "schedule" | "plan" | "progress" | "tools" | "support" | "settings" | "admin" | "checkout";
 
 const IconTools = () => (
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
@@ -30,10 +30,17 @@ const IconHelp = () => (
   </svg>
 );
 
+const IconMic = () => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+    <rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5 11a7 7 0 0 0 14 0M12 18v3" />
+  </svg>
+);
+
 export function Shell(props: { active: MainTab | null; showBottomNav: boolean; isAdmin: boolean; onNav: (t: MainTab) => void; onNew: () => void; children: ReactNode }) {
   const { t } = useT();
   const all: { id: MainTab; label: string; icon: ReactNode }[] = [
     { id: "home", label: t.nav_home, icon: <IconHome /> },
+    { id: "lectures", label: t.nav_home === "الرئيسية" ? "استوديو المحاضرة" : "Lecture studio", icon: <IconMic /> },
     { id: "schedule", label: t.nav_schedule, icon: <IconCal /> },
     { id: "plan", label: t.nav_plan, icon: <IconPlan /> },
     { id: "bank", label: t.nav_bank, icon: <IconBankNav /> },
@@ -72,11 +79,11 @@ export function Shell(props: { active: MainTab | null; showBottomNav: boolean; i
         <nav className="bottom-nav" aria-label={t.appName}>
           <div className="bar">
             {btn(by("home"))}
-            {btn(by("schedule"))}
+            {btn({ ...by("lectures"), label: t.nav_home === "الرئيسية" ? "المحاضرات" : "Lectures" })}
             <button className="nav-fab" onClick={props.onNew} aria-label={t.new_analysis}>
               <IconPlus />
             </button>
-            {btn(by("progress"))}
+            {btn(by("schedule"))}
             {btn(by("tools"))}
           </div>
         </nav>

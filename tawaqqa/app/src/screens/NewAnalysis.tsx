@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { FACULTIES, THANAWEYA_TRACKS, UNIVERSITIES, UNI_GROUPS, type Subject } from "../lib/catalog";
+import { FACULTIES, GOVERNORATES, THANAWEYA_TRACKS, UNIVERSITIES, UNI_GROUPS, type Subject } from "../lib/catalog";
 import { AZHAR_TRACKS, materialLang, subjectsFor, type MaterialLang } from "../lib/subjects";
 import { bankFile, bankSearch, compressImage, lectureAsFile, type AnalyzeInput, type BankItem, type FileKind, type PendingFile } from "../lib/api";
 import { BankResults } from "./Bank";
@@ -40,6 +40,7 @@ export function NewAnalysis(props: { onBack: () => void; onSubmit: (input: Analy
   const initial = useMemo(loadPick, []);
   const [stage, setStage] = useState<Stage>(initial.stage);
   const [uniId, setUniId] = useState(initial.uniId);
+  const [gov, setGov] = useState(() => UNIVERSITIES.find((u) => u.id === initial.uniId)?.gov ?? "");
   const [facultyId, setFacultyId] = useState(initial.facultyId);
   const [trackId, setTrackId] = useState(initial.trackId);
   const [azTrackId, setAzTrackId] = useState(initial.azTrackId);
@@ -142,7 +143,8 @@ export function NewAnalysis(props: { onBack: () => void; onSubmit: (input: Analy
     setBankBusy(b.id);
     try {
       const file = await bankFile(b);
-      setFiles((fs) => [...fs, { key: crypto.randomUUID(), file, kind: "past_exam", label: b.year }]);
+      const k = b.kind ?? "exam";
+      setFiles((fs) => [...fs, { key: crypto.randomUUID(), file, kind: k === "exam" ? "past_exam" : k === "notes" ? "notes" : "lecture", label: k === "exam" ? b.year : "" }]);
       setPicked((p) => new Set(p).add(b.id));
     } finally {
       setBankBusy(null);
@@ -236,14 +238,24 @@ export function NewAnalysis(props: { onBack: () => void; onSubmit: (input: Analy
         {stage === "university" && (
           <div className="cascade">
             <label className="field">
+              <span>📍 {tr("المحافظة (اختياري — بتقصّر القايمة)", "Governorate (optional)")}</span>
+              <select className="input" value={gov} onChange={(e) => { setGov(e.target.value); if (e.target.value && uni?.gov !== e.target.value) { setUniId(""); setFacultyId(""); setSubject(""); } }}>
+                <option value="">{tr("كل المحافظات", "All governorates")}</option>
+                {GOVERNORATES.filter((g) => UNIVERSITIES.some((u) => u.gov === g.id)).map((g) => <option key={g.id} value={g.id}>{g[lang]}</option>)}
+              </select>
+            </label>
+            <label className="field">
               <span><i className="cas-n">1</i> {tr("الجامعة", "University")}</span>
               <select className="input" value={uniId} onChange={(e) => { setUniId(e.target.value); setFacultyId(""); setSubject(""); }}>
                 <option value="">{tr("اختار جامعتك", "Choose your university")}</option>
-                {UNI_GROUPS.map((g) => (
-                  <optgroup key={g.type} label={g[lang]}>
-                    {UNIVERSITIES.filter((u) => u.type === g.type).map((u) => <option key={u.id} value={u.id}>{u[lang]}</option>)}
-                  </optgroup>
-                ))}
+                {UNI_GROUPS.map((g) => {
+                  const list = UNIVERSITIES.filter((u) => u.type === g.type && (!gov || u.gov === gov));
+                  return list.length ? (
+                    <optgroup key={g.type} label={g[lang]}>
+                      {list.map((u) => <option key={u.id} value={u.id}>{u[lang]}</option>)}
+                    </optgroup>
+                  ) : null;
+                })}
               </select>
             </label>
             <label className={`field ${uni ? "" : "is-locked"}`}>
@@ -308,7 +320,13 @@ export function NewAnalysis(props: { onBack: () => void; onSubmit: (input: Analy
               </div>
               {bankItems.length > 0 && (
                 <div className="bank-found">
-                  <b>📚 {tr(`لقينا ${bankItems.length} امتحان قديم لمادتك من دفعات قبلك`, `Found ${bankItems.length} past papers for this subject`)}</b>
+                  <b>📚 {(() => {
+                    const ex = bankItems.filter((b) => (b.kind ?? "exam") === "exam").length;
+                    const other = bankItems.length - ex;
+                    return lang === "ar"
+                      ? `لقينا في مكتبة المادة ${[ex ? `${ex} امتحان قديم` : "", other ? `${other} محاضرة وملف` : ""].filter(Boolean).join(" و")} من دفعتك ودفعات قبلك`
+                      : `Found ${bankItems.length} files for this course in the library`;
+                  })()}</b>
                   <div className="row wrap" style={{ gap: 8 }}>
                     <button className="btn primary" disabled={!!bankBusy || bankItems.every((b) => picked.has(b.id))} onClick={addAllFromBank}>
                       {bankItems.every((b) => picked.has(b.id)) ? tr("اتضافوا ✓", "Added ✓") : tr("ضيفهم للتحليل", "Add them")}

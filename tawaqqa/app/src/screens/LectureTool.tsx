@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import { lectureFromAudio, MAX_AUDIO_MB, ApiError } from "../lib/api";
+import { compressImage, lectureFromAudio, lectureFromDocs, MAX_AUDIO_MB, ApiError } from "../lib/api";
 import type { LectureResult, Mode } from "../lib/types";
+import { MindMapView, PodcastPlayer, QuizBlock, CardDeck } from "./LectureStudio";
 import { useT } from "../ui/context";
 
 /**
@@ -62,6 +63,7 @@ export function LectureRecorder(props: {
   const wake = useRef<{ release: () => Promise<void> } | null>(null);
   const meter = useRef<{ ctx: AudioContext; raf: number } | null>(null);
   const pick = useRef<HTMLInputElement>(null);
+  const docs = useRef<HTMLInputElement>(null);
   const supported = typeof window !== "undefined" && !!navigator.mediaDevices?.getUserMedia && typeof MediaRecorder !== "undefined";
 
   useEffect(() => () => stopAll(), []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -171,6 +173,22 @@ export function LectureRecorder(props: {
     setParts((p) => [...p, ...files].slice(0, 6));
   }
 
+  async function fromDocs(list: FileList | null) {
+    if (!list?.length) return;
+    setErr(null);
+    setBusy(tr("بنقرا المحاضرة ونفهمها…", "Reading and understanding the lecture…"));
+    try {
+      const files = await Promise.all(Array.from(list).slice(0, 20).map((f) => compressImage(f)));
+      props.onDone(await lectureFromDocs(files, { subject: props.subject, level: props.level, track: props.track, lang: props.mode }));
+    } catch (e) {
+      const code = e instanceof ApiError ? e.code : "";
+      setErr(code === "quota_exceeded" ? tr("خلصت المحاولات المجانية. المشتركين بيلخّصوا 300 محاضرة في الترم.", "Free uses are over.") : tr("مقدرناش نقرا الملف. جرّب PDF أو صور أوضح.", "Couldn't read the file — try a clearer PDF or photos."));
+      if (code === "quota_exceeded") props.onUpgrade?.();
+    } finally {
+      setBusy(null);
+    }
+  }
+
   async function process() {
     setErr(null);
     for (let i = 0; i < parts.length; i++) {
@@ -202,7 +220,7 @@ export function LectureRecorder(props: {
       {!recording && (
         <label className="check">
           <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
-          <span>{tr("الدكتور/المدرس موافق على تسجيل المحاضرة، والتسجيل لمذاكرتي أنا بس.", "The lecturer allows recording, and it's for my own study only.")}</span>
+          <span>{tr("(للتسجيل الصوتي) الدكتور/المدرس موافق على تسجيل المحاضرة، والتسجيل لمذاكرتي أنا بس.", "(For recordings) the lecturer allows recording, and it's for my own study only.")}</span>
         </label>
       )}
 
@@ -221,9 +239,12 @@ export function LectureRecorder(props: {
         <div className="row wrap" style={{ gap: 8 }}>
           <button className="btn rec-btn" style={{ flex: "1 1 160px" }} disabled={!consent || !supported || !!busy} onClick={start}>🎙️ {tr("سجّل المحاضرة", "Record lecture")}</button>
           <button className="btn" style={{ flex: "1 1 160px" }} disabled={!consent || !!busy} onClick={() => pick.current?.click()}>🎧 {tr("ارفع تسجيل / فويس", "Upload a recording")}</button>
+          {!props.compact && <button className="btn" style={{ flex: "1 1 160px" }} disabled={!!busy} onClick={() => docs.current?.click()}>📄 {tr("PDF أو صور المحاضرة", "Lecture PDF / photos")}</button>}
         </div>
       )}
       {!supported && !recording && <span className="tiny muted">{tr("المتصفح ده مبيدعمش التسجيل — سجّل من مسجّل الموبايل وارفع الملف.", "This browser can't record — use your phone's recorder and upload.")}</span>}
+      <input ref={docs} type="file" accept="application/pdf,image/*" multiple hidden onChange={(e) => { fromDocs(e.target.files); e.target.value = ""; }} />
+      {busy && parts.length === 0 && <div className="banner small studio-busy">⏳ {busy}</div>}
       <input ref={pick} type="file" accept="audio/*,.ogg,.opus,.m4a,.mp3,.wav,.aac,.amr,.webm" multiple hidden onChange={(e) => { addFiles(e.target.files); e.target.value = ""; }} />
 
       {parts.length > 0 && !recording && (
@@ -245,64 +266,114 @@ export function LectureRecorder(props: {
   );
 }
 
-/** The lecture notes view: emphasis moments first — that's what the exam is built from. */
+type StudioTab = "notes" | "map" | "cards" | "quiz" | "podcast" | "questions" | "transcript";
+
+/** «استوديو المحاضرة» — one lecture, every way to learn it. */
 export function LectureView({ r, onUse }: { r: LectureResult; onUse?: () => void }) {
   const { lang } = useT();
   const tr = (a: string, e: string) => (lang === "ar" ? a : e);
   const n = r.notes;
+  const [tab, setTab] = useState<StudioTab>("notes");
+  const tabs: { id: StudioTab; label: string; show: boolean }[] = [
+    { id: "notes", label: tr("📝 الملخص", "📝 Notes"), show: true },
+    { id: "map", label: tr("🧠 خريطة ذهنية", "🧠 Mind map"), show: !!n.mind_map?.branches.length },
+    { id: "podcast", label: tr("🎧 بودكاست", "🎧 Podcast"), show: !!n.podcast?.length },
+    { id: "quiz", label: tr("🎯 اختبرني", "🎯 Quiz"), show: !!n.quiz?.length },
+    { id: "cards", label: tr("🃏 بطاقات", "🃏 Cards"), show: !!n.flashcards?.length },
+    { id: "questions", label: tr("❓ أسئلة متوقعة", "❓ Likely Qs"), show: n.likely_questions.length > 0 },
+    { id: "transcript", label: tr("📜 النص", "📜 Transcript"), show: !!r.transcript?.segments.length },
+  ];
   return (
     <article className="card stack lecture-view">
       <div className="row between wrap">
         <h3 style={{ fontSize: 18 }}>{n.title}</h3>
-        <span className="pill" dir="ltr">⏱ {clock(r.transcript.duration)}</span>
+        {r.transcript ? <span className="pill" dir="ltr">⏱ {clock(r.transcript.duration)}</span> : <span className="pill">📄 PDF</span>}
       </div>
-      <p className="small">{n.summary}</p>
-      {n.emphasis.length > 0 && (
-        <section className="stack" style={{ gap: 6 }}>
-          <b>🔥 {tr("الدكتور قال عليها مهمة", "What the lecturer stressed")}</b>
-          {n.emphasis.map((e, i) => (
-            <div key={i} className="emph-row">
-              <span className="emph-time" dir="ltr">{e.time}</span>
-              <div>
-                <b className="small">{e.point}</b>
-                <div className="tiny muted">«{e.quote}»</div>
-              </div>
-            </div>
+      {n.tldr?.length ? (
+        <div className="tldr">
+          <b className="small">⚡ {tr("المحاضرة في 3 سطور", "The lecture in 3 lines")}</b>
+          <ol>{n.tldr.map((x, i) => <li key={i}>{x}</li>)}</ol>
+        </div>
+      ) : null}
+      <div className="studio-tabs" role="tablist">
+        {tabs.filter((x) => x.show).map((x) => (
+          <button key={x.id} role="tab" aria-selected={tab === x.id} onClick={() => setTab(x.id)}>{x.label}</button>
+        ))}
+      </div>
+
+      {tab === "notes" && (
+        <div className="stack">
+          <p className="small">{n.summary}</p>
+          {n.emphasis.length > 0 && (
+            <section className="stack" style={{ gap: 6 }}>
+              <b>🔥 {tr("الدكتور قال عليها مهمة", "What the lecturer stressed")}</b>
+              {n.emphasis.map((e, i) => (
+                <div key={i} className="emph-row">
+                  <span className="emph-time" dir="ltr">{e.time}</span>
+                  <div>
+                    <b className="small">{e.point}</b>
+                    <div className="tiny muted">«{e.quote}»</div>
+                  </div>
+                </div>
+              ))}
+            </section>
+          )}
+          {(n.sections ?? []).map((sec, i) => (
+            <section key={i} className="studio-sec">
+              <div className="row between" style={{ gap: 8 }}><b>{sec.heading}</b>{sec.ref && <span className="emph-time" dir="ltr">{sec.ref}</span>}</div>
+              <ul className="small">{sec.points.map((p, k) => <li key={k} dir="auto">{p}</li>)}</ul>
+              {sec.simple && <div className="simple small">💡 {sec.simple}</div>}
+            </section>
           ))}
-        </section>
+          {!n.sections?.length && n.key_points.length > 0 && <ul className="small">{n.key_points.map((k, i) => <li key={i}>{k}</li>)}</ul>}
+          {(n.formulas?.length ?? 0) > 0 && (
+            <section>
+              <b>🧮 {tr("القوانين", "Formulas")}</b>
+              {n.formulas!.map((f, i) => <div key={i} className="formula small"><b>{f.name}</b><code dir="ltr">{f.formula}</code><span className="muted">{f.when}</span></div>)}
+            </section>
+          )}
+          {n.terms.length > 0 && (
+            <section>
+              <b>{tr("المصطلحات", "Terms")}</b>
+              <ul className="small">{n.terms.map((t, i) => <li key={i}><b dir="auto">{t.term}</b>: {t.meaning}</li>)}</ul>
+            </section>
+          )}
+          {(n.common_mistakes?.length ?? 0) > 0 && (
+            <section className="mistakes small">
+              <b>⚠️ {tr("أخطاء الطلبة بيقعوا فيها", "Common mistakes")}</b>
+              <ul>{n.common_mistakes!.map((m, i) => <li key={i}>{m}</li>)}</ul>
+            </section>
+          )}
+          {(n.examples.length > 0 || n.assignments.length > 0 || (n.connections?.length ?? 0) > 0) && (
+            <section className="small stack" style={{ gap: 4 }}>
+              {n.examples.length > 0 && <div><b>{tr("أمثلة:", "Examples:")}</b> {n.examples.join(" · ")}</div>}
+              {n.assignments.length > 0 && <div><b>📌 {tr("مطلوب:", "To do:")}</b> {n.assignments.join(" · ")}</div>}
+              {(n.connections?.length ?? 0) > 0 && <div><b>🔗 {tr("مرتبطة بـ:", "Connects to:")}</b> {n.connections!.join(" · ")}</div>}
+            </section>
+          )}
+        </div>
       )}
-      {n.key_points.length > 0 && (
-        <section>
-          <b>{tr("أهم النقط", "Key points")}</b>
-          <ul className="small">{n.key_points.map((k, i) => <li key={i}>{k}</li>)}</ul>
-        </section>
+      {tab === "map" && n.mind_map && <MindMapView map={n.mind_map} />}
+      {tab === "podcast" && n.podcast && <PodcastPlayer lines={n.podcast} title={n.title} />}
+      {tab === "quiz" && n.quiz && <QuizBlock quiz={n.quiz} />}
+      {tab === "cards" && n.flashcards && <CardDeck cards={n.flashcards} />}
+      {tab === "questions" && (
+        <div className="stack">
+          {n.likely_questions.map((q, i) => (
+            <details key={i} className="card q">
+              <summary><b dir="auto">{q.question}</b><div className="tiny muted">{q.why}</div></summary>
+              {q.model_answer && <div className="answer small" dir="auto">{q.model_answer}</div>}
+            </details>
+          ))}
+        </div>
       )}
-      {n.terms.length > 0 && (
-        <section>
-          <b>{tr("المصطلحات", "Terms")}</b>
-          <ul className="small">{n.terms.map((t, i) => <li key={i}><b dir="auto">{t.term}</b>: {t.meaning}</li>)}</ul>
-        </section>
-      )}
-      {n.likely_questions.length > 0 && (
-        <section>
-          <b>🎯 {tr("أسئلة متوقعة من المحاضرة دي", "Likely questions")}</b>
-          <ul className="small">{n.likely_questions.map((q, i) => <li key={i}><span dir="auto">{q.question}</span> <span className="muted">— {q.why}</span></li>)}</ul>
-        </section>
-      )}
-      {(n.examples.length > 0 || n.assignments.length > 0) && (
-        <section className="small">
-          {n.examples.length > 0 && <div><b>{tr("أمثلة:", "Examples:")}</b> {n.examples.join(" · ")}</div>}
-          {n.assignments.length > 0 && <div><b>📌 {tr("مطلوب:", "To do:")}</b> {n.assignments.join(" · ")}</div>}
-        </section>
-      )}
-      <details className="small">
-        <summary>{tr("النص الكامل للمحاضرة", "Full transcript")}</summary>
-        <div className="transcript">
+      {tab === "transcript" && r.transcript && (
+        <div className="transcript small">
           {r.transcript.segments.map((s, i) => (
             <p key={i}><span className="emph-time" dir="ltr">{clock(s.start)}</span> {s.text}</p>
           ))}
         </div>
-      </details>
+      )}
       {onUse && <button className="btn primary" onClick={onUse}>🔮 {tr("ضيفها لتوقعات الامتحان", "Use it for exam predictions")}</button>}
     </article>
   );

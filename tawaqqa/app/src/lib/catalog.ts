@@ -40,6 +40,8 @@ export interface University {
   ar: string;
   en: string;
   type: UniType;
+  /** Governorate of the main campus. */
+  gov: string;
 }
 export const UNIVERSITIES = data.universities as University[];
 export const UNI_GROUPS: { type: UniType; ar: string; en: string }[] = [
@@ -52,3 +54,11 @@ export const UNI_GROUPS: { type: UniType; ar: string; en: string }[] = [
 ];
 
 export const FACULTIES = data.faculties as { id: string; ar: string; en: string }[];
+
+export interface Governorate {
+  id: string;
+  ar: string;
+  en: string;
+}
+/** All 27 governorates, in the order students think of them (big cities first). */
+export const GOVERNORATES = (data as unknown as { governorates: Governorate[] }).governorates;

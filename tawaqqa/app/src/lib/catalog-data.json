@@ -1,1489 +1,1745 @@
 {
-  "updated": "2026-11",
-  "thanaweya": {
-    "system_note_ar": "العام 2026/2027: الصف الأول الثانوي عام موحد للنظامين (6 مواد مضافة، 600 درجة)؛ الصف الثاني أغلبه بنظام البكالوريا المصرية (أول دفعة، 4 مواد مضافة) وأقلية بالثانوية العامة المعدلة (علمي/أدبي، قرار 234 لسنة 2025)؛ الصف الثالث كله بالثانوية العامة المعدلة (علمي علوم/علمي رياضة/أدبي، 5 مواد مضافة، 320 درجة) وهي آخر دفعة بالثانوية العامة منفردة؛ يبدأ الصف الثالث بكالوريا في 2027/2028.",
-    "grades": [
-      {
-        "id": "g1",
-        "ar": "الصف الأول الثانوي",
-        "en": "1st secondary",
-        "tracks": [
-          {
-            "id": "general",
-            "ar": "عام موحد (مشترك بين الثانوية العامة والبكالوريا)",
-            "en": "Unified general year (shared by Thanaweya Amma and Baccalaureate)",
-            "subjects": [
-              {
-                "ar": "اللغة العربية",
-                "en": "Arabic",
-                "counted": true
-              },
-              {
-                "ar": "اللغة الأجنبية الأولى",
-                "en": "First foreign language",
-                "counted": true
-              },
-              {
-                "ar": "التاريخ",
-                "en": "History",
-                "counted": true
-              },
-              {
-                "ar": "الرياضيات",
-                "en": "Mathematics",
-                "counted": true
-              },
-              {
-                "ar": "العلوم المتكاملة",
-                "en": "Integrated science",
-                "counted": true
-              },
-              {
-                "ar": "الفلسفة والمنطق",
-                "en": "Philosophy & logic",
-                "counted": true
-              },
-              {
-                "ar": "التربية الدينية",
-                "en": "Religious education",
-                "counted": false
-              },
-              {
-                "ar": "اللغة الأجنبية الثانية",
-                "en": "Second foreign language",
-                "counted": false
-              },
-              {
-                "ar": "البرمجة والذكاء الاصطناعي",
-                "en": "Programming & AI",
-                "counted": false
-              },
-              {
-                "ar": "التربية الرياضية (نشاط)",
-                "en": "Physical education (activity)",
-                "counted": false
-              }
-            ]
-          }
-        ]
-      },
-      {
-        "id": "g2",
-        "ar": "الصف الثاني الثانوي",
-        "en": "2nd secondary",
-        "tracks": [
-          {
-            "id": "sci",
-            "ar": "علمي (ثانوية عامة)",
-            "en": "Science (Thanaweya Amma)",
-            "subjects": [
-              {
-                "ar": "اللغة العربية",
-                "en": "Arabic",
-                "counted": true
-              },
-              {
-                "ar": "اللغة الأجنبية الأولى",
-                "en": "First foreign language",
-                "counted": true
-              },
-              {
-                "ar": "الرياضيات",
-                "en": "Mathematics",
-                "counted": true
-              },
-              {
-                "ar": "التاريخ",
-                "en": "History",
-                "counted": true
-              },
-              {
-                "ar": "الكيمياء",
-                "en": "Chemistry",
-                "counted": true
-              },
-              {
-                "ar": "الفيزياء",
-                "en": "Physics",
-                "counted": true
-              },
-              {
-                "ar": "التربية الدينية",
-                "en": "Religious education",
-                "counted": false
-              },
-              {
-                "ar": "التربية الوطنية",
-                "en": "Civic education",
-                "counted": false
-              },
-              {
-                "ar": "اللغة الأجنبية الثانية",
-                "en": "Second foreign language",
-                "counted": false
-              }
-            ]
-          },
-          {
-            "id": "lit",
-            "ar": "أدبي (ثانوية عامة)",
-            "en": "Literary (Thanaweya Amma)",
-            "subjects": [
-              {
-                "ar": "اللغة العربية",
-                "en": "Arabic",
-                "counted": true
-              },
-              {
-                "ar": "اللغة الأجنبية الأولى",
-                "en": "First foreign language",
-                "counted": true
-              },
-              {
-                "ar": "التاريخ",
-                "en": "History",
-                "counted": true
-              },
-              {
-                "ar": "الجغرافيا",
-                "en": "Geography",
-                "counted": true
-              },
-              {
-                "ar": "علم النفس والاجتماع",
-                "en": "Psychology & sociology",
-                "counted": true
-              },
-              {
-                "ar": "الرياضيات",
-                "en": "Mathematics",
-                "counted": true
-              },
-              {
-                "ar": "التربية الدينية",
-                "en": "Religious education",
-                "counted": false
-              },
-              {
-                "ar": "التربية الوطنية",
-                "en": "Civic education",
-                "counted": false
-              },
-              {
-                "ar": "اللغة الأجنبية الثانية",
-                "en": "Second foreign language",
-                "counted": false
-              }
-            ]
-          }
-        ]
-      },
-      {
-        "id": "g3",
-        "ar": "الصف الثالث الثانوي",
-        "en": "3rd secondary",
-        "tracks": [
-          {
-            "id": "sci",
-            "ar": "علمي علوم",
-            "en": "Science (biology)",
-            "subjects": [
-              {
-                "ar": "اللغة العربية",
-                "en": "Arabic",
-                "counted": true
-              },
-              {
-                "ar": "اللغة الأجنبية الأولى",
-                "en": "First foreign language",
-                "counted": true
-              },
-              {
-                "ar": "الأحياء",
-                "en": "Biology",
-                "counted": true
-              },
-              {
-                "ar": "الكيمياء",
-                "en": "Chemistry",
-                "counted": true
-              },
-              {
-                "ar": "الفيزياء",
-                "en": "Physics",
-                "counted": true
-              },
-              {
-                "ar": "التربية الدينية",
-                "en": "Religious education",
-                "counted": false
-              },
-              {
-                "ar": "التربية الوطنية",
-                "en": "Civic education",
-                "counted": false
-              },
-              {
-                "ar": "اللغة الأجنبية الثانية",
-                "en": "Second foreign language",
-                "counted": false
-              }
-            ]
-          },
-          {
-            "id": "math",
-            "ar": "علمي رياضة",
-            "en": "Science (mathematics)",
-            "subjects": [
-              {
-                "ar": "اللغة العربية",
-                "en": "Arabic",
-                "counted": true
-              },
-              {
-                "ar": "اللغة الأجنبية الأولى",
-                "en": "First foreign language",
-                "counted": true
-              },
-              {
-                "ar": "الرياضيات (بحتة وتطبيقية)",
-                "en": "Mathematics (pure & applied)",
-                "counted": true
-              },
-              {
-                "ar": "الفيزياء",
-                "en": "Physics",
-                "counted": true
-              },
-              {
-                "ar": "الكيمياء",
-                "en": "Chemistry",
-                "counted": true
-              },
-              {
-                "ar": "التربية الدينية",
-                "en": "Religious education",
-                "counted": false
-              },
-              {
-                "ar": "التربية الوطنية",
-                "en": "Civic education",
-                "counted": false
-              },
-              {
-                "ar": "اللغة الأجنبية الثانية",
-                "en": "Second foreign language",
-                "counted": false
-              }
-            ]
-          },
-          {
-            "id": "lit",
-            "ar": "أدبي",
-            "en": "Literary",
-            "subjects": [
-              {
-                "ar": "اللغة العربية",
-                "en": "Arabic",
-                "counted": true
-              },
-              {
-                "ar": "اللغة الأجنبية الأولى",
-                "en": "First foreign language",
-                "counted": true
-              },
-              {
-                "ar": "التاريخ",
-                "en": "History",
-                "counted": true
-              },
-              {
-                "ar": "الجغرافيا",
-                "en": "Geography",
-                "counted": true
-              },
-              {
-                "ar": "الإحصاء",
-                "en": "Statistics",
-                "counted": true
-              },
-              {
-                "ar": "التربية الدينية",
-                "en": "Religious education",
-                "counted": false
-              },
-              {
-                "ar": "التربية الوطنية",
-                "en": "Civic education",
-                "counted": false
-              },
-              {
-                "ar": "اللغة الأجنبية الثانية",
-                "en": "Second foreign language",
-                "counted": false
-              }
-            ]
-          }
-        ]
-      },
-      {
-        "id": "bac",
-        "ar": "البكالوريا المصرية",
-        "en": "Egyptian Baccalaureate",
-        "note_ar": "الصف الثاني: 3 مواد مشتركة + مادة تخصصية واحدة يختارها الطالب (400 درجة)؛ الصف الثالث: مادتان تخصصيتان (200 درجة)؛ المجموع 600 درجة. أول تطبيق للصف الثالث بكالوريا في 2027/2028.",
-        "tracks": [
-          {
-            "id": "med",
-            "ar": "الطب وعلوم الحياة",
-            "en": "Medicine & life sciences",
-            "subjects": [
-              {
-                "ar": "اللغة العربية",
-                "en": "Arabic",
-                "counted": true
-              },
-              {
-                "ar": "اللغة الأجنبية الأولى",
-                "en": "First foreign language",
-                "counted": true
-              },
-              {
-                "ar": "التاريخ المصري",
-                "en": "Egyptian history",
-                "counted": true
-              },
-              {
-                "ar": "الرياضيات أو الفيزياء (الصف الثاني - اختيار واحدة)",
-                "en": "Mathematics or physics (2nd sec, choose one)",
-                "counted": true
-              },
-              {
-                "ar": "الأحياء مستوى متقدم (الصف الثالث)",
-                "en": "Advanced biology (3rd sec)",
-                "counted": true
-              },
-              {
-                "ar": "الكيمياء مستوى متقدم (الصف الثالث)",
-                "en": "Advanced chemistry (3rd sec)",
-                "counted": true
-              },
-              {
-                "ar": "التربية الدينية",
-                "en": "Religious education",
-                "counted": false
-              },
-              {
-                "ar": "الثقافة المالية",
-                "en": "Financial literacy",
-                "counted": false
-              },
-              {
-                "ar": "التربية الرياضية (نشاط)",
-                "en": "Physical education (activity)",
-                "counted": false
-              }
-            ]
-          },
-          {
-            "id": "eng",
-            "ar": "الهندسة وعلوم الحاسب",
-            "en": "Engineering & computer science",
-            "subjects": [
-              {
-                "ar": "اللغة العربية",
-                "en": "Arabic",
-                "counted": true
-              },
-              {
-                "ar": "اللغة الأجنبية الأولى",
-                "en": "First foreign language",
-                "counted": true
-              },
-              {
-                "ar": "التاريخ المصري",
-                "en": "Egyptian history",
-                "counted": true
-              },
-              {
-                "ar": "الكيمياء أو البرمجة والذكاء الاصطناعي (الصف الثاني - اختيار واحدة)",
-                "en": "Chemistry or programming & AI (2nd sec, choose one)",
-                "counted": true
-              },
-              {
-                "ar": "الرياضيات مستوى متقدم (الصف الثالث)",
-                "en": "Advanced mathematics (3rd sec)",
-                "counted": true
-              },
-              {
-                "ar": "الفيزياء مستوى متقدم (الصف الثالث)",
-                "en": "Advanced physics (3rd sec)",
-                "counted": true
-              },
-              {
-                "ar": "التربية الدينية",
-                "en": "Religious education",
-                "counted": false
-              },
-              {
-                "ar": "الثقافة المالية",
-                "en": "Financial literacy",
-                "counted": false
-              },
-              {
-                "ar": "التربية الرياضية (نشاط)",
-                "en": "Physical education (activity)",
-                "counted": false
-              }
-            ]
-          },
-          {
-            "id": "biz",
-            "ar": "الأعمال",
-            "en": "Business",
-            "subjects": [
-              {
-                "ar": "اللغة العربية",
-                "en": "Arabic",
-                "counted": true
-              },
-              {
-                "ar": "اللغة الأجنبية الأولى",
-                "en": "First foreign language",
-                "counted": true
-              },
-              {
-                "ar": "التاريخ المصري",
-                "en": "Egyptian history",
-                "counted": true
-              },
-              {
-                "ar": "المحاسبة أو إدارة الأعمال (الصف الثاني - اختيار واحدة)",
-                "en": "Accounting or business administration (2nd sec, choose one)",
-                "counted": true
-              },
-              {
-                "ar": "الاقتصاد مستوى متقدم (الصف الثالث)",
-                "en": "Advanced economics (3rd sec)",
-                "counted": true
-              },
-              {
-                "ar": "الرياضيات (الصف الثالث)",
-                "en": "Mathematics (3rd sec)",
-                "counted": true
-              },
-              {
-                "ar": "التربية الدينية",
-                "en": "Religious education",
-                "counted": false
-              },
-              {
-                "ar": "الثقافة المالية",
-                "en": "Financial literacy",
-                "counted": false
-              },
-              {
-                "ar": "التربية الرياضية (نشاط)",
-                "en": "Physical education (activity)",
-                "counted": false
-              }
-            ]
-          },
-          {
-            "id": "arts",
-            "ar": "الآداب والفنون",
-            "en": "Arts & humanities",
-            "subjects": [
-              {
-                "ar": "اللغة العربية",
-                "en": "Arabic",
-                "counted": true
-              },
-              {
-                "ar": "اللغة الأجنبية الأولى",
-                "en": "First foreign language",
-                "counted": true
-              },
-              {
-                "ar": "التاريخ المصري",
-                "en": "Egyptian history",
-                "counted": true
-              },
-              {
-                "ar": "علم النفس أو اللغة الأجنبية الثانية (الصف الثاني - اختيار واحدة)",
-                "en": "Psychology or second foreign language (2nd sec, choose one)",
-                "counted": true
-              },
-              {
-                "ar": "الجغرافيا مستوى متقدم (الصف الثالث)",
-                "en": "Advanced geography (3rd sec)",
-                "counted": true
-              },
-              {
-                "ar": "الإحصاء (الصف الثالث)",
-                "en": "Statistics (3rd sec)",
-                "counted": true
-              },
-              {
-                "ar": "التربية الدينية",
-                "en": "Religious education",
-                "counted": false
-              },
-              {
-                "ar": "الثقافة المالية",
-                "en": "Financial literacy",
-                "counted": false
-              },
-              {
-                "ar": "التربية الرياضية (نشاط)",
-                "en": "Physical education (activity)",
-                "counted": false
-              }
-            ]
-          }
-        ]
-      }
+ "updated": "2026-11",
+ "thanaweya": {
+  "system_note_ar": "العام 2026/2027: الصف الأول الثانوي عام موحد للنظامين (6 مواد مضافة، 600 درجة)؛ الصف الثاني أغلبه بنظام البكالوريا المصرية (أول دفعة، 4 مواد مضافة) وأقلية بالثانوية العامة المعدلة (علمي/أدبي، قرار 234 لسنة 2025)؛ الصف الثالث كله بالثانوية العامة المعدلة (علمي علوم/علمي رياضة/أدبي، 5 مواد مضافة، 320 درجة) وهي آخر دفعة بالثانوية العامة منفردة؛ يبدأ الصف الثالث بكالوريا في 2027/2028.",
+  "grades": [
+   {
+    "id": "g1",
+    "ar": "الصف الأول الثانوي",
+    "en": "1st secondary",
+    "tracks": [
+     {
+      "id": "general",
+      "ar": "عام موحد (مشترك بين الثانوية العامة والبكالوريا)",
+      "en": "Unified general year (shared by Thanaweya Amma and Baccalaureate)",
+      "subjects": [
+       {
+        "ar": "اللغة العربية",
+        "en": "Arabic",
+        "counted": true
+       },
+       {
+        "ar": "اللغة الأجنبية الأولى",
+        "en": "First foreign language",
+        "counted": true
+       },
+       {
+        "ar": "التاريخ",
+        "en": "History",
+        "counted": true
+       },
+       {
+        "ar": "الرياضيات",
+        "en": "Mathematics",
+        "counted": true
+       },
+       {
+        "ar": "العلوم المتكاملة",
+        "en": "Integrated science",
+        "counted": true
+       },
+       {
+        "ar": "الفلسفة والمنطق",
+        "en": "Philosophy & logic",
+        "counted": true
+       },
+       {
+        "ar": "التربية الدينية",
+        "en": "Religious education",
+        "counted": false
+       },
+       {
+        "ar": "اللغة الأجنبية الثانية",
+        "en": "Second foreign language",
+        "counted": false
+       },
+       {
+        "ar": "البرمجة والذكاء الاصطناعي",
+        "en": "Programming & AI",
+        "counted": false
+       },
+       {
+        "ar": "التربية الرياضية (نشاط)",
+        "en": "Physical education (activity)",
+        "counted": false
+       }
+      ]
+     }
     ]
-  },
-  "universities": [
-    {
-      "id": "cairo",
-      "ar": "جامعة القاهرة",
-      "en": "Cairo University",
-      "type": "public"
-    },
-    {
-      "id": "alex",
-      "ar": "جامعة الإسكندرية",
-      "en": "Alexandria University",
-      "type": "public"
-    },
-    {
-      "id": "ainshams",
-      "ar": "جامعة عين شمس",
-      "en": "Ain Shams University",
-      "type": "public"
-    },
-    {
-      "id": "assiut",
-      "ar": "جامعة أسيوط",
-      "en": "Assiut University",
-      "type": "public"
-    },
-    {
-      "id": "tanta",
-      "ar": "جامعة طنطا",
-      "en": "Tanta University",
-      "type": "public"
-    },
-    {
-      "id": "mansoura",
-      "ar": "جامعة المنصورة",
-      "en": "Mansoura University",
-      "type": "public"
-    },
-    {
-      "id": "zagazig",
-      "ar": "جامعة الزقازيق",
-      "en": "Zagazig University",
-      "type": "public"
-    },
-    {
-      "id": "capital",
-      "ar": "جامعة العاصمة (حلوان سابقاً)",
-      "en": "Capital University (formerly Helwan University)",
-      "type": "public"
-    },
-    {
-      "id": "minia",
-      "ar": "جامعة المنيا",
-      "en": "Minia University",
-      "type": "public"
-    },
-    {
-      "id": "menoufia",
-      "ar": "جامعة المنوفية",
-      "en": "Menoufia University",
-      "type": "public"
-    },
-    {
-      "id": "suezcanal",
-      "ar": "جامعة قناة السويس",
-      "en": "Suez Canal University",
-      "type": "public"
-    },
-    {
-      "id": "qena",
-      "ar": "جامعة قنا (جنوب الوادي سابقاً)",
-      "en": "Qena University (formerly South Valley University)",
-      "type": "public"
-    },
-    {
-      "id": "benisuef",
-      "ar": "جامعة بني سويف",
-      "en": "Beni-Suef University",
-      "type": "public"
-    },
-    {
-      "id": "fayoum",
-      "ar": "جامعة الفيوم",
-      "en": "Fayoum University",
-      "type": "public"
-    },
-    {
-      "id": "benha",
-      "ar": "جامعة بنها",
-      "en": "Benha University",
-      "type": "public"
-    },
-    {
-      "id": "kafrelsheikh",
-      "ar": "جامعة كفر الشيخ",
-      "en": "Kafrelsheikh University",
-      "type": "public"
-    },
-    {
-      "id": "sohag",
-      "ar": "جامعة سوهاج",
-      "en": "Sohag University",
-      "type": "public"
-    },
-    {
-      "id": "portsaid",
-      "ar": "جامعة بورسعيد",
-      "en": "Port Said University",
-      "type": "public"
-    },
-    {
-      "id": "damanhour",
-      "ar": "جامعة دمنهور",
-      "en": "Damanhour University",
-      "type": "public"
-    },
-    {
-      "id": "aswan",
-      "ar": "جامعة أسوان",
-      "en": "Aswan University",
-      "type": "public"
-    },
-    {
-      "id": "damietta",
-      "ar": "جامعة دمياط",
-      "en": "Damietta University",
-      "type": "public"
-    },
-    {
-      "id": "sadat",
-      "ar": "جامعة مدينة السادات",
-      "en": "University of Sadat City",
-      "type": "public"
-    },
-    {
-      "id": "suez",
-      "ar": "جامعة السويس",
-      "en": "Suez University",
-      "type": "public"
-    },
-    {
-      "id": "arish",
-      "ar": "جامعة العريش",
-      "en": "Arish University",
-      "type": "public"
-    },
-    {
-      "id": "newvalley",
-      "ar": "جامعة الوادي الجديد",
-      "en": "New Valley University",
-      "type": "public"
-    },
-    {
-      "id": "matrouh",
-      "ar": "جامعة مطروح",
-      "en": "Matrouh University",
-      "type": "public"
-    },
-    {
-      "id": "luxor",
-      "ar": "جامعة الأقصر",
-      "en": "Luxor University",
-      "type": "public"
-    },
-    {
-      "id": "hurghada",
-      "ar": "جامعة الغردقة",
-      "en": "Hurghada University",
-      "type": "public"
-    },
-    {
-      "id": "azhar",
-      "ar": "جامعة الأزهر",
-      "en": "Al-Azhar University",
-      "type": "azhar"
-    },
-    {
-      "id": "galala",
-      "ar": "جامعة الجلالة",
-      "en": "Galala University",
-      "type": "national"
-    },
-    {
-      "id": "ksiu",
-      "ar": "جامعة الملك سلمان الدولية",
-      "en": "King Salman International University",
-      "type": "national"
-    },
-    {
-      "id": "alamein",
-      "ar": "جامعة العلمين الدولية",
-      "en": "Alamein International University",
-      "type": "national"
-    },
-    {
-      "id": "nmu",
-      "ar": "جامعة المنصورة الجديدة",
-      "en": "New Mansoura University",
-      "type": "national"
-    },
-    {
-      "id": "eui",
-      "ar": "جامعة مصر للمعلوماتية",
-      "en": "Egypt University of Informatics",
-      "type": "national"
-    },
-    {
-      "id": "nile",
-      "ar": "جامعة النيل الأهلية",
-      "en": "Nile University",
-      "type": "national"
-    },
-    {
-      "id": "ufe",
-      "ar": "الجامعة الفرنسية في مصر",
-      "en": "Université Française d'Égypte",
-      "type": "national"
-    },
-    {
-      "id": "eelu",
-      "ar": "الجامعة المصرية للتعلم الإلكتروني الأهلية",
-      "en": "Egyptian E-Learning University",
-      "type": "national"
-    },
-    {
-      "id": "cairo_nat",
-      "ar": "جامعة القاهرة الأهلية",
-      "en": "Cairo National University",
-      "type": "national"
-    },
-    {
-      "id": "ainshams_nat",
-      "ar": "جامعة عين شمس الأهلية",
-      "en": "Ain Shams National University",
-      "type": "national"
-    },
-    {
-      "id": "alex_nat",
-      "ar": "جامعة الإسكندرية الأهلية",
-      "en": "Alexandria National University",
-      "type": "national"
-    },
-    {
-      "id": "capital_nat",
-      "ar": "جامعة العاصمة الأهلية (حلوان الأهلية)",
-      "en": "Capital National University (Helwan National)",
-      "type": "national"
-    },
-    {
-      "id": "mansoura_nat",
-      "ar": "جامعة المنصورة الأهلية",
-      "en": "Mansoura National University",
-      "type": "national"
-    },
-    {
-      "id": "zagazig_nat",
-      "ar": "جامعة الزقازيق الأهلية",
-      "en": "Zagazig National University",
-      "type": "national"
-    },
-    {
-      "id": "benha_nat",
-      "ar": "جامعة بنها الأهلية",
-      "en": "Benha National University",
-      "type": "national"
-    },
-    {
-      "id": "menoufia_nat",
-      "ar": "جامعة المنوفية الأهلية",
-      "en": "Menoufia National University",
-      "type": "national"
-    },
-    {
-      "id": "benisuef_nat",
-      "ar": "جامعة بني سويف الأهلية",
-      "en": "Beni-Suef National University",
-      "type": "national"
-    },
-    {
-      "id": "assiut_nat",
-      "ar": "جامعة أسيوط الأهلية",
-      "en": "Assiut National University",
-      "type": "national"
-    },
-    {
-      "id": "minia_nat",
-      "ar": "جامعة المنيا الأهلية",
-      "en": "Minia National University",
-      "type": "national"
-    },
-    {
-      "id": "qena_nat",
-      "ar": "جامعة قنا الأهلية (جنوب الوادي الأهلية)",
-      "en": "Qena National University (South Valley National)",
-      "type": "national"
-    },
-    {
-      "id": "sohag_nat",
-      "ar": "جامعة سوهاج الأهلية",
-      "en": "Sohag National University",
-      "type": "national"
-    },
-    {
-      "id": "kafrelsheikh_nat",
-      "ar": "جامعة كفر الشيخ الأهلية",
-      "en": "Kafrelsheikh National University",
-      "type": "national"
-    },
-    {
-      "id": "eastportsaid_nat",
-      "ar": "جامعة شرق بورسعيد الأهلية",
-      "en": "East Port Said National University",
-      "type": "national"
-    },
-    {
-      "id": "newismailia_nat",
-      "ar": "جامعة الإسماعيلية الجديدة الأهلية",
-      "en": "New Ismailia National University",
-      "type": "national"
-    },
-    {
-      "id": "suez_nat",
-      "ar": "جامعة السويس الأهلية",
-      "en": "Suez National University",
-      "type": "national"
-    },
-    {
-      "id": "damanhour_nat",
-      "ar": "جامعة دمنهور الأهلية",
-      "en": "Damanhour National University",
-      "type": "national"
-    },
-    {
-      "id": "newvalley_nat",
-      "ar": "جامعة الوادي الجديد الأهلية",
-      "en": "New Valley National University",
-      "type": "national"
-    },
-    {
-      "id": "fayoum_nat",
-      "ar": "جامعة الفيوم الأهلية",
-      "en": "Fayoum National University",
-      "type": "national"
-    },
-    {
-      "id": "tanta_nat",
-      "ar": "جامعة طنطا الأهلية",
-      "en": "Tanta National University",
-      "type": "national"
-    },
-    {
-      "id": "damietta_nat",
-      "ar": "جامعة دمياط الأهلية",
-      "en": "Damietta National University",
-      "type": "national"
-    },
-    {
-      "id": "luxor_nat",
-      "ar": "جامعة الأقصر الأهلية",
-      "en": "Luxor National University",
-      "type": "national"
-    },
-    {
-      "id": "sadat_nat",
-      "ar": "جامعة مدينة السادات الأهلية",
-      "en": "Sadat City National University",
-      "type": "national"
-    },
-    {
-      "id": "o6u",
-      "ar": "جامعة 6 أكتوبر",
-      "en": "October 6 University",
-      "type": "private"
-    },
-    {
-      "id": "msa",
-      "ar": "جامعة أكتوبر للعلوم الحديثة والآداب",
-      "en": "October University for Modern Sciences and Arts (MSA)",
-      "type": "private"
-    },
-    {
-      "id": "must",
-      "ar": "جامعة مصر للعلوم والتكنولوجيا",
-      "en": "Misr University for Science and Technology",
-      "type": "private"
-    },
-    {
-      "id": "miu",
-      "ar": "جامعة مصر الدولية",
-      "en": "Misr International University",
-      "type": "private"
-    },
-    {
-      "id": "fue",
-      "ar": "جامعة المستقبل في مصر",
-      "en": "Future University in Egypt",
-      "type": "private"
-    },
-    {
-      "id": "acu",
-      "ar": "جامعة الأهرام الكندية",
-      "en": "Ahram Canadian University",
-      "type": "private"
-    },
-    {
-      "id": "sinai",
-      "ar": "جامعة سيناء",
-      "en": "Sinai University",
-      "type": "private"
-    },
-    {
-      "id": "pharos",
-      "ar": "جامعة فاروس بالإسكندرية",
-      "en": "Pharos University in Alexandria",
-      "type": "private"
-    },
-    {
-      "id": "heliopolis",
-      "ar": "جامعة هليوبوليس للتنمية المستدامة",
-      "en": "Heliopolis University",
-      "type": "private"
-    },
-    {
-      "id": "ngu",
-      "ar": "جامعة الجيزة الجديدة",
-      "en": "New Giza University",
-      "type": "private"
-    },
-    {
-      "id": "buc",
-      "ar": "جامعة بدر بالقاهرة",
-      "en": "Badr University in Cairo",
-      "type": "private"
-    },
-    {
-      "id": "bua",
-      "ar": "جامعة بدر بأسيوط",
-      "en": "Badr University in Assiut",
-      "type": "private"
-    },
-    {
-      "id": "horus",
-      "ar": "جامعة حورس",
-      "en": "Horus University",
-      "type": "private"
-    },
-    {
-      "id": "merit",
-      "ar": "جامعة ميريت",
-      "en": "Merit University",
-      "type": "private"
-    },
-    {
-      "id": "sphinx",
-      "ar": "جامعة سفنكس",
-      "en": "Sphinx University",
-      "type": "private"
-    },
-    {
-      "id": "eru",
-      "ar": "الجامعة المصرية الروسية",
-      "en": "Egyptian Russian University",
-      "type": "private"
-    },
-    {
-      "id": "delta",
-      "ar": "جامعة الدلتا للعلوم والتكنولوجيا",
-      "en": "Delta University for Science and Technology",
-      "type": "private"
-    },
-    {
-      "id": "eslsca",
-      "ar": "جامعة إسلسكا مصر",
-      "en": "ESLSCA University Egypt",
-      "type": "private"
-    },
-    {
-      "id": "mti",
-      "ar": "الجامعة الحديثة للتكنولوجيا والمعلومات",
-      "en": "Modern University for Technology and Information (MTI)",
-      "type": "private"
-    },
-    {
-      "id": "nahda",
-      "ar": "جامعة النهضة",
-      "en": "Nahda University",
-      "type": "private"
-    },
-    {
-      "id": "deraya",
-      "ar": "جامعة دراية",
-      "en": "Deraya University",
-      "type": "private"
-    },
-    {
-      "id": "ecu",
-      "ar": "الجامعة المصرية الصينية",
-      "en": "Egyptian Chinese University",
-      "type": "private"
-    },
-    {
-      "id": "riyada",
-      "ar": "جامعة الريادة للعلوم والتكنولوجيا",
-      "en": "Al-Ryada University for Science and Technology",
-      "type": "private"
-    },
-    {
-      "id": "lotus",
-      "ar": "جامعة اللوتس",
-      "en": "Lotus University",
-      "type": "private"
-    },
-    {
-      "id": "salam",
-      "ar": "جامعة السلام",
-      "en": "Al-Salam University",
-      "type": "private"
-    },
-    {
-      "id": "badya",
-      "ar": "جامعة باديا",
-      "en": "Badya University",
-      "type": "private"
-    },
-    {
-      "id": "rashid",
-      "ar": "جامعة رشيد",
-      "en": "Rashid University",
-      "type": "private"
-    },
-    {
-      "id": "innovation",
-      "ar": "جامعة الابتكار",
-      "en": "Innovation University",
-      "type": "private"
-    },
-    {
-      "id": "obour",
-      "ar": "جامعة العبور للعلوم والتكنولوجيا",
-      "en": "El Obour University for Science and Technology",
-      "type": "private"
-    },
-    {
-      "id": "memphis",
-      "ar": "جامعة ممفيس",
-      "en": "Memphis University",
-      "type": "private"
-    },
-    {
-      "id": "eastcapital",
-      "ar": "جامعة شرق العاصمة",
-      "en": "East Capital University",
-      "type": "private"
-    },
-    {
-      "id": "masrgedida",
-      "ar": "جامعة مصر الجديدة",
-      "en": "Masr El Gedida University",
-      "type": "private"
-    },
-    {
-      "id": "hayah",
-      "ar": "جامعة الحياة",
-      "en": "Al Hayah University in Cairo",
-      "type": "private"
-    },
-    {
-      "id": "auc",
-      "ar": "الجامعة الأمريكية بالقاهرة",
-      "en": "The American University in Cairo",
-      "type": "international"
-    },
-    {
-      "id": "guc",
-      "ar": "الجامعة الألمانية بالقاهرة",
-      "en": "German University in Cairo",
-      "type": "international"
-    },
-    {
-      "id": "bue",
-      "ar": "الجامعة البريطانية في مصر",
-      "en": "The British University in Egypt",
-      "type": "international"
-    },
-    {
-      "id": "giu",
-      "ar": "الجامعة الألمانية الدولية",
-      "en": "German International University",
-      "type": "international"
-    },
-    {
-      "id": "uofcanada",
-      "ar": "جامعات كندا في مصر",
-      "en": "Universities of Canada in Egypt",
-      "type": "international"
-    },
-    {
-      "id": "tkh",
-      "ar": "جامعات المعرفة الدولية (كوفنتري)",
-      "en": "The Knowledge Hub Universities (Coventry University)",
-      "type": "international"
-    },
-    {
-      "id": "gaf",
-      "ar": "جامعة هيرتفوردشاير - المؤسسة الأكاديمية العالمية",
-      "en": "University of Hertfordshire – Global Academic Foundation",
-      "type": "international"
-    },
-    {
-      "id": "ejust",
-      "ar": "الجامعة المصرية اليابانية للعلوم والتكنولوجيا",
-      "en": "Egypt-Japan University of Science and Technology (E-JUST)",
-      "type": "international"
-    },
-    {
-      "id": "aastmt",
-      "ar": "الأكاديمية العربية للعلوم والتكنولوجيا والنقل البحري",
-      "en": "Arab Academy for Science, Technology and Maritime Transport",
-      "type": "international"
-    },
-    {
-      "id": "aou",
-      "ar": "الجامعة العربية المفتوحة - فرع مصر",
-      "en": "Arab Open University – Egypt",
-      "type": "international"
-    },
-    {
-      "id": "nctu",
-      "ar": "جامعة القاهرة الجديدة التكنولوجية",
-      "en": "New Cairo Technological University",
-      "type": "technological"
-    },
-    {
-      "id": "bstu",
-      "ar": "جامعة بني سويف التكنولوجية",
-      "en": "Beni Suef Technological University",
-      "type": "technological"
-    },
-    {
-      "id": "deltatu",
-      "ar": "جامعة الدلتا التكنولوجية (قويسنا)",
-      "en": "Delta Technological University",
-      "type": "technological"
-    },
-    {
-      "id": "samanoudtu",
-      "ar": "جامعة سمنود التكنولوجية",
-      "en": "Samanoud Technological University",
-      "type": "technological"
-    },
-    {
-      "id": "thebestu",
-      "ar": "جامعة طيبة التكنولوجية (الأقصر)",
-      "en": "Thebes Technological University",
-      "type": "technological"
-    },
-    {
-      "id": "borgtu",
-      "ar": "جامعة برج العرب التكنولوجية",
-      "en": "Borg El Arab Technological University",
-      "type": "technological"
-    },
-    {
-      "id": "newassiuttu",
-      "ar": "جامعة أسيوط الجديدة التكنولوجية",
-      "en": "New Assiut Technological University",
-      "type": "technological"
-    },
-    {
-      "id": "o6tu",
-      "ar": "جامعة 6 أكتوبر التكنولوجية",
-      "en": "6th of October Technological University",
-      "type": "technological"
-    },
-    {
-      "id": "eastportsaidtu",
-      "ar": "جامعة شرق بورسعيد التكنولوجية",
-      "en": "East Port Said Technological University",
-      "type": "technological"
-    },
-    {
-      "id": "helwantu",
-      "ar": "جامعة حلوان التكنولوجية",
-      "en": "Helwan Technological University",
-      "type": "technological"
-    },
-    {
-      "id": "fayoumtu",
-      "ar": "جامعة الفيوم التكنولوجية",
-      "en": "Fayoum Technological University",
-      "type": "technological"
-    },
-    {
-      "id": "aitu",
-      "ar": "جامعة أسيوط التكنولوجية الدولية",
-      "en": "Assiut International Technological University",
-      "type": "technological"
-    },
-    {
-      "id": "saxony",
-      "ar": "جامعة ساكسوني مصر للعلوم التطبيقية والتكنولوجيا (خاصة)",
-      "en": "Saxony Egypt University for Applied Science and Technology",
-      "type": "technological"
-    },
-    {
-      "id": "elsewedytu",
-      "ar": "جامعة السويدي التكنولوجية (خاصة)",
-      "en": "Elsewedy University of Technology",
-      "type": "technological"
-    }
-  ],
-  "faculties": [
-    {
-      "id": "med",
-      "ar": "طب بشري",
-      "en": "Medicine"
-    },
-    {
-      "id": "dent",
-      "ar": "طب الأسنان",
-      "en": "Dentistry"
-    },
-    {
-      "id": "pharm",
-      "ar": "صيدلة",
-      "en": "Pharmacy"
-    },
-    {
-      "id": "nurs",
-      "ar": "تمريض",
-      "en": "Nursing"
-    },
-    {
-      "id": "pt",
-      "ar": "علاج طبيعي",
-      "en": "Physical therapy"
-    },
-    {
-      "id": "vet",
-      "ar": "طب بيطري",
-      "en": "Veterinary medicine"
-    },
-    {
-      "id": "applied_med",
-      "ar": "علوم صحية تطبيقية",
-      "en": "Applied health sciences technology"
-    },
-    {
-      "id": "eng",
-      "ar": "هندسة",
-      "en": "Engineering"
-    },
-    {
-      "id": "energy_eng",
-      "ar": "هندسة الطاقة",
-      "en": "Energy engineering"
-    },
-    {
-      "id": "cs",
-      "ar": "حاسبات ومعلومات / ذكاء اصطناعي",
-      "en": "Computers & information / Artificial intelligence"
-    },
-    {
+   },
+   {
+    "id": "g2",
+    "ar": "الصف الثاني الثانوي",
+    "en": "2nd secondary",
+    "tracks": [
+     {
       "id": "sci",
-      "ar": "علوم",
-      "en": "Science"
-    },
-    {
-      "id": "biotech",
-      "ar": "التكنولوجيا الحيوية",
-      "en": "Biotechnology"
-    },
-    {
-      "id": "agri",
-      "ar": "زراعة",
-      "en": "Agriculture"
-    },
-    {
-      "id": "com",
-      "ar": "تجارة",
-      "en": "Commerce"
-    },
-    {
-      "id": "bus",
-      "ar": "إدارة الأعمال",
-      "en": "Business administration"
-    },
-    {
-      "id": "econ",
-      "ar": "اقتصاد وعلوم سياسية",
-      "en": "Economics & political science"
-    },
-    {
-      "id": "law",
-      "ar": "حقوق",
-      "en": "Law"
-    },
-    {
+      "ar": "علمي (ثانوية عامة)",
+      "en": "Science (Thanaweya Amma)",
+      "subjects": [
+       {
+        "ar": "اللغة العربية",
+        "en": "Arabic",
+        "counted": true
+       },
+       {
+        "ar": "اللغة الأجنبية الأولى",
+        "en": "First foreign language",
+        "counted": true
+       },
+       {
+        "ar": "الرياضيات",
+        "en": "Mathematics",
+        "counted": true
+       },
+       {
+        "ar": "التاريخ",
+        "en": "History",
+        "counted": true
+       },
+       {
+        "ar": "الكيمياء",
+        "en": "Chemistry",
+        "counted": true
+       },
+       {
+        "ar": "الفيزياء",
+        "en": "Physics",
+        "counted": true
+       },
+       {
+        "ar": "التربية الدينية",
+        "en": "Religious education",
+        "counted": false
+       },
+       {
+        "ar": "التربية الوطنية",
+        "en": "Civic education",
+        "counted": false
+       },
+       {
+        "ar": "اللغة الأجنبية الثانية",
+        "en": "Second foreign language",
+        "counted": false
+       }
+      ]
+     },
+     {
+      "id": "lit",
+      "ar": "أدبي (ثانوية عامة)",
+      "en": "Literary (Thanaweya Amma)",
+      "subjects": [
+       {
+        "ar": "اللغة العربية",
+        "en": "Arabic",
+        "counted": true
+       },
+       {
+        "ar": "اللغة الأجنبية الأولى",
+        "en": "First foreign language",
+        "counted": true
+       },
+       {
+        "ar": "التاريخ",
+        "en": "History",
+        "counted": true
+       },
+       {
+        "ar": "الجغرافيا",
+        "en": "Geography",
+        "counted": true
+       },
+       {
+        "ar": "علم النفس والاجتماع",
+        "en": "Psychology & sociology",
+        "counted": true
+       },
+       {
+        "ar": "الرياضيات",
+        "en": "Mathematics",
+        "counted": true
+       },
+       {
+        "ar": "التربية الدينية",
+        "en": "Religious education",
+        "counted": false
+       },
+       {
+        "ar": "التربية الوطنية",
+        "en": "Civic education",
+        "counted": false
+       },
+       {
+        "ar": "اللغة الأجنبية الثانية",
+        "en": "Second foreign language",
+        "counted": false
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "g3",
+    "ar": "الصف الثالث الثانوي",
+    "en": "3rd secondary",
+    "tracks": [
+     {
+      "id": "sci",
+      "ar": "علمي علوم",
+      "en": "Science (biology)",
+      "subjects": [
+       {
+        "ar": "اللغة العربية",
+        "en": "Arabic",
+        "counted": true
+       },
+       {
+        "ar": "اللغة الأجنبية الأولى",
+        "en": "First foreign language",
+        "counted": true
+       },
+       {
+        "ar": "الأحياء",
+        "en": "Biology",
+        "counted": true
+       },
+       {
+        "ar": "الكيمياء",
+        "en": "Chemistry",
+        "counted": true
+       },
+       {
+        "ar": "الفيزياء",
+        "en": "Physics",
+        "counted": true
+       },
+       {
+        "ar": "التربية الدينية",
+        "en": "Religious education",
+        "counted": false
+       },
+       {
+        "ar": "التربية الوطنية",
+        "en": "Civic education",
+        "counted": false
+       },
+       {
+        "ar": "اللغة الأجنبية الثانية",
+        "en": "Second foreign language",
+        "counted": false
+       }
+      ]
+     },
+     {
+      "id": "math",
+      "ar": "علمي رياضة",
+      "en": "Science (mathematics)",
+      "subjects": [
+       {
+        "ar": "اللغة العربية",
+        "en": "Arabic",
+        "counted": true
+       },
+       {
+        "ar": "اللغة الأجنبية الأولى",
+        "en": "First foreign language",
+        "counted": true
+       },
+       {
+        "ar": "الرياضيات (بحتة وتطبيقية)",
+        "en": "Mathematics (pure & applied)",
+        "counted": true
+       },
+       {
+        "ar": "الفيزياء",
+        "en": "Physics",
+        "counted": true
+       },
+       {
+        "ar": "الكيمياء",
+        "en": "Chemistry",
+        "counted": true
+       },
+       {
+        "ar": "التربية الدينية",
+        "en": "Religious education",
+        "counted": false
+       },
+       {
+        "ar": "التربية الوطنية",
+        "en": "Civic education",
+        "counted": false
+       },
+       {
+        "ar": "اللغة الأجنبية الثانية",
+        "en": "Second foreign language",
+        "counted": false
+       }
+      ]
+     },
+     {
+      "id": "lit",
+      "ar": "أدبي",
+      "en": "Literary",
+      "subjects": [
+       {
+        "ar": "اللغة العربية",
+        "en": "Arabic",
+        "counted": true
+       },
+       {
+        "ar": "اللغة الأجنبية الأولى",
+        "en": "First foreign language",
+        "counted": true
+       },
+       {
+        "ar": "التاريخ",
+        "en": "History",
+        "counted": true
+       },
+       {
+        "ar": "الجغرافيا",
+        "en": "Geography",
+        "counted": true
+       },
+       {
+        "ar": "الإحصاء",
+        "en": "Statistics",
+        "counted": true
+       },
+       {
+        "ar": "التربية الدينية",
+        "en": "Religious education",
+        "counted": false
+       },
+       {
+        "ar": "التربية الوطنية",
+        "en": "Civic education",
+        "counted": false
+       },
+       {
+        "ar": "اللغة الأجنبية الثانية",
+        "en": "Second foreign language",
+        "counted": false
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "bac",
+    "ar": "البكالوريا المصرية",
+    "en": "Egyptian Baccalaureate",
+    "note_ar": "الصف الثاني: 3 مواد مشتركة + مادة تخصصية واحدة يختارها الطالب (400 درجة)؛ الصف الثالث: مادتان تخصصيتان (200 درجة)؛ المجموع 600 درجة. أول تطبيق للصف الثالث بكالوريا في 2027/2028.",
+    "tracks": [
+     {
+      "id": "med",
+      "ar": "الطب وعلوم الحياة",
+      "en": "Medicine & life sciences",
+      "subjects": [
+       {
+        "ar": "اللغة العربية",
+        "en": "Arabic",
+        "counted": true
+       },
+       {
+        "ar": "اللغة الأجنبية الأولى",
+        "en": "First foreign language",
+        "counted": true
+       },
+       {
+        "ar": "التاريخ المصري",
+        "en": "Egyptian history",
+        "counted": true
+       },
+       {
+        "ar": "الرياضيات أو الفيزياء (الصف الثاني - اختيار واحدة)",
+        "en": "Mathematics or physics (2nd sec, choose one)",
+        "counted": true
+       },
+       {
+        "ar": "الأحياء مستوى متقدم (الصف الثالث)",
+        "en": "Advanced biology (3rd sec)",
+        "counted": true
+       },
+       {
+        "ar": "الكيمياء مستوى متقدم (الصف الثالث)",
+        "en": "Advanced chemistry (3rd sec)",
+        "counted": true
+       },
+       {
+        "ar": "التربية الدينية",
+        "en": "Religious education",
+        "counted": false
+       },
+       {
+        "ar": "الثقافة المالية",
+        "en": "Financial literacy",
+        "counted": false
+       },
+       {
+        "ar": "التربية الرياضية (نشاط)",
+        "en": "Physical education (activity)",
+        "counted": false
+       }
+      ]
+     },
+     {
+      "id": "eng",
+      "ar": "الهندسة وعلوم الحاسب",
+      "en": "Engineering & computer science",
+      "subjects": [
+       {
+        "ar": "اللغة العربية",
+        "en": "Arabic",
+        "counted": true
+       },
+       {
+        "ar": "اللغة الأجنبية الأولى",
+        "en": "First foreign language",
+        "counted": true
+       },
+       {
+        "ar": "التاريخ المصري",
+        "en": "Egyptian history",
+        "counted": true
+       },
+       {
+        "ar": "الكيمياء أو البرمجة والذكاء الاصطناعي (الصف الثاني - اختيار واحدة)",
+        "en": "Chemistry or programming & AI (2nd sec, choose one)",
+        "counted": true
+       },
+       {
+        "ar": "الرياضيات مستوى متقدم (الصف الثالث)",
+        "en": "Advanced mathematics (3rd sec)",
+        "counted": true
+       },
+       {
+        "ar": "الفيزياء مستوى متقدم (الصف الثالث)",
+        "en": "Advanced physics (3rd sec)",
+        "counted": true
+       },
+       {
+        "ar": "التربية الدينية",
+        "en": "Religious education",
+        "counted": false
+       },
+       {
+        "ar": "الثقافة المالية",
+        "en": "Financial literacy",
+        "counted": false
+       },
+       {
+        "ar": "التربية الرياضية (نشاط)",
+        "en": "Physical education (activity)",
+        "counted": false
+       }
+      ]
+     },
+     {
+      "id": "biz",
+      "ar": "الأعمال",
+      "en": "Business",
+      "subjects": [
+       {
+        "ar": "اللغة العربية",
+        "en": "Arabic",
+        "counted": true
+       },
+       {
+        "ar": "اللغة الأجنبية الأولى",
+        "en": "First foreign language",
+        "counted": true
+       },
+       {
+        "ar": "التاريخ المصري",
+        "en": "Egyptian history",
+        "counted": true
+       },
+       {
+        "ar": "المحاسبة أو إدارة الأعمال (الصف الثاني - اختيار واحدة)",
+        "en": "Accounting or business administration (2nd sec, choose one)",
+        "counted": true
+       },
+       {
+        "ar": "الاقتصاد مستوى متقدم (الصف الثالث)",
+        "en": "Advanced economics (3rd sec)",
+        "counted": true
+       },
+       {
+        "ar": "الرياضيات (الصف الثالث)",
+        "en": "Mathematics (3rd sec)",
+        "counted": true
+       },
+       {
+        "ar": "التربية الدينية",
+        "en": "Religious education",
+        "counted": false
+       },
+       {
+        "ar": "الثقافة المالية",
+        "en": "Financial literacy",
+        "counted": false
+       },
+       {
+        "ar": "التربية الرياضية (نشاط)",
+        "en": "Physical education (activity)",
+        "counted": false
+       }
+      ]
+     },
+     {
       "id": "arts",
-      "ar": "آداب",
-      "en": "Arts"
-    },
-    {
-      "id": "alsun",
-      "ar": "ألسن",
-      "en": "Al-Alsun (languages)"
-    },
-    {
-      "id": "lang",
-      "ar": "لغات وترجمة",
-      "en": "Languages & translation"
-    },
-    {
-      "id": "edu",
-      "ar": "تربية",
-      "en": "Education"
-    },
-    {
-      "id": "spec_edu",
-      "ar": "تربية نوعية",
-      "en": "Specific education"
-    },
-    {
-      "id": "kg",
-      "ar": "تربية للطفولة المبكرة (رياض أطفال)",
-      "en": "Early childhood education (kindergarten)"
-    },
-    {
-      "id": "phys_ed",
-      "ar": "تربية رياضية / علوم الرياضة",
-      "en": "Physical education / sports science"
-    },
-    {
-      "id": "mass",
-      "ar": "إعلام",
-      "en": "Mass communication"
-    },
-    {
-      "id": "fine",
-      "ar": "فنون جميلة",
-      "en": "Fine arts"
-    },
-    {
-      "id": "applied_arts",
-      "ar": "فنون تطبيقية",
-      "en": "Applied arts"
-    },
-    {
-      "id": "music_ed",
-      "ar": "تربية موسيقية",
-      "en": "Music education"
-    },
-    {
-      "id": "art_ed",
-      "ar": "تربية فنية",
-      "en": "Art education"
-    },
-    {
-      "id": "tour",
-      "ar": "سياحة وفنادق",
-      "en": "Tourism & hotels"
-    },
-    {
-      "id": "archaeo",
-      "ar": "آثار",
-      "en": "Archaeology"
-    },
-    {
-      "id": "dar",
-      "ar": "دار العلوم",
-      "en": "Dar Al-Ulum"
-    },
-    {
-      "id": "social",
-      "ar": "خدمة اجتماعية",
-      "en": "Social work"
-    },
-    {
-      "id": "home_econ",
-      "ar": "اقتصاد منزلي",
-      "en": "Home economics"
-    },
-    {
-      "id": "urban",
-      "ar": "التخطيط الإقليمي والعمراني",
-      "en": "Regional & urban planning"
-    },
-    {
-      "id": "african",
-      "ar": "الدراسات الأفريقية العليا",
-      "en": "African studies"
-    },
-    {
-      "id": "tech_ind",
-      "ar": "التكنولوجيا والتعليم / التعليم الصناعي",
-      "en": "Technology & education (industrial education)"
-    },
-    {
-      "id": "archi",
-      "ar": "فنون وتصميم / عمارة",
-      "en": "Architecture & design"
-    },
-    {
-      "id": "usul",
-      "ar": "أصول الدين (أزهر)",
-      "en": "Usul Al-Din (Azhar)"
-    },
-    {
-      "id": "sharia_law",
-      "ar": "الشريعة والقانون (أزهر)",
-      "en": "Sharia & law (Azhar)"
-    },
-    {
-      "id": "islamic",
-      "ar": "الدراسات الإسلامية والعربية (أزهر)",
-      "en": "Islamic & Arabic studies (Azhar)"
-    },
-    {
-      "id": "arabic_lang",
-      "ar": "اللغة العربية (أزهر)",
-      "en": "Arabic language (Azhar)"
-    },
-    {
-      "id": "dawa",
-      "ar": "الدعوة الإسلامية (أزهر)",
-      "en": "Islamic da'wa (Azhar)"
-    },
-    {
-      "id": "quran",
-      "ar": "القرآن الكريم (أزهر)",
-      "en": "Holy Quran (Azhar)"
-    },
-    {
-      "id": "tech",
-      "ar": "كليات/برامج تكنولوجية (جامعات تكنولوجية)",
-      "en": "Technological programs (technological universities)"
-    },
-    {
-      "id": "other",
-      "ar": "كلية أخرى",
-      "en": "Other faculty"
-    }
+      "ar": "الآداب والفنون",
+      "en": "Arts & humanities",
+      "subjects": [
+       {
+        "ar": "اللغة العربية",
+        "en": "Arabic",
+        "counted": true
+       },
+       {
+        "ar": "اللغة الأجنبية الأولى",
+        "en": "First foreign language",
+        "counted": true
+       },
+       {
+        "ar": "التاريخ المصري",
+        "en": "Egyptian history",
+        "counted": true
+       },
+       {
+        "ar": "علم النفس أو اللغة الأجنبية الثانية (الصف الثاني - اختيار واحدة)",
+        "en": "Psychology or second foreign language (2nd sec, choose one)",
+        "counted": true
+       },
+       {
+        "ar": "الجغرافيا مستوى متقدم (الصف الثالث)",
+        "en": "Advanced geography (3rd sec)",
+        "counted": true
+       },
+       {
+        "ar": "الإحصاء (الصف الثالث)",
+        "en": "Statistics (3rd sec)",
+        "counted": true
+       },
+       {
+        "ar": "التربية الدينية",
+        "en": "Religious education",
+        "counted": false
+       },
+       {
+        "ar": "الثقافة المالية",
+        "en": "Financial literacy",
+        "counted": false
+       },
+       {
+        "ar": "التربية الرياضية (نشاط)",
+        "en": "Physical education (activity)",
+        "counted": false
+       }
+      ]
+     }
+    ]
+   }
   ]
+ },
+ "universities": [
+  {
+   "id": "cairo",
+   "ar": "جامعة القاهرة",
+   "en": "Cairo University",
+   "type": "public",
+   "gov": "giza"
+  },
+  {
+   "id": "alex",
+   "ar": "جامعة الإسكندرية",
+   "en": "Alexandria University",
+   "type": "public",
+   "gov": "alex"
+  },
+  {
+   "id": "ainshams",
+   "ar": "جامعة عين شمس",
+   "en": "Ain Shams University",
+   "type": "public",
+   "gov": "cairo"
+  },
+  {
+   "id": "assiut",
+   "ar": "جامعة أسيوط",
+   "en": "Assiut University",
+   "type": "public",
+   "gov": "assiut"
+  },
+  {
+   "id": "tanta",
+   "ar": "جامعة طنطا",
+   "en": "Tanta University",
+   "type": "public",
+   "gov": "gharbia"
+  },
+  {
+   "id": "mansoura",
+   "ar": "جامعة المنصورة",
+   "en": "Mansoura University",
+   "type": "public",
+   "gov": "dakahlia"
+  },
+  {
+   "id": "zagazig",
+   "ar": "جامعة الزقازيق",
+   "en": "Zagazig University",
+   "type": "public",
+   "gov": "sharqia"
+  },
+  {
+   "id": "capital",
+   "ar": "جامعة العاصمة (حلوان سابقاً)",
+   "en": "Capital University (formerly Helwan University)",
+   "type": "public",
+   "gov": "cairo"
+  },
+  {
+   "id": "minia",
+   "ar": "جامعة المنيا",
+   "en": "Minia University",
+   "type": "public",
+   "gov": "minia"
+  },
+  {
+   "id": "menoufia",
+   "ar": "جامعة المنوفية",
+   "en": "Menoufia University",
+   "type": "public",
+   "gov": "menoufia"
+  },
+  {
+   "id": "suezcanal",
+   "ar": "جامعة قناة السويس",
+   "en": "Suez Canal University",
+   "type": "public",
+   "gov": "ismailia"
+  },
+  {
+   "id": "qena",
+   "ar": "جامعة قنا (جنوب الوادي سابقاً)",
+   "en": "Qena University (formerly South Valley University)",
+   "type": "public",
+   "gov": "qena"
+  },
+  {
+   "id": "benisuef",
+   "ar": "جامعة بني سويف",
+   "en": "Beni-Suef University",
+   "type": "public",
+   "gov": "benisuef"
+  },
+  {
+   "id": "fayoum",
+   "ar": "جامعة الفيوم",
+   "en": "Fayoum University",
+   "type": "public",
+   "gov": "fayoum"
+  },
+  {
+   "id": "benha",
+   "ar": "جامعة بنها",
+   "en": "Benha University",
+   "type": "public",
+   "gov": "qalyubia"
+  },
+  {
+   "id": "kafrelsheikh",
+   "ar": "جامعة كفر الشيخ",
+   "en": "Kafrelsheikh University",
+   "type": "public",
+   "gov": "kafrelsheikh"
+  },
+  {
+   "id": "sohag",
+   "ar": "جامعة سوهاج",
+   "en": "Sohag University",
+   "type": "public",
+   "gov": "sohag"
+  },
+  {
+   "id": "portsaid",
+   "ar": "جامعة بورسعيد",
+   "en": "Port Said University",
+   "type": "public",
+   "gov": "portsaid"
+  },
+  {
+   "id": "damanhour",
+   "ar": "جامعة دمنهور",
+   "en": "Damanhour University",
+   "type": "public",
+   "gov": "beheira"
+  },
+  {
+   "id": "aswan",
+   "ar": "جامعة أسوان",
+   "en": "Aswan University",
+   "type": "public",
+   "gov": "aswan"
+  },
+  {
+   "id": "damietta",
+   "ar": "جامعة دمياط",
+   "en": "Damietta University",
+   "type": "public",
+   "gov": "damietta"
+  },
+  {
+   "id": "sadat",
+   "ar": "جامعة مدينة السادات",
+   "en": "University of Sadat City",
+   "type": "public",
+   "gov": "menoufia"
+  },
+  {
+   "id": "suez",
+   "ar": "جامعة السويس",
+   "en": "Suez University",
+   "type": "public",
+   "gov": "suez"
+  },
+  {
+   "id": "arish",
+   "ar": "جامعة العريش",
+   "en": "Arish University",
+   "type": "public",
+   "gov": "northsinai"
+  },
+  {
+   "id": "newvalley",
+   "ar": "جامعة الوادي الجديد",
+   "en": "New Valley University",
+   "type": "public",
+   "gov": "newvalley"
+  },
+  {
+   "id": "matrouh",
+   "ar": "جامعة مطروح",
+   "en": "Matrouh University",
+   "type": "public",
+   "gov": "matrouh"
+  },
+  {
+   "id": "luxor",
+   "ar": "جامعة الأقصر",
+   "en": "Luxor University",
+   "type": "public",
+   "gov": "luxor"
+  },
+  {
+   "id": "hurghada",
+   "ar": "جامعة الغردقة",
+   "en": "Hurghada University",
+   "type": "public",
+   "gov": "redsea"
+  },
+  {
+   "id": "azhar",
+   "ar": "جامعة الأزهر",
+   "en": "Al-Azhar University",
+   "type": "azhar",
+   "gov": "cairo"
+  },
+  {
+   "id": "galala",
+   "ar": "جامعة الجلالة",
+   "en": "Galala University",
+   "type": "national",
+   "gov": "suez"
+  },
+  {
+   "id": "ksiu",
+   "ar": "جامعة الملك سلمان الدولية",
+   "en": "King Salman International University",
+   "type": "national",
+   "gov": "southsinai"
+  },
+  {
+   "id": "alamein",
+   "ar": "جامعة العلمين الدولية",
+   "en": "Alamein International University",
+   "type": "national",
+   "gov": "matrouh"
+  },
+  {
+   "id": "nmu",
+   "ar": "جامعة المنصورة الجديدة",
+   "en": "New Mansoura University",
+   "type": "national",
+   "gov": "dakahlia"
+  },
+  {
+   "id": "eui",
+   "ar": "جامعة مصر للمعلوماتية",
+   "en": "Egypt University of Informatics",
+   "type": "national",
+   "gov": "cairo"
+  },
+  {
+   "id": "nile",
+   "ar": "جامعة النيل الأهلية",
+   "en": "Nile University",
+   "type": "national",
+   "gov": "giza"
+  },
+  {
+   "id": "ufe",
+   "ar": "الجامعة الفرنسية في مصر",
+   "en": "Université Française d'Égypte",
+   "type": "national",
+   "gov": "cairo"
+  },
+  {
+   "id": "eelu",
+   "ar": "الجامعة المصرية للتعلم الإلكتروني الأهلية",
+   "en": "Egyptian E-Learning University",
+   "type": "national",
+   "gov": "giza"
+  },
+  {
+   "id": "cairo_nat",
+   "ar": "جامعة القاهرة الأهلية",
+   "en": "Cairo National University",
+   "type": "national",
+   "gov": "giza"
+  },
+  {
+   "id": "ainshams_nat",
+   "ar": "جامعة عين شمس الأهلية",
+   "en": "Ain Shams National University",
+   "type": "national",
+   "gov": "cairo"
+  },
+  {
+   "id": "alex_nat",
+   "ar": "جامعة الإسكندرية الأهلية",
+   "en": "Alexandria National University",
+   "type": "national",
+   "gov": "alex"
+  },
+  {
+   "id": "capital_nat",
+   "ar": "جامعة العاصمة الأهلية (حلوان الأهلية)",
+   "en": "Capital National University (Helwan National)",
+   "type": "national",
+   "gov": "cairo"
+  },
+  {
+   "id": "mansoura_nat",
+   "ar": "جامعة المنصورة الأهلية",
+   "en": "Mansoura National University",
+   "type": "national",
+   "gov": "dakahlia"
+  },
+  {
+   "id": "zagazig_nat",
+   "ar": "جامعة الزقازيق الأهلية",
+   "en": "Zagazig National University",
+   "type": "national",
+   "gov": "sharqia"
+  },
+  {
+   "id": "benha_nat",
+   "ar": "جامعة بنها الأهلية",
+   "en": "Benha National University",
+   "type": "national",
+   "gov": "qalyubia"
+  },
+  {
+   "id": "menoufia_nat",
+   "ar": "جامعة المنوفية الأهلية",
+   "en": "Menoufia National University",
+   "type": "national",
+   "gov": "menoufia"
+  },
+  {
+   "id": "benisuef_nat",
+   "ar": "جامعة بني سويف الأهلية",
+   "en": "Beni-Suef National University",
+   "type": "national",
+   "gov": "benisuef"
+  },
+  {
+   "id": "assiut_nat",
+   "ar": "جامعة أسيوط الأهلية",
+   "en": "Assiut National University",
+   "type": "national",
+   "gov": "assiut"
+  },
+  {
+   "id": "minia_nat",
+   "ar": "جامعة المنيا الأهلية",
+   "en": "Minia National University",
+   "type": "national",
+   "gov": "minia"
+  },
+  {
+   "id": "qena_nat",
+   "ar": "جامعة قنا الأهلية (جنوب الوادي الأهلية)",
+   "en": "Qena National University (South Valley National)",
+   "type": "national",
+   "gov": "qena"
+  },
+  {
+   "id": "sohag_nat",
+   "ar": "جامعة سوهاج الأهلية",
+   "en": "Sohag National University",
+   "type": "national",
+   "gov": "sohag"
+  },
+  {
+   "id": "kafrelsheikh_nat",
+   "ar": "جامعة كفر الشيخ الأهلية",
+   "en": "Kafrelsheikh National University",
+   "type": "national",
+   "gov": "kafrelsheikh"
+  },
+  {
+   "id": "eastportsaid_nat",
+   "ar": "جامعة شرق بورسعيد الأهلية",
+   "en": "East Port Said National University",
+   "type": "national",
+   "gov": "portsaid"
+  },
+  {
+   "id": "newismailia_nat",
+   "ar": "جامعة الإسماعيلية الجديدة الأهلية",
+   "en": "New Ismailia National University",
+   "type": "national",
+   "gov": "ismailia"
+  },
+  {
+   "id": "suez_nat",
+   "ar": "جامعة السويس الأهلية",
+   "en": "Suez National University",
+   "type": "national",
+   "gov": "suez"
+  },
+  {
+   "id": "damanhour_nat",
+   "ar": "جامعة دمنهور الأهلية",
+   "en": "Damanhour National University",
+   "type": "national",
+   "gov": "beheira"
+  },
+  {
+   "id": "newvalley_nat",
+   "ar": "جامعة الوادي الجديد الأهلية",
+   "en": "New Valley National University",
+   "type": "national",
+   "gov": "newvalley"
+  },
+  {
+   "id": "fayoum_nat",
+   "ar": "جامعة الفيوم الأهلية",
+   "en": "Fayoum National University",
+   "type": "national",
+   "gov": "fayoum"
+  },
+  {
+   "id": "tanta_nat",
+   "ar": "جامعة طنطا الأهلية",
+   "en": "Tanta National University",
+   "type": "national",
+   "gov": "gharbia"
+  },
+  {
+   "id": "damietta_nat",
+   "ar": "جامعة دمياط الأهلية",
+   "en": "Damietta National University",
+   "type": "national",
+   "gov": "damietta"
+  },
+  {
+   "id": "luxor_nat",
+   "ar": "جامعة الأقصر الأهلية",
+   "en": "Luxor National University",
+   "type": "national",
+   "gov": "luxor"
+  },
+  {
+   "id": "sadat_nat",
+   "ar": "جامعة مدينة السادات الأهلية",
+   "en": "Sadat City National University",
+   "type": "national",
+   "gov": "menoufia"
+  },
+  {
+   "id": "o6u",
+   "ar": "جامعة 6 أكتوبر",
+   "en": "October 6 University",
+   "type": "private",
+   "gov": "giza"
+  },
+  {
+   "id": "msa",
+   "ar": "جامعة أكتوبر للعلوم الحديثة والآداب",
+   "en": "October University for Modern Sciences and Arts (MSA)",
+   "type": "private",
+   "gov": "giza"
+  },
+  {
+   "id": "must",
+   "ar": "جامعة مصر للعلوم والتكنولوجيا",
+   "en": "Misr University for Science and Technology",
+   "type": "private",
+   "gov": "giza"
+  },
+  {
+   "id": "miu",
+   "ar": "جامعة مصر الدولية",
+   "en": "Misr International University",
+   "type": "private",
+   "gov": "cairo"
+  },
+  {
+   "id": "fue",
+   "ar": "جامعة المستقبل في مصر",
+   "en": "Future University in Egypt",
+   "type": "private",
+   "gov": "cairo"
+  },
+  {
+   "id": "acu",
+   "ar": "جامعة الأهرام الكندية",
+   "en": "Ahram Canadian University",
+   "type": "private",
+   "gov": "giza"
+  },
+  {
+   "id": "sinai",
+   "ar": "جامعة سيناء",
+   "en": "Sinai University",
+   "type": "private",
+   "gov": "northsinai"
+  },
+  {
+   "id": "pharos",
+   "ar": "جامعة فاروس بالإسكندرية",
+   "en": "Pharos University in Alexandria",
+   "type": "private",
+   "gov": "alex"
+  },
+  {
+   "id": "heliopolis",
+   "ar": "جامعة هليوبوليس للتنمية المستدامة",
+   "en": "Heliopolis University",
+   "type": "private",
+   "gov": "cairo"
+  },
+  {
+   "id": "ngu",
+   "ar": "جامعة الجيزة الجديدة",
+   "en": "New Giza University",
+   "type": "private",
+   "gov": "giza"
+  },
+  {
+   "id": "buc",
+   "ar": "جامعة بدر بالقاهرة",
+   "en": "Badr University in Cairo",
+   "type": "private",
+   "gov": "cairo"
+  },
+  {
+   "id": "bua",
+   "ar": "جامعة بدر بأسيوط",
+   "en": "Badr University in Assiut",
+   "type": "private",
+   "gov": "assiut"
+  },
+  {
+   "id": "horus",
+   "ar": "جامعة حورس",
+   "en": "Horus University",
+   "type": "private",
+   "gov": "damietta"
+  },
+  {
+   "id": "merit",
+   "ar": "جامعة ميريت",
+   "en": "Merit University",
+   "type": "private",
+   "gov": "sohag"
+  },
+  {
+   "id": "sphinx",
+   "ar": "جامعة سفنكس",
+   "en": "Sphinx University",
+   "type": "private",
+   "gov": "assiut"
+  },
+  {
+   "id": "eru",
+   "ar": "الجامعة المصرية الروسية",
+   "en": "Egyptian Russian University",
+   "type": "private",
+   "gov": "cairo"
+  },
+  {
+   "id": "delta",
+   "ar": "جامعة الدلتا للعلوم والتكنولوجيا",
+   "en": "Delta University for Science and Technology",
+   "type": "private",
+   "gov": "dakahlia"
+  },
+  {
+   "id": "eslsca",
+   "ar": "جامعة إسلسكا مصر",
+   "en": "ESLSCA University Egypt",
+   "type": "private",
+   "gov": "giza"
+  },
+  {
+   "id": "mti",
+   "ar": "الجامعة الحديثة للتكنولوجيا والمعلومات",
+   "en": "Modern University for Technology and Information (MTI)",
+   "type": "private",
+   "gov": "cairo"
+  },
+  {
+   "id": "nahda",
+   "ar": "جامعة النهضة",
+   "en": "Nahda University",
+   "type": "private",
+   "gov": "benisuef"
+  },
+  {
+   "id": "deraya",
+   "ar": "جامعة دراية",
+   "en": "Deraya University",
+   "type": "private",
+   "gov": "minia"
+  },
+  {
+   "id": "ecu",
+   "ar": "الجامعة المصرية الصينية",
+   "en": "Egyptian Chinese University",
+   "type": "private",
+   "gov": "cairo"
+  },
+  {
+   "id": "riyada",
+   "ar": "جامعة الريادة للعلوم والتكنولوجيا",
+   "en": "Al-Ryada University for Science and Technology",
+   "type": "private",
+   "gov": "menoufia"
+  },
+  {
+   "id": "lotus",
+   "ar": "جامعة اللوتس",
+   "en": "Lotus University",
+   "type": "private",
+   "gov": "minia"
+  },
+  {
+   "id": "salam",
+   "ar": "جامعة السلام",
+   "en": "Al-Salam University",
+   "type": "private",
+   "gov": "gharbia"
+  },
+  {
+   "id": "badya",
+   "ar": "جامعة باديا",
+   "en": "Badya University",
+   "type": "private",
+   "gov": "giza"
+  },
+  {
+   "id": "rashid",
+   "ar": "جامعة رشيد",
+   "en": "Rashid University",
+   "type": "private",
+   "gov": "beheira"
+  },
+  {
+   "id": "innovation",
+   "ar": "جامعة الابتكار",
+   "en": "Innovation University",
+   "type": "private",
+   "gov": "cairo"
+  },
+  {
+   "id": "obour",
+   "ar": "جامعة العبور للعلوم والتكنولوجيا",
+   "en": "El Obour University for Science and Technology",
+   "type": "private",
+   "gov": "qalyubia"
+  },
+  {
+   "id": "memphis",
+   "ar": "جامعة ممفيس",
+   "en": "Memphis University",
+   "type": "private",
+   "gov": "giza"
+  },
+  {
+   "id": "eastcapital",
+   "ar": "جامعة شرق العاصمة",
+   "en": "East Capital University",
+   "type": "private",
+   "gov": "cairo"
+  },
+  {
+   "id": "masrgedida",
+   "ar": "جامعة مصر الجديدة",
+   "en": "Masr El Gedida University",
+   "type": "private",
+   "gov": "cairo"
+  },
+  {
+   "id": "hayah",
+   "ar": "جامعة الحياة",
+   "en": "Al Hayah University in Cairo",
+   "type": "private",
+   "gov": "cairo"
+  },
+  {
+   "id": "auc",
+   "ar": "الجامعة الأمريكية بالقاهرة",
+   "en": "The American University in Cairo",
+   "type": "international",
+   "gov": "cairo"
+  },
+  {
+   "id": "guc",
+   "ar": "الجامعة الألمانية بالقاهرة",
+   "en": "German University in Cairo",
+   "type": "international",
+   "gov": "cairo"
+  },
+  {
+   "id": "bue",
+   "ar": "الجامعة البريطانية في مصر",
+   "en": "The British University in Egypt",
+   "type": "international",
+   "gov": "cairo"
+  },
+  {
+   "id": "giu",
+   "ar": "الجامعة الألمانية الدولية",
+   "en": "German International University",
+   "type": "international",
+   "gov": "cairo"
+  },
+  {
+   "id": "uofcanada",
+   "ar": "جامعات كندا في مصر",
+   "en": "Universities of Canada in Egypt",
+   "type": "international",
+   "gov": "cairo"
+  },
+  {
+   "id": "tkh",
+   "ar": "جامعات المعرفة الدولية (كوفنتري)",
+   "en": "The Knowledge Hub Universities (Coventry University)",
+   "type": "international",
+   "gov": "cairo"
+  },
+  {
+   "id": "gaf",
+   "ar": "جامعة هيرتفوردشاير - المؤسسة الأكاديمية العالمية",
+   "en": "University of Hertfordshire – Global Academic Foundation",
+   "type": "international",
+   "gov": "cairo"
+  },
+  {
+   "id": "ejust",
+   "ar": "الجامعة المصرية اليابانية للعلوم والتكنولوجيا",
+   "en": "Egypt-Japan University of Science and Technology (E-JUST)",
+   "type": "international",
+   "gov": "alex"
+  },
+  {
+   "id": "aastmt",
+   "ar": "الأكاديمية العربية للعلوم والتكنولوجيا والنقل البحري",
+   "en": "Arab Academy for Science, Technology and Maritime Transport",
+   "type": "international",
+   "gov": "alex"
+  },
+  {
+   "id": "aou",
+   "ar": "الجامعة العربية المفتوحة - فرع مصر",
+   "en": "Arab Open University – Egypt",
+   "type": "international",
+   "gov": "cairo"
+  },
+  {
+   "id": "nctu",
+   "ar": "جامعة القاهرة الجديدة التكنولوجية",
+   "en": "New Cairo Technological University",
+   "type": "technological",
+   "gov": "cairo"
+  },
+  {
+   "id": "bstu",
+   "ar": "جامعة بني سويف التكنولوجية",
+   "en": "Beni Suef Technological University",
+   "type": "technological",
+   "gov": "benisuef"
+  },
+  {
+   "id": "deltatu",
+   "ar": "جامعة الدلتا التكنولوجية (قويسنا)",
+   "en": "Delta Technological University",
+   "type": "technological",
+   "gov": "menoufia"
+  },
+  {
+   "id": "samanoudtu",
+   "ar": "جامعة سمنود التكنولوجية",
+   "en": "Samanoud Technological University",
+   "type": "technological",
+   "gov": "gharbia"
+  },
+  {
+   "id": "thebestu",
+   "ar": "جامعة طيبة التكنولوجية (الأقصر)",
+   "en": "Thebes Technological University",
+   "type": "technological",
+   "gov": "luxor"
+  },
+  {
+   "id": "borgtu",
+   "ar": "جامعة برج العرب التكنولوجية",
+   "en": "Borg El Arab Technological University",
+   "type": "technological",
+   "gov": "alex"
+  },
+  {
+   "id": "newassiuttu",
+   "ar": "جامعة أسيوط الجديدة التكنولوجية",
+   "en": "New Assiut Technological University",
+   "type": "technological",
+   "gov": "assiut"
+  },
+  {
+   "id": "o6tu",
+   "ar": "جامعة 6 أكتوبر التكنولوجية",
+   "en": "6th of October Technological University",
+   "type": "technological",
+   "gov": "giza"
+  },
+  {
+   "id": "eastportsaidtu",
+   "ar": "جامعة شرق بورسعيد التكنولوجية",
+   "en": "East Port Said Technological University",
+   "type": "technological",
+   "gov": "portsaid"
+  },
+  {
+   "id": "helwantu",
+   "ar": "جامعة حلوان التكنولوجية",
+   "en": "Helwan Technological University",
+   "type": "technological",
+   "gov": "cairo"
+  },
+  {
+   "id": "fayoumtu",
+   "ar": "جامعة الفيوم التكنولوجية",
+   "en": "Fayoum Technological University",
+   "type": "technological",
+   "gov": "fayoum"
+  },
+  {
+   "id": "aitu",
+   "ar": "جامعة أسيوط التكنولوجية الدولية",
+   "en": "Assiut International Technological University",
+   "type": "technological",
+   "gov": "assiut"
+  },
+  {
+   "id": "saxony",
+   "ar": "جامعة ساكسوني مصر للعلوم التطبيقية والتكنولوجيا (خاصة)",
+   "en": "Saxony Egypt University for Applied Science and Technology",
+   "type": "technological",
+   "gov": "cairo"
+  },
+  {
+   "id": "elsewedytu",
+   "ar": "جامعة السويدي التكنولوجية (خاصة)",
+   "en": "Elsewedy University of Technology",
+   "type": "technological",
+   "gov": "cairo"
+  }
+ ],
+ "faculties": [
+  {
+   "id": "med",
+   "ar": "طب بشري",
+   "en": "Medicine"
+  },
+  {
+   "id": "dent",
+   "ar": "طب الأسنان",
+   "en": "Dentistry"
+  },
+  {
+   "id": "pharm",
+   "ar": "صيدلة",
+   "en": "Pharmacy"
+  },
+  {
+   "id": "nurs",
+   "ar": "تمريض",
+   "en": "Nursing"
+  },
+  {
+   "id": "pt",
+   "ar": "علاج طبيعي",
+   "en": "Physical therapy"
+  },
+  {
+   "id": "vet",
+   "ar": "طب بيطري",
+   "en": "Veterinary medicine"
+  },
+  {
+   "id": "applied_med",
+   "ar": "علوم صحية تطبيقية",
+   "en": "Applied health sciences technology"
+  },
+  {
+   "id": "eng",
+   "ar": "هندسة",
+   "en": "Engineering"
+  },
+  {
+   "id": "energy_eng",
+   "ar": "هندسة الطاقة",
+   "en": "Energy engineering"
+  },
+  {
+   "id": "cs",
+   "ar": "حاسبات ومعلومات / ذكاء اصطناعي",
+   "en": "Computers & information / Artificial intelligence"
+  },
+  {
+   "id": "sci",
+   "ar": "علوم",
+   "en": "Science"
+  },
+  {
+   "id": "biotech",
+   "ar": "التكنولوجيا الحيوية",
+   "en": "Biotechnology"
+  },
+  {
+   "id": "agri",
+   "ar": "زراعة",
+   "en": "Agriculture"
+  },
+  {
+   "id": "com",
+   "ar": "تجارة",
+   "en": "Commerce"
+  },
+  {
+   "id": "bus",
+   "ar": "إدارة الأعمال",
+   "en": "Business administration"
+  },
+  {
+   "id": "econ",
+   "ar": "اقتصاد وعلوم سياسية",
+   "en": "Economics & political science"
+  },
+  {
+   "id": "law",
+   "ar": "حقوق",
+   "en": "Law"
+  },
+  {
+   "id": "arts",
+   "ar": "آداب",
+   "en": "Arts"
+  },
+  {
+   "id": "alsun",
+   "ar": "ألسن",
+   "en": "Al-Alsun (languages)"
+  },
+  {
+   "id": "lang",
+   "ar": "لغات وترجمة",
+   "en": "Languages & translation"
+  },
+  {
+   "id": "edu",
+   "ar": "تربية",
+   "en": "Education"
+  },
+  {
+   "id": "spec_edu",
+   "ar": "تربية نوعية",
+   "en": "Specific education"
+  },
+  {
+   "id": "kg",
+   "ar": "تربية للطفولة المبكرة (رياض أطفال)",
+   "en": "Early childhood education (kindergarten)"
+  },
+  {
+   "id": "phys_ed",
+   "ar": "تربية رياضية / علوم الرياضة",
+   "en": "Physical education / sports science"
+  },
+  {
+   "id": "mass",
+   "ar": "إعلام",
+   "en": "Mass communication"
+  },
+  {
+   "id": "fine",
+   "ar": "فنون جميلة",
+   "en": "Fine arts"
+  },
+  {
+   "id": "applied_arts",
+   "ar": "فنون تطبيقية",
+   "en": "Applied arts"
+  },
+  {
+   "id": "music_ed",
+   "ar": "تربية موسيقية",
+   "en": "Music education"
+  },
+  {
+   "id": "art_ed",
+   "ar": "تربية فنية",
+   "en": "Art education"
+  },
+  {
+   "id": "tour",
+   "ar": "سياحة وفنادق",
+   "en": "Tourism & hotels"
+  },
+  {
+   "id": "archaeo",
+   "ar": "آثار",
+   "en": "Archaeology"
+  },
+  {
+   "id": "dar",
+   "ar": "دار العلوم",
+   "en": "Dar Al-Ulum"
+  },
+  {
+   "id": "social",
+   "ar": "خدمة اجتماعية",
+   "en": "Social work"
+  },
+  {
+   "id": "home_econ",
+   "ar": "اقتصاد منزلي",
+   "en": "Home economics"
+  },
+  {
+   "id": "urban",
+   "ar": "التخطيط الإقليمي والعمراني",
+   "en": "Regional & urban planning"
+  },
+  {
+   "id": "african",
+   "ar": "الدراسات الأفريقية العليا",
+   "en": "African studies"
+  },
+  {
+   "id": "tech_ind",
+   "ar": "التكنولوجيا والتعليم / التعليم الصناعي",
+   "en": "Technology & education (industrial education)"
+  },
+  {
+   "id": "archi",
+   "ar": "فنون وتصميم / عمارة",
+   "en": "Architecture & design"
+  },
+  {
+   "id": "usul",
+   "ar": "أصول الدين (أزهر)",
+   "en": "Usul Al-Din (Azhar)"
+  },
+  {
+   "id": "sharia_law",
+   "ar": "الشريعة والقانون (أزهر)",
+   "en": "Sharia & law (Azhar)"
+  },
+  {
+   "id": "islamic",
+   "ar": "الدراسات الإسلامية والعربية (أزهر)",
+   "en": "Islamic & Arabic studies (Azhar)"
+  },
+  {
+   "id": "arabic_lang",
+   "ar": "اللغة العربية (أزهر)",
+   "en": "Arabic language (Azhar)"
+  },
+  {
+   "id": "dawa",
+   "ar": "الدعوة الإسلامية (أزهر)",
+   "en": "Islamic da'wa (Azhar)"
+  },
+  {
+   "id": "quran",
+   "ar": "القرآن الكريم (أزهر)",
+   "en": "Holy Quran (Azhar)"
+  },
+  {
+   "id": "tech",
+   "ar": "كليات/برامج تكنولوجية (جامعات تكنولوجية)",
+   "en": "Technological programs (technological universities)"
+  },
+  {
+   "id": "other",
+   "ar": "كلية أخرى",
+   "en": "Other faculty"
+  }
+ ],
+ "governorates": [
+  {
+   "id": "cairo",
+   "ar": "القاهرة",
+   "en": "Cairo"
+  },
+  {
+   "id": "giza",
+   "ar": "الجيزة",
+   "en": "Giza"
+  },
+  {
+   "id": "alex",
+   "ar": "الإسكندرية",
+   "en": "Alexandria"
+  },
+  {
+   "id": "qalyubia",
+   "ar": "القليوبية",
+   "en": "Qalyubia"
+  },
+  {
+   "id": "dakahlia",
+   "ar": "الدقهلية",
+   "en": "Dakahlia"
+  },
+  {
+   "id": "sharqia",
+   "ar": "الشرقية",
+   "en": "Sharqia"
+  },
+  {
+   "id": "gharbia",
+   "ar": "الغربية",
+   "en": "Gharbia"
+  },
+  {
+   "id": "menoufia",
+   "ar": "المنوفية",
+   "en": "Menoufia"
+  },
+  {
+   "id": "beheira",
+   "ar": "البحيرة",
+   "en": "Beheira"
+  },
+  {
+   "id": "kafrelsheikh",
+   "ar": "كفر الشيخ",
+   "en": "Kafr El-Sheikh"
+  },
+  {
+   "id": "damietta",
+   "ar": "دمياط",
+   "en": "Damietta"
+  },
+  {
+   "id": "portsaid",
+   "ar": "بورسعيد",
+   "en": "Port Said"
+  },
+  {
+   "id": "ismailia",
+   "ar": "الإسماعيلية",
+   "en": "Ismailia"
+  },
+  {
+   "id": "suez",
+   "ar": "السويس",
+   "en": "Suez"
+  },
+  {
+   "id": "northsinai",
+   "ar": "شمال سيناء",
+   "en": "North Sinai"
+  },
+  {
+   "id": "southsinai",
+   "ar": "جنوب سيناء",
+   "en": "South Sinai"
+  },
+  {
+   "id": "fayoum",
+   "ar": "الفيوم",
+   "en": "Fayoum"
+  },
+  {
+   "id": "benisuef",
+   "ar": "بني سويف",
+   "en": "Beni Suef"
+  },
+  {
+   "id": "minia",
+   "ar": "المنيا",
+   "en": "Minya"
+  },
+  {
+   "id": "assiut",
+   "ar": "أسيوط",
+   "en": "Assiut"
+  },
+  {
+   "id": "sohag",
+   "ar": "سوهاج",
+   "en": "Sohag"
+  },
+  {
+   "id": "qena",
+   "ar": "قنا",
+   "en": "Qena"
+  },
+  {
+   "id": "luxor",
+   "ar": "الأقصر",
+   "en": "Luxor"
+  },
+  {
+   "id": "aswan",
+   "ar": "أسوان",
+   "en": "Aswan"
+  },
+  {
+   "id": "redsea",
+   "ar": "البحر الأحمر",
+   "en": "Red Sea"
+  },
+  {
+   "id": "newvalley",
+   "ar": "الوادي الجديد",
+   "en": "New Valley"
+  },
+  {
+   "id": "matrouh",
+   "ar": "مطروح",
+   "en": "Matrouh"
+  }
+ ],
+ "governorates_note_ar": "المحافظة = مقر الحرم الرئيسي (بعض الجامعات ليها فروع في محافظات تانية) — راجعها سنويًا."
 }

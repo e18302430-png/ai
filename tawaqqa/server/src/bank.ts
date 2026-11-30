@@ -9,8 +9,13 @@ import { admin, cloudMode } from "./cloud.js";
  * before anything is visible (cloud). Every approved paper makes predictions sharper for
  * the whole batch — the network effect free AI tools can't copy.
  */
+/** What the file is: a past exam, a lecture (slides/sheet), the official course syllabus, or a summary. */
+export type BankKind = "exam" | "lecture" | "syllabus" | "notes";
+export const BANK_KINDS: BankKind[] = ["exam", "lecture", "syllabus", "notes"];
+
 export interface BankItem {
   id: string;
+  kind?: BankKind; // missing on rows from before 0006 → "exam"
   uploader_id: string | null;
   level: "thanaweya" | "university";
   university_id: string | null;
@@ -29,7 +34,7 @@ export interface BankItem {
   uses: number;
   created_at: string;
 }
-export type PublicBankItem = Pick<BankItem, "id" | "level" | "university_id" | "faculty_id" | "track" | "subject" | "professor" | "year" | "term" | "mimetype" | "bytes" | "official" | "uses" | "created_at">;
+export type PublicBankItem = Pick<BankItem, "id" | "kind" | "level" | "university_id" | "faculty_id" | "track" | "subject" | "professor" | "year" | "term" | "mimetype" | "bytes" | "official" | "uses" | "created_at">;
 
 /** Normalise Arabic/English subject names for matching ("الفيزياء" ≈ "فيزياء", case, spaces, diacritics). */
 export function subjectKey(s: string) {
@@ -46,8 +51,10 @@ export function subjectKey(s: string) {
     .trim();
 }
 
+const kindOrder = (b: BankItem) => BANK_KINDS.indexOf(b.kind ?? "exam");
+
 const toPublic = (b: BankItem): PublicBankItem => ({
-  id: b.id, level: b.level, university_id: b.university_id, faculty_id: b.faculty_id, track: b.track, subject: b.subject,
+  id: b.id, kind: b.kind ?? "exam", level: b.level, university_id: b.university_id, faculty_id: b.faculty_id, track: b.track, subject: b.subject,
   professor: b.professor, year: b.year, term: b.term, mimetype: b.mimetype, bytes: b.bytes, official: b.official, uses: b.uses, created_at: b.created_at,
 });
 
@@ -74,6 +81,7 @@ export interface BankQuery {
   faculty?: string;
   subject?: string;
   track?: string;
+  kind?: string;
 }
 
 export async function search(q: BankQuery): Promise<PublicBankItem[]> {
@@ -84,6 +92,7 @@ export async function search(q: BankQuery): Promise<PublicBankItem[]> {
     (!q.university || b.university_id === q.university) &&
     (!q.faculty || b.faculty_id === q.faculty) &&
     (!q.track || !b.track || b.track === q.track) &&
+    (!q.kind || (b.kind ?? "exam") === q.kind) &&
     (!key || b.subject_key.includes(key) || key.includes(b.subject_key));
   let items: BankItem[];
   if (cloudMode) {
@@ -95,12 +104,13 @@ export async function search(q: BankQuery): Promise<PublicBankItem[]> {
     items = ((data as BankItem[]) ?? []).filter(match);
   } else items = readLocal().filter(match);
   return items
-    .sort((a, b) => Number(b.official) - Number(a.official) || b.year.localeCompare(a.year) || b.uses - a.uses)
+    .sort((a, b) => kindOrder(a) - kindOrder(b) || Number(b.official) - Number(a.official) || b.year.localeCompare(a.year) || b.uses - a.uses)
     .slice(0, 100)
     .map(toPublic);
 }
 
 export interface NewBankItem {
+  kind?: BankKind;
   level: "thanaweya" | "university";
   university_id: string | null;
   faculty_id: string | null;
@@ -115,6 +125,7 @@ export interface NewBankItem {
 export async function contribute(uid: string, meta: NewBankItem, file: { path?: string; buffer?: Buffer; mimetype: string; bytes: number }) {
   const row = {
     ...meta,
+    kind: meta.kind ?? "exam",
     subject: meta.subject.trim(),
     subject_key: subjectKey(meta.subject),
     uploader_id: uid,

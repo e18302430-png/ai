@@ -12,6 +12,7 @@ import { QBankTab } from "./QBankTab";
 import { BookTool } from "./BookTool";
 import { GradeBox } from "./GradeBox";
 import { NextStepCard } from "../ui/NextStepCard";
+import { LectureRecorder, LectureView } from "./LectureTool";
 import { waShare } from "../lib/config";
 import { submitFeedback } from "../lib/cloudData";
 import { cloud } from "../lib/supabase";
@@ -19,7 +20,7 @@ import { qTypeLabel, tierLabel } from "../lib/i18n";
 import { IconBack, IconExam, IconFlag, IconMap, IconMoon, IconPlan, IconShare } from "../ui/icons";
 import { fmtDate, tierColor, useT } from "../ui/context";
 
-export type Tab = "map" | "exam" | "plan" | "tutor" | "qbank" | "cards" | "book" | "summary";
+export type Tab = "map" | "exam" | "plan" | "lectures" | "tutor" | "qbank" | "cards" | "book" | "summary";
 
 export function Result(props: {
   item: SavedAnalysis;
@@ -49,6 +50,7 @@ export function Result(props: {
     { id: "map", label: t.tab_map, icon: <IconMap /> },
     { id: "exam", label: t.tab_exam, icon: <IconExam /> },
     { id: "plan", label: t.tab_plan, icon: <IconPlan /> },
+    { id: "lectures", label: lang === "ar" ? "المحاضرات" : "Lectures", icon: <IconPlan /> },
     { id: "tutor", label: lang === "ar" ? "اسأل توقّع" : "Tutor", icon: <IconPlan /> },
     { id: "qbank", label: lang === "ar" ? "بنك أسئلة" : "Q-bank", icon: <IconPlan /> },
     { id: "cards", label: lang === "ar" ? "بطاقات" : "Cards", icon: <IconPlan /> },
@@ -98,6 +100,7 @@ export function Result(props: {
       {tab === "map" && <MapTab item={item} onChange={props.onChange} paid={props.paid ?? true} onUpgrade={props.onUpgrade} />}
       {tab === "exam" && <ExamTab item={item} paid={props.paid ?? true} onUpgrade={props.onUpgrade} />}
       {tab === "plan" && <PlanTab item={item} onChange={props.onChange} paid={props.paid ?? true} onUpgrade={props.onUpgrade} />}
+      {tab === "lectures" && <LecturesTab item={item} onChange={props.onChange} onUpgrade={props.onUpgrade} />}
       {tab === "tutor" && <TutorTab item={item} onUpgrade={props.onUpgrade} />}
       {tab === "qbank" && <QBankTab item={item} onChange={props.onChange} onUpgrade={props.onUpgrade} />}
       {tab === "book" && <BookTool item={item} onChange={props.onChange} onUpgrade={props.onUpgrade} />}
@@ -616,4 +619,28 @@ function GradeQuestion({ q, mode }: { q: MockQuestion; mode: Mode }) {
   const [open, setOpen] = useState(false);
   if (!open) return <button className="link-btn" onClick={() => setOpen(true)}>📸 {lang === "ar" ? "اكتب إجابتك على ورقة وصحّحها بالصورة" : "Write it on paper and get it graded from a photo"}</button>;
   return <GradeBox question={q.prompt} modelAnswer={q.model_answer} marks={q.marks} mode={mode} />;
+}
+
+/** Lectures of THIS subject: record / upload PDF → studio, saved with the subject. */
+function LecturesTab({ item, onChange, onUpgrade }: { item: SavedAnalysis; onChange: (a: SavedAnalysis) => void; onUpgrade?: () => void }) {
+  const { lang } = useT();
+  const r = item.result;
+  const list = item.extras?.lectures ?? [];
+  return (
+    <div className="stack">
+      <section className="card stack">
+        <b>🎙️ {lang === "ar" ? "ضيف محاضرة للمادة دي" : "Add a lecture to this subject"}</b>
+        <span className="muted small">{lang === "ar" ? "PDF أو صور الشيت أو تسجيل صوتي — هنفهمها ونعملك منها ملخص وخريطة ذهنية واختبار وبودكاست." : "PDF, photos or a recording — we build notes, a mind map, a quiz and a podcast."}</span>
+        <LectureRecorder
+          subject={r.meta.subject}
+          level={r.meta.level}
+          track={r.meta.track}
+          mode={modeOf(r, lang)}
+          onUpgrade={onUpgrade}
+          onDone={(l) => onChange({ ...item, extras: { ...(item.extras ?? {}), lectures: [{ ...l, id: crypto.randomUUID(), created_at: new Date().toISOString() }, ...list].slice(0, 30) } })}
+        />
+      </section>
+      {list.map((l) => <LectureView key={l.id} r={l} />)}
+    </div>
+  );
 }

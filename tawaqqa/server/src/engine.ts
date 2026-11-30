@@ -405,23 +405,28 @@ export async function gradeAnswer(args: { files: UploadedFile[]; question: strin
   return { ...res.data, score: Math.max(0, Math.min(res.data.max || args.marks, res.data.score)) };
 }
 
-/** Recorded lecture: timestamped transcript → notes with the lecturer's emphasis moments. */
-export async function lectureNotes(t: Transcript, args: { subject: string; level: string; track: string; lang: Mode }): Promise<LectureNotes> {
-  if (isMockMode()) return mockLecture(baseLang(args.lang), t);
+/** «استوديو المحاضرة»: a recording transcript and/or lecture files (PDF, photos) → full study pack. */
+export async function lectureNotes(
+  src: { transcript?: Transcript; files?: UploadedFile[] },
+  args: { subject: string; level: string; track: string; lang: Mode },
+): Promise<LectureNotes> {
+  if (isMockMode()) return mockLecture(baseLang(args.lang), src.transcript);
+  const content: Anthropic.Beta.BetaContentBlockParam[] = src.files?.length ? fileBlocks(src.files, "Lecture file") : [];
+  const style = facultyStyle(args.level, args.track);
+  content.push({
+    type: "text",
+    text: `Subject: ${args.subject || "not given"}\nLevel/faculty: ${args.level} — ${args.track || "not given"}\nHow this field is examined (for quiz & likely questions): ${style.instructions}\n${langDirective(args.lang, "notes")}${src.transcript ? `\n\n<transcript>\n${timestamped(src.transcript)}\n</transcript>` : ""}\n\nBuild the study pack for this lecture.`,
+  });
   const res = await callStructured({
     model: MODEL_EXTRACT,
     system: LECTURE_SYSTEM,
-    content: [
-      {
-        type: "text",
-        text: `Subject: ${args.subject || "not given"}\nLevel/faculty: ${args.level} — ${args.track || "not given"}\n${langDirective(args.lang, "notes")}\n\n<transcript>\n${timestamped(t)}\n</transcript>`,
-      },
-    ],
+    content,
     schema: LectureNotes,
     jsonSchema: toOutputSchema(LectureNotes),
     effort: "medium",
-    maxTokens: 24000,
+    maxTokens: 40000,
   });
   log("lecture", res.usage);
-  return res.data;
+  const quiz = res.data.quiz.filter((q) => q.options.length >= 2 && q.correct >= 0 && q.correct < q.options.length);
+  return { ...res.data, quiz };
 }

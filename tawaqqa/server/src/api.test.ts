@@ -202,7 +202,21 @@ describe("api", () => {
     expect(body.transcript.segments.length).toBeGreaterThan(2);
     expect(body.notes.emphasis.length).toBeGreaterThan(0);
     expect(body.notes.emphasis[0].time).toMatch(/^\d\d:\d\d$/);
+    expect(body.notes.mind_map.branches.length).toBeGreaterThan(2);
+    expect(body.notes.quiz[0].options).toHaveLength(4);
+    expect(body.notes.podcast.length).toBeGreaterThan(4);
     expect((await send("device-lecture-01", true)).status).toBe(402);
+  });
+
+  it("lecture studio from a PDF: sections, mind map, quiz, podcast", async () => {
+    const fd = new FormData();
+    fd.append("meta", JSON.stringify({ subject: "Biology", lang: "mixed" }));
+    fd.append("files", new Blob(["%PDF-1.4 lecture"], { type: "application/pdf" }), "lec1.pdf");
+    const r = await fetch(`${base}/api/lecture-doc`, { method: "POST", body: fd, headers: { "x-device-id": "device-lecdoc-01" } });
+    expect(r.status).toBe(200);
+    const { notes } = await r.json();
+    expect(notes.tldr).toHaveLength(3);
+    expect(notes.sections[0].simple.length).toBeGreaterThan(10);
   });
 
   it("rejects missing device id", async () => {

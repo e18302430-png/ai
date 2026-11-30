@@ -465,7 +465,7 @@ async function lectureFlow(res: express.Response, who: Who, audio: UploadedFile,
       if (e instanceof SttError) throw new AnalysisError(e.code === "stt_empty" ? "unreadable" : "upstream", e.message);
       throw e;
     }
-    const notes = await lectureNotes(transcript, meta);
+    const notes = await lectureNotes({ transcript }, meta);
     return { transcript: { text: transcript.text, language: transcript.language, duration: transcript.duration, segments: transcript.segments.slice(0, 2000) }, notes };
   });
 }
@@ -513,6 +513,18 @@ app.post("/api/lecture", async (req, res, next) => {
   }
 });
 
+/* «استوديو المحاضرة» from a PDF / slides / photos of the sheet or board. */
+app.post(
+  "/api/lecture-doc",
+  withFiles(20, async (who, files, body, _req, res) => {
+    if (files.length === 0) return res.status(400).json({ error: "no_material" });
+    if (!guard.allow(`lecdoc:${who.id}`, 20)) return res.status(429).json({ error: "rate_limited" });
+    const meta = LectureMeta.omit({ consent: true }).safeParse(body);
+    if (!meta.success) return res.status(400).json({ error: "bad_meta" });
+    await runCharged(res, who, "scan", async () => ({ notes: await lectureNotes({ files }, meta.data) }));
+  }),
+);
+
 /* ───────────────────────── «بنك امتحانات الدفعة» ───────────────────────── */
 
 app.get("/api/bank", async (req, res, next) => {
@@ -524,6 +536,7 @@ app.get("/api/bank", async (req, res, next) => {
       faculty: typeof q.faculty === "string" ? q.faculty : undefined,
       subject: typeof q.subject === "string" ? q.subject.slice(0, 160) : undefined,
       track: typeof q.track === "string" ? q.track.slice(0, 200) : undefined,
+      kind: typeof q.kind === "string" ? q.kind.slice(0, 20) : undefined,
     });
     res.json({ items });
   } catch (e) {
@@ -532,6 +545,7 @@ app.get("/api/bank", async (req, res, next) => {
 });
 
 const BankMeta = z.object({
+  kind: z.enum(["exam", "lecture", "syllabus", "notes"]).default("exam"),
   level: z.enum(["thanaweya", "university"]),
   university_id: z.string().max(60).nullable().default(null),
   faculty_id: z.string().max(60).nullable().default(null),

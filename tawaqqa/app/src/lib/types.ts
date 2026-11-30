@@ -111,19 +111,33 @@ export interface GradeResult {
   improved_answer: string;
   exam_tip: string;
 }
+export interface MindMap {
+  center: string;
+  branches: { label: string; children: { label: string; children: string[] }[] }[];
+}
 export interface LectureNotes {
   title: string;
+  tldr?: string[];
   summary: string;
+  sections?: { heading: string; ref: string; points: string[]; simple: string }[];
+  formulas?: { name: string; formula: string; when: string }[];
+  common_mistakes?: string[];
+  mind_map?: MindMap;
+  flashcards?: { front: string; back: string }[];
+  quiz?: { question: string; options: string[]; correct: number; explanation: string }[];
+  podcast?: { speaker: "A" | "B"; line: string }[];
+  connections?: string[];
   key_points: string[];
   emphasis: { time: string; quote: string; point: string }[];
   terms: { term: string; meaning: string }[];
   examples: string[];
   assignments: string[];
-  likely_questions: { question: string; why: string }[];
+  likely_questions: { question: string; why: string; model_answer?: string }[];
   unclear: string[];
 }
 export interface LectureResult {
-  transcript: { text: string; language: string; duration: number; segments: { start: number; end: number; text: string }[] };
+  /** Absent when the lecture came from a PDF/photos instead of a recording. */
+  transcript?: { text: string; language: string; duration: number; segments: { start: number; end: number; text: string }[] };
   notes: LectureNotes;
 }
 export interface Extras {

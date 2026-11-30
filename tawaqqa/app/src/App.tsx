@@ -8,6 +8,7 @@ import type { Lang, QuotaStatus, SavedAnalysis } from "./lib/types";
 import { toISODate } from "./lib/plan";
 import { LangCtx } from "./ui/context";
 import { Shell, type MainTab } from "./ui/Shell";
+import { LectureTool } from "./screens/LecturePage";
 import { Landing } from "./screens/Landing";
 import { Onboarding } from "./screens/Onboarding";
 import { Home } from "./screens/Home";
@@ -34,7 +35,7 @@ type Route =
   | { name: "processing" }
   | { name: "result"; id: string; tab?: Tab };
 
-const BOTTOM_NAV: string[] = ["home", "bank", "suggestions", "schedule", "plan", "progress", "tools", "support", "settings", "admin", "checkout"];
+const BOTTOM_NAV: string[] = ["home", "lectures", "bank", "suggestions", "schedule", "plan", "progress", "tools", "support", "settings", "admin", "checkout"];
 const challengeId = location.pathname.match(/^\/c\/([A-Za-z0-9]{6,12})\/?$/)?.[1] ?? null;
 
 type AuthState = "loading" | "signed_out" | "need_profile" | "ready";
@@ -241,8 +242,12 @@ export default function App() {
           exams={sched.exams}
           onSchedule={() => go({ name: "schedule" })}
           onBank={() => go({ name: "bank" })}
+          onLectures={() => go({ name: "lectures" })}
         />
       );
+      break;
+    case "lectures":
+      screen = <LectureTool items={items} onChange={updateItem} onBack={() => go({ name: "home" })} />;
       break;
     case "bank":
       screen = <Bank initial={{ level: (profile?.level ?? items[0]?.result.meta.level ?? "university") as "thanaweya" | "university" }} />;
@@ -270,6 +275,7 @@ export default function App() {
           onParentSaved={(phone, consent) => setProfile((p) => (p ? ({ ...p, parent_whatsapp: phone, parent_consent: consent } as Profile) : p))}
           onOpen={(id, tab) => go({ name: "result", id, tab })}
           onChange={updateItem}
+          onNav={(to) => go({ name: to })}
         />
       );
       break;

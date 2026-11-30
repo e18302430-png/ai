@@ -26,6 +26,7 @@ export function Home(props: {
   exams: Exam[];
   onSchedule: () => void;
   onBank: () => void;
+  onLectures: () => void;
 }) {
   const { t, lang } = useT();
   const { items, quota } = props;
@@ -116,6 +117,15 @@ export function Home(props: {
             );
           })()}
 
+          <button className="studio-cta" onClick={props.onLectures}>
+            <span className="sc-ico" aria-hidden>🎙️</span>
+            <span style={{ minWidth: 0 }}>
+              <b>{lang === "ar" ? "استوديو المحاضرة" : "Lecture studio"}</b>
+              <span className="small">{lang === "ar" ? "ارفع PDF المحاضرة أو سجّلها صوت ← ملخص عبقري، وخريطة ذهنية، واختبار، وبطاقات، وبودكاست بالمصري تسمعه في المواصلات." : "Upload the lecture PDF or record it → notes, mind map, quiz, cards and a podcast."}</span>
+            </span>
+            <span className="sc-go" aria-hidden>←</span>
+          </button>
+
           <UpNext lectures={props.lectures} exams={props.exams} onOpen={props.onSchedule} />
 
           <section className="stack">
@@ -167,8 +177,8 @@ export function Home(props: {
           <button className="card nafas-card" onClick={props.onBank}>
             <span aria-hidden>📚</span>
             <span>
-              <b>{lang === "ar" ? "بنك امتحانات الدفعة" : "Batch exam bank"}</b>
-              <span className="muted small" style={{ display: "block" }}>{lang === "ar" ? "امتحانات دكاترتك القديمة وامتحانات الوزارة — ضيفها لتحليلك أو شارك امتحان." : "Your professors' past exams & official papers — add or share."}</span>
+              <b>{lang === "ar" ? "مكتبة المادة" : "Course library"}</b>
+              <span className="muted small" style={{ display: "block" }}>{lang === "ar" ? "محاضرات وامتحانات قديمة وتوصيف مقررات لكل جامعة وكلية — من دفعتك ولدفعتك." : "Lectures, past exams and syllabi for every faculty — by your batch, for your batch."}</span>
             </span>
           </button>
 

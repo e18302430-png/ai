@@ -198,29 +198,66 @@ export function mockGrade(lang: "ar" | "en", marks: number): Grade {
 
 const mmss = (s: number) => `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 
-export function mockLecture(lang: "ar" | "en", t: Transcript): LectureNotes {
+export function mockLecture(lang: "ar" | "en", t?: Transcript): LectureNotes {
   const ar = lang === "ar";
-  const stressed = t.segments.filter((s) => /مهم|امتحان|هسأل|اكتبوا|important|exam|ask|write/i.test(s.text));
+  const stressed = (t?.segments ?? []).filter((s) => /مهم|امتحان|هسأل|اكتبوا|important|exam|ask|write/i.test(s.text));
   return {
     title: ar ? "(عرض تجريبي) محاضرة: انقسام الخلية" : "(demo) Lecture: cell division",
+    tldr: ar
+      ? ["الخلية بتنقسم بطريقتين: Mitosis للنمو وMeiosis للتكاثر.", "الـ Meiosis بيدّي 4 خلايا كل واحدة فيها نص الكروموسومات (n).", "العبور (Crossing over) في Prophase I هو سبب التنوع الوراثي — والدكتور هيسأل فيه."]
+      : ["Cells divide by mitosis (growth) or meiosis (reproduction).", "Meiosis gives 4 haploid cells.", "Crossing over in prophase I creates variation — he will ask about it."],
     summary: ar
       ? "الدكتور كمّل الفصل التالت عن انقسام الخلية (Cell Division)، وفرّق بين الانقسام الميتوزي (Mitosis) والميوزي (Meiosis)، وشرح إن الـ Meiosis بيدّي 4 خلايا فيها نص عدد الكروموسومات، وإن العبور (Crossing over) بيحصل في Prophase I. وضرب مثال بـ 46 → 23 كروموسوم، وطلب قراية الفصل الرابع."
-      : "The lecturer continued chapter three on cell division, contrasted mitosis and meiosis, explained that meiosis yields four haploid cells, and that crossing over happens in prophase I. Example: 46 → 23 chromosomes. Read chapter four next.",
-    key_points: ar
-      ? ["Meiosis بيحصل في الخلايا التناسلية", "الناتج 4 خلايا كل واحدة n", "Crossing over في Prophase I", "46 كروموسوم → gamete فيها 23"]
-      : ["Meiosis occurs in germ cells", "Produces 4 haploid cells", "Crossing over in prophase I", "46 chromosomes → gamete has 23"],
-    emphasis: stressed.map((s) => ({ time: mmss(s.start), quote: s.text.slice(0, 90), point: ar ? "الدكتور قال إنها مهمة/هيسأل فيها" : "Lecturer stressed this for the exam" })),
+      : "The lecturer continued chapter three on cell division, contrasted mitosis and meiosis, explained that meiosis yields four haploid cells, and that crossing over happens in prophase I.",
+    sections: [
+      { heading: ar ? "الانقسام الميتوزي Mitosis" : "Mitosis", ref: t ? "00:00" : "ص 1", points: ar ? ["بيحصل في الخلايا الجسدية", "الناتج خليتين متطابقتين 2n", "المراحل: Prophase → Metaphase → Anaphase → Telophase"] : ["Somatic cells", "Two identical 2n cells", "PMAT"], simple: ar ? "تخيّل إنك بتصوّر ورقة فوتوكوبي: نسختين زي بعض بالظبط — ده الـ Mitosis." : "Like photocopying a page: two identical copies." },
+      { heading: ar ? "الانقسام الميوزي Meiosis" : "Meiosis", ref: t ? "01:35" : "ص 2", points: ar ? ["بيحصل في الخلايا التناسلية", "انقسامين ورا بعض: Meiosis I وMeiosis II", "الناتج 4 خلايا n", "العبور في Prophase I"] : ["Germ cells", "Two divisions", "4 haploid cells", "Crossing over in prophase I"], simple: ar ? "تخيّل إنك بتخلط كوتشينة اتنين وبتوزع نصها بس — كل خلية بتاخد نص ومخلوط بطريقة جديدة." : "Like shuffling two decks and dealing half." },
+    ],
+    key_points: ar ? ["Meiosis بيحصل في الخلايا التناسلية", "الناتج 4 خلايا كل واحدة n", "Crossing over في Prophase I", "46 كروموسوم → gamete فيها 23"] : ["Meiosis occurs in germ cells", "Produces 4 haploid cells", "Crossing over in prophase I", "46 → 23 chromosomes"],
+    emphasis: (stressed.length ? stressed.map((s) => ({ time: mmss(s.start), quote: s.text.slice(0, 90) })) : [{ time: "ص 2", quote: "مهم جدًا ★" }]).map((e) => ({ ...e, point: ar ? "الدكتور قال إنها مهمة/هيسأل فيها" : "Lecturer stressed this for the exam" })),
     terms: [
-      { term: "Mitosis", meaning: ar ? "انقسام بيدّي خليتين زي الأم بالظبط" : "Division giving two identical cells" },
+      { term: "Mitosis", meaning: ar ? "انقسام غير مباشر بيدّي خليتين زي الأم بالظبط" : "Division giving two identical cells" },
       { term: "Meiosis", meaning: ar ? "انقسام اختزالي بيدّي 4 خلايا n" : "Reduction division giving four haploid cells" },
-      { term: "Crossing over", meaning: ar ? "تبادل أجزاء بين الكروموسومات المتماثلة" : "Exchange between homologous chromosomes" },
+      { term: "Crossing over", meaning: ar ? "العبور: تبادل أجزاء بين الكروموسومات المتماثلة" : "Exchange between homologous chromosomes" },
     ],
+    formulas: [{ name: ar ? "عدد الكروموسومات في الجاميت" : "Gamete chromosome number", formula: "n = 2n ÷ 2", when: ar ? "لما يسألك الخلية الناتجة من Meiosis فيها كام كروموسوم" : "Chromosomes after meiosis" }],
     examples: [ar ? "خلية فيها 46 كروموسوم → الجاميت فيه 23" : "46 chromosomes → gamete has 23"],
+    common_mistakes: [ar ? "الخلط بين عدد الخلايا الناتجة (2 في Mitosis و4 في Meiosis)" : "Mixing up 2 vs 4 daughter cells", ar ? "إن العبور بيحصل في Prophase II — غلط، هو في Prophase I" : "Crossing over is prophase I, not II"],
     assignments: [ar ? "قراية الفصل الرابع (Genetics) قبل المحاضرة الجاية" : "Read chapter four (genetics) before next lecture"],
-    likely_questions: [
-      { question: "Compare between mitosis and meiosis.", why: ar ? "الدكتور قال بييجي كل سنة" : "Said it comes every year" },
-      { question: "In which phase does crossing over occur? Explain its importance.", why: ar ? "قال «هسألكم فيها»" : "Said he will ask about it" },
+    mind_map: {
+      center: ar ? "انقسام الخلية" : "Cell division",
+      branches: [
+        { label: "Mitosis", children: [{ label: ar ? "فين؟" : "Where", children: [ar ? "خلايا جسدية" : "Somatic cells"] }, { label: ar ? "الناتج" : "Result", children: ["2 × 2n", ar ? "متطابقين" : "Identical"] }] },
+        { label: "Meiosis", children: [{ label: ar ? "فين؟" : "Where", children: [ar ? "خلايا تناسلية" : "Germ cells"] }, { label: ar ? "الناتج" : "Result", children: ["4 × n", ar ? "مختلفين وراثيًا" : "Genetically different"] }] },
+        { label: "Crossing over", children: [{ label: ar ? "إمتى؟" : "When", children: ["Prophase I"] }, { label: ar ? "أهميته" : "Why", children: [ar ? "تنوع وراثي" : "Variation"] }] },
+        { label: ar ? "أمثلة" : "Examples", children: [{ label: ar ? "الإنسان" : "Humans", children: ["46 → 23"] }] },
+      ],
+    },
+    flashcards: [
+      { front: ar ? "Meiosis بيدّي كام خلية؟" : "Meiosis gives how many cells?", back: ar ? "4 خلايا n" : "4 haploid cells" },
+      { front: ar ? "العبور بيحصل إمتى؟" : "When does crossing over happen?", back: "Prophase I" },
+      { front: ar ? "Mitosis بيحصل فين؟" : "Where does mitosis happen?", back: ar ? "الخلايا الجسدية" : "Somatic cells" },
     ],
+    quiz: [
+      { question: "Crossing over occurs during:", options: ["Prophase I", "Metaphase II", "Anaphase I", "Telophase II"], correct: 0, explanation: ar ? "العبور بيحصل بين الكروموسومات المتماثلة وهي متزاوجة في Prophase I." : "Homologues pair in prophase I." },
+      { question: "A human gamete contains:", options: ["46 chromosomes", "23 chromosomes", "92 chromosomes", "12 chromosomes"], correct: 1, explanation: ar ? "الجاميت n = نص الـ 46." : "n = 23." },
+      { question: "Mitosis produces:", options: ["4 haploid cells", "2 identical diploid cells", "2 haploid cells", "4 diploid cells"], correct: 1, explanation: ar ? "خليتين 2n زي الأم." : "Two identical 2n cells." },
+    ],
+    likely_questions: [
+      { question: "Compare between mitosis and meiosis.", why: ar ? "الدكتور قال بييجي كل سنة" : "Said it comes every year", model_answer: "Mitosis: somatic cells, 1 division, 2 identical 2n cells. Meiosis: germ cells, 2 divisions, 4 genetically different n cells, crossing over in prophase I." },
+      { question: "In which phase does crossing over occur? Explain its importance.", why: ar ? "قال «هسألكم فيها»" : "Said he will ask", model_answer: "Prophase I; exchange between homologous chromatids → genetic variation." },
+    ],
+    podcast: [
+      { speaker: "A", line: "بص يا سيدي، النهارده هنفهم انقسام الخلية في 3 دقايق." },
+      { speaker: "B", line: "استنى بس، هو ليه فيه نوعين انقسام أصلًا؟" },
+      { speaker: "A", line: "عشان الجسم محتاج حاجتين: يكبر ويصلّح نفسه، ده الـ Mitosis، ويعمل خلايا للتكاثر، ده الـ Meiosis." },
+      { speaker: "B", line: "طب والفرق في الناتج؟" },
+      { speaker: "A", line: "الـ Mitosis بيطلع خليتين زي الأم بالظبط، إنما الـ Meiosis بيطلع 4 خلايا كل واحدة فيها نص الكروموسومات." },
+      { speaker: "B", line: "يعني لو 46 يبقوا 23؟" },
+      { speaker: "A", line: "بالظبط! وخلي بالك، الدكتور قال الـ Crossing over في Prophase I هيسأل فيه — ده اللي بيعمل التنوع الوراثي." },
+      { speaker: "B", line: "تمام، يعني أحفظ: Mitosis اتنين زي بعض، Meiosis أربعة نص ومخلوطين." },
+    ],
+    connections: [ar ? "ده أساس الفصل الرابع (الوراثة): العبور هو سبب اختلاف الأبناء عن الآباء." : "Foundation for chapter four (genetics)."],
     unclear: [],
   };
 }
