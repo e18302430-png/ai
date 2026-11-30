@@ -219,6 +219,14 @@ describe("api", () => {
     expect(notes.sections[0].simple.length).toBeGreaterThan(10);
   });
 
+  it("health lists connected services; podcast voice falls back cleanly when not configured", async () => {
+    const h = await (await fetch(`${base}/api/health`)).json();
+    expect(h.services).toMatchObject({ supabase: false, claude: false, voice: false });
+    const r = await fetch(`${base}/api/podcast-audio`, { method: "POST", headers: { "content-type": "application/json", "x-device-id": "device-voice-0001" }, body: JSON.stringify({ lines: [{ speaker: "A", line: "أهلًا" }] }) });
+    expect(r.status).toBe(503);
+    expect((await r.json()).error).toBe("tts_unconfigured");
+  });
+
   it("rejects missing device id", async () => {
     const r = await fetch(`${base}/api/quota`);
     expect(r.status).toBe(400);

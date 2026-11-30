@@ -48,7 +48,11 @@ fs.writeFileSync(
     {
       version: 3,
       // Email reminders: Vercel calls this every 15 min with "Authorization: Bearer $CRON_SECRET".
-      crons: [{ path: "/api/cron/reminders", schedule: "*/15 * * * *" }],
+      // Hobby (free) allows one cron run per day — deploys with a more frequent schedule FAIL.
+      // Daily 05:10 UTC (≈ 7–8 AM Cairo) covers the daily/weekly emails; the 15-minute lecture/exam
+      // reminders come from a free external pinger (cron-job.org, see DEPLOY.md) or set
+      // VERCEL_PRO=1 once on Vercel Pro to run it here every 15 minutes.
+      crons: [{ path: "/api/cron/reminders", schedule: process.env.VERCEL_PRO === "1" ? "*/15 * * * *" : "10 5 * * *" }],
       routes: [
         { src: "^/assets/(.*)$", headers: { "cache-control": "public, max-age=31536000, immutable" }, continue: true },
         { src: "^/(.*)$", headers: { "x-content-type-options": "nosniff", "referrer-policy": "strict-origin-when-cross-origin", "x-frame-options": "DENY" }, continue: true },

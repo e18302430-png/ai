@@ -171,3 +171,12 @@ export async function claimOnce(key: string, uid: string) {
   const { error } = await admin!.from("reminders_sent").insert({ key, user_id: uid });
   return !error;
 }
+
+/* Podcast audio cache in Storage (uploads/cache/podcast/<key>.mp3) — service role only. */
+export async function cachedPodcast(key: string): Promise<Buffer | null> {
+  const { data } = await admin!.storage.from("uploads").download(`cache/podcast/${key}.mp3`);
+  return data ? Buffer.from(await data.arrayBuffer()) : null;
+}
+export async function storePodcast(key: string, mp3: Buffer) {
+  await admin!.storage.from("uploads").upload(`cache/podcast/${key}.mp3`, mp3, { contentType: "audio/mpeg", upsert: true });
+}

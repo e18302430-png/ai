@@ -369,6 +369,28 @@ export function lectureAsFile(l: LectureResult): File {
   return new File([text], `${n.title.replace(/[^\p{L}\p{N} ]/gu, "").slice(0, 40) || "lecture"}.txt`, { type: "text/plain" });
 }
 
+/* ---------- «حالة الربط» (admin checklist) ---------- */
+export type Services = { supabase: boolean; claude: boolean; email: boolean; cron: boolean; stt: boolean; voice: boolean };
+export async function serviceStatus(): Promise<Services | null> {
+  try {
+    return ((await (await fetch(`${API_URL}/api/health`)).json()) as { services?: Services }).services ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/* ---------- 🎧 human-voice podcast ---------- */
+export async function podcastAudio(lines: { speaker: "A" | "B"; line: string }[], rate: number): Promise<Blob> {
+  let r: Response;
+  try {
+    r = await fetch(`${API_URL}/api/podcast-audio`, { method: "POST", headers: { ...(await headers()), "content-type": "application/json" }, body: JSON.stringify({ lines, rate }) });
+  } catch {
+    throw new ApiError("network");
+  }
+  if (!r.ok) throw new ApiError(((await r.json().catch(() => ({}))) as { error?: string }).error ?? "server");
+  return r.blob();
+}
+
 /* ---------- «بنك امتحانات الدفعة» ---------- */
 export type BankKind = "exam" | "lecture" | "syllabus" | "notes";
 export interface BankItem {

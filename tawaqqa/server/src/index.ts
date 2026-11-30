@@ -8,6 +8,7 @@ import { AnalyzeMeta, Generation } from "./schemas.js";
 import { analyze, gradeAnswer, generateQBank, lectureNotes, scanNotes, summarizeBook, tutorAnswer, AnalysisError, isMockMode, type UploadedFile } from "./engine.js";
 import { mockTranscript, sttConfigured, transcribe, SttError, type Transcript } from "./stt.js";
 import type { Mode } from "./langmode.js";
+import { podcastChars, podcastKey, synthesize, ttsConfigured } from "./tts.js";
 import * as bank from "./bank.js";
 import * as quota from "./quota.js";
 import * as guard from "./guard.js";
@@ -95,7 +96,20 @@ async function identify(req: express.Request, res: express.Response, opts: { nee
 }
 
 app.get("/api/health", (_req, res) => {
-  res.json({ ok: true, mock: isMockMode(), cloud: cloud.cloudMode });
+  // Which services are connected — shown on the admin «حالة الربط» checklist. Booleans only, never values.
+  res.json({
+    ok: true,
+    mock: isMockMode(),
+    cloud: cloud.cloudMode,
+    services: {
+      supabase: cloud.cloudMode,
+      claude: !isMockMode(),
+      email: !!process.env.RESEND_API_KEY,
+      cron: !!process.env.CRON_SECRET,
+      stt: sttConfigured(),
+      voice: ttsConfigured(),
+    },
+  });
 });
 
 app.get("/api/quota", async (req, res, next) => {
@@ -524,6 +538,40 @@ app.post(
     await runCharged(res, who, "scan", async () => ({ notes: await lectureNotes({ files }, meta.data) }));
   }),
 );
+
+/* 🎧 Human-voice podcast (Azure Egyptian neural voices). Cached so a replay never costs twice. */
+const PodcastBody = z.object({
+  lines: z.array(z.object({ speaker: z.enum(["A", "B"]), line: z.string().min(1).max(600) })).min(1).max(60),
+  rate: z.number().min(0.7).max(1.5).default(1),
+});
+const podcastCache = new Map<string, Buffer>(); // warm-instance cache (local + Vercel)
+app.post("/api/podcast-audio", express.json({ limit: "64kb" }), async (req, res, next) => {
+  try {
+    const who = await identify(req, res, { needProfile: true });
+    if (!who) return;
+    const body = PodcastBody.safeParse(req.body);
+    if (!body.success || podcastChars(body.data.lines) > 12_000) return res.status(400).json({ error: "bad_meta" });
+    if (!ttsConfigured()) return res.status(503).json({ error: "tts_unconfigured" });
+    if (!guard.allow(`voice:${who.id}`, 10)) return res.status(429).json({ error: "rate_limited" });
+    const key = podcastKey(body.data.lines, body.data.rate);
+    const send = (buf: Buffer) => res.type("audio/mpeg").setHeader("cache-control", "private, max-age=31536000, immutable").send(buf);
+    const hit = podcastCache.get(key) ?? (cloud.cloudMode ? await cloud.cachedPodcast(key) : null);
+    if (hit) return send(hit);
+    if (!(await charge(who, "voice"))) return res.status(402).json({ error: "quota_exceeded" });
+    try {
+      const mp3 = await synthesize(body.data.lines, body.data.rate);
+      if (podcastCache.size > 50) podcastCache.delete(podcastCache.keys().next().value!);
+      podcastCache.set(key, mp3);
+      if (cloud.cloudMode) await cloud.storePodcast(key, mp3).catch(() => {});
+      send(mp3);
+    } catch (e) {
+      await refundKind(who, "voice");
+      return res.status((e as Error).message === "tts_quota" ? 429 : 502).json({ error: (e as Error).message });
+    }
+  } catch (e) {
+    next(e);
+  }
+});
 
 /* ───────────────────────── «بنك امتحانات الدفعة» ───────────────────────── */
 

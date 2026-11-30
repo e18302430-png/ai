@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { adminTestEmail } from "../lib/api";
+import { adminTestEmail, serviceStatus, type Services } from "../lib/api";
 import { admin, type Feedback, type Payment, type ProfileLite, type Ticket } from "../lib/cloudData";
 import { PLAN, termEnd, waLink } from "../lib/config";
 import { useT } from "../ui/context";
@@ -20,6 +20,7 @@ export function Admin() {
         <h2 style={{ fontSize: 24 }}>{tr("لوحة الإدارة", "Admin")}</h2>
         <TestEmailButton />
       </div>
+      <SetupStatus />
       <div className="seg block" role="tablist" style={{ maxWidth: 520 }}>
         <button role="tab" aria-selected={tab === "payments"} onClick={() => setTab("payments")}>{tr("المدفوعات", "Payments")}</button>
         <button role="tab" aria-selected={tab === "tickets"} onClick={() => setTab("tickets")}>{tr("الدعم", "Support")}</button>
@@ -333,5 +334,39 @@ function BankAdmin() {
         ))}
       </div>
     </div>
+  );
+}
+
+/** «حالة الربط» — which services are connected on this deployment (booleans from /api/health). */
+function SetupStatus() {
+  const { lang } = useT();
+  const tr = (ar: string, en: string) => (lang === "ar" ? ar : en);
+  const [s, setS] = useState<Services | null>(null);
+  useEffect(() => { serviceStatus().then(setS); }, []);
+  if (!s) return null;
+  const rows: { k: keyof Services; label: string; need: string; free: string }[] = [
+    { k: "supabase", label: tr("قاعدة البيانات والدخول (Supabase)", "Database & login (Supabase)"), need: "SUPABASE_URL + SUPABASE_SERVICE_ROLE_KEY", free: tr("مجاني", "Free") },
+    { k: "claude", label: tr("الذكاء الاصطناعي (Claude)", "AI (Claude)"), need: "ANTHROPIC_API_KEY", free: tr("بالاستخدام — رصيد صغير يكفي البداية", "Pay per use") },
+    { k: "email", label: tr("الإيميلات (Resend)", "Emails (Resend)"), need: "RESEND_API_KEY", free: tr("مجاني لحد 3000 إيميل/شهر", "Free tier") },
+    { k: "cron", label: tr("التذكيرات المجدولة", "Scheduled reminders"), need: "CRON_SECRET", free: tr("مجاني", "Free") },
+    { k: "stt", label: tr("تحويل صوت المحاضرة لنص (Groq)", "Lecture speech-to-text (Groq)"), need: "STT_PROVIDER=groq + STT_API_KEY", free: tr("فيه باقة مجانية", "Free tier") },
+    { k: "voice", label: tr("الصوت البشري للبودكاست (Azure)", "Human-voice podcast (Azure)"), need: "AZURE_SPEECH_KEY + AZURE_SPEECH_REGION", free: tr("مجاني لحد 500 ألف حرف/شهر", "Free tier") },
+  ];
+  const done = rows.filter((r) => s[r.k]).length;
+  return (
+    <details className="card setup-status" open={done < rows.length}>
+      <summary><b>🔌 {tr(`حالة الربط: ${done} من ${rows.length}`, `Connections: ${done}/${rows.length}`)}</b></summary>
+      <div className="stack" style={{ gap: 8, marginTop: 10 }}>
+        {rows.map((r) => (
+          <div key={r.k} className="setup-row">
+            <span aria-hidden>{s[r.k] ? "✅" : "⬜"}</span>
+            <div style={{ minWidth: 0 }}>
+              <b className="small">{r.label}</b>
+              <div className="tiny muted">{s[r.k] ? tr("متوصّل", "Connected") : <>{tr("ضيف في Vercel:", "Add in Vercel:")} <code dir="ltr">{r.need}</code> · {r.free}</>}</div>
+            </div>
+          </div>
+        ))}
+      </div>
+    </details>
   );
 }

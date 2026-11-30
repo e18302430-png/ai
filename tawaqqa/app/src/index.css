@@ -854,3 +854,6 @@ textarea.input { min-height: 96px; resize: vertical; }
 .studio-cta .sc-ico { font-size: 28px; width: 54px; height: 54px; border-radius: 16px; display: grid; place-items: center; background: linear-gradient(135deg, var(--s2), var(--s5)); }
 .studio-cta .sc-go { font-size: 20px; color: var(--s2); }
 [dir="ltr"] .studio-cta .sc-go { transform: scaleX(-1); }
+.pod-audio { width: 100%; max-width: 100%; }
+.setup-row { display: grid; grid-template-columns: auto 1fr; gap: 10px; align-items: start; }
+.setup-row code { overflow-wrap: anywhere; font-size: 11px; }

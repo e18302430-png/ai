@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { MindMap } from "../lib/types";
+import { podcastAudio, ApiError } from "../lib/api";
 import { useT } from "../ui/context";
 
 /* ───────── 🧠 mind map ───────── */
@@ -43,6 +44,24 @@ export function PodcastPlayer({ lines, title }: { lines: { speaker: "A" | "B"; l
   const [playing, setPlaying] = useState(false);
   const [rate, setRate] = useState(1);
   const playingRef = useRef(false);
+  // 🎙️ Human voices (server, Azure Egyptian neural) — falls back to the device voice.
+  const [human, setHuman] = useState<{ url: string; rate: number } | null>(null);
+  const [humanState, setHumanState] = useState<"idle" | "loading" | "off" | "quota">("idle");
+  const audio = useRef<HTMLAudioElement>(null);
+  useEffect(() => () => { if (human) URL.revokeObjectURL(human.url); }, [human]);
+  async function makeHuman() {
+    pause();
+    setHumanState("loading");
+    try {
+      const blob = await podcastAudio(lines, rate);
+      setHuman({ url: URL.createObjectURL(blob), rate });
+      setHumanState("idle");
+      setTimeout(() => audio.current?.play().catch(() => {}), 50);
+    } catch (e) {
+      const code = e instanceof ApiError ? e.code : "";
+      setHumanState(code === "quota_exceeded" ? "quota" : "off");
+    }
+  }
   const lineRefs = useRef<(HTMLParagraphElement | null)[]>([]);
 
   useEffect(() => {
@@ -102,6 +121,18 @@ export function PodcastPlayer({ lines, title }: { lines: { speaker: "A" | "B"; l
           <div className="tiny muted">{tr("اسمعها في المواصلات — اتنين صحاب بيشرحوا المحاضرة بالمصري.", "Two friends explain the lecture — listen on the go.")}</div>
         </div>
       </div>
+      <div className="human-voice stack" style={{ gap: 8 }}>
+        {human ? (
+          <audio ref={audio} className="pod-audio" controls src={human.url} preload="auto" />
+        ) : (
+          <button className="btn primary block" disabled={humanState === "loading"} onClick={makeHuman}>
+            {humanState === "loading" ? tr("بنسجّل البودكاست بأصوات حقيقية…", "Recording with real voices…") : tr("🎙️ اسمعها بصوت بشري (منّة ويوسف)", "🎙️ Listen with human voices")}
+          </button>
+        )}
+        {humanState === "quota" && <span className="tiny muted">{tr("خلصت البودكاستات بالصوت البشري في التجربة المجانية — المشتركين ليهم 30 في الترم. تقدر تسمع بصوت الموبايل تحت ببلاش.", "Free human-voice podcasts used — subscribers get 30 per term. Device voice below is free.")}</span>}
+        {humanState === "off" && <span className="tiny muted">{tr("الصوت البشري مش متاح دلوقتي — اسمع بصوت الموبايل تحت.", "Human voice isn't available now — use the device voice below.")}</span>}
+      </div>
+      <span className="tiny muted">{tr("أو بصوت الموبايل (ببلاش ومن غير نت):", "Or with your device voice (free, offline):")}</span>
       <div className="row wrap" style={{ gap: 8 }}>
         {playing ? <button className="btn primary" onClick={pause}>⏸ {tr("وقّف", "Pause")}</button> : <button className="btn primary" disabled={!synth} onClick={() => play()}>▶ {at > 0 ? tr("كمّل", "Resume") : tr("شغّل", "Play")}</button>}
         <div className="seg" role="group" aria-label={tr("السرعة", "Speed")}>
