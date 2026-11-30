@@ -8,7 +8,10 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const out = path.join(root, ".vercel/output");
+// --out <dir> (relative to the current directory) lets a vercel.json at the repo root build this
+// project without setting Vercel's "Root Directory" to tawaqqa.
+const outArg = process.argv.indexOf("--out");
+const out = outArg > 0 ? path.resolve(process.cwd(), process.argv[outArg + 1]) : path.join(root, ".vercel/output");
 const run = (cmd, cwd) => execSync(cmd, { cwd, stdio: "inherit", env: process.env });
 
 fs.rmSync(out, { recursive: true, force: true });
