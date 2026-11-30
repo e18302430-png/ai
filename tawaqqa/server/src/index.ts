@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import express from "express";
 import cors from "cors";
 import multer from "multer";
@@ -89,7 +90,7 @@ async function identify(req: express.Request, res: express.Response, opts: { nee
       return null;
     }
     // One account = one student: at most max_devices devices (admins are exempt).
-    if (p?.role !== "admin" && (await cloud.touchDevice(user.id, deviceOf(req) ?? "", ipOf(req), String(req.header("user-agent") || ""), p?.max_devices ?? 2)) === "limit") {
+    if (p?.role !== "admin" && (await cloud.touchDevice(user.id, deviceOf(req) || `nohdr:${createHash("sha256").update(String(req.header("user-agent") || "")).digest("hex").slice(0, 16)}`, ipOf(req), String(req.header("user-agent") || ""), p?.max_devices ?? 2)) === "limit") {
       res.status(403).json({ error: "device_limit" });
       return null;
     }
@@ -197,7 +198,7 @@ app.post("/api/analyze", async (req, res, next) => {
         try {
           files = await cloud.fetchUploads(who.id, refs, MAX_TOTAL_MB * 1024 * 1024);
         } catch (e) {
-          await cloud.removeUploads(refs.filter((r) => r.path.startsWith(`${who.id}/`))).catch(() => {});
+          await cloud.removeUploads(who.id, refs.filter((r) => r.path.startsWith(`${who.id}/`))).catch(() => {});
           const code = (e as Error).message;
           return res.status(code === "too_large" ? 413 : code === "unsupported_type" ? 415 : 400).json({ error: code });
         }
@@ -209,7 +210,7 @@ app.post("/api/analyze", async (req, res, next) => {
             quota: () => cloud.quotaStatus(who.id),
           });
         } finally {
-          await cloud.removeUploads(refs).catch((e) => console.error("cleanup failed", e)); // files never kept
+          await cloud.removeUploads(who.id, refs).catch((e) => console.error("cleanup failed", e)); // files never kept
         }
       });
       return;
@@ -278,10 +279,10 @@ app.post("/api/scan", async (req, res, next) => {
         try {
           files = await cloud.fetchUploads(who.id, body.data, MAX_TOTAL_MB * 1024 * 1024);
         } catch (e) {
-          await cloud.removeUploads(body.data.filter((r) => r.path.startsWith(`${who.id}/`))).catch(() => {});
+          await cloud.removeUploads(who.id, body.data.filter((r) => r.path.startsWith(`${who.id}/`))).catch(() => {});
           return res.status(400).json({ error: (e as Error).message });
         }
-        await handle(who, files, lang, () => cloud.removeUploads(body.data));
+        await handle(who, files, lang, () => cloud.removeUploads(who.id, body.data));
       });
       return;
     }
@@ -360,7 +361,7 @@ function withFiles(maxFiles: number, handler: (who: Who, files: UploadedFile[], 
           try {
             files = await cloud.fetchUploads(who.id, refs.data, MAX_TOTAL_MB * 1024 * 1024);
           } catch (e) {
-            await cloud.removeUploads(refs.data.filter((r) => r.path.startsWith(`${who.id}/`))).catch(() => {});
+            await cloud.removeUploads(who.id, refs.data.filter((r) => r.path.startsWith(`${who.id}/`))).catch(() => {});
             return res.status(400).json({ error: (e as Error).message });
           }
           try {
@@ -368,7 +369,7 @@ function withFiles(maxFiles: number, handler: (who: Who, files: UploadedFile[], 
           } catch (e) {
             next(e);
           } finally {
-            await cloud.removeUploads(refs.data).catch(() => {});
+            await cloud.removeUploads(who.id, refs.data).catch(() => {});
           }
         });
         return;
@@ -520,7 +521,7 @@ app.post("/api/lecture", async (req, res, next) => {
           if (e instanceof Error && /forbidden_path|unsupported_type|missing_file|too_large/.test(e.message)) return res.status(400).json({ error: e.message });
           next(e);
         } finally {
-          await cloud.removeUploads([ref.data]).catch(() => {});
+          await cloud.removeUploads(who.id, [ref.data]).catch(() => {});
         }
       });
       return;

@@ -224,8 +224,10 @@ export async function fetchUploads(uid: string, refs: StoredFileRef[], maxTotalB
   return out;
 }
 
-export async function removeUploads(refs: StoredFileRef[]) {
-  if (refs.length) await admin!.storage.from("uploads").remove(refs.map((r) => r.path));
+/** Deletes the student's own uploads only — a forged path can never reach someone else's files. */
+export async function removeUploads(uid: string, refs: StoredFileRef[]) {
+  const own = refs.map((r) => r.path).filter((p) => p.startsWith(`${uid}/`) && !p.includes(".."));
+  if (own.length) await admin!.storage.from("uploads").remove(own);
 }
 
 export async function saveAnalysis(uid: string, result: AnalysisResult, examDate: string) {
