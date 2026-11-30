@@ -94,6 +94,23 @@ export function pcmToWav(pcm: Buffer, sampleRate: number): Buffer {
   return Buffer.concat([h, pcm]);
 }
 
+/** Linear-interpolation resample of 16-bit mono PCM (speech-quality downsampling, no dependencies). */
+export function resamplePcm16(pcm: Buffer, from: number, to: number): Buffer {
+  if (from === to) return pcm;
+  const n = Math.floor(pcm.length / 2);
+  const m = Math.floor((n * to) / from);
+  const out = Buffer.alloc(m * 2);
+  for (let i = 0; i < m; i++) {
+    const x = (i * from) / to;
+    const j = Math.floor(x);
+    const f = x - j;
+    const a = pcm.readInt16LE(Math.min(j, n - 1) * 2);
+    const b = pcm.readInt16LE(Math.min(j + 1, n - 1) * 2);
+    out.writeInt16LE(Math.round(a + (b - a) * f), i * 2);
+  }
+  return out;
+}
+
 export function geminiTtsPrompt(lines: Line[], rate: number): string {
   const pace = rate >= 1.15 ? "at a brisk, energetic pace" : rate <= 0.85 ? "slowly and clearly" : "at a natural, lively pace";
   return [
@@ -148,5 +165,7 @@ async function synthesizeGemini(lines: Line[], rate: number): Promise<Audio> {
   const sampleRate = out[0].sampleRate;
   const gap = Buffer.alloc(Math.round(sampleRate * 0.35) * 2); // short breath between chunks
   const pcm = Buffer.concat(out.flatMap((o, i) => (i ? [gap, o.pcm] : [o.pcm])));
-  return { buf: pcmToWav(pcm, sampleRate), mime: "audio/wav", ext: "wav" };
+  // 16 kHz is plenty for speech and keeps a 10-minute podcast (~19 MB) under the 25 MB Storage limit.
+  const outRate = Math.min(sampleRate, 16000);
+  return { buf: pcmToWav(resamplePcm16(pcm, sampleRate, outRate), outRate), mime: "audio/wav", ext: "wav" };
 }

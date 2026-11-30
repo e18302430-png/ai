@@ -163,6 +163,12 @@ async function runAndRespond(
   req.on("close", () => {
     if (!res.writableEnded) abort.abort();
   });
+  // Vercel kills the function at 300 s — stop ourselves first so the refund + a clear error always happen.
+  let timedOut = false;
+  const deadline = setTimeout(() => {
+    timedOut = true;
+    abort.abort();
+  }, Number(process.env.ANALYSIS_BUDGET_MS || 280_000));
   try {
     // Charge up-front (atomic in Postgres); refund only failures that happen before tokens are generated.
     charged = await hooks.charge();
@@ -176,11 +182,13 @@ async function runAndRespond(
       await hooks.refund();
       charged = false;
     }
+    if (timedOut && !res.writableEnded) return res.status(504).json({ error: "timeout" });
     if (res.writableEnded || abort.signal.aborted) return;
     if (err instanceof AnalysisError) return res.status(errorStatus(err)).json({ error: err.code });
     console.error(err);
     res.status(500).json({ error: "internal" });
   } finally {
+    clearTimeout(deadline);
     slot.release(!charged);
   }
 }
@@ -894,7 +902,9 @@ app.get("/api/cron/reminders", async (req, res, next) => {
     const due = computeDue({ now, appUrl, ...data });
     const emails = new Map(data.profiles.map((p) => [p.id, p.email!]));
     const sent: { key: string; user_id: string }[] = [];
-    for (const d of due.slice(0, 400)) {
+    // Reminders share Resend's daily quota with login codes (free plan: 100/day) — cap each run.
+    // Unsent ones stay unmarked and go out on the next run. Raise REMINDERS_PER_RUN after upgrading Resend.
+    for (const d of due.slice(0, Number(process.env.REMINDERS_PER_RUN || 40))) {
       const ok = await sendEmail(emails.get(d.user_id)!, d.subject, d.html, { unsubscribeUrl: unsubscribeUrl(appUrl, d.user_id) }).catch(() => false);
       if (ok) sent.push({ key: d.key, user_id: d.user_id });
     }

@@ -191,7 +191,7 @@ export function VsChatGPT({ ar, onStart }: { ar: boolean; onStart: () => void })
   const order = [...counted].sort((a, b) => b.c - a.c).map((t) => t.id);
   const rows: [string, string][] = [
     [tr("بيلخّص الملزمة.", "Summarises the handout."), tr("بيعدّ كل موضوع اتسأل كام مرة في امتحانات مدرسك أنت، وبنفس الطريقة كل مرة.", "Counts how often each topic was asked in YOUR teacher's exams — the same way every time.")],
-    [tr("كل مرة بتبدأ من الصفر.", "Starts from zero every time."), tr("امتحانات دفعتك القديمة مستنياك في مكتبة المادة، وتحليلك محفوظ لحد يوم الامتحان.", "Your batch's past papers are waiting in the course library; your analysis stays until exam day.")],
+    [tr("كل مرة بتبدأ من الصفر.", "Starts from zero every time."), tr("امتحانات مادتك بتتحفظ في مكتبة المادة لدفعتك كلها، وتحليلك محفوظ لحد يوم الامتحان.", "Your subject's past papers are kept in a shared course library; your analysis stays until exam day.")],
     [tr("ميعرفش امتحانك إمتى.", "Doesn't know when your exam is."), tr("خطة يوم بيوم لحد الامتحان، بتبدأ بالأهم، وبتفكّرك على الإيميل.", "A day-by-day plan to exam day, most important first, with email reminders.")],
     [tr("أسئلة عامة.", "Generic questions."), tr("امتحان بأسلوب ممتحنك، وبابل شيت بالوقت زي اللجنة.", "A mock in your examiner's style, with a timed bubble sheet.")],
   ];

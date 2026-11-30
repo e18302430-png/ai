@@ -20,6 +20,14 @@ fs.rmSync(out, { recursive: true, force: true });
 run("npm run build", path.join(root, "app"));
 fs.cpSync(path.join(root, "app/dist"), path.join(out, "static"), { recursive: true });
 
+function gitSha() {
+  try {
+    return execSync("git rev-parse HEAD", { cwd: root }).toString().trim();
+  } catch {
+    return "unknown";
+  }
+}
+
 // 2) API function
 const fn = path.join(out, "functions/api/index.func");
 fs.mkdirSync(fn, { recursive: true });
@@ -37,6 +45,8 @@ await build({
   // CommonJS deps (express, multer) call require(); give ESM a real require.
   banner: { js: "import { createRequire as __cr } from 'module'; const require = __cr(import.meta.url);" },
   absWorkingDir: path.join(root, "server"),
+  // Bake the commit into the bundle so /api/health always says which version is live.
+  define: { "process.env.BUILD_SHA": JSON.stringify(process.env.VERCEL_GIT_COMMIT_SHA || gitSha()) },
 });
 fs.writeFileSync(
   path.join(fn, ".vc-config.json"),

@@ -40,3 +40,15 @@ describe("gemini podcast voice", () => {
     process.env = keep;
   });
 });
+
+import { resamplePcm16 } from "./tts.js";
+describe("resample", () => {
+  it("24k → 16k keeps duration and amplitude", () => {
+    const n = 24000; const pcm = Buffer.alloc(n * 2);
+    for (let i = 0; i < n; i++) pcm.writeInt16LE(Math.round(8000 * Math.sin((2 * Math.PI * 440 * i) / 24000)), i * 2);
+    const out = resamplePcm16(pcm, 24000, 16000);
+    expect(out.length).toBe(32000);
+    let max = 0; for (let i = 0; i < out.length; i += 2) max = Math.max(max, Math.abs(out.readInt16LE(i)));
+    expect(max).toBeGreaterThan(7000);
+  });
+});

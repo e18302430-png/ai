@@ -433,7 +433,10 @@ export async function generateQBank(args: { context: string; level: string; trac
   log("qbank", res.usage);
   const qs = res.data.questions.map((q) => ({ ...q, correct_option: q.correct_option !== null && q.correct_option >= 0 && q.correct_option < q.options.length ? q.correct_option : null }));
   const keep = await verifyMcqKeys(qs.map((q) => ({ stem: q.stem, options: q.options, correct: q.correct_option })), args.context);
-  return { questions: qs.filter((_, i) => keep.has(i)).slice(0, 40) };
+  const kept = qs.filter((_, i) => keep.has(i));
+  // Checker unavailable (every key dropped): keep the questions as written practice instead of returning nothing.
+  if (kept.length === 0 && qs.length) return { questions: qs.map((q) => ({ ...q, correct_option: null })).slice(0, 40) };
+  return { questions: kept.slice(0, 40) };
 }
 
 /** Textbook / long PDF / chapter photos → chapter map, summaries, likely questions (linked to the map). */
@@ -490,7 +493,7 @@ export async function lectureNotes(
  * Answer-key check (docs/experts/19 #2): the model re-answers every generated MCQ WITHOUT the key;
  * questions where it disagrees, or finds no / two correct options, are dropped. Cheap (low effort,
  * one call per batch) and removes the most harmful error: teaching a wrong answer.
- * Returns the indexes of questions to KEEP. Never throws — on failure keeps everything.
+ * Returns the indexes of questions to KEEP. Never throws — fails closed (unchecked keys are not kept).
  */
 export async function verifyMcqKeys(items: { stem: string; options: string[]; correct: number | null }[], context = ""): Promise<Set<number>> {
   const keep = new Set(items.map((_, i) => i));

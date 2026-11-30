@@ -184,8 +184,9 @@ export default function App() {
         : code === "ip_limit" || code === "global_limit" || code === "busy" || code === "rate_limited" ? t.err_busy
         : code === "unreadable" || code === "no_material" ? t.err_unreadable
         : code === "unauthorized" ? (settings.lang === "ar" ? "انتهت الجلسة. سجّل دخول تاني." : "Session expired. Sign in again.")
-        : code === "device_limit" ? (settings.lang === "ar" ? "الحساب ده شغال على أكتر من جهازين. الحساب لطالب واحد بس — كلّم الدعم لو غيّرت موبايلك." : "This account is already used on 2 devices. Contact support if you changed your phone.")
+        : code === "device_limit" ? (settings.lang === "ar" ? "الحساب ده اتفتح من أجهزة كتير الأسبوع ده، فاتقفل مؤقتًا على جهاز جديد. الحساب لطالب واحد بس — لو غيّرت موبايلك كلّم الدعم واتساب وهنفتحهولك فورًا." : "This account was opened on too many devices this week. Contact support if you changed your phone.")
         : code === "suspended" ? (settings.lang === "ar" ? "الحساب ده متوقف مؤقتًا. كلّم الدعم." : "This account is suspended. Contact support.")
+        : code === "timeout" ? (settings.lang === "ar" ? "التحليل أخد وقت أطول من اللازم، ورجّعنالك الرصيد. جرّب بملفات أقل (مثلًا امتحانات + محاضرتين) وبعدين ضيف الباقي." : "The analysis took too long — your credit was refunded. Try fewer files.")
         : t.err_generic,
       );
       setRoute({ name: "new" });
