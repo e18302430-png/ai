@@ -1244,3 +1244,21 @@ textarea.input { min-height: 96px; resize: vertical; }
 .vs-tr span:last-child { font-weight: 600; background: color-mix(in srgb, var(--brand-soft) 55%, transparent); }
 .vs-tr b { color: var(--ok); }
 @media (prefers-reduced-motion: reduce) { .vs-row, .vs-row i, .vs-count, .vs-files span { transition: none; } }
+
+/* ===== Analysis wait screen ===== */
+.wait { gap: 14px; }
+.wait-bot { position: relative; width: 150px; height: 150px; margin: 0 auto; display: grid; place-items: center; }
+.wait-bot .logo { width: 110px !important; height: 110px !important; animation: waitBob 2.4s ease-in-out infinite; position: relative; z-index: 2; }
+.wait-beam { position: absolute; inset-inline: 10px; height: 6px; top: 20%; border-radius: 6px; background: var(--hl); box-shadow: 0 0 18px var(--hl); z-index: 3; opacity: .85; animation: waitScan 1.8s ease-in-out infinite alternate; }
+.wait-page { position: absolute; width: 34px; height: 44px; border-radius: 6px; background: var(--card); border: 1.5px solid var(--line-strong); z-index: 1; animation: waitFeed 2.7s linear infinite; }
+.wait-page.p1 { inset-inline-start: -30px; top: 30px; }
+.wait-page.p2 { inset-inline-start: -30px; top: 60px; animation-delay: .9s; }
+.wait-page.p3 { inset-inline-start: -30px; top: 90px; animation-delay: 1.8s; }
+@keyframes waitBob { 50% { transform: translateY(-6px); } }
+@keyframes waitScan { from { top: 22%; } to { top: 72%; } }
+@keyframes waitFeed { 0% { transform: translateX(0) rotate(-8deg); opacity: 0; } 15% { opacity: 1; } 70% { transform: translateX(var(--feed, 90px)) rotate(0); opacity: 1; } 100% { transform: translateX(var(--feed, 90px)) scale(.3); opacity: 0; } }
+[dir="rtl"] .wait-page { --feed: -90px; }
+.wait-clock { font: 700 28px var(--f-display, inherit); color: var(--brand); letter-spacing: 1px; }
+.wait-tip { display: grid; gap: 4px; max-width: 420px; margin: 0 auto; text-align: start; background: var(--card); border: 1.5px dashed var(--hl); border-radius: 14px; padding: 12px 14px; font-size: 14px; animation: lpStagger .5s both; }
+.wait-tip b { font-size: 12px; color: var(--muted); }
+@media (prefers-reduced-motion: reduce) { .wait-bot .logo, .wait-beam, .wait-page { animation: none; } }
