@@ -167,3 +167,20 @@ export function toOutputSchema(schema: z.ZodType): Record<string, unknown> {
   delete json.$schema;
   return json;
 }
+
+/* ---------- «صوّرها وخلاص»: photographed sheets → clean notes ---------- */
+export const ScanResult = z.object({
+  title: z.string(),
+  language: Lang,
+  sections: z.array(
+    z.object({
+      heading: z.string(),
+      paragraphs: z.array(z.string()),
+      bullets: z.array(z.string()),
+      formulas: z.array(z.string()).describe("equations/formulas written in plain text or simple LaTeX-like notation"),
+      definitions: z.array(z.object({ term: z.string(), meaning: z.string() })),
+    }),
+  ),
+  unclear: z.array(z.string()).describe("short notes about parts that were unreadable or ambiguous, with page number"),
+});
+export type ScanResult = z.infer<typeof ScanResult>;

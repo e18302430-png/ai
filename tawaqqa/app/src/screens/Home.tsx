@@ -13,6 +13,10 @@ export function Home(props: {
   onNew: () => void;
   onOpen: (id: string, tab?: "map" | "exam" | "plan" | "summary") => void;
   onSeeAll: () => void;
+  onProfile: () => void;
+  onSupport: () => void;
+  onUpgrade: () => void;
+  onNafas: () => void;
 }) {
   const { t, lang } = useT();
   const { items, quota } = props;
@@ -37,14 +41,23 @@ export function Home(props: {
   return (
     <main className="screen wide stack-lg">
       <header className="topbar" style={{ marginBottom: 0 }}>
-        <div className="greet">
+        <button className="greet" onClick={props.onProfile} style={{ background: "none", border: 0, padding: 0, cursor: "pointer", textAlign: "start" }}>
           <span className="avatar" aria-hidden>{display.trim().charAt(0).toUpperCase() || "✦"}</span>
           <div>
             <div className="hello">{greeting}</div>
             <div className="who">{display}</div>
           </div>
+        </button>
+        <div className="row" style={{ gap: 8 }}>
+          {quota && (
+            <button className={quota.paid ? "pill brand" : "pill"} style={{ border: 0, cursor: "pointer" }} onClick={props.onUpgrade}>
+              {quota.paid ? t.premium : t.free_left(quota.remaining ?? 0)}
+            </button>
+          )}
+          <button className="icon-btn" onClick={props.onSupport} aria-label={t.nav_support}>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden><circle cx="12" cy="12" r="9" /><path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6V14M12 17h.01" /></svg>
+          </button>
         </div>
-        {quota && <span className={quota.paid ? "pill brand" : "pill"}>{quota.paid ? t.premium : t.free_left(quota.remaining ?? 0)}</span>}
       </header>
 
       <div className="home-grid">
@@ -113,6 +126,14 @@ export function Home(props: {
               </span>
             </button>
           )}
+
+          <button className="card nafas-card" onClick={props.onNafas}>
+            <span aria-hidden>🫁</span>
+            <span>
+              <b>{lang === "ar" ? "متوتر؟" : "Stressed?"}</b>
+              <span className="muted small" style={{ display: "block" }}>{lang === "ar" ? "دقيقتين نَفَس، وبعدين حاجتين بس للنهارده." : "Two minutes of breathing, then just two things for today."}</span>
+            </span>
+          </button>
 
           {items.length > 0 && (
             <section className="stack">

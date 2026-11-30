@@ -10,3 +10,4 @@ app/android/app/src/main/assets/public/
 *.jks
 *.keystore
 .env
+.vercel/

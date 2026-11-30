@@ -5,6 +5,7 @@ process.env.NODE_ENV = "test";
 process.env.MOCK_AI = "1";
 process.env.QUOTA_FILE = `/tmp/tawaqqa-quota-${process.pid}.json`;
 process.env.REPORTS_FILE = `/tmp/tawaqqa-reports-${process.pid}.jsonl`;
+process.env.CHALLENGES_FILE = `/tmp/tawaqqa-ch-${process.pid}.json`;
 const { default: app } = await import("./index.js");
 
 let base = "";
@@ -61,6 +62,40 @@ describe("api", () => {
     const r = await fetch(`${base}/api/report`, { method: "POST", headers: { "content-type": "application/json" }, body: "{bad" });
     expect(r.status).toBe(400);
     expect(r.headers.get("content-type")).toMatch(/json/);
+  });
+
+  it("class challenge: never leaks answers, scores server-side, ranks attempts", async () => {
+    const q = (i: number) => ({ n: i, topic_id: "t1", type: "mcq", prompt: `Q${i}`, options: ["a", "b", "c", "d"], correct_option: i % 4, model_answer: `ans${i}`, marks: 1 });
+    const create = await fetch(`${base}/api/challenges`, {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-device-id": "device-test-0009" },
+      body: JSON.stringify({ analysisId: "x", subject: "Physics", questions: [1, 2, 3, 4].map(q) }),
+    });
+    expect(create.status).toBe(200);
+    const { id } = await create.json();
+
+    const pub = await (await fetch(`${base}/api/challenges/${id}`)).json();
+    expect(pub.questions).toHaveLength(4);
+    expect(JSON.stringify(pub)).not.toMatch(/ans1|correct/);
+
+    const attempt = (name: string, answers: number[]) =>
+      fetch(`${base}/api/challenges/${id}/attempt`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name, answers, seconds: 30 }) }).then((r) => r.json());
+    const a = await attempt("Mona", [1, 2, 3, 0]);
+    expect(a.score).toBe(4);
+    const b = await attempt("Omar", [0, 0, 0, 0]);
+    expect(b.score).toBe(1);
+    expect(b.rank).toBe(2);
+    expect(b.board[0].name).toBe("Mona");
+  });
+
+  it("scan returns clean notes (demo)", async () => {
+    const fd = new FormData();
+    fd.append("lang", "ar");
+    fd.append("files", new Blob(["x"], { type: "image/png" }), "p1.png");
+    const r = await fetch(`${base}/api/scan`, { method: "POST", body: fd, headers: { "x-device-id": "device-test-0010" } });
+    expect(r.status).toBe(200);
+    const { notes } = await r.json();
+    expect(notes.sections.length).toBeGreaterThan(0);
   });
 
   it("rejects missing device id", async () => {

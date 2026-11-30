@@ -1,0 +1,62 @@
+// Builds the platform with Vercel's Build Output API v3:
+//   .vercel/output/static            ← the web app (app/dist)
+//   .vercel/output/functions/api/index.func ← the Express API bundled with esbuild
+// Vercel uses .vercel/output automatically when the build command produces it.
+import { execSync } from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const out = path.join(root, ".vercel/output");
+const run = (cmd, cwd) => execSync(cmd, { cwd, stdio: "inherit", env: process.env });
+
+fs.rmSync(out, { recursive: true, force: true });
+
+// 1) Web app
+run("npm run build", path.join(root, "app"));
+fs.cpSync(path.join(root, "app/dist"), path.join(out, "static"), { recursive: true });
+
+// 2) API function
+const fn = path.join(out, "functions/api/index.func");
+fs.mkdirSync(fn, { recursive: true });
+const { build } = await import(path.join(root, "server/node_modules/esbuild/lib/main.js"));
+await build({
+  entryPoints: [path.join(root, "server/src/vercel.ts")],
+  outfile: path.join(fn, "index.mjs"),
+  bundle: true,
+  platform: "node",
+  format: "esm",
+  target: "node22",
+  minify: true,
+  sourcemap: false,
+  legalComments: "none",
+  // CommonJS deps (express, multer) call require(); give ESM a real require.
+  banner: { js: "import { createRequire as __cr } from 'module'; const require = __cr(import.meta.url);" },
+  absWorkingDir: path.join(root, "server"),
+});
+fs.writeFileSync(
+  path.join(fn, ".vc-config.json"),
+  JSON.stringify({ runtime: "nodejs22.x", handler: "index.mjs", launcherType: "Nodejs", shouldAddHelpers: false, maxDuration: 300, memory: 1769 }, null, 2),
+);
+fs.writeFileSync(path.join(fn, "package.json"), JSON.stringify({ type: "module" }));
+
+// 3) Routing: assets cached forever, files first, /api/* → function, everything else → SPA.
+fs.writeFileSync(
+  path.join(out, "config.json"),
+  JSON.stringify(
+    {
+      version: 3,
+      routes: [
+        { src: "^/assets/(.*)$", headers: { "cache-control": "public, max-age=31536000, immutable" }, continue: true },
+        { src: "^/(.*)$", headers: { "x-content-type-options": "nosniff", "referrer-policy": "strict-origin-when-cross-origin", "x-frame-options": "DENY" }, continue: true },
+        { handle: "filesystem" },
+        { src: "^/api/(.*)$", dest: "/api/index" },
+        { src: "^/(.*)$", dest: "/index.html" },
+      ],
+    },
+    null,
+    2,
+  ),
+);
+console.log("✓ .vercel/output ready");

@@ -3,10 +3,13 @@ import { App as CapApp } from "@capacitor/app";
 import { dict } from "./lib/i18n";
 import { analyze, ApiError, getQuota, health, type AnalyzeInput } from "./lib/api";
 import * as store from "./lib/store";
+import { cloud, loadProfile, signOut, supabase, updateProfile, type Profile } from "./lib/supabase";
 import type { Lang, QuotaStatus, SavedAnalysis } from "./lib/types";
+import { toISODate } from "./lib/plan";
 import { LangCtx } from "./ui/context";
 import { Shell, type MainTab } from "./ui/Shell";
 import { Welcome } from "./screens/Welcome";
+import { Onboarding } from "./screens/Onboarding";
 import { Home } from "./screens/Home";
 import { PlanAll } from "./screens/PlanAll";
 import { Progress } from "./screens/Progress";
@@ -14,19 +17,28 @@ import { NewAnalysis } from "./screens/NewAnalysis";
 import { Processing } from "./screens/Processing";
 import { Result, type Tab } from "./screens/Result";
 import { Settings } from "./screens/Settings";
-import { toISODate } from "./lib/plan";
+import { Tools } from "./screens/Tools";
+import { Support } from "./screens/Support";
+import { Checkout } from "./screens/Checkout";
+import { Admin } from "./screens/Admin";
+import { ChallengePage } from "./screens/ChallengePage";
 
 type Route =
-  | { name: MainTab }
+  | { name: MainTab; tool?: "scan" | "nafas" | "parent" }
   | { name: "new" }
   | { name: "processing" }
   | { name: "result"; id: string; tab?: Tab };
 
-const MAIN: MainTab[] = ["home", "plan", "progress", "settings"];
+const BOTTOM_NAV: string[] = ["home", "plan", "progress", "tools", "support", "settings", "admin", "checkout"];
+const challengeId = location.pathname.match(/^\/c\/([A-Za-z0-9]{6,12})\/?$/)?.[1] ?? null;
+
+type AuthState = "loading" | "signed_out" | "need_profile" | "ready";
 
 export default function App() {
   const [settings, setSettings] = useState<store.Settings>(store.DEFAULT_SETTINGS);
   const [loaded, setLoaded] = useState(false);
+  const [auth, setAuth] = useState<AuthState>(cloud ? "loading" : "ready");
+  const [profile, setProfile] = useState<Profile | null>(null);
   const [route, setRoute] = useState<Route>({ name: "home" });
   const [items, setItems] = useState<SavedAnalysis[]>([]);
   const [quota, setQuota] = useState<QuotaStatus | null>(null);
@@ -38,15 +50,36 @@ export default function App() {
   const t = dict[settings.lang];
   const ctx = useMemo(() => ({ lang: settings.lang, t }), [settings.lang, t]);
 
+  const refreshData = useCallback(async () => {
+    setItems(await store.listAnalyses());
+    getQuota().then(setQuota);
+  }, []);
+
+  /* ---------- boot ---------- */
   useEffect(() => {
-    Promise.all([store.getSettings(), store.listAnalyses()]).then(([s, list]) => {
+    store.getSettings().then((s) => {
       setSettings(s);
-      setItems(list);
       setLoaded(true);
     });
-    getQuota().then(setQuota);
     health().then((h) => setDemo(!!h?.mock));
-  }, []);
+    if (!cloud) {
+      refreshData();
+      return;
+    }
+    const resolve = async () => {
+      const p = await loadProfile();
+      setProfile(p);
+      if (!p) return setAuth("signed_out");
+      if (!p.whatsapp) return setAuth("need_profile");
+      setAuth("ready");
+      refreshData();
+    };
+    resolve();
+    const { data } = supabase!.auth.onAuthStateChange((event) => {
+      if (event === "SIGNED_IN" || event === "SIGNED_OUT") resolve();
+    });
+    return () => data.subscription.unsubscribe();
+  }, [refreshData]);
 
   useEffect(() => {
     document.documentElement.lang = settings.lang;
@@ -66,7 +99,6 @@ export default function App() {
     setFormKey((k) => k + 1);
     go({ name: "new" });
   };
-
   function cancelAnalysis() {
     abortRef.current?.abort();
     setRoute({ name: "new" });
@@ -90,6 +122,7 @@ export default function App() {
   const changeSettings = (s: store.Settings) => {
     setSettings(s);
     store.saveSettings(s);
+    if (cloud && profile && s.lang !== profile.lang) updateProfile({ lang: s.lang });
   };
 
   const updateItem = useCallback((a: SavedAnalysis) => {
@@ -116,8 +149,8 @@ export default function App() {
     try {
       const { result, quota } = await analyze(input, ctl.signal);
       const saved: SavedAnalysis = { result, mastery: {}, done: {}, examDate: input.examDate };
-      await store.saveAnalysis(saved);
-      setItems((xs) => [saved, ...xs]);
+      if (!cloud) await store.saveAnalysis(saved); // cloud: the server already stored it
+      setItems((xs) => [saved, ...xs.filter((x) => x.result.id !== result.id)]);
       setQuota(quota);
       setRoute({ name: "result", id: result.id });
     } catch (e) {
@@ -130,6 +163,7 @@ export default function App() {
         : code === "unsupported_type" ? t.err_type
         : code === "ip_limit" || code === "global_limit" || code === "busy" || code === "rate_limited" ? t.err_busy
         : code === "unreadable" || code === "no_material" ? t.err_unreadable
+        : code === "unauthorized" ? (settings.lang === "ar" ? "انتهت الجلسة. سجّل دخول تاني." : "Session expired. Sign in again.")
         : t.err_generic,
       );
       setRoute({ name: "new" });
@@ -140,31 +174,54 @@ export default function App() {
 
   if (!loaded) return null;
 
-  if (!settings.onboarded) {
-    return (
-      <LangCtx.Provider value={ctx}>
-        <Welcome
-          onLang={(l: Lang) => changeSettings({ ...settings, lang: l })}
-          onDone={(name) => changeSettings({ ...settings, name, onboarded: true })}
-        />
-      </LangCtx.Provider>
-    );
+  const wrap = (node: React.ReactNode) => <LangCtx.Provider value={ctx}>{node}</LangCtx.Provider>;
+
+  // Public challenge page — no account required.
+  if (challengeId) return wrap(<ChallengePage id={challengeId} />);
+
+  if (cloud) {
+    if (auth === "loading") return null;
+    if (auth === "signed_out") return wrap(<Welcome onLang={(l: Lang) => changeSettings({ ...settings, lang: l })} onDone={() => {}} />);
+    if (auth === "need_profile" && profile)
+      return wrap(
+        <Onboarding
+          profile={profile}
+          onSave={async (p) => {
+            const { error } = await updateProfile({ ...p, lang: settings.lang });
+            if (error) return settings.lang === "ar" ? "مقدرناش نحفظ البيانات. جرّب تاني." : "Couldn't save. Try again.";
+            const fresh = await loadProfile();
+            setProfile(fresh);
+            changeSettings({ ...settings, name: p.full_name, onboarded: true });
+            setAuth("ready");
+            refreshData();
+            return null;
+          }}
+        />,
+      );
+  } else if (!settings.onboarded) {
+    return wrap(<Welcome onLang={(l: Lang) => changeSettings({ ...settings, lang: l })} onDone={(name) => changeSettings({ ...settings, name, onboarded: true })} />);
   }
 
-  // The form stays mounted while processing so an error or cancel keeps the student's files and inputs.
+  const displayName = profile?.full_name || settings.name;
+  const isAdmin = profile?.role === "admin";
   const formAlive = route.name === "new" || route.name === "processing";
+  const upgrade = () => go({ name: "checkout" });
 
   let screen: React.ReactNode = null;
   switch (route.name) {
     case "home":
       screen = (
         <Home
-          name={settings.name}
+          name={displayName}
           items={items}
           quota={quota}
           onNew={openNew}
           onOpen={(id, tab) => go({ name: "result", id, tab })}
           onSeeAll={() => go({ name: "plan" })}
+          onProfile={() => go({ name: "settings" })}
+          onSupport={() => go({ name: "support" })}
+          onUpgrade={upgrade}
+          onNafas={() => go({ name: "tools", tool: "nafas" })}
         />
       );
       break;
@@ -174,11 +231,37 @@ export default function App() {
     case "progress":
       screen = <Progress items={items} />;
       break;
+    case "tools":
+      screen = (
+        <Tools
+          key={route.tool ?? "hub"}
+          initial={route.tool ?? null}
+          items={items}
+          name={displayName}
+          parent={{ phone: (profile as Profile & { parent_whatsapp?: string | null })?.parent_whatsapp ?? null, consent: !!(profile as Profile & { parent_consent?: boolean })?.parent_consent }}
+          onParentSaved={(phone, consent) => setProfile((p) => (p ? ({ ...p, parent_whatsapp: phone, parent_consent: consent } as Profile) : p))}
+          onOpen={(id, tab) => go({ name: "result", id, tab })}
+        />
+      );
+      break;
+    case "support":
+      screen = <Support whatsapp={profile?.whatsapp ?? null} />;
+      break;
+    case "checkout":
+      screen = <Checkout paidUntil={profile?.paid_until ?? null} onDone={() => go({ name: "settings" })} />;
+      break;
+    case "admin":
+      screen = isAdmin ? <Admin /> : null;
+      break;
     case "settings":
       screen = (
         <Settings
           settings={settings}
           onChange={changeSettings}
+          account={profile ? { email: profile.email, whatsapp: profile.whatsapp, paidUntil: profile.paid_until, plan: profile.plan, isAdmin } : null}
+          onUpgrade={upgrade}
+          onAdmin={() => go({ name: "admin" })}
+          onSignOut={cloud ? () => signOut() : undefined}
           onDeleteAll={async () => {
             await store.deleteEverything();
             setItems([]);
@@ -212,17 +295,15 @@ export default function App() {
     }
   }
 
-  const isMain = (MAIN as string[]).includes(route.name);
-  return (
-    <LangCtx.Provider value={ctx}>
-      <Shell active={isMain ? (route.name as MainTab) : null} showBottomNav={isMain} onNav={(tab) => go({ name: tab })} onNew={openNew}>
-        {formAlive && (
-          <div hidden={route.name !== "new"}>
-            <NewAnalysis key={formKey} onBack={goHome} onSubmit={runAnalysis} error={error} />
-          </div>
-        )}
-        {screen}
-      </Shell>
-    </LangCtx.Provider>
+  const isMain = BOTTOM_NAV.includes(route.name);
+  return wrap(
+    <Shell active={isMain ? (route.name as MainTab) : null} showBottomNav={isMain} isAdmin={isAdmin} onNav={(tab) => go({ name: tab })} onNew={openNew}>
+      {formAlive && (
+        <div hidden={route.name !== "new"}>
+          <NewAnalysis key={formKey} onBack={goHome} onSubmit={runAnalysis} error={error} />
+        </div>
+      )}
+      {screen}
+    </Shell>,
   );
 }

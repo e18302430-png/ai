@@ -71,10 +71,15 @@ export function acquire(ip: string, paid: boolean): { release: (refund: boolean)
 }
 
 export function allowReport(ip: string) {
+  return allow(`report:${ip}`, LIMITS.reportsPerIpPerHour);
+}
+
+/** Generic hourly limiter (reports, challenge attempts, scans…). */
+export function allow(key: string, perHour: number) {
   rollover();
-  const n = reportCounts.get(ip) ?? 0;
-  if (n >= LIMITS.reportsPerIpPerHour) return false;
-  reportCounts.set(ip, n + 1);
+  const n = reportCounts.get(key) ?? 0;
+  if (n >= perHour) return false;
+  reportCounts.set(key, n + 1);
   return true;
 }
 

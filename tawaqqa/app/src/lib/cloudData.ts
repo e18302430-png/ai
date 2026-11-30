@@ -1,0 +1,148 @@
+import { getSession, supabase } from "./supabase";
+
+/* Everything here talks to Supabase directly; Row Level Security decides who sees what. */
+
+export type PayMethod = "vodafone_cash" | "instapay";
+export interface Payment {
+  id: string;
+  user_id: string;
+  plan_code: string;
+  amount_egp: number;
+  method: string;
+  sender_phone: string | null;
+  reference: string | null;
+  receipt_path: string | null;
+  status: "pending" | "approved" | "rejected";
+  admin_note: string | null;
+  created_at: string;
+  reviewed_at: string | null;
+}
+export interface Ticket {
+  id: string;
+  user_id: string;
+  category: string;
+  message: string;
+  context: Record<string, unknown>;
+  status: "open" | "answered" | "closed";
+  admin_reply: string | null;
+  created_at: string;
+}
+export interface Feedback {
+  id: string;
+  user_id: string;
+  subject: string;
+  rating: number;
+  topics_hit: number | null;
+  comment: string | null;
+  public_ok: boolean;
+  approved: boolean;
+  created_at: string;
+}
+export interface ProfileLite {
+  id: string;
+  full_name: string | null;
+  email: string | null;
+  whatsapp: string | null;
+}
+
+async function uid() {
+  const s = await getSession();
+  if (!s || !supabase) throw new Error("unauthorized");
+  return s.user.id;
+}
+
+/* ---------- payments ---------- */
+export async function submitPayment(p: { plan_code: string; amount_egp: number; method: PayMethod; sender_phone: string; reference: string; receipt?: File | null }) {
+  const id = await uid();
+  let receipt_path: string | null = null;
+  if (p.receipt) {
+    receipt_path = `${id}/${crypto.randomUUID()}-${p.receipt.name.replace(/[^\w.-]+/g, "_").slice(-40)}`;
+    const { error } = await supabase!.storage.from("receipts").upload(receipt_path, p.receipt, { contentType: p.receipt.type });
+    if (error) throw error;
+  }
+  const { error } = await supabase!.from("payments").insert({ user_id: id, plan_code: p.plan_code, amount_egp: p.amount_egp, method: p.method, sender_phone: p.sender_phone, reference: p.reference || null, receipt_path });
+  if (error) throw error;
+}
+export async function myPayments(): Promise<Payment[]> {
+  const id = await uid();
+  const { data } = await supabase!.from("payments").select("*").eq("user_id", id).order("created_at", { ascending: false });
+  return (data as Payment[]) ?? [];
+}
+
+/* ---------- support ---------- */
+export async function createTicket(category: string, message: string, context: Record<string, unknown> = {}) {
+  const id = await uid();
+  const { error } = await supabase!.from("tickets").insert({ user_id: id, category, message, context });
+  if (error) throw error;
+}
+export async function myTickets(): Promise<Ticket[]> {
+  const id = await uid();
+  const { data } = await supabase!.from("tickets").select("*").eq("user_id", id).order("created_at", { ascending: false });
+  return (data as Ticket[]) ?? [];
+}
+
+/* ---------- "what students say" ---------- */
+export async function submitFeedback(f: { analysis_id: string; subject: string; rating: number; topics_hit: number | null; comment: string; public_ok: boolean }) {
+  const id = await uid();
+  const { error } = await supabase!.from("exam_feedback").insert({ user_id: id, ...f });
+  if (error) throw error;
+}
+export async function testimonials() {
+  if (!supabase) return [];
+  const { data } = await supabase.from("testimonials").select("*").order("created_at", { ascending: false }).limit(12);
+  return (data as { id: string; first_name: string; subject: string; rating: number; topics_hit: number | null; comment: string | null }[]) ?? [];
+}
+
+/* ---------- parent report ---------- */
+export async function saveParent(parent_whatsapp: string | null, parent_consent: boolean) {
+  const id = await uid();
+  const { error } = await supabase!.from("profiles").update({ parent_whatsapp, parent_consent }).eq("id", id);
+  if (error) throw error;
+}
+
+/* ---------- admin (RLS: role = 'admin') ---------- */
+export const admin = {
+  async payments(status: "pending" | "approved" | "rejected" | "all") {
+    let q = supabase!.from("payments").select("*").order("created_at", { ascending: false }).limit(200);
+    if (status !== "all") q = q.eq("status", status);
+    const { data, error } = await q;
+    if (error) throw error;
+    return (data as Payment[]) ?? [];
+  },
+  async profiles(ids: string[]): Promise<Record<string, ProfileLite>> {
+    if (ids.length === 0) return {};
+    const { data } = await supabase!.from("profiles").select("id,full_name,email,whatsapp").in("id", [...new Set(ids)]);
+    return Object.fromEntries(((data as ProfileLite[]) ?? []).map((p) => [p.id, p]));
+  },
+  async receiptUrl(path: string) {
+    const { data } = await supabase!.storage.from("receipts").createSignedUrl(path, 300);
+    return data?.signedUrl ?? null;
+  },
+  async approve(id: string, days: number, note: string) {
+    const { error } = await supabase!.rpc("approve_payment", { p_id: id, p_days: days, p_note: note || null });
+    if (error) throw error;
+  },
+  async reject(id: string, note: string) {
+    const { error } = await supabase!.rpc("reject_payment", { p_id: id, p_note: note });
+    if (error) throw error;
+  },
+  async tickets(status: "open" | "answered" | "closed" | "all") {
+    let q = supabase!.from("tickets").select("*").order("created_at", { ascending: false }).limit(200);
+    if (status !== "all") q = q.eq("status", status);
+    const { data, error } = await q;
+    if (error) throw error;
+    return (data as Ticket[]) ?? [];
+  },
+  async reply(id: string, admin_reply: string, status: "answered" | "closed") {
+    const { error } = await supabase!.from("tickets").update({ admin_reply, status, updated_at: new Date().toISOString() }).eq("id", id);
+    if (error) throw error;
+  },
+  async feedback() {
+    const { data } = await supabase!.from("exam_feedback").select("*").order("created_at", { ascending: false }).limit(100);
+    return (data as Feedback[]) ?? [];
+  },
+  async approveFeedback(id: string, approved: boolean) {
+    const { error } = await supabase!.from("exam_feedback").update({ approved }).eq("id", id);
+    if (error) throw error;
+  },
+};

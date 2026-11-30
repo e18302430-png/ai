@@ -2,7 +2,10 @@ import { useMemo, useState } from "react";
 import { Share } from "@capacitor/share";
 import type { MockQuestion, RankedTopic, SavedAnalysis } from "../lib/types";
 import { buildPlan, daysUntil, toISODate, type PlanTask } from "../lib/plan";
-import { report } from "../lib/api";
+import { createChallenge, report } from "../lib/api";
+import { waShare } from "../lib/config";
+import { submitFeedback } from "../lib/cloudData";
+import { cloud } from "../lib/supabase";
 import { qTypeLabel, tierLabel } from "../lib/i18n";
 import { IconBack, IconExam, IconFlag, IconMap, IconMoon, IconPlan, IconShare } from "../ui/icons";
 import { fmtDate, tierColor, useT } from "../ui/context";
@@ -126,6 +129,7 @@ function MapTab({ item, onChange }: { item: SavedAnalysis; onChange: (a: SavedAn
         />
       ))}
       </div>
+      <FeedbackCard item={item} />
       <p className="muted small">{r.disclaimer}</p>
     </div>
   );
@@ -239,6 +243,7 @@ function ExamTab({ item }: { item: SavedAnalysis }) {
 
   return (
     <div className="stack">
+      <ChallengeCard item={item} />
       <div className="card stack" style={{ gap: 6 }}>
         <h3>{exam.title}</h3>
         <span className="muted small">{t.minutes(exam.duration_minutes)} · {exam.questions.length} {lang === "ar" ? "سؤال" : "questions"}</span>
@@ -369,15 +374,142 @@ function PlanTab({ item, onChange }: { item: SavedAnalysis; onChange: (a: SavedA
 /* ---------------- Night before ---------------- */
 
 function SummaryTab({ item }: { item: SavedAnalysis }) {
-  const { t } = useT();
+  const { t, lang } = useT();
+  const tr = (ar: string, en: string) => (lang === "ar" ? ar : en);
+  const r = item.result;
+  const top = r.topics.filter((x) => x.probability >= 0.3).slice(0, 10);
   return (
     <div className="stack">
-      <section className="card summary">
+      <section className="card stack no-print-wrap">
+        <div className="row between wrap print-hide">
+          <div>
+            <h3>📄 {tr("ورقة الصفحة الواحدة", "One-page sheet")}</h3>
+            <span className="muted small">{tr("أهم المواضيع مرتبة بالاحتمال + ملخص ليلة الامتحان، على ورقة A4 واحدة.", "Top topics by likelihood + night-before summary on one A4 page.")}</span>
+          </div>
+          <button className="btn primary" onClick={() => window.print()}>{tr("اطبعها / PDF", "Print / PDF")}</button>
+        </div>
+        <div className="print-area">
+          <div className="row between" style={{ marginBottom: 8 }}>
+            <b style={{ fontFamily: "var(--f-display)", fontSize: 18 }}>{r.meta.subject}</b>
+            <span className="tiny muted">{tr("توقّع · احتمالات مش ضمان", "Tawaqqa · probabilities, not guarantees")}</span>
+          </div>
+          <div className="sheet">
+            {top.map((tp) => (
+              <div key={tp.id} className="blk">
+                <b>{tp.name} <span style={{ color: tierColor(tp.probability) }}>{Math.round(tp.probability * 100)}%</span></b>
+                <ul>{tp.key_points.slice(0, 4).map((k, i) => <li key={i}>{k}</li>)}</ul>
+              </div>
+            ))}
+            <div className="blk">
+              <b>{t.tab_summary}</b>
+              <ul>{r.last_night_summary.map((s, i) => <li key={i}>{s}</li>)}</ul>
+            </div>
+          </div>
+        </div>
+      </section>
+      <section className="card summary print-hide">
         <h3 style={{ marginBottom: 8 }}>{t.tab_summary}</h3>
         <ul>{item.result.last_night_summary.map((s, i) => <li key={i}>{s}</li>)}</ul>
         <ReportButton analysisId={item.result.id} itemRef="last_night_summary" content={item.result.last_night_summary.join("\n")} />
       </section>
-      <p className="muted small">{item.result.disclaimer}</p>
+      <p className="muted small print-hide">{item.result.disclaimer}</p>
     </div>
+  );
+}
+
+/* ---------------- «تحدّي الدفعة» ---------------- */
+
+function ChallengeCard({ item }: { item: SavedAnalysis }) {
+  const { lang } = useT();
+  const tr = (ar: string, en: string) => (lang === "ar" ? ar : en);
+  const [link, setLink] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
+  const objective = item.result.mock_exam.questions.filter((q) => q.correct_option !== null && q.options.length >= 2).length;
+  if (objective < 3) return null;
+  const text = (url: string) => tr(`تحدي ${item.result.meta.subject} على توقّع 🏆 10 أسئلة بأسلوب الدكتور. ورّيني هتجيب كام 👀\n${url}`, `${item.result.meta.subject} challenge on Tawaqqa 🏆 Can you beat me?\n${url}`);
+  return (
+    <section className="card stack challenge-card">
+      <div>
+        <h3>🏆 {tr("تحدّي الدفعة", "Class challenge")}</h3>
+        <span className="muted small">{tr("اعمل لينك من أسئلة الامتحان ده وابعته لجروب الدفعة. صحابك يحلّوا من غير تسجيل، وتطلعلكم لوحة ترتيب.", "Make a link from this exam's questions for your class group. Friends play without signing up, with a leaderboard.")}</span>
+      </div>
+      {!link ? (
+        <button
+          className="btn primary"
+          disabled={busy}
+          onClick={async () => {
+            setBusy(true);
+            setErr(null);
+            try {
+              const id = await createChallenge(item.result);
+              setLink(`${location.origin}/c/${id}`);
+            } catch {
+              setErr(tr("مقدرناش نعمل التحدي دلوقتي.", "Couldn't create the challenge."));
+            } finally {
+              setBusy(false);
+            }
+          }}
+        >
+          {tr("اعمل لينك التحدي", "Create challenge link")}
+        </button>
+      ) : (
+        <div className="row wrap" style={{ gap: 8 }}>
+          <a className="btn wa-btn" href={waShare(text(link))} target="_blank" rel="noreferrer">{tr("ابعته على واتساب", "Share on WhatsApp")}</a>
+          <button className="btn" onClick={() => { navigator.clipboard?.writeText(link); setCopied(true); }}>{copied ? tr("اتنسخ ✓", "Copied ✓") : tr("انسخ اللينك", "Copy link")}</button>
+          <a className="link-btn" href={link} target="_blank" rel="noreferrer" dir="ltr">{link.replace(/^https?:\/\//, "")}</a>
+        </div>
+      )}
+      {err && <div className="error">{err}</div>}
+    </section>
+  );
+}
+
+/* ---------------- "what students say": post-exam feedback ---------------- */
+
+function FeedbackCard({ item }: { item: SavedAnalysis }) {
+  const { lang } = useT();
+  const tr = (ar: string, en: string) => (lang === "ar" ? ar : en);
+  const [rating, setRating] = useState(0);
+  const [hit, setHit] = useState<number | null>(null);
+  const [comment, setComment] = useState("");
+  const [publicOk, setPublicOk] = useState(true);
+  const [state, setState] = useState<"idle" | "sent" | "error">("idle");
+  const past = item.examDate && daysUntil(item.examDate) <= 0;
+  if (!cloud || !past) return null;
+  if (state === "sent") return <div className="banner">{tr("شكرًا يا بطل 💜 رأيك بيخلي التوقعات أدق للدفعات الجاية.", "Thank you 💜 Your feedback makes predictions sharper for future students.")}</div>;
+  return (
+    <section className="card stack">
+      <h3>{tr("الامتحان جه؟ قولنا رأيك", "How did the exam go? Tell us")}</h3>
+      <div className="row" role="radiogroup" aria-label={tr("التقييم", "Rating")}>
+        {[1, 2, 3, 4, 5].map((n) => (
+          <button key={n} className="star" aria-pressed={rating >= n} onClick={() => setRating(n)} aria-label={`${n}`}>★</button>
+        ))}
+      </div>
+      <div className="field">
+        <span className="small">{tr("كام موضوع من أعلى 5 توقعات جه فعلًا؟", "How many of the top-5 predicted topics came?")}</span>
+        <div className="seg" role="group">
+          {[0, 1, 2, 3, 4, 5].map((n) => <button key={n} aria-pressed={hit === n} onClick={() => setHit(n)}>{n}</button>)}
+        </div>
+      </div>
+      <textarea className="input" maxLength={1000} value={comment} onChange={(e) => setComment(e.target.value)} placeholder={tr("كلمتين عن تجربتك (اختياري)", "A few words about your experience (optional)")} />
+      <label className="check"><input type="checkbox" checked={publicOk} onChange={(e) => setPublicOk(e.target.checked)} /><span>{tr("موافق إن رأيي يظهر للطلاب التانيين (باسمي الأول بس)", "OK to show my review to other students (first name only)")}</span></label>
+      {state === "error" && <div className="error">{tr("ما اتبعتش، جرّب تاني.", "Not sent, try again.")}</div>}
+      <button
+        className="btn primary"
+        disabled={rating === 0}
+        onClick={async () => {
+          try {
+            await submitFeedback({ analysis_id: item.result.id, subject: item.result.meta.subject, rating, topics_hit: hit, comment: comment.trim(), public_ok: publicOk });
+            setState("sent");
+          } catch {
+            setState("error");
+          }
+        }}
+      >
+        {tr("ابعت رأيي", "Send")}
+      </button>
+    </section>
   );
 }

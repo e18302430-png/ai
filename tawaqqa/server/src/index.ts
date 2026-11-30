@@ -3,22 +3,33 @@ import cors from "cors";
 import multer from "multer";
 import fs from "node:fs";
 import path from "node:path";
-import { AnalyzeMeta } from "./schemas.js";
-import { analyze, AnalysisError, isMockMode } from "./engine.js";
+import { z } from "zod";
+import { AnalyzeMeta, Generation } from "./schemas.js";
+import { analyze, scanNotes, AnalysisError, isMockMode, type UploadedFile } from "./engine.js";
 import * as quota from "./quota.js";
 import * as guard from "./guard.js";
+import * as cloud from "./cloud.js";
+import * as challenges from "./challenges.js";
+
+/**
+ * One Express app, two modes:
+ *  - local (no Supabase env): device-id quota, multipart uploads, JSON-file storage. Demo & tests.
+ *  - cloud (SUPABASE_URL + SUPABASE_SERVICE_ROLE_KEY): Google user via Bearer token, per-user quota
+ *    in Postgres, files uploaded by the browser to Supabase Storage. Runs as a Vercel function.
+ */
 
 const MAX_FILES = 20;
 const MAX_FILE_MB = 10;
 const MAX_TOTAL_MB = 22; // ×4/3 for base64 stays under the API's 32 MB request limit
 const ALLOWED = /^(application\/pdf|image\/(jpeg|png|webp)|text\/plain)$/;
+const SCANS_PER_HOUR = Number(process.env.SCANS_PER_HOUR || 6);
 
 const app = express();
 app.disable("x-powered-by");
-app.set("trust proxy", process.env.TRUST_PROXY === "1" ? 1 : false); // set behind a load balancer
+app.set("trust proxy", process.env.VERCEL || process.env.TRUST_PROXY === "1" ? 1 : false);
 app.use(
   cors({
-    // Capacitor Android serves the app from https://localhost.
+    // Web platform is same-origin; these are for the Android app (Capacitor) and local dev.
     origin: (process.env.CORS_ORIGINS || "https://localhost,capacitor://localhost").split(",").map((s) => s.trim()),
   }),
 );
@@ -26,11 +37,11 @@ app.use(
 class UnsupportedType extends Error {}
 
 const upload = multer({
-  storage: multer.memoryStorage(), // files never touch disk and are dropped after the request
+  storage: multer.memoryStorage(),
   limits: { fileSize: MAX_FILE_MB * 1024 * 1024, files: MAX_FILES, fields: 10, fieldSize: 64 * 1024 },
-  // Reject instead of silently dropping: metadata is matched to files by position.
   fileFilter: (_req, file, cb) => (ALLOWED.test(file.mimetype) ? cb(null, true) : cb(new UnsupportedType(file.mimetype))),
 });
+const json = express.json({ limit: "200kb" });
 
 const deviceOf = (req: express.Request) => {
   const id = String(req.header("x-device-id") || "");
@@ -38,118 +49,300 @@ const deviceOf = (req: express.Request) => {
 };
 const ipOf = (req: express.Request) => req.ip || req.socket.remoteAddress || "unknown";
 
-app.get("/api/health", (_req, res) => {
-  res.json({ ok: true, mock: isMockMode() });
-});
-
-app.get("/api/quota", (req, res) => {
-  const device = deviceOf(req);
-  if (!device) return res.status(400).json({ error: "missing_device" });
-  res.json(quota.status(device));
-});
-
-/** Pre-checks before reading the body into memory. */
-function precheck(req: express.Request, res: express.Response, next: express.NextFunction) {
-  const device = deviceOf(req);
-  if (!device) return res.status(400).json({ error: "missing_device" });
-  const len = Number(req.header("content-length") || 0);
-  if (len > (MAX_TOTAL_MB + 1) * 1024 * 1024) return res.status(413).json({ error: "too_large" });
-  if (!quota.canAnalyze(device)) return res.status(402).json({ error: "quota_exceeded", quota: quota.status(device) });
-  const slot = guard.acquire(ipOf(req), quota.status(device).paid);
-  if ("denied" in slot) {
-    const status = slot.denied === "busy" ? 503 : 429;
-    return res.status(status).json({ error: slot.denied });
+/** Who is calling: Google user (cloud) or device (local). Sends the error response itself when null. */
+async function identify(req: express.Request, res: express.Response, opts: { needProfile?: boolean } = {}) {
+  if (cloud.cloudMode) {
+    const user = await cloud.userFrom(req);
+    if (!user) {
+      res.status(401).json({ error: "unauthorized" });
+      return null;
+    }
+    if (opts.needProfile) {
+      const p = await cloud.profileOf(user.id);
+      if (!p?.whatsapp) {
+        res.status(403).json({ error: "need_profile" });
+        return null;
+      }
+    }
+    return { id: user.id, kind: "user" as const };
   }
-  res.locals.device = device;
-  res.locals.slot = slot;
-  // Free the slot if multer/validation fails before the handler takes over.
-  res.on("close", () => slot.release(!res.locals.charged));
-  next();
+  const device = deviceOf(req);
+  if (!device) {
+    res.status(400).json({ error: "missing_device" });
+    return null;
+  }
+  return { id: device, kind: "device" as const };
 }
 
-app.post("/api/analyze", precheck, upload.array("files", MAX_FILES), async (req, res) => {
-  const device: string = res.locals.device;
-  const slot: { release: (refund: boolean) => void } = res.locals.slot;
+app.get("/api/health", (_req, res) => {
+  res.json({ ok: true, mock: isMockMode(), cloud: cloud.cloudMode });
+});
 
-  let meta: AnalyzeMeta;
+app.get("/api/quota", async (req, res, next) => {
   try {
-    meta = AnalyzeMeta.parse(JSON.parse(String(req.body.meta ?? "{}")));
-  } catch {
-    return res.status(400).json({ error: "bad_meta" });
+    const who = await identify(req, res);
+    if (!who) return;
+    res.json(cloud.cloudMode ? await cloud.quotaStatus(who.id) : quota.status(who.id));
+  } catch (e) {
+    next(e);
   }
+});
 
-  const files = (req.files as Express.Multer.File[] | undefined) ?? [];
-  if (meta.files.length !== files.length) return res.status(400).json({ error: "bad_meta" });
-  if (files.length === 0 && meta.hints.trim().length < 40) return res.status(400).json({ error: "no_material" });
-  const total = files.reduce((a, f) => a + f.size, 0);
-  if (total > MAX_TOTAL_MB * 1024 * 1024) return res.status(413).json({ error: "too_large" });
+/* ───────────────────────── analyze ───────────────────────── */
 
-  // Cancel the AI calls if the student leaves the screen.
+const CloudAnalyzeBody = z.object({
+  meta: AnalyzeMeta,
+  files: z.array(z.object({ path: z.string().max(300), mimetype: z.string().max(60), name: z.string().max(200) })).max(MAX_FILES),
+});
+
+function errorStatus(err: AnalysisError) {
+  return err.code === "rate_limited" ? 503 : err.code === "upstream" ? 502 : 422;
+}
+
+async function runAndRespond(
+  res: express.Response,
+  req: express.Request,
+  ownerId: string,
+  files: UploadedFile[],
+  meta: AnalyzeMeta,
+  hooks: { charge: () => Promise<boolean> | boolean; refund: () => Promise<void> | void; save?: (r: Awaited<ReturnType<typeof analyze>>) => Promise<void>; quota: () => unknown },
+) {
+  const slot = guard.acquire(ipOf(req), false);
+  if ("denied" in slot) return res.status(slot.denied === "busy" ? 503 : 429).json({ error: slot.denied });
+  let charged = false;
   const abort = new AbortController();
   req.on("close", () => {
     if (!res.writableEnded) abort.abort();
   });
-
-  // Charge up-front: a paid AI call that later fails is still a cost. Refund only
-  // failures that happen before any tokens are generated.
-  quota.consume(device);
-  res.locals.charged = true;
   try {
+    // Charge up-front (atomic in Postgres); refund only failures that happen before tokens are generated.
+    charged = await hooks.charge();
+    if (!charged) return res.status(402).json({ error: "quota_exceeded", quota: await hooks.quota() });
     const result = await analyze(files, meta, abort.signal);
-    res.json({ result, quota: quota.status(device) });
+    await hooks.save?.(result);
+    res.json({ result, quota: await hooks.quota() });
   } catch (err) {
     const cheap = err instanceof AnalysisError && (err.code === "rate_limited" || err.code === "unreadable" || err.code === "aborted");
-    if (cheap || !(err instanceof AnalysisError)) {
-      quota.refund(device);
-      res.locals.charged = false;
+    if (charged && (cheap || !(err instanceof AnalysisError))) {
+      await hooks.refund();
+      charged = false;
     }
     if (res.writableEnded || abort.signal.aborted) return;
-    if (err instanceof AnalysisError) {
-      const status = err.code === "rate_limited" ? 503 : err.code === "upstream" ? 502 : 422;
-      return res.status(status).json({ error: err.code });
-    }
+    if (err instanceof AnalysisError) return res.status(errorStatus(err)).json({ error: err.code });
     console.error(err);
     res.status(500).json({ error: "internal" });
   } finally {
-    slot.release(!res.locals.charged);
+    slot.release(!charged);
+  }
+}
+
+app.post("/api/analyze", async (req, res, next) => {
+  try {
+    if (cloud.cloudMode) {
+      json(req, res, async (err) => {
+        if (err) return next(err);
+        const who = await identify(req, res, { needProfile: true });
+        if (!who) return;
+        const parsed = CloudAnalyzeBody.safeParse(req.body);
+        if (!parsed.success || parsed.data.meta.files.length !== parsed.data.files.length) return res.status(400).json({ error: "bad_meta" });
+        const { meta, files: refs } = parsed.data;
+        if (refs.length === 0 && meta.hints.trim().length < 40) return res.status(400).json({ error: "no_material" });
+        let files: UploadedFile[];
+        try {
+          files = await cloud.fetchUploads(who.id, refs, MAX_TOTAL_MB * 1024 * 1024);
+        } catch (e) {
+          await cloud.removeUploads(refs.filter((r) => r.path.startsWith(`${who.id}/`))).catch(() => {});
+          const code = (e as Error).message;
+          return res.status(code === "too_large" ? 413 : code === "unsupported_type" ? 415 : 400).json({ error: code });
+        }
+        try {
+          await runAndRespond(res, req, who.id, files, meta, {
+            charge: () => cloud.reserve(who.id),
+            refund: () => cloud.refund(who.id),
+            save: (r) => cloud.saveAnalysis(who.id, r, meta.examDate),
+            quota: () => cloud.quotaStatus(who.id),
+          });
+        } finally {
+          await cloud.removeUploads(refs).catch((e) => console.error("cleanup failed", e)); // files never kept
+        }
+      });
+      return;
+    }
+
+    // Local mode: multipart upload.
+    const who = await identify(req, res);
+    if (!who) return;
+    const len = Number(req.header("content-length") || 0);
+    if (len > (MAX_TOTAL_MB + 1) * 1024 * 1024) return res.status(413).json({ error: "too_large" });
+    if (!quota.canAnalyze(who.id)) return res.status(402).json({ error: "quota_exceeded", quota: quota.status(who.id) });
+    upload.array("files", MAX_FILES)(req, res, async (err) => {
+      if (err) return next(err);
+      let meta: AnalyzeMeta;
+      try {
+        meta = AnalyzeMeta.parse(JSON.parse(String(req.body.meta ?? "{}")));
+      } catch {
+        return res.status(400).json({ error: "bad_meta" });
+      }
+      const files = (req.files as Express.Multer.File[] | undefined) ?? [];
+      if (meta.files.length !== files.length) return res.status(400).json({ error: "bad_meta" });
+      if (files.length === 0 && meta.hints.trim().length < 40) return res.status(400).json({ error: "no_material" });
+      if (files.reduce((a, f) => a + f.size, 0) > MAX_TOTAL_MB * 1024 * 1024) return res.status(413).json({ error: "too_large" });
+      await runAndRespond(res, req, who.id, files, meta, {
+        charge: () => {
+          if (!quota.canAnalyze(who.id)) return false;
+          quota.consume(who.id);
+          return true;
+        },
+        refund: () => quota.refund(who.id),
+        quota: () => quota.status(who.id),
+      });
+    });
+  } catch (e) {
+    next(e);
   }
 });
 
-/**
- * In-app "report content" (Google Play AI-generated content policy).
- * Reports include the reported text (the server keeps no results) and are
- * appended to a JSONL file for review.
- */
-const REPORTS_FILE = process.env.REPORTS_FILE || path.resolve("data/reports.jsonl");
-app.post("/api/report", express.json({ limit: "20kb" }), (req, res) => {
-  if (!guard.allowReport(ipOf(req))) return res.status(429).json({ error: "rate_limited" });
-  const { analysisId, itemRef, reason, content } = req.body ?? {};
-  const entry = {
-    at: new Date().toISOString(),
-    analysisId: String(analysisId ?? "").slice(0, 64),
-    itemRef: String(itemRef ?? "").slice(0, 200),
-    reason: String(reason ?? "").slice(0, 1000),
-    content: String(content ?? "").slice(0, 4000),
+/* ───────────────────────── «صوّرها وخلاص» scan ───────────────────────── */
+
+app.post("/api/scan", async (req, res, next) => {
+  const handle = async (who: { id: string }, files: UploadedFile[], lang: "ar" | "en", cleanup: () => Promise<void>) => {
+    try {
+      if (!guard.allow(`scan:${who.id}`, SCANS_PER_HOUR) || !guard.allow(`scanip:${ipOf(req)}`, SCANS_PER_HOUR * 2)) return res.status(429).json({ error: "rate_limited" });
+      if (files.length === 0) return res.status(400).json({ error: "no_material" });
+      const notes = await scanNotes(files, lang);
+      res.json({ notes });
+    } catch (err) {
+      if (err instanceof AnalysisError) return res.status(errorStatus(err)).json({ error: err.code });
+      next(err);
+    } finally {
+      await cleanup().catch(() => {});
+    }
   };
   try {
-    fs.mkdirSync(path.dirname(REPORTS_FILE), { recursive: true });
-    fs.appendFileSync(REPORTS_FILE, JSON.stringify(entry) + "\n");
+    const who = await identify(req, res, { needProfile: true });
+    if (!who) return;
+    if (cloud.cloudMode) {
+      json(req, res, async (err) => {
+        if (err) return next(err);
+        const body = CloudAnalyzeBody.shape.files.safeParse(req.body?.files);
+        const lang = req.body?.lang === "en" ? "en" : "ar";
+        if (!body.success || body.data.length > 10) return res.status(400).json({ error: "bad_meta" });
+        let files: UploadedFile[];
+        try {
+          files = await cloud.fetchUploads(who.id, body.data, MAX_TOTAL_MB * 1024 * 1024);
+        } catch (e) {
+          await cloud.removeUploads(body.data.filter((r) => r.path.startsWith(`${who.id}/`))).catch(() => {});
+          return res.status(400).json({ error: (e as Error).message });
+        }
+        await handle(who, files, lang, () => cloud.removeUploads(body.data));
+      });
+      return;
+    }
+    upload.array("files", 10)(req, res, async (err) => {
+      if (err) return next(err);
+      const files = (req.files as Express.Multer.File[] | undefined) ?? [];
+      await handle(who, files, req.body?.lang === "en" ? "en" : "ar", async () => {});
+    });
   } catch (e) {
-    console.error("report write failed", e);
-    return res.status(500).json({ error: "internal" });
+    next(e);
   }
-  res.json({ ok: true });
 });
 
-/**
- * Web platform: serve the built app (app/dist) from the same origin as the API.
- * APP_DIST overrides the location; skipped when the folder doesn't exist.
- */
+/* ───────────────────────── «تحدّي الدفعة» challenges ───────────────────────── */
+
+const CreateChallenge = z.object({
+  analysisId: z.string().max(64),
+  subject: z.string().min(1).max(160),
+  title: z.string().max(160).optional(),
+  questions: Generation.shape.mock_exam.shape.questions.optional(), // local mode only
+});
+
+app.post("/api/challenges", json, async (req, res, next) => {
+  try {
+    const who = await identify(req, res, { needProfile: true });
+    if (!who) return;
+    if (!guard.allow(`chcreate:${who.id}`, 20)) return res.status(429).json({ error: "rate_limited" });
+    const body = CreateChallenge.safeParse(req.body);
+    if (!body.success) return res.status(400).json({ error: "bad_meta" });
+    let source = body.data.questions ?? [];
+    if (cloud.cloudMode) {
+      const a = await cloud.loadAnalysis(who.id, body.data.analysisId); // ownership enforced
+      if (!a) return res.status(404).json({ error: "not_found" });
+      source = a.mock_exam.questions;
+    }
+    const qs = challenges.pickQuestions(source);
+    if (qs.length < 3) return res.status(422).json({ error: "not_enough_questions" });
+    const id = await challenges.createChallenge(who.id, body.data.subject, body.data.title || body.data.subject, qs);
+    res.json({ id });
+  } catch (e) {
+    next(e);
+  }
+});
+
+app.get("/api/challenges/:id", async (req, res, next) => {
+  try {
+    const c = await challenges.getPublic(req.params.id);
+    if (!c) return res.status(404).json({ error: "not_found" });
+    res.json(c);
+  } catch (e) {
+    next(e);
+  }
+});
+
+const Attempt = z.object({ name: z.string().min(1).max(40), answers: z.array(z.number().int().min(-1).max(9)).max(challenges.MAX_QUESTIONS), seconds: z.number().nullable().optional() });
+app.post("/api/challenges/:id/attempt", json, async (req, res, next) => {
+  try {
+    if (!guard.allow(`attempt:${ipOf(req)}`, 40)) return res.status(429).json({ error: "rate_limited" });
+    const body = Attempt.safeParse(req.body);
+    if (!body.success) return res.status(400).json({ error: "bad_meta" });
+    const r = await challenges.submit(req.params.id, body.data.name, body.data.answers, body.data.seconds ?? null);
+    if (!r) return res.status(404).json({ error: "not_found" });
+    res.json(r);
+  } catch (e) {
+    next(e);
+  }
+});
+
+/* ───────────────────────── content reports ───────────────────────── */
+
+const REPORTS_FILE = process.env.REPORTS_FILE || path.resolve("data/reports.jsonl");
+app.post("/api/report", json, async (req, res, next) => {
+  try {
+    if (!guard.allowReport(ipOf(req))) return res.status(429).json({ error: "rate_limited" });
+    const { analysisId, itemRef, reason, content } = req.body ?? {};
+    const entry = {
+      analysisId: String(analysisId ?? "").slice(0, 64),
+      itemRef: String(itemRef ?? "").slice(0, 200),
+      reason: String(reason ?? "").slice(0, 1000),
+      content: String(content ?? "").slice(0, 4000),
+    };
+    if (cloud.cloudMode) {
+      const who = await identify(req, res);
+      if (!who) return;
+      await cloud.insertTicket(who.id, "content_report", entry.reason || "—", entry);
+    } else {
+      fs.mkdirSync(path.dirname(REPORTS_FILE), { recursive: true });
+      fs.appendFileSync(REPORTS_FILE, JSON.stringify({ at: new Date().toISOString(), ...entry }) + "\n");
+    }
+    res.json({ ok: true });
+  } catch (e) {
+    next(e);
+  }
+});
+
+/* ───────────────────────── static web app (self-hosted / Docker) ───────────────────────── */
+
 const APP_DIST = process.env.APP_DIST || path.resolve("../app/dist");
-if (fs.existsSync(path.join(APP_DIST, "index.html"))) {
-  app.use(express.static(APP_DIST, { index: "index.html", maxAge: "1h", setHeaders: (res, file) => {
-    if (/\/assets\//.test(file)) res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
-  } }));
+if (!process.env.VERCEL && fs.existsSync(path.join(APP_DIST, "index.html"))) {
+  app.use(
+    express.static(APP_DIST, {
+      index: "index.html",
+      maxAge: "1h",
+      setHeaders: (res, file) => {
+        if (/\/assets\//.test(file)) res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
+      },
+    }),
+  );
   app.get(/^\/(?!api\/).*/, (_req, res) => res.sendFile(path.join(APP_DIST, "index.html")));
 }
 
@@ -166,8 +359,10 @@ app.use((err: unknown, _req: express.Request, res: express.Response, _next: expr
 });
 
 const port = Number(process.env.PORT || 8787);
-if (process.env.NODE_ENV !== "test") {
-  app.listen(port, () => console.log(`tawaqqa server on :${port}${isMockMode() ? " (DEMO MODE — no API key)" : ""}`));
+if (process.env.NODE_ENV !== "test" && !process.env.VERCEL) {
+  app.listen(port, () =>
+    console.log(`tawaqqa server on :${port}${isMockMode() ? " (DEMO MODE — no API key)" : ""}${cloud.cloudMode ? " [cloud]" : " [local]"}`),
+  );
 }
 
 export default app;

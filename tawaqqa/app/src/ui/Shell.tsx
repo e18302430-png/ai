@@ -1,18 +1,33 @@
 import type { ReactNode } from "react";
-import { IconChart, IconHome, IconLogo, IconPlan, IconPlus, IconUser } from "./icons";
+import { IconChart, IconFlag, IconGear, IconHome, IconLogo, IconPlan, IconPlus, IconUser } from "./icons";
 import { useT } from "./context";
 
-export type MainTab = "home" | "plan" | "progress" | "settings";
+export type MainTab = "home" | "plan" | "progress" | "tools" | "support" | "settings" | "admin" | "checkout";
 
-export function Shell(props: { active: MainTab | null; showBottomNav: boolean; onNav: (t: MainTab) => void; onNew: () => void; children: ReactNode }) {
+const IconTools = () => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+    <rect x="3" y="3" width="7" height="7" rx="2" /><rect x="14" y="3" width="7" height="7" rx="2" /><rect x="3" y="14" width="7" height="7" rx="2" /><path d="M17.5 14v7M14 17.5h7" />
+  </svg>
+);
+const IconHelp = () => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+    <circle cx="12" cy="12" r="9" /><path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6V14M12 17h.01" />
+  </svg>
+);
+
+export function Shell(props: { active: MainTab | null; showBottomNav: boolean; isAdmin: boolean; onNav: (t: MainTab) => void; onNew: () => void; children: ReactNode }) {
   const { t } = useT();
-  const items: { id: MainTab; label: string; icon: ReactNode }[] = [
+  const all: { id: MainTab; label: string; icon: ReactNode }[] = [
     { id: "home", label: t.nav_home, icon: <IconHome /> },
     { id: "plan", label: t.nav_plan, icon: <IconPlan /> },
     { id: "progress", label: t.nav_progress, icon: <IconChart /> },
+    { id: "tools", label: t.nav_tools, icon: <IconTools /> },
+    { id: "support", label: t.nav_support, icon: <IconHelp /> },
     { id: "settings", label: t.nav_profile, icon: <IconUser /> },
+    ...(props.isAdmin ? [{ id: "admin" as MainTab, label: t.nav_admin, icon: <IconGear /> }] : []),
   ];
-  const btn = (x: (typeof items)[number]) => (
+  const by = (id: MainTab) => all.find((x) => x.id === id)!;
+  const btn = (x: (typeof all)[number]) => (
     <button key={x.id} className="nav-item" aria-current={props.active === x.id ? "page" : undefined} onClick={() => props.onNav(x.id)}>
       {x.icon}
       <span>{x.label}</span>
@@ -25,23 +40,23 @@ export function Shell(props: { active: MainTab | null; showBottomNav: boolean; o
           <span className="logo"><IconLogo /></span>
           <h1>{t.appName}</h1>
         </div>
-        {items.map(btn)}
+        {all.map(btn)}
         <button className="btn primary new-btn" onClick={props.onNew}>
           <IconPlus /> {t.new_analysis}
         </button>
-        <p className="side-foot muted tiny">{t.disclaimer_short}</p>
+        <p className="side-foot muted tiny"><span style={{ display: "inline-flex", width: 12, height: 12, verticalAlign: "middle" }}><IconFlag /></span> {t.disclaimer_short}</p>
       </aside>
       <div className="content">{props.children}</div>
       {props.showBottomNav && (
         <nav className="bottom-nav" aria-label={t.appName}>
           <div className="bar">
-            {btn(items[0])}
-            {btn(items[1])}
+            {btn(by("home"))}
+            {btn(by("plan"))}
             <button className="nav-fab" onClick={props.onNew} aria-label={t.new_analysis}>
               <IconPlus />
             </button>
-            {btn(items[2])}
-            {btn(items[3])}
+            {btn(by("progress"))}
+            {btn(by("tools"))}
           </div>
         </nav>
       )}

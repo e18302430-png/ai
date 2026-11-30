@@ -3,8 +3,19 @@ import { getDeviceId } from "../lib/store";
 import type { Settings as S } from "../lib/store";
 import { useT } from "../ui/context";
 
-export function Settings(props: { settings: S; onChange: (s: S) => void; onDeleteAll: () => Promise<void> }) {
-  const { t } = useT();
+export function Settings(props: {
+  settings: S;
+  onChange: (s: S) => void;
+  onDeleteAll: () => Promise<void>;
+  account?: { email: string | null; whatsapp: string | null; paidUntil: string | null; plan: string; isAdmin: boolean } | null;
+  onUpgrade: () => void;
+  onSignOut?: () => void;
+  onAdmin?: () => void;
+}) {
+  const { t, lang } = useT();
+  const tr = (ar: string, en: string) => (lang === "ar" ? ar : en);
+  const acc = props.account;
+  const active = !!acc?.paidUntil && new Date(acc.paidUntil) > new Date();
   const [msg, setMsg] = useState<string | null>(null);
   const [deviceId, setDeviceId] = useState("");
   useEffect(() => {
@@ -43,9 +54,25 @@ export function Settings(props: { settings: S; onChange: (s: S) => void; onDelet
 
       <section className="card stack">
         <h3>{t.upgrade_title}</h3>
-        <p className="muted small">{t.upgrade_body}</p>
-        <p className="small">{t.coming_soon}</p>
+        {active ? (
+          <p className="small">{tr(`باقتك شغالة لحد ${new Date(acc!.paidUntil!).toLocaleDateString("ar-EG")} ✓`, `Active until ${new Date(acc!.paidUntil!).toLocaleDateString("en-GB")} ✓`)}</p>
+        ) : (
+          <p className="muted small">{t.upgrade_body}</p>
+        )}
+        <button className="btn primary" onClick={props.onUpgrade}>{active ? tr("جدّد / مدّد الباقة", "Renew / extend") : tr("اشترك دلوقتي", "Subscribe now")}</button>
       </section>
+
+      {acc && (
+        <section className="card stack">
+          <h3>{tr("حسابك", "Account")}</h3>
+          <div className="small">{acc.email}</div>
+          <div className="small" dir="ltr" style={{ textAlign: "start" }}>WhatsApp: {acc.whatsapp}</div>
+          <div className="row wrap" style={{ gap: 8 }}>
+            {acc.isAdmin && props.onAdmin && <button className="btn" onClick={props.onAdmin}>{t.nav_admin}</button>}
+            {props.onSignOut && <button className="btn" onClick={props.onSignOut}>{t.sign_out}</button>}
+          </div>
+        </section>
+      )}
 
       <section className="card stack">
         <h3>{t.privacy}</h3>

@@ -1,0 +1,245 @@
+import { useCallback, useEffect, useState } from "react";
+import { admin, type Feedback, type Payment, type ProfileLite, type Ticket } from "../lib/cloudData";
+import { planByCode, waLink } from "../lib/config";
+import { useT } from "../ui/context";
+
+/**
+ * Lightweight admin: payments (approve/reject), support tickets (reply/close),
+ * and student feedback (approve as testimonials). Access is enforced by RLS (role = 'admin').
+ */
+type Tab = "payments" | "tickets" | "feedback";
+
+export function Admin() {
+  const { lang } = useT();
+  const tr = (ar: string, en: string) => (lang === "ar" ? ar : en);
+  const [tab, setTab] = useState<Tab>("payments");
+  return (
+    <main className="screen wide stack-lg">
+      <h2 style={{ fontSize: 24 }}>{tr("لوحة الإدارة", "Admin")}</h2>
+      <div className="seg block" role="tablist" style={{ maxWidth: 520 }}>
+        <button role="tab" aria-selected={tab === "payments"} onClick={() => setTab("payments")}>{tr("المدفوعات", "Payments")}</button>
+        <button role="tab" aria-selected={tab === "tickets"} onClick={() => setTab("tickets")}>{tr("الدعم", "Support")}</button>
+        <button role="tab" aria-selected={tab === "feedback"} onClick={() => setTab("feedback")}>{tr("آراء الطلاب", "Feedback")}</button>
+      </div>
+      {tab === "payments" && <Payments />}
+      {tab === "tickets" && <Tickets />}
+      {tab === "feedback" && <FeedbackTab />}
+    </main>
+  );
+}
+
+function usePeople(ids: string[]) {
+  const [people, setPeople] = useState<Record<string, ProfileLite>>({});
+  const key = [...new Set(ids)].sort().join(",");
+  useEffect(() => {
+    admin.profiles(key ? key.split(",") : []).then(setPeople).catch(() => {});
+  }, [key]);
+  return people;
+}
+
+const fmt = (iso: string, lang: string) => new Date(iso).toLocaleString(lang === "ar" ? "ar-EG" : "en-GB", { dateStyle: "medium", timeStyle: "short" });
+const wa = (p?: ProfileLite) => p?.whatsapp?.replace("+", "") ?? "";
+
+function Payments() {
+  const { lang } = useT();
+  const tr = (ar: string, en: string) => (lang === "ar" ? ar : en);
+  const [filter, setFilter] = useState<"pending" | "approved" | "rejected" | "all">("pending");
+  const [rows, setRows] = useState<Payment[]>([]);
+  const [month, setMonth] = useState<Payment[]>([]);
+  const [err, setErr] = useState<string | null>(null);
+  const people = usePeople(rows.map((r) => r.user_id));
+
+  const load = useCallback(async () => {
+    try {
+      setErr(null);
+      setRows(await admin.payments(filter));
+      setMonth((await admin.payments("approved")).filter((p) => p.reviewed_at && new Date(p.reviewed_at).getMonth() === new Date().getMonth()));
+    } catch (e) {
+      setErr((e as Error).message);
+    }
+  }, [filter]);
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  const revenue = month.reduce((a, p) => a + p.amount_egp, 0);
+  const pendingCount = filter === "pending" ? rows.length : null;
+
+  return (
+    <div className="stack-lg">
+      <div className="stat-row">
+        <div className="stat a"><span className="val">{revenue.toLocaleString()} {tr("ج", "EGP")}</span><span className="lbl">{tr("إيراد الشهر (اتأكد)", "Revenue this month")}</span></div>
+        <div className="stat b"><span className="val">{month.length}</span><span className="lbl">{tr("اشتراكات الشهر", "Subscriptions this month")}</span></div>
+        {pendingCount !== null && <div className="stat d"><span className="val">{pendingCount}</span><span className="lbl">{tr("مستني مراجعة", "Awaiting review")}</span></div>}
+      </div>
+      <div className="seg" role="group">
+        {(["pending", "approved", "rejected", "all"] as const).map((f) => (
+          <button key={f} aria-pressed={filter === f} onClick={() => setFilter(f)}>
+            {{ pending: tr("مستني", "Pending"), approved: tr("اتفعّل", "Approved"), rejected: tr("مرفوض", "Rejected"), all: tr("الكل", "All") }[f]}
+          </button>
+        ))}
+      </div>
+      {err && <div className="error">{err}</div>}
+      {rows.length === 0 && <p className="muted">{tr("مفيش حاجة هنا.", "Nothing here.")}</p>}
+      <div className="admin-grid">
+        {rows.map((p) => (
+          <PaymentCard key={p.id} p={p} who={people[p.user_id]} onDone={load} />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function PaymentCard({ p, who, onDone }: { p: Payment; who?: ProfileLite; onDone: () => void }) {
+  const { lang } = useT();
+  const tr = (ar: string, en: string) => (lang === "ar" ? ar : en);
+  const plan = planByCode(p.plan_code);
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+
+  const act = async (fn: () => Promise<void>) => {
+    setBusy(true);
+    setErr(null);
+    try {
+      await fn();
+      onDone();
+    } catch (e) {
+      setErr((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <article className="card stack" style={{ gap: 8 }}>
+      <div className="row between wrap">
+        <b>{who?.full_name || who?.email || p.user_id.slice(0, 8)}</b>
+        <span className={`status ${p.status}`}>{{ pending: tr("مستني مراجعة", "Pending"), approved: tr("اتفعّل", "Approved"), rejected: tr("مرفوض", "Rejected") }[p.status]}</span>
+      </div>
+      <div className="muted small">{who?.email}</div>
+      <div className="row wrap" style={{ gap: 6 }}>
+        <span className="pill brand">{plan?.[lang] ?? p.plan_code} · {p.amount_egp} {tr("ج", "EGP")}</span>
+        <span className="pill">{p.method === "vodafone_cash" ? "Vodafone Cash" : p.method === "instapay" ? "InstaPay" : p.method}</span>
+      </div>
+      <div className="small" dir="ltr" style={{ textAlign: "start" }}>{tr("من: ", "From: ")}{p.sender_phone} {p.reference ? `· #${p.reference}` : ""}</div>
+      <div className="muted tiny">{fmt(p.created_at, lang)}</div>
+      <div className="row wrap" style={{ gap: 8 }}>
+        {p.receipt_path && (
+          <button className="btn" onClick={async () => { const u = await admin.receiptUrl(p.receipt_path!); if (u) window.open(u, "_blank", "noopener"); }}>{tr("شوف الإيصال", "View receipt")}</button>
+        )}
+        {wa(who) && (
+          <a className="btn wa-btn" target="_blank" rel="noreferrer" href={waLink(wa(who), tr(`أهلًا ${who?.full_name ?? ""}، بخصوص اشتراكك في توقّع…`, `Hi ${who?.full_name ?? ""}, about your Tawaqqa subscription…`))}>WhatsApp</a>
+        )}
+      </div>
+      {p.status === "pending" && (
+        <>
+          <input className="input" placeholder={tr("ملاحظة للطالب (اختياري للقبول، مطلوبة للرفض)", "Note to student (required to reject)")} value={note} onChange={(e) => setNote(e.target.value)} />
+          <div className="row" style={{ gap: 8 }}>
+            <button className="btn primary" style={{ flex: 1 }} disabled={busy} onClick={() => act(() => admin.approve(p.id, plan?.days ?? 30, note))}>
+              {tr(`فعّل (${plan?.days ?? 30} يوم)`, `Approve (${plan?.days ?? 30} days)`)}
+            </button>
+            <button className="btn danger" style={{ flex: 1 }} disabled={busy || note.trim().length < 3} onClick={() => act(() => admin.reject(p.id, note))}>{tr("ارفض", "Reject")}</button>
+          </div>
+        </>
+      )}
+      {p.admin_note && p.status !== "pending" && <div className="muted small">{p.admin_note}</div>}
+      {err && <div className="error">{err}</div>}
+    </article>
+  );
+}
+
+function Tickets() {
+  const { lang } = useT();
+  const tr = (ar: string, en: string) => (lang === "ar" ? ar : en);
+  const [filter, setFilter] = useState<"open" | "answered" | "closed" | "all">("open");
+  const [rows, setRows] = useState<Ticket[]>([]);
+  const people = usePeople(rows.map((r) => r.user_id));
+  const load = useCallback(() => admin.tickets(filter).then(setRows).catch(() => {}), [filter]);
+  useEffect(() => {
+    load();
+  }, [load]);
+  return (
+    <div className="stack-lg">
+      <div className="seg" role="group">
+        {(["open", "answered", "closed", "all"] as const).map((f) => (
+          <button key={f} aria-pressed={filter === f} onClick={() => setFilter(f)}>
+            {{ open: tr("مفتوحة", "Open"), answered: tr("اترد", "Answered"), closed: tr("مقفولة", "Closed"), all: tr("الكل", "All") }[f]}
+          </button>
+        ))}
+      </div>
+      {rows.length === 0 && <p className="muted">{tr("مفيش تذاكر.", "No tickets.")}</p>}
+      <div className="admin-grid">
+        {rows.map((t) => <TicketCard key={t.id} t={t} who={people[t.user_id]} onDone={load} />)}
+      </div>
+    </div>
+  );
+}
+
+function TicketCard({ t, who, onDone }: { t: Ticket; who?: ProfileLite; onDone: () => void }) {
+  const { lang } = useT();
+  const tr = (ar: string, en: string) => (lang === "ar" ? ar : en);
+  const [reply, setReply] = useState(t.admin_reply ?? "");
+  const [busy, setBusy] = useState(false);
+  const ctx = t.context as { content?: string; itemRef?: string; page?: string };
+  const save = async (status: "answered" | "closed") => {
+    setBusy(true);
+    try {
+      await admin.reply(t.id, reply.trim(), status);
+      onDone();
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <article className="card stack" style={{ gap: 8 }}>
+      <div className="row between wrap">
+        <b>{who?.full_name || who?.email || t.user_id.slice(0, 8)}</b>
+        <span className="pill">{{ bug: tr("مشكلة", "Bug"), payment: tr("دفع", "Payment"), analysis: tr("تحليل", "Analysis"), content_report: tr("بلاغ محتوى", "Content report"), suggestion: tr("اقتراح", "Suggestion"), other: tr("أخرى", "Other") }[t.category] ?? t.category}</span>
+      </div>
+      <div className="muted tiny">{fmt(t.created_at, lang)} {ctx.page ? `· ${ctx.page}` : ""}</div>
+      <p className="small" style={{ whiteSpace: "pre-wrap" }}>{t.message}</p>
+      {ctx.content && <div className="answer tiny" style={{ maxHeight: 140, overflow: "auto" }}>{ctx.itemRef}: {ctx.content}</div>}
+      <textarea className="input" value={reply} onChange={(e) => setReply(e.target.value)} placeholder={tr("ردك على الطالب…", "Your reply…")} />
+      <div className="row wrap" style={{ gap: 8 }}>
+        <button className="btn primary" disabled={busy || reply.trim().length < 2} onClick={() => save("answered")}>{tr("ابعت الرد", "Send reply")}</button>
+        <button className="btn" disabled={busy} onClick={() => save("closed")}>{tr("اقفل", "Close")}</button>
+        {wa(who) && <a className="btn wa-btn" target="_blank" rel="noreferrer" href={waLink(wa(who), reply || tr("أهلًا، بخصوص التذكرة بتاعتك في توقّع…", "Hi, about your Tawaqqa ticket…"))}>WhatsApp</a>}
+      </div>
+    </article>
+  );
+}
+
+function FeedbackTab() {
+  const { lang } = useT();
+  const tr = (ar: string, en: string) => (lang === "ar" ? ar : en);
+  const [rows, setRows] = useState<Feedback[]>([]);
+  const load = () => admin.feedback().then(setRows).catch(() => {});
+  useEffect(() => {
+    load();
+  }, []);
+  const avgHit = rows.filter((r) => r.topics_hit !== null);
+  return (
+    <div className="stack-lg">
+      <div className="stat-row">
+        <div className="stat a"><span className="val">{rows.length ? (rows.reduce((a, r) => a + r.rating, 0) / rows.length).toFixed(1) : "—"} ★</span><span className="lbl">{tr("متوسط التقييم", "Average rating")}</span></div>
+        <div className="stat c"><span className="val">{avgHit.length ? (avgHit.reduce((a, r) => a + (r.topics_hit ?? 0), 0) / avgHit.length).toFixed(1) : "—"} / 5</span><span className="lbl">{tr("مواضيع متوقعة جت فعلًا", "Predicted topics that came")}</span></div>
+      </div>
+      <div className="admin-grid">
+        {rows.map((f) => (
+          <article key={f.id} className="card stack" style={{ gap: 6 }}>
+            <div className="row between"><b>{f.subject}</b><span>{"★".repeat(f.rating)}</span></div>
+            {f.topics_hit !== null && <span className="muted small">{tr(`جه ${f.topics_hit} من أعلى 5 مواضيع`, `${f.topics_hit} of top-5 topics came`)}</span>}
+            {f.comment && <p className="small">{f.comment}</p>}
+            <span className="muted tiny">{f.public_ok ? tr("موافق على النشر", "OK to publish") : tr("مش موافق على النشر", "Private")}</span>
+            {f.public_ok && (
+              <button className="btn" onClick={() => admin.approveFeedback(f.id, !f.approved).then(load)}>
+                {f.approved ? tr("اخفيه من الصفحة الرئيسية", "Hide testimonial") : tr("اعرضه كرأي طالب", "Show as testimonial")}
+              </button>
+            )}
+          </article>
+        ))}
+      </div>
+    </div>
+  );
+}

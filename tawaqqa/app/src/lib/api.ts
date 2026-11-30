@@ -1,5 +1,6 @@
 import type { AnalysisResult, Lang, QuotaStatus } from "./types";
 import { getDeviceId } from "./store";
+import { accessToken, cloud, getSession, supabase } from "./supabase";
 
 // Web platform: the API is served from the same origin (""), so nothing to configure.
 // Android build (Capacitor): set VITE_API_URL to the deployed server at build time.
@@ -35,8 +36,43 @@ export class ApiError extends Error {
   }
 }
 
-async function headers() {
+async function headers(): Promise<Record<string, string>> {
+  if (cloud) {
+    const token = await accessToken();
+    return token ? { authorization: `Bearer ${token}` } : {};
+  }
   return { "x-device-id": await getDeviceId() };
+}
+
+/** Cloud: upload straight to the private Storage bucket (Vercel caps request bodies at 4.5 MB). */
+async function uploadToStorage(files: File[]): Promise<{ path: string; mimetype: string; name: string }[]> {
+  const s = await getSession();
+  if (!supabase || !s) throw new ApiError("unauthorized");
+  const batch = crypto.randomUUID();
+  return Promise.all(
+    files.map(async (file, i) => {
+      const safe = file.name.replace(/[^\w.-]+/g, "_").slice(-60) || "file";
+      const path = `${s.user.id}/${batch}/${i}-${safe}`;
+      const { error } = await supabase!.storage.from("uploads").upload(path, file, { contentType: file.type, upsert: false });
+      if (error) throw new ApiError("upload_failed");
+      return { path, mimetype: file.type, name: file.name };
+    }),
+  );
+}
+
+async function call<T>(path: string, init: RequestInit, signal?: AbortSignal): Promise<T> {
+  let r: Response;
+  try {
+    r = await fetch(`${API_URL}${path}`, { ...init, signal });
+  } catch (e) {
+    if ((e as Error).name === "AbortError") throw e;
+    throw new ApiError("network");
+  }
+  if (!r.ok) {
+    const body = await r.json().catch(() => ({}));
+    throw new ApiError(body.error || "generic");
+  }
+  return r.json();
 }
 
 export async function health(): Promise<{ ok: boolean; mock: boolean } | null> {
@@ -76,6 +112,20 @@ export async function compressImage(file: File, maxSide = 1600, quality = 0.82):
 }
 
 export async function analyze(input: AnalyzeInput, signal?: AbortSignal): Promise<{ result: AnalysisResult; quota: QuotaStatus }> {
+  const meta = {
+      level: input.level,
+      track: input.track,
+      subject: input.subject,
+      teacher: input.teacher,
+      examDate: input.examDate,
+      lang: input.lang,
+      hints: input.hints,
+      files: input.files.map((f) => ({ kind: f.kind, label: f.label })),
+  };
+  if (cloud) {
+    const files = await uploadToStorage(input.files.map((f) => f.file));
+    return call("/api/analyze", { method: "POST", headers: { ...(await headers()), "content-type": "application/json" }, body: JSON.stringify({ meta, files }) }, signal);
+  }
   const fd = new FormData();
   fd.append(
     "meta",
@@ -105,6 +155,49 @@ export async function analyze(input: AnalyzeInput, signal?: AbortSignal): Promis
   }
   return r.json();
 }
+
+/* ---------- «صوّرها وخلاص» ---------- */
+export interface ScanNotes {
+  title: string;
+  language: Lang;
+  sections: { heading: string; paragraphs: string[]; bullets: string[]; formulas: string[]; definitions: { term: string; meaning: string }[] }[];
+  unclear: string[];
+}
+export async function scan(files: File[], lang: Lang, signal?: AbortSignal): Promise<ScanNotes> {
+  if (cloud) {
+    const refs = await uploadToStorage(files);
+    return (await call<{ notes: ScanNotes }>("/api/scan", { method: "POST", headers: { ...(await headers()), "content-type": "application/json" }, body: JSON.stringify({ files: refs, lang }) }, signal)).notes;
+  }
+  const fd = new FormData();
+  fd.append("lang", lang);
+  files.forEach((f) => fd.append("files", f, f.name));
+  return (await call<{ notes: ScanNotes }>("/api/scan", { method: "POST", body: fd, headers: await headers() }, signal)).notes;
+}
+
+/* ---------- «تحدّي الدفعة» ---------- */
+export interface PublicChallenge {
+  id: string;
+  subject: string;
+  title: string;
+  questions: { prompt: string; options: string[] }[];
+  board: { name: string; score: number; total: number; seconds: number | null }[];
+  attempts: number;
+}
+export interface AttemptResult {
+  score: number;
+  total: number;
+  rank: number;
+  of: number;
+  results: { correct: number; chosen: number | null; explanation: string }[];
+  board: PublicChallenge["board"];
+}
+export async function createChallenge(r: AnalysisResult): Promise<string> {
+  const body = { analysisId: r.id, subject: r.meta.subject, title: r.mock_exam.title, questions: cloud ? undefined : r.mock_exam.questions };
+  return (await call<{ id: string }>("/api/challenges", { method: "POST", headers: { ...(await headers()), "content-type": "application/json" }, body: JSON.stringify(body) })).id;
+}
+export const getChallenge = (id: string) => call<PublicChallenge>(`/api/challenges/${encodeURIComponent(id)}`, {});
+export const submitChallenge = (id: string, name: string, answers: number[], seconds: number) =>
+  call<AttemptResult>(`/api/challenges/${encodeURIComponent(id)}/attempt`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name, answers, seconds }) });
 
 /** Returns true only if the server stored the report. */
 export async function report(analysisId: string, itemRef: string, reason: string, content: string): Promise<boolean> {

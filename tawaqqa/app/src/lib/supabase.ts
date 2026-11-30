@@ -1,0 +1,78 @@
+import { createClient, type SupabaseClient, type Session } from "@supabase/supabase-js";
+
+/**
+ * Cloud mode (production): Supabase Auth (Google) + Postgres + Storage.
+ * Local mode (no env vars): everything stays on the device — used for demos and tests.
+ */
+const url = import.meta.env.VITE_SUPABASE_URL as string | undefined;
+const anon = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined;
+
+export const supabase: SupabaseClient | null = url && anon ? createClient(url, anon, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: "pkce" } }) : null;
+export const cloud = !!supabase;
+
+export interface Profile {
+  id: string;
+  email: string | null;
+  full_name: string | null;
+  avatar_url: string | null;
+  whatsapp: string | null;
+  whatsapp_consent: boolean;
+  level: "thanaweya" | "university" | null;
+  track: string | null;
+  lang: "ar" | "en";
+  role: "student" | "admin";
+  plan: string;
+  paid_until: string | null;
+}
+
+export async function getSession(): Promise<Session | null> {
+  if (!supabase) return null;
+  const { data } = await supabase.auth.getSession();
+  return data.session;
+}
+
+export async function accessToken(): Promise<string | null> {
+  return (await getSession())?.access_token ?? null;
+}
+
+export async function signInWithGoogle() {
+  if (!supabase) return;
+  await supabase.auth.signInWithOAuth({
+    provider: "google",
+    options: { redirectTo: window.location.origin, queryParams: { prompt: "select_account" } },
+  });
+}
+
+export async function signOut() {
+  await supabase?.auth.signOut();
+}
+
+export async function loadProfile(): Promise<Profile | null> {
+  if (!supabase) return null;
+  const s = await getSession();
+  if (!s) return null;
+  const { data } = await supabase.from("profiles").select("*").eq("id", s.user.id).maybeSingle();
+  return (data as Profile) ?? null;
+}
+
+export async function updateProfile(patch: Partial<Pick<Profile, "full_name" | "whatsapp" | "whatsapp_consent" | "level" | "track" | "lang">>) {
+  if (!supabase) return { error: null };
+  const s = await getSession();
+  if (!s) return { error: new Error("no session") };
+  return supabase.from("profiles").update(patch).eq("id", s.user.id);
+}
+
+/**
+ * Normalise an Egyptian mobile number to E.164 (+201XXXXXXXXX).
+ * Accepts 01xxxxxxxxx, 1xxxxxxxxx, 201xxxxxxxxx, +201xxxxxxxxx, 00201…, with spaces/dashes,
+ * and Arabic-Indic digits. Returns null when it isn't a valid 010/011/012/015 number.
+ */
+export function normalizeEgyptPhone(input: string): string | null {
+  const ascii = input.replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d))).replace(/[۰-۹]/g, (d) => String("۰۱۲۳۴۵۶۷۸۹".indexOf(d)));
+  let digits = ascii.replace(/[^\d+]/g, "");
+  if (digits.startsWith("+")) digits = digits.slice(1);
+  if (digits.startsWith("00")) digits = digits.slice(2);
+  if (digits.startsWith("20")) digits = digits.slice(2);
+  if (digits.startsWith("0")) digits = digits.slice(1);
+  return /^1[0125]\d{8}$/.test(digits) ? `+20${digits}` : null;
+}

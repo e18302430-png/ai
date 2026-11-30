@@ -1,6 +1,6 @@
 // Demo data used when no API key is configured (MOCK_AI=1), so the app can be
 // tried end-to-end. Clearly labelled as a demo in the result title.
-import type { AnalyzeMeta, Extraction, Generation, RankedTopic } from "./schemas.js";
+import type { AnalyzeMeta, Extraction, Generation, RankedTopic, ScanResult } from "./schemas.js";
 
 const AR = [
   ["التيار الكهربي وقانون أوم", "الفصل 1", 0.14, 0.8, ["قانون أوم: V = IR", "المقاومة النوعية ρ = RA/L", "التوصيل على التوالي والتوازي"]],
@@ -120,5 +120,30 @@ export function mockGeneration(meta: AnalyzeMeta, ranked: RankedTopic[]): Genera
       ],
     },
     last_night_summary: top.flatMap((t) => t.key_points.slice(0, 2)).slice(0, 10),
+  };
+}
+
+export function mockScan(lang: "ar" | "en"): ScanResult {
+  const ar = lang === "ar";
+  return {
+    title: ar ? "الحث الكهرومغناطيسي (عرض تجريبي)" : "Electromagnetic induction (demo)",
+    language: lang,
+    sections: [
+      {
+        heading: ar ? "قانون فاراداي" : "Faraday's law",
+        paragraphs: [ar ? "تتولد قوة دافعة كهربية مستحثة في الملف عندما يتغير الفيض المغناطيسي الذي يقطعه." : "An emf is induced in a coil whenever the magnetic flux through it changes."],
+        bullets: [ar ? "تزداد القوة الدافعة بزيادة عدد اللفات" : "emf increases with the number of turns", ar ? "وتزداد بزيادة معدل تغير الفيض" : "and with the rate of change of flux"],
+        formulas: ["emf = -N ΔΦ / Δt"],
+        definitions: [{ term: ar ? "الفيض المغناطيسي" : "Magnetic flux", meaning: ar ? "عدد خطوط المجال التي تخترق سطحًا ما عموديًا" : "Field lines passing perpendicularly through a surface" }],
+      },
+      {
+        heading: ar ? "قاعدة لنز" : "Lenz's rule",
+        paragraphs: [ar ? "اتجاه التيار المستحث يكون بحيث يقاوم التغير المسبب له." : "The induced current opposes the change that produced it."],
+        bullets: [],
+        formulas: [],
+        definitions: [],
+      },
+    ],
+    unclear: [ar ? "صفحة 2: سطر في آخر الصفحة مش واضح بسبب الظل." : "Page 2: last line unreadable because of a shadow."],
   };
 }
