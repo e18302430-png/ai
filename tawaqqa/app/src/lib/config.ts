@@ -35,7 +35,7 @@ export const PLAN = {
   featuresEn: [
     "8 full prediction analyses per term",
     "Mock exams in the examiner's style with grading",
-    "AI tutor: 40 questions a day from your own material",
+    "AI tutor: 15 questions a day from your own material",
     "Smart flashcards and a day-by-day study plan",
     "Snap & clean: 300 pages per term",
     "Lecture & exam schedule + email reminders",
