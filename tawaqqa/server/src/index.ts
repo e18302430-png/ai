@@ -79,12 +79,19 @@ async function identify(req: express.Request, res: express.Response, opts: { nee
       res.status(401).json({ error: "unauthorized" });
       return null;
     }
-    if (opts.needProfile) {
-      const p = await cloud.profileOf(user.id);
-      if (!p?.whatsapp) {
-        res.status(403).json({ error: "need_profile" });
-        return null;
-      }
+    const p = await cloud.profileOf(user.id);
+    if (p?.status === "suspended") {
+      res.status(403).json({ error: "suspended", reason: p.suspended_reason ?? null });
+      return null;
+    }
+    if (opts.needProfile && !p?.whatsapp) {
+      res.status(403).json({ error: "need_profile" });
+      return null;
+    }
+    // One account = one student: at most max_devices devices (admins are exempt).
+    if (p?.role !== "admin" && (await cloud.touchDevice(user.id, deviceOf(req) ?? "", ipOf(req), String(req.header("user-agent") || ""), p?.max_devices ?? 2)) === "limit") {
+      res.status(403).json({ error: "device_limit" });
+      return null;
     }
     return { id: user.id, kind: "user" as const };
   }
@@ -383,7 +390,11 @@ function withFiles(maxFiles: number, handler: (who: Who, files: UploadedFile[], 
   };
 }
 
-const charge = (who: Who, kind: Kind) => (cloud.cloudMode ? cloud.consume(who.id, kind) : Promise.resolve(quota.consume(who.id, kind)));
+const charge = async (who: Who, kind: Kind) => {
+  const ok = cloud.cloudMode ? await cloud.consume(who.id, kind) : quota.consume(who.id, kind);
+  if (cloud.cloudMode) cloud.logActivity(who.id, ok ? `use:${kind}` : `quota_hit:${kind}`);
+  return ok;
+};
 const refundKind = (who: Who, kind: Kind) => (cloud.cloudMode ? cloud.refund(who.id, kind) : Promise.resolve(quota.refund(who.id, kind)));
 
 async function runCharged<T>(res: express.Response, who: Who, kind: Kind, work: () => Promise<T>) {
@@ -574,6 +585,93 @@ app.post("/api/podcast-audio", express.json({ limit: "64kb" }), async (req, res,
       await refundKind(who, "voice");
       return res.status((e as Error).message === "tts_quota" ? 429 : 502).json({ error: (e as Error).message });
     }
+  } catch (e) {
+    next(e);
+  }
+});
+
+/* ───────────────────────── «مركز التحكم» — admin student management ───────────────────────── */
+
+async function requireAdmin(req: express.Request, res: express.Response) {
+  if (!cloud.cloudMode) {
+    res.status(400).json({ error: "local_mode" });
+    return null;
+  }
+  const user = await cloud.userFrom(req);
+  if (!user) {
+    res.status(401).json({ error: "unauthorized" });
+    return null;
+  }
+  const p = await cloud.profileOf(user.id);
+  if (p?.role !== "admin") {
+    res.status(403).json({ error: "forbidden" });
+    return null;
+  }
+  return user;
+}
+const uuidOk = (s: string) => /^[0-9a-f-]{36}$/i.test(s);
+
+app.get("/api/admin/students", async (req, res, next) => {
+  try {
+    if (!(await requireAdmin(req, res))) return;
+    res.json({ items: await cloud.adminStudents({ search: String(req.query.q ?? "").slice(0, 80), status: String(req.query.status ?? "") }) });
+  } catch (e) {
+    next(e);
+  }
+});
+app.get("/api/admin/students/:id", async (req, res, next) => {
+  try {
+    if (!(await requireAdmin(req, res))) return;
+    if (!uuidOk(req.params.id)) return res.status(400).json({ error: "bad_id" });
+    const d = await cloud.adminStudent(req.params.id);
+    if (!d) return res.status(404).json({ error: "not_found" });
+    res.json(d);
+  } catch (e) {
+    next(e);
+  }
+});
+const AdminAction = z.object({
+  action: z.enum(["suspend", "unsuspend", "activate", "deactivate", "reset_devices", "max_devices", "delete"]),
+  reason: z.string().max(300).optional(),
+  days: z.number().int().min(1).max(400).optional(),
+  n: z.number().int().min(1).max(5).optional(),
+  confirm: z.string().max(200).optional(),
+});
+app.post("/api/admin/students/:id", json, async (req, res, next) => {
+  try {
+    const me = await requireAdmin(req, res);
+    if (!me) return;
+    const id = req.params.id;
+    const body = AdminAction.safeParse(req.body);
+    if (!uuidOk(id) || !body.success) return res.status(400).json({ error: "bad_meta" });
+    const target = await cloud.profileOf(id);
+    if (!target) return res.status(404).json({ error: "not_found" });
+    const a = body.data;
+    if (id === me.id && ["suspend", "delete", "deactivate"].includes(a.action)) return res.status(400).json({ error: "self" });
+    if (target.role === "admin" && ["suspend", "delete"].includes(a.action)) return res.status(400).json({ error: "is_admin" });
+    let out: Record<string, unknown> = { ok: true };
+    if (a.action === "suspend") await cloud.adminSetStatus(id, "suspended", a.reason ?? null);
+    else if (a.action === "unsuspend") await cloud.adminSetStatus(id, "active", null);
+    else if (a.action === "activate") out = { ok: true, paid_until: await cloud.adminActivate(id, a.days) };
+    else if (a.action === "deactivate") await cloud.adminDeactivate(id);
+    else if (a.action === "reset_devices") await cloud.adminResetDevices(id);
+    else if (a.action === "max_devices") await cloud.adminSetMaxDevices(id, a.n ?? 2);
+    else if (a.action === "delete") {
+      if (a.confirm !== "DELETE") return res.status(400).json({ error: "confirm_required" });
+      await cloud.adminDelete(id);
+    }
+    if (a.action !== "delete") cloud.logActivity(id, `admin:${a.action}`, { by: me.email ?? me.id, reason: a.reason ?? null, days: a.days ?? null });
+    res.json(out);
+  } catch (e) {
+    next(e);
+  }
+});
+/** Leak trace: paste leaked text → find the account whose invisible fingerprint it carries. */
+app.post("/api/admin/trace", json, async (req, res, next) => {
+  try {
+    if (!(await requireAdmin(req, res))) return;
+    const prefix = String(req.body?.prefix ?? "").toLowerCase();
+    res.json({ items: await cloud.adminTrace(prefix) });
   } catch (e) {
     next(e);
   }

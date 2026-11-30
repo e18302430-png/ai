@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { AdminStudents, LeakTrace } from "./AdminStudents";
 import { adminTestEmail, serviceStatus, type Services } from "../lib/api";
 import { admin, type Feedback, type Payment, type ProfileLite, type Ticket } from "../lib/cloudData";
 import { PLAN, termEnd, waLink } from "../lib/config";
@@ -8,12 +9,12 @@ import { useT } from "../ui/context";
  * Lightweight admin: payments (approve/reject), support tickets (reply/close),
  * and student feedback (approve as testimonials). Access is enforced by RLS (role = 'admin').
  */
-type Tab = "payments" | "tickets" | "bank" | "suggestions" | "feedback" | "admins";
+type Tab = "students" | "trace" | "payments" | "tickets" | "bank" | "suggestions" | "feedback" | "admins";
 
 export function Admin() {
   const { lang } = useT();
   const tr = (ar: string, en: string) => (lang === "ar" ? ar : en);
-  const [tab, setTab] = useState<Tab>("payments");
+  const [tab, setTab] = useState<Tab>("students");
   return (
     <main className="screen wide stack-lg">
       <div className="row between wrap">
@@ -21,7 +22,9 @@ export function Admin() {
         <TestEmailButton />
       </div>
       <SetupStatus />
-      <div className="seg block" role="tablist" style={{ maxWidth: 520 }}>
+      <div className="seg block" role="tablist" style={{ maxWidth: 760, flexWrap: "wrap" }}>
+        <button role="tab" aria-selected={tab === "students"} onClick={() => setTab("students")}>{tr("الطلاب", "Students")}</button>
+        <button role="tab" aria-selected={tab === "trace"} onClick={() => setTab("trace")}>{tr("تتبّع تسريب", "Leak trace")}</button>
         <button role="tab" aria-selected={tab === "payments"} onClick={() => setTab("payments")}>{tr("المدفوعات", "Payments")}</button>
         <button role="tab" aria-selected={tab === "tickets"} onClick={() => setTab("tickets")}>{tr("الدعم", "Support")}</button>
         <button role="tab" aria-selected={tab === "bank"} onClick={() => setTab("bank")}>{tr("بنك الامتحانات", "Exam bank")}</button>
@@ -29,6 +32,8 @@ export function Admin() {
         <button role="tab" aria-selected={tab === "feedback"} onClick={() => setTab("feedback")}>{tr("آراء الطلاب", "Feedback")}</button>
         <button role="tab" aria-selected={tab === "admins"} onClick={() => setTab("admins")}>{tr("المشرفين", "Admins")}</button>
       </div>
+      {tab === "students" && <AdminStudents />}
+      {tab === "trace" && <LeakTrace />}
       {tab === "payments" && <Payments />}
       {tab === "tickets" && <Tickets />}
       {tab === "bank" && <BankAdmin />}

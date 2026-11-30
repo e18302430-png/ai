@@ -30,9 +30,133 @@ export async function userFrom(req: express.Request): Promise<User | null> {
 }
 
 export async function profileOf(uid: string) {
-  const { data } = await admin!.from("profiles").select("whatsapp, paid_until, role").eq("id", uid).maybeSingle();
-  return data as { whatsapp: string | null; paid_until: string | null; role: string } | null;
+  const { data } = await admin!.from("profiles").select("*").eq("id", uid).maybeSingle();
+  return data as { whatsapp: string | null; paid_until: string | null; role: string; status?: string; suspended_reason?: string | null; max_devices?: number; last_seen?: string | null } | null;
 }
+
+/* ───────── «مركز التحكم»: devices, activity, admin actions ───────── */
+
+/**
+ * Account-sharing guard: each account works on at most `max_devices` devices (default 2) seen in
+ * the last 30 days. A new device beyond that is refused until the admin resets devices.
+ * Also flags "parallel use" (two devices active within 10 minutes from different IPs).
+ */
+export async function touchDevice(uid: string, device: string, ip: string, ua: string, maxDevices = 2): Promise<"ok" | "limit"> {
+  if (!device) return "ok";
+  const since = new Date(Date.now() - 30 * 86_400_000).toISOString();
+  const { data: rows } = await admin!.from("user_devices").select("device, ip, last_seen").eq("user_id", uid).gte("last_seen", since);
+  const list = (rows as { device: string; ip: string | null; last_seen: string }[]) ?? [];
+  const known = list.some((r) => r.device === device);
+  if (!known && list.length >= maxDevices) {
+    logActivity(uid, "device_blocked", { device: device.slice(0, 12), devices: list.length }, ip, device);
+    return "limit";
+  }
+  const now = new Date().toISOString();
+  const recentOther = list.find((r) => r.device !== device && r.ip && r.ip !== ip && Date.now() - Date.parse(r.last_seen) < 10 * 60_000);
+  if (recentOther) logActivity(uid, "parallel_use", { other_device: recentOther.device.slice(0, 12), other_ip: recentOther.ip }, ip, device);
+  if (!known) logActivity(uid, "new_device", { ua: ua.slice(0, 120) }, ip, device);
+  await admin!.from("user_devices").upsert({ user_id: uid, device, ip, user_agent: ua.slice(0, 200), last_seen: now }, { onConflict: "user_id,device" });
+  await admin!.from("profiles").update({ last_seen: now }).eq("id", uid);
+  return "ok";
+}
+
+/** Fire-and-forget activity log (never blocks or fails a request). */
+export function logActivity(uid: string, action: string, detail: Record<string, unknown> = {}, ip = "", device = "") {
+  if (!admin) return;
+  void admin.from("activity").insert({ user_id: uid, action, detail, ip: ip.slice(0, 64), device: device.slice(0, 64) }).then(() => {}, () => {});
+}
+
+export async function adminStudents(q: { search?: string; status?: string; limit?: number }) {
+  let query = admin!.from("profiles").select("id, email, full_name, whatsapp, level, track, role, plan, paid_until, status, suspended_reason, created_at, last_seen, max_devices").order("created_at", { ascending: false }).limit(Math.min(q.limit ?? 300, 1000));
+  if (q.status === "suspended" || q.status === "active") query = query.eq("status", q.status);
+  if (q.status === "paid") query = query.gt("paid_until", new Date().toISOString());
+  if (q.search) {
+    const t = q.search.replace(/[%,()*]/g, "").trim();
+    if (t) query = query.or(`email.ilike.%${t}%,full_name.ilike.%${t}%,whatsapp.ilike.%${t}%`);
+  }
+  const { data, error } = await query;
+  if (error) throw error;
+  const rows = (data as Record<string, unknown>[]) ?? [];
+  const ids = rows.map((r) => r.id as string);
+  const counts = new Map<string, number>();
+  if (ids.length) {
+    const { data: an } = await admin!.from("analyses").select("user_id").in("user_id", ids.slice(0, 1000));
+    for (const r of (an as { user_id: string }[]) ?? []) counts.set(r.user_id, (counts.get(r.user_id) ?? 0) + 1);
+  }
+  return rows.map((r) => ({ ...r, analyses: counts.get(r.id as string) ?? 0 }));
+}
+
+export async function adminStudent(id: string) {
+  const [{ data: profile }, auth, { data: analyses }, { data: usage }, { data: payments }, { data: devices }, { data: activity }, { data: tickets }] = await Promise.all([
+    admin!.from("profiles").select("*").eq("id", id).maybeSingle(),
+    admin!.auth.admin.getUserById(id),
+    admin!.from("analyses").select("id, subject, created_at, exam_date").eq("user_id", id).order("created_at", { ascending: false }).limit(100),
+    admin!.from("usage_counters").select("kind, period, used").eq("user_id", id),
+    admin!.from("payments").select("id, amount_egp, method, status, created_at, reviewed_at").eq("user_id", id).order("created_at", { ascending: false }),
+    admin!.from("user_devices").select("device, ip, user_agent, first_seen, last_seen").eq("user_id", id).order("last_seen", { ascending: false }),
+    admin!.from("activity").select("action, detail, ip, created_at").eq("user_id", id).order("created_at", { ascending: false }).limit(200),
+    admin!.from("tickets").select("category, message, status, created_at").eq("user_id", id).order("created_at", { ascending: false }).limit(20),
+  ]);
+  if (!profile) return null;
+  const u = auth.data?.user;
+  return {
+    profile,
+    auth: u ? { created_at: u.created_at, last_sign_in_at: u.last_sign_in_at, providers: (u.app_metadata?.providers as string[] | undefined) ?? [], email_confirmed_at: u.email_confirmed_at } : null,
+    analyses: analyses ?? [],
+    usage: usage ?? [],
+    payments: payments ?? [],
+    devices: devices ?? [],
+    activity: activity ?? [],
+    tickets: tickets ?? [],
+  };
+}
+
+export async function adminSetStatus(id: string, status: "active" | "suspended", reason: string | null) {
+  const { error } = await admin!.from("profiles").update({ status, suspended_reason: status === "suspended" ? reason : null }).eq("id", id);
+  if (error) throw error;
+}
+
+/** Activate a subscription by hand: until the end of the current term (default) or for N days. */
+export async function adminActivate(id: string, days?: number) {
+  let until: string;
+  if (days && days > 0) until = new Date(Date.now() + days * 86_400_000).toISOString();
+  else {
+    const { data } = await admin!.rpc("term_end");
+    until = (data as string) ?? new Date(Date.now() + 120 * 86_400_000).toISOString();
+  }
+  const { error } = await admin!.from("profiles").update({ plan: "all", paid_until: until, status: "active", suspended_reason: null }).eq("id", id);
+  if (error) throw error;
+  return until;
+}
+
+export async function adminDeactivate(id: string) {
+  const { error } = await admin!.from("profiles").update({ paid_until: new Date().toISOString() }).eq("id", id);
+  if (error) throw error;
+}
+
+export async function adminResetDevices(id: string) {
+  await admin!.from("user_devices").delete().eq("user_id", id);
+}
+
+export async function adminSetMaxDevices(id: string, n: number) {
+  await admin!.from("profiles").update({ max_devices: Math.max(1, Math.min(5, n)) }).eq("id", id);
+}
+
+/** Permanently delete the account (auth user → cascades to every table). */
+export async function adminDelete(id: string) {
+  const { error } = await admin!.auth.admin.deleteUser(id);
+  if (error) throw error;
+}
+
+/** Leak trace: the invisible fingerprint holds the first 8 hex chars of the user id. */
+export async function adminTrace(prefix: string) {
+  if (!/^[0-9a-f]{8}$/.test(prefix)) return [];
+  const lo = `${prefix}-0000-0000-0000-000000000000`;
+  const hi = `${prefix}-ffff-ffff-ffff-ffffffffffff`;
+  const { data } = await admin!.from("profiles").select("id, email, full_name, whatsapp, track, created_at").gte("id", lo).lte("id", hi).limit(5);
+  return data ?? [];
+}
+
 
 export async function quotaStatus(uid: string) {
   const profile = await profileOf(uid);

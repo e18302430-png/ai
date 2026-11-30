@@ -23,6 +23,9 @@ import { Support } from "./screens/Support";
 import { Checkout } from "./screens/Checkout";
 import { AdminPanel } from "./screens/AdminPanel";
 import { decodePlace, placeLabel } from "./lib/studentProfile";
+import { installCopyFingerprint } from "./lib/fingerprint";
+import { SUPPORT_WHATSAPP, waLink } from "./lib/config";
+import { Watermark } from "./ui/Watermark";
 import { ChallengePage } from "./screens/ChallengePage";
 import { Schedule } from "./screens/Schedule";
 import { Suggestions } from "./screens/Suggestions";
@@ -39,7 +42,7 @@ type Route =
 const BOTTOM_NAV: string[] = ["home", "lectures", "bank", "suggestions", "schedule", "plan", "progress", "tools", "support", "settings", "admin", "checkout"];
 const challengeId = location.pathname.match(/^\/c\/([A-Za-z0-9]{6,12})\/?$/)?.[1] ?? null;
 
-type AuthState = "loading" | "signed_out" | "need_profile" | "ready";
+type AuthState = "loading" | "signed_out" | "need_profile" | "suspended" | "ready";
 
 export default function App() {
   const [settings, setSettings] = useState<store.Settings>(store.DEFAULT_SETTINGS);
@@ -81,6 +84,8 @@ export default function App() {
       const p = await loadProfile();
       setProfile(p);
       if (!p) return setAuth("signed_out");
+      if ((p as Profile & { status?: string }).status === "suspended") return setAuth("suspended");
+      installCopyFingerprint(p.id);
       if (!p.whatsapp || !decodePlace(p.track)) return setAuth("need_profile");
       setAuth("ready");
       refreshData();
@@ -179,6 +184,8 @@ export default function App() {
         : code === "ip_limit" || code === "global_limit" || code === "busy" || code === "rate_limited" ? t.err_busy
         : code === "unreadable" || code === "no_material" ? t.err_unreadable
         : code === "unauthorized" ? (settings.lang === "ar" ? "انتهت الجلسة. سجّل دخول تاني." : "Session expired. Sign in again.")
+        : code === "device_limit" ? (settings.lang === "ar" ? "الحساب ده شغال على أكتر من جهازين. الحساب لطالب واحد بس — كلّم الدعم لو غيّرت موبايلك." : "This account is already used on 2 devices. Contact support if you changed your phone.")
+        : code === "suspended" ? (settings.lang === "ar" ? "الحساب ده متوقف مؤقتًا. كلّم الدعم." : "This account is suspended. Contact support.")
         : t.err_generic,
       );
       setRoute({ name: "new" });
@@ -189,7 +196,26 @@ export default function App() {
 
   if (!loaded) return null;
 
-  const wrap = (node: React.ReactNode) => <LangCtx.Provider value={ctx}>{node}</LangCtx.Provider>;
+  const wrap = (node: React.ReactNode) => (
+    <LangCtx.Provider value={ctx}>
+      {node}
+      {cloud && profile && auth === "ready" && profile.role !== "admin" && <Watermark name={profile.full_name ?? ""} phone={profile.whatsapp} id={profile.id} />}
+    </LangCtx.Provider>
+  );
+
+  if (auth === "suspended")
+    return wrap(
+      <main className="welcome">
+        <div className="welcome-card" style={{ textAlign: "center" }}>
+          <span style={{ fontSize: 44 }} aria-hidden>⏸️</span>
+          <h1>{settings.lang === "ar" ? "الحساب متوقف مؤقتًا" : "Account suspended"}</h1>
+          {(profile as (Profile & { suspended_reason?: string | null }) | null)?.suspended_reason && <p className="muted">{(profile as Profile & { suspended_reason?: string | null }).suspended_reason}</p>}
+          <p className="muted">{settings.lang === "ar" ? "لو شايف إن ده حصل بالغلط، كلّم الدعم على واتساب وهنحلها بسرعة." : "If you think this is a mistake, contact support."}</p>
+          {SUPPORT_WHATSAPP && <a className="btn primary block" href={waLink(SUPPORT_WHATSAPP, "حسابي على توقّع متوقف، ممكن تساعدوني؟")} target="_blank" rel="noreferrer">{settings.lang === "ar" ? "كلّم الدعم" : "Contact support"}</a>}
+          <button className="btn block" onClick={() => signOut()}>{settings.lang === "ar" ? "تسجيل الخروج" : "Sign out"}</button>
+        </div>
+      </main>,
+    );
 
   // Public challenge page — no account required.
   if (challengeId) return wrap(<ChallengePage id={challengeId} />);

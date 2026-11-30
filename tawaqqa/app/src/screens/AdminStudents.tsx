@@ -1,0 +1,248 @@
+import { useCallback, useEffect, useState } from "react";
+import { adminApi, type AdminStudentDetail, type AdminStudentRow } from "../lib/api";
+import { decodeFingerprints } from "../lib/fingerprint";
+import { decodePlace, placeLabel } from "../lib/studentProfile";
+import { useT } from "../ui/context";
+
+const fmt = (d?: string | null) => (d ? new Date(d).toLocaleString("ar-EG", { dateStyle: "medium", timeStyle: "short" }) : "—");
+const ago = (d?: string | null) => {
+  if (!d) return "—";
+  const m = Math.round((Date.now() - Date.parse(d)) / 60000);
+  return m < 60 ? `من ${m} د` : m < 1440 ? `من ${Math.round(m / 60)} س` : `من ${Math.round(m / 1440)} يوم`;
+};
+const paid = (r: { paid_until: string | null }) => !!r.paid_until && Date.parse(r.paid_until) > Date.now();
+
+const ACTION_AR: Record<string, string> = {
+  "use:analysis": "عمل تحليل مادة", "use:tutor": "سأل المدرّس", "use:tutor_daily": "سأل المدرّس (اليومي)", "use:scan": "نضّف صفحات", "use:qbank": "ولّد بنك أسئلة",
+  "use:book": "لخّص كتاب", "use:grade": "صحّح إجابة", "use:audio": "فرّغ محاضرة صوتية", "use:voice": "بودكاست بصوت بشري",
+  new_device: "دخل من جهاز جديد", device_blocked: "⛔ اتمنع: جهاز تالت", parallel_use: "⚠️ استخدام من جهازين في نفس الوقت",
+  "admin:suspend": "🛡️ الإدارة علّقت الحساب", "admin:unsuspend": "🛡️ الإدارة رجّعت الحساب", "admin:activate": "🛡️ الإدارة فعّلت الاشتراك", "admin:deactivate": "🛡️ الإدارة وقفت الاشتراك", "admin:reset_devices": "🛡️ الإدارة مسحت الأجهزة", "admin:max_devices": "🛡️ الإدارة غيّرت حد الأجهزة",
+};
+const actionLabel = (a: string) => ACTION_AR[a] ?? (a.startsWith("quota_hit:") ? `خلص رصيد: ${a.slice(10)}` : a);
+
+/** «الطلاب» — every registered student, everything they do, and full control over the account. */
+export function AdminStudents() {
+  const { lang } = useT();
+  const [q, setQ] = useState("");
+  const [status, setStatus] = useState("");
+  const [rows, setRows] = useState<AdminStudentRow[] | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const [open, setOpen] = useState<string | null>(null);
+
+  const load = useCallback(() => {
+    setErr(null);
+    adminApi.students(q, status).then(setRows).catch(() => setErr("مقدرناش نجيب الطلاب. اتأكد إنك أدمن وإن migration 0011 اتشغّل."));
+  }, [q, status]);
+  useEffect(() => {
+    const id = setTimeout(load, 300);
+    return () => clearTimeout(id);
+  }, [load]);
+
+  const total = rows?.length ?? 0;
+  const paidN = rows?.filter(paid).length ?? 0;
+  const susp = rows?.filter((r) => r.status === "suspended").length ?? 0;
+  const active7 = rows?.filter((r) => r.last_seen && Date.now() - Date.parse(r.last_seen) < 7 * 86_400_000).length ?? 0;
+
+  return (
+    <div className="stack admin-zone">
+      <div className="adm-kpis">
+        <div><b>{total}</b><span>طالب مسجّل</span></div>
+        <div><b>{paidN}</b><span>مشترك دلوقتي</span></div>
+        <div><b>{active7}</b><span>نشط آخر 7 أيام</span></div>
+        <div><b>{susp}</b><span>معلّق</span></div>
+      </div>
+      <div className="row wrap" style={{ gap: 8 }}>
+        <input className="input" style={{ flex: "1 1 240px" }} placeholder={lang === "ar" ? "دوّر بالاسم أو الإيميل أو رقم الموبايل" : "Search name, email or phone"} value={q} onChange={(e) => setQ(e.target.value)} />
+        <div className="seg" role="group">
+          {[["", "الكل"], ["paid", "مشتركين"], ["active", "نشطين"], ["suspended", "معلّقين"]].map(([v, l]) => <button key={v} aria-pressed={status === v} onClick={() => setStatus(v)}>{l}</button>)}
+        </div>
+      </div>
+      {err && <div className="error small">{err}</div>}
+      {!rows && !err && <p className="muted">…</p>}
+      <div className="adm-list">
+        {rows?.map((r) => (
+          <button key={r.id} className={`adm-row ${r.status === "suspended" ? "susp" : ""}`} onClick={() => setOpen(r.id)}>
+            <span className="adm-av">{(r.full_name || r.email || "?").trim().charAt(0).toUpperCase()}</span>
+            <span className="adm-main">
+              <b>{r.full_name || "—"} {r.role === "admin" && <span className="pill brand" style={{ fontSize: 11 }}>أدمن</span>}</b>
+              <span className="tiny muted" dir="ltr">{r.email} · {r.whatsapp ?? "—"}</span>
+              <span className="tiny muted">{placeLabel(decodePlace(r.track), "ar") || "لسه مكمّلش بياناته"}</span>
+            </span>
+            <span className="adm-tags">
+              {r.status === "suspended" ? <span className="adm-tag bad">معلّق</span> : paid(r) ? <span className="adm-tag ok">مشترك</span> : <span className="adm-tag">مجاني</span>}
+              <span className="tiny muted">{r.analyses} تحليل · {ago(r.last_seen)}</span>
+            </span>
+          </button>
+        ))}
+        {rows && rows.length === 0 && <p className="muted small">مفيش طلاب بالبحث ده.</p>}
+      </div>
+      {open && <StudentDrawer id={open} onClose={() => setOpen(null)} onChanged={load} />}
+    </div>
+  );
+}
+
+function StudentDrawer({ id, onClose, onChanged }: { id: string; onClose: () => void; onChanged: () => void }) {
+  const [d, setD] = useState<AdminStudentDetail | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [reason, setReason] = useState("");
+  const [confirmDel, setConfirmDel] = useState("");
+  const [tab, setTab] = useState<"info" | "activity" | "devices" | "money">("info");
+  const load = useCallback(() => {
+    adminApi.student(id).then(setD).catch(() => setMsg({ ok: false, text: "مقدرناش نفتح بيانات الطالب." }));
+  }, [id]);
+  useEffect(load, [load]);
+
+  async function act(body: { action: string; reason?: string; days?: number; n?: number; confirm?: string }, done: string) {
+    setBusy(true);
+    setMsg(null);
+    try {
+      const r = await adminApi.act(id, body);
+      setMsg({ ok: true, text: r.paid_until ? `${done} — لحد ${fmt(r.paid_until)}` : done });
+      onChanged();
+      if (body.action === "delete") return onClose();
+      load();
+    } catch (e) {
+      const code = (e as { code?: string }).code ?? "";
+      setMsg({ ok: false, text: code === "self" ? "مينفعش تعمل كده على حسابك إنت." : code === "is_admin" ? "ده حساب أدمن — شيله من المشرفين الأول." : "محصلش، جرّب تاني." });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const p = d?.profile;
+  const susp = p?.status === "suspended";
+  return (
+    <div className="adm-back" onClick={onClose}>
+      <aside className="adm-drawer" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true">
+        <button className="lp-sheet-x" onClick={onClose} aria-label="قفل">×</button>
+        {!d ? (
+          <p className="muted">…</p>
+        ) : (
+          <div className="stack">
+            <div>
+              <h3 style={{ fontSize: 20 }}>{p!.full_name || "—"}</h3>
+              <div className="tiny muted" dir="ltr">{p!.email} · {p!.whatsapp ?? "—"}</div>
+              <div className="small">{placeLabel(decodePlace(p!.track), "ar")}</div>
+              <div className="row wrap" style={{ gap: 6, marginTop: 6 }}>
+                {susp ? <span className="adm-tag bad">معلّق{p!.suspended_reason ? `: ${p!.suspended_reason}` : ""}</span> : paid(p!) ? <span className="adm-tag ok">مشترك لحد {fmt(p!.paid_until)}</span> : <span className="adm-tag">مجاني</span>}
+                <span className="adm-tag">آخر ظهور {ago(p!.last_seen)}</span>
+              </div>
+            </div>
+
+            <section className="adm-actions">
+              <b className="small">التحكم في الحساب</b>
+              <div className="row wrap" style={{ gap: 6 }}>
+                <button className="btn primary" disabled={busy} onClick={() => act({ action: "activate" }, "✓ اتفعّل الاشتراك للترم")}>✅ فعّل للترم</button>
+                <button className="btn" disabled={busy} onClick={() => act({ action: "activate", days: 30 }, "✓ اتفعّل 30 يوم")}>فعّل 30 يوم</button>
+                <button className="btn" disabled={busy} onClick={() => act({ action: "activate", days: 1 }, "✓ اتفعّل 24 ساعة")}>تجربة 24 ساعة</button>
+                {paid(p!) && <button className="btn" disabled={busy} onClick={() => act({ action: "deactivate" }, "✓ وقف الاشتراك")}>⏹ وقّف الاشتراك</button>}
+              </div>
+              {susp ? (
+                <button className="btn" disabled={busy} onClick={() => act({ action: "unsuspend" }, "✓ الحساب رجع شغال")}>▶️ رجّع الحساب</button>
+              ) : (
+                <div className="row wrap" style={{ gap: 6 }}>
+                  <input className="input" style={{ flex: "1 1 180px" }} placeholder="سبب التعليق (الطالب هيشوفه)" value={reason} onChange={(e) => setReason(e.target.value.slice(0, 300))} />
+                  <button className="btn" disabled={busy} onClick={() => act({ action: "suspend", reason: reason.trim() || undefined }, "✓ الحساب اتعلّق")}>⏸ علّق الحساب</button>
+                </div>
+              )}
+              <div className="row wrap" style={{ gap: 6 }}>
+                <button className="btn" disabled={busy} onClick={() => act({ action: "reset_devices" }, "✓ الأجهزة اتمسحت — يقدر يدخل من جهاز جديد")}>📱 امسح الأجهزة</button>
+                <span className="small">حد الأجهزة:</span>
+                {[1, 2, 3].map((n) => <button key={n} className="btn" aria-pressed={p!.max_devices === n} disabled={busy} onClick={() => act({ action: "max_devices", n }, `✓ الحد بقى ${n}`)}>{n}</button>)}
+              </div>
+              <details className="adm-danger">
+                <summary>🗑️ حذف الحساب نهائيًا</summary>
+                <p className="tiny">ده بيمسح الطالب وكل تحليلاته ومدفوعاته ومش بيرجع. اكتب DELETE للتأكيد:</p>
+                <div className="row" style={{ gap: 6 }}>
+                  <input className="input" dir="ltr" value={confirmDel} onChange={(e) => setConfirmDel(e.target.value)} placeholder="DELETE" />
+                  <button className="btn" style={{ borderColor: "var(--bad)", color: "var(--bad)" }} disabled={busy || confirmDel !== "DELETE"} onClick={() => act({ action: "delete", confirm: "DELETE" }, "✓ الحساب اتحذف")}>احذف</button>
+                </div>
+              </details>
+              {msg && <div className={msg.ok ? "banner small" : "error small"}>{msg.text}</div>}
+            </section>
+
+            <div className="studio-tabs" role="tablist">
+              {([["info", "البيانات"], ["activity", `النشاط (${d.activity.length})`], ["devices", `الأجهزة (${d.devices.length})`], ["money", "الاشتراك والاستخدام"]] as const).map(([k, l]) => <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)}>{l}</button>)}
+            </div>
+
+            {tab === "info" && (
+              <div className="adm-kv small">
+                <span>اتسجّل</span><b>{fmt(d.auth?.created_at ?? (p!.created_at as string))}</b>
+                <span>آخر دخول</span><b>{fmt(d.auth?.last_sign_in_at)}</b>
+                <span>طريقة الدخول</span><b>{d.auth?.providers.join("، ") || "—"}</b>
+                <span>المرحلة</span><b>{p!.level === "university" ? "جامعة" : "ثانوي"}</b>
+                <span>قاصر</span><b>{(p as Record<string, unknown>).is_minor ? "أيوه (موافقة ولي الأمر: " + ((p as Record<string, unknown>).guardian_consent ? "✓" : "✗") + ")" : "لأ"}</b>
+                <span>رقم ولي الأمر</span><b dir="ltr">{((p as Record<string, unknown>).parent_whatsapp as string) || "—"}</b>
+                <span>المواد ({d.analyses.length})</span><b>{d.analyses.map((a) => a.subject).join("، ") || "—"}</b>
+                <span>تذاكر الدعم</span><b>{d.tickets.length ? d.tickets.map((t) => `${t.category}: ${t.message.slice(0, 40)}`).join(" | ") : "—"}</b>
+              </div>
+            )}
+            {tab === "activity" && (
+              <ol className="adm-feed">
+                {d.activity.map((a, i) => (
+                  <li key={i} className={/blocked|parallel/.test(a.action) ? "warn" : a.action.startsWith("admin:") ? "adm" : ""}>
+                    <span>{actionLabel(a.action)}</span>
+                    <span className="tiny muted">{fmt(a.created_at)}{a.ip ? ` · ${a.ip}` : ""}</span>
+                  </li>
+                ))}
+                {d.activity.length === 0 && <li className="muted small">لسه مفيش نشاط مسجّل.</li>}
+              </ol>
+            )}
+            {tab === "devices" && (
+              <div className="stack" style={{ gap: 6 }}>
+                {d.devices.map((v) => (
+                  <div key={v.device} className="adm-device small">
+                    <b dir="ltr">{v.user_agent?.match(/\(([^)]+)\)/)?.[1]?.slice(0, 50) ?? "جهاز"}</b>
+                    <span className="tiny muted">أول مرة {fmt(v.first_seen)} · آخر مرة {fmt(v.last_seen)} · {v.ip}</span>
+                  </div>
+                ))}
+                {d.devices.length === 0 && <p className="muted small">مفيش أجهزة مسجّلة.</p>}
+              </div>
+            )}
+            {tab === "money" && (
+              <div className="stack small">
+                <b>المدفوعات</b>
+                {d.payments.length ? d.payments.map((m) => <div key={m.id}>{m.amount_egp} جنيه · {m.method} · {m.status} · {fmt(m.created_at)}</div>) : <span className="muted">مفيش مدفوعات.</span>}
+                <b>الاستخدام</b>
+                {d.usage.length ? d.usage.map((u, i) => <div key={i}>{u.kind} ({u.period}): {u.used}</div>) : <span className="muted">لسه ما استخدمش.</span>}
+              </div>
+            )}
+          </div>
+        )}
+      </aside>
+    </div>
+  );
+}
+
+/** «تتبّع تسريب» — paste text copied from a WhatsApp/Telegram group → who leaked it. */
+export function LeakTrace() {
+  const [text, setText] = useState("");
+  const [res, setRes] = useState<{ prefix: string; items: Awaited<ReturnType<typeof adminApi.trace>> }[] | null>(null);
+  const [busy, setBusy] = useState(false);
+  async function run() {
+    setBusy(true);
+    const prefixes = decodeFingerprints(text);
+    const out = [];
+    for (const prefix of prefixes) out.push({ prefix, items: await adminApi.trace(prefix).catch(() => []) });
+    setRes(out);
+    setBusy(false);
+  }
+  return (
+    <div className="stack admin-zone">
+      <section className="card stack">
+        <h3>🕵️ تتبّع تسريب</h3>
+        <p className="muted small">أي كلام بيتنسخ من المنصة بيتحط جواه بصمة مخفية فيها رقم حساب الطالب. لو لقيت أسئلة أو ملخص من «توقّع» متنزّل في جروب، انسخ الكلام من الجروب والصقه هنا — هنقولك مين اللي نسخه. (والصور عليها اسم الطالب ورقمه كعلامة مائية.)</p>
+        <textarea className="input" rows={6} value={text} onChange={(e) => setText(e.target.value)} placeholder="الصق الكلام المتسرّب هنا" />
+        <button className="btn primary" disabled={busy || text.length < 10} onClick={run}>{busy ? "…" : "اكشف"}</button>
+        {res && res.length === 0 && <div className="banner small">مفيش بصمة في الكلام ده — يا إما مش من المنصة، يا إما اتكتب من جديد بإيد. لو معاك صورة، العلامة المائية عليها بتبيّن الاسم وآخر 4 أرقام.</div>}
+        {res?.map((r) => (
+          <div key={r.prefix} className="card stack" style={{ borderColor: "var(--bad)" }}>
+            <b>البصمة: <span dir="ltr">{r.prefix}</span></b>
+            {r.items.length ? r.items.map((s) => <div key={s.id} className="small">{s.full_name || "—"} · <span dir="ltr">{s.email} · {s.whatsapp}</span></div>) : <span className="small muted">البصمة مش مطابقة لأي حساب حالي (ممكن الحساب اتحذف).</span>}
+          </div>
+        ))}
+      </section>
+    </div>
+  );
+}

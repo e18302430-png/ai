@@ -46,7 +46,9 @@ export class ApiError extends Error {
 async function headers(): Promise<Record<string, string>> {
   if (cloud) {
     const token = await accessToken();
-    return token ? { authorization: `Bearer ${token}` } : {};
+    // The device id lets the server keep one account to one student (max 2 devices).
+    const device = await getDeviceId();
+    return token ? { authorization: `Bearer ${token}`, "x-device-id": device } : { "x-device-id": device };
   }
   return { "x-device-id": await getDeviceId() };
 }
@@ -447,3 +449,27 @@ export async function bankFile(item: BankItem): Promise<File> {
   const ext = item.mimetype === "application/pdf" ? "pdf" : item.mimetype.split("/")[1] || "bin";
   return new File([blob], `${item.subject}-${item.year}.${ext}`, { type: item.mimetype });
 }
+
+/* ---------- «مركز التحكم» (admin only — the server re-checks the admin role) ---------- */
+export interface AdminStudentRow {
+  id: string; email: string | null; full_name: string | null; whatsapp: string | null; level: string | null; track: string | null;
+  role: string; plan: string; paid_until: string | null; status: "active" | "suspended"; suspended_reason: string | null;
+  created_at: string; last_seen: string | null; max_devices: number; analyses: number;
+}
+export interface AdminStudentDetail {
+  profile: AdminStudentRow & Record<string, unknown>;
+  auth: { created_at: string; last_sign_in_at: string | null; providers: string[]; email_confirmed_at: string | null } | null;
+  analyses: { id: string; subject: string; created_at: string; exam_date: string | null }[];
+  usage: { kind: string; period: string; used: number }[];
+  payments: { id: string; amount_egp: number; method: string; status: string; created_at: string }[];
+  devices: { device: string; ip: string | null; user_agent: string | null; first_seen: string; last_seen: string }[];
+  activity: { action: string; detail: Record<string, unknown>; ip: string | null; created_at: string }[];
+  tickets: { category: string; message: string; status: string; created_at: string }[];
+}
+export const adminApi = {
+  students: async (q: string, status: string) => (await call<{ items: AdminStudentRow[] }>(`/api/admin/students?${new URLSearchParams({ q, status })}`, { headers: await headers() })).items,
+  student: async (id: string) => call<AdminStudentDetail>(`/api/admin/students/${id}`, { headers: await headers() }),
+  act: async (id: string, body: { action: string; reason?: string; days?: number; n?: number; confirm?: string }) =>
+    call<{ ok: boolean; paid_until?: string }>(`/api/admin/students/${id}`, { method: "POST", headers: { ...(await headers()), "content-type": "application/json" }, body: JSON.stringify(body) }),
+  trace: async (prefix: string) => (await call<{ items: { id: string; email: string | null; full_name: string | null; whatsapp: string | null; track: string | null; created_at: string }[] }>("/api/admin/trace", { method: "POST", headers: { ...(await headers()), "content-type": "application/json" }, body: JSON.stringify({ prefix }) })).items,
+};
