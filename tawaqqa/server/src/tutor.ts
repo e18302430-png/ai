@@ -1,3 +1,4 @@
+import { schoolLevel } from "./prompts.js";
 import type { AnalysisResult } from "./schemas.js";
 
 /**
@@ -6,7 +7,7 @@ import type { AnalysisResult } from "./schemas.js";
  */
 export function tutorContext(a: AnalysisResult): string {
   const lines: string[] = [];
-  lines.push(`Course: ${a.meta.subject} (${a.meta.level === "thanaweya" ? "Thanaweya Amma" : "University"}${a.meta.track ? `, ${a.meta.track}` : ""})`);
+  lines.push(`Course: ${a.meta.subject} (${schoolLevel(a.meta.level, a.meta.track ?? "")}${a.meta.track ? `, ${a.meta.track}` : ""})`);
   if (a.examiner_style?.summary) lines.push(`Examiner style: ${a.examiner_style.summary}`);
   lines.push("", "Topics (most likely first):");
   for (const t of a.topics.slice(0, 25)) {

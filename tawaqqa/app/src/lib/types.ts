@@ -151,4 +151,20 @@ export interface Extras {
   qbank?: QSet[];
   books?: (BookGuide & { id: string; created_at: string })[];
   grades?: { id: string; created_at: string; question: string; result: GradeResult }[];
+  /** «دفتر الأخطاء»: every MCQ the student got wrong, brought back on a spaced schedule until mastered. */
+  mistakes?: Mistake[];
+}
+export interface Mistake {
+  id: string;
+  source: "mock" | "qbank";
+  topicId: string;
+  stem: string;
+  options: string[];
+  correct: number;
+  chosen: number;
+  explanation: string;
+  added: string; // ISO date
+  box: number; // 0 new … 4 mastered
+  due: string; // ISO date
+  wrongCount: number;
 }

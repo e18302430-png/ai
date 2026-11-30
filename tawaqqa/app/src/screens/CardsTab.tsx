@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import type { SavedAnalysis } from "../lib/types";
 import { dueCards, review, srsStats } from "../lib/srs";
+import { dueMistakes, openMistakes, reviewMistake } from "../lib/mistakes";
 import { tierColor, useT } from "../ui/context";
 
 /** Active recall with spaced repetition — the single most effective study technique, built in. */
@@ -22,6 +23,7 @@ export function CardsTab({ item, onChange, visibleOnly, onUpgrade }: { item: Sav
 
   return (
     <div className="stack">
+      <MistakesReview item={item} onChange={onChange} />
       <div className="card stack" style={{ gap: 8 }}>
         <div className="row between wrap">
           <b>{tr("بطاقات المراجعة الذكية", "Smart flashcards")}</b>
@@ -64,5 +66,46 @@ export function CardsTab({ item, onChange, visibleOnly, onUpgrade }: { item: Sav
         </div>
       )}
     </div>
+  );
+}
+
+/** «دفتر الأخطاء» — the questions you got wrong, back on a spaced schedule until you nail them. */
+function MistakesReview({ item, onChange }: { item: SavedAnalysis; onChange: (a: SavedAnalysis) => void }) {
+  const { lang } = useT();
+  const tr = (ar: string, en: string) => (lang === "ar" ? ar : en);
+  const due = dueMistakes(item);
+  const open = openMistakes(item);
+  const [pick, setPick] = useState<number | null>(null);
+  const m = due[0];
+  if (!open.length) return null;
+  return (
+    <section className="card stack mistakes" style={{ gap: 8 }}>
+      <div className="row between wrap">
+        <b>📕 {tr("دفتر الأخطاء", "Mistakes notebook")}</b>
+        <span className="muted small">{tr(`${due.length} مستنيين النهارده · ${open.length} لسه ما اتقنتهمش`, `${due.length} due today · ${open.length} open`)}</span>
+      </div>
+      {!m ? (
+        <p className="muted small" style={{ margin: 0 }}>{tr("خلصت أخطاء النهارده 👏 هترجعلك في ميعادها لحد ما تتقنها.", "Done for today 👏 they'll come back on schedule.")}</p>
+      ) : (
+        <>
+          <p style={{ margin: 0, fontWeight: 600 }} dir="auto">{m.stem}</p>
+          {m.wrongCount > 1 && <span className="tiny" style={{ color: "var(--bad)" }}>{tr(`غلطت فيه ${m.wrongCount} مرات — ركّز`, `Missed ${m.wrongCount} times — focus`)}</span>}
+          <div className="stack" style={{ gap: 6 }}>
+            {m.options.map((o, i) => (
+              <button key={i} className="btn" dir="auto" disabled={pick !== null} style={{ justifyContent: "flex-start", textAlign: "start", ...(pick !== null && i === m.correct ? { borderColor: "var(--ok)", background: "color-mix(in srgb, var(--ok) 12%, transparent)" } : pick === i ? { borderColor: "var(--bad)" } : {}) }} onClick={() => setPick(i)}>
+                {o}{pick !== null && i === m.chosen && i !== m.correct ? tr("  ← إجابتك المرة اللي فاتت", "  ← your last answer") : ""}
+              </button>
+            ))}
+          </div>
+          {pick !== null && (
+            <div className="stack" style={{ gap: 6 }}>
+              <span className="small" style={{ color: pick === m.correct ? "var(--ok)" : "var(--bad)", fontWeight: 700 }}>{pick === m.correct ? tr("✓ صح! هيرجعلك بعد فترة أطول.", "✓ Right! It'll come back later.") : tr("✗ لسه — هيرجعلك بكرة.", "✗ Not yet — back tomorrow.")}</span>
+              {m.explanation && <p className="small muted" style={{ margin: 0 }} dir="auto">{m.explanation}</p>}
+              <button className="btn primary" onClick={() => { onChange(reviewMistake(item, m.id, pick === m.correct)); setPick(null); }}>{tr("اللي بعده", "Next")}</button>
+            </div>
+          )}
+        </>
+      )}
+    </section>
   );
 }

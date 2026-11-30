@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { addMistakes } from "../lib/mistakes";
 import { isSample } from "../lib/store";
 import { planFor } from "../lib/stats";
 import { Share } from "@capacitor/share";
@@ -117,7 +118,7 @@ export function Result(props: {
       </div>
 
       {tab === "map" && <MapTab item={item} onChange={props.onChange} paid={props.paid ?? true} onUpgrade={props.onUpgrade} />}
-      {tab === "exam" && <ExamTab item={item} paid={props.paid ?? true} onUpgrade={props.onUpgrade} />}
+      {tab === "exam" && <ExamTab item={item} paid={props.paid ?? true} onUpgrade={props.onUpgrade} onChange={props.onChange} />}
       {tab === "plan" && <PlanTab item={item} onChange={props.onChange} paid={props.paid ?? true} onUpgrade={props.onUpgrade} />}
       {sample && ["lectures", "tutor", "qbank", "book"].includes(tab) && <SampleOnly onNew={props.onNew} />}
       {!sample && tab === "lectures" && <LecturesTab item={item} onChange={props.onChange} onUpgrade={props.onUpgrade} />}
@@ -300,7 +301,7 @@ function ReportButton({ analysisId, itemRef, content }: { analysisId: string; it
 
 /* ---------------- Mock exam ---------------- */
 
-function ExamTab({ item, paid, onUpgrade }: { item: SavedAnalysis; paid: boolean; onUpgrade?: () => void }) {
+function ExamTab({ item, paid, onUpgrade, onChange }: { item: SavedAnalysis; paid: boolean; onUpgrade?: () => void; onChange?: (a: SavedAnalysis) => void }) {
   const { t, lang } = useT();
   const exam = item.result.mock_exam;
   const [answers, setAnswers] = useState<Record<number, number>>({});
@@ -333,6 +334,7 @@ function ExamTab({ item, paid, onUpgrade }: { item: SavedAnalysis; paid: boolean
       {submitted && (
         <div className="card stack" style={{ gap: 4 }}>
           <span className="score">{t.your_score(score, objective.length)}</span>
+          {score < objective.length && <span className="small">📕 {lang === "ar" ? `الـ ${objective.length - score} أسئلة اللي غلطت فيهم اتحفظوا في «دفتر الأخطاء» (في تبويب البطاقات) — هيرجعولك بكرة وبعدها على فترات لحد ما تتقنهم.` : `Your ${objective.length - score} wrong answers are saved to the Mistakes notebook (Cards tab).`}</span>}
           <span className="muted small">{t.self_grade}</span>
         </div>
       )}
@@ -361,7 +363,14 @@ function ExamTab({ item, paid, onUpgrade }: { item: SavedAnalysis; paid: boolean
       ))}
 
       {!submitted ? (
-        <button className="btn primary block" onClick={() => { setSubmitted(true); window.scrollTo({ top: 0, behavior: "smooth" }); }}>
+        <button className="btn primary block" onClick={() => {
+          setSubmitted(true);
+          // Every wrong MCQ goes to «دفتر الأخطاء» and comes back on a spaced schedule.
+          const wrong = objective.filter((q) => answers[q.n] !== undefined && answers[q.n] !== q.correct_option)
+            .map((q) => ({ source: "mock" as const, topicId: q.topic_id, stem: q.prompt, options: q.options, correct: q.correct_option!, chosen: answers[q.n], explanation: q.model_answer }));
+          if (wrong.length && onChange) onChange(addMistakes(item, wrong));
+          window.scrollTo({ top: 0, behavior: "smooth" });
+        }}>
           {t.submit_exam}
         </button>
       ) : (
