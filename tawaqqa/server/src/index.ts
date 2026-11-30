@@ -5,8 +5,9 @@ import multer from "multer";
 import fs from "node:fs";
 import path from "node:path";
 import { z } from "zod";
-import { AnalyzeMeta, Generation } from "./schemas.js";
-import { aiProvider, analyze, gradeAnswer, generateQBank, lectureNotes, scanNotes, summarizeBook, tutorAnswer, AnalysisError, isMockMode, type UploadedFile } from "./engine.js";
+import { AnalyzeMeta, Generation, type BookMerge, type BookSummary } from "./schemas.js";
+import { aiProvider, analyze, mergeBook, gradeAnswer, generateQBank, lectureNotes, scanNotes, summarizeBook, tutorAnswer, AnalysisError, isMockMode, type UploadedFile } from "./engine.js";
+import { extractPages, pdfPageCount, planParts } from "./books.js";
 import { geminiAudioMime, geminiConfigured, geminiModel, geminiPing } from "./ai-gemini.js";
 import { mockTranscript, sttConfigured, transcribe, SttError, type Transcript } from "./stt.js";
 import type { Mode } from "./langmode.js";
@@ -468,6 +469,134 @@ app.post(
     await runCharged(res, who, "book", async () => ({ book: await summarizeBook(files, lang, topics) }));
   }),
 );
+
+/* ───────── «ارفع المادة كاملة»: whole book → parts → merge (cloud only; progress lives in book_jobs) ───────── */
+const BOOK_MAX_BYTES = 50 * 1024 * 1024;
+const withBudget = <T,>(p: Promise<T>, ms = 270_000) => Promise.race([p, new Promise<never>((_, rej) => setTimeout(() => rej(new AnalysisError("upstream", "timeout")), ms))]);
+
+app.post("/api/book/start", json, async (req, res, next) => {
+  try {
+    const who = await identify(req, res, { needProfile: true });
+    if (!who) return;
+    if (!cloud.cloudMode) return res.status(400).json({ error: "local_mode" });
+    const b = z.object({
+      file: z.object({ path: z.string().max(300), mimetype: z.literal("application/pdf"), name: z.string().max(200) }),
+      lang: z.enum(["ar", "en", "mixed"]).default("ar"),
+      topicNames: z.array(z.string().max(200)).max(30).default([]),
+      analysisId: z.string().max(64).optional(),
+    }).safeParse(req.body);
+    if (!b.success) return res.status(400).json({ error: "bad_meta" });
+    void cloud.sweepBookJobs(who.id).catch(() => {});
+    let buf: Buffer;
+    try {
+      buf = await cloud.downloadOwn(who.id, b.data.file.path, BOOK_MAX_BYTES);
+    } catch (e) {
+      return res.status(400).json({ error: (e as Error).message });
+    }
+    let pages: number;
+    try {
+      pages = await pdfPageCount(buf);
+    } catch {
+      await cloud.removeUploads(who.id, [b.data.file]).catch(() => {});
+      return res.status(400).json({ error: "unreadable" });
+    }
+    if (!(await charge(who, "book"))) {
+      await cloud.removeUploads(who.id, [b.data.file]).catch(() => {});
+      return res.status(402).json({ error: "quota_exceeded" });
+    }
+    const job = await cloud.createBookJob({ user_id: who.id, path: b.data.file.path, name: b.data.file.name.replace(/\.pdf$/i, ""), pages, parts: planParts(pages, buf.length), lang: b.data.lang, topic_names: b.data.topicNames, analysis_id: b.data.analysisId ?? null });
+    res.json({ job: { id: job.id, pages, parts: job.parts.map(({ from, to, status }) => ({ from, to, status })) } });
+  } catch (e) {
+    next(e);
+  }
+});
+
+/** One part = one AI call. Idempotent: a finished part just returns its saved result. */
+app.post("/api/book/part", json, async (req, res, next) => {
+  try {
+    const who = await identify(req, res, { needProfile: true });
+    if (!who) return;
+    const b = z.object({ jobId: z.string().uuid(), index: z.number().int().min(0).max(200) }).safeParse(req.body);
+    if (!b.success) return res.status(400).json({ error: "bad_meta" });
+    const job = await cloud.getBookJob(who.id, b.data.jobId);
+    if (!job || job.status !== "running") return res.status(404).json({ error: "not_found" });
+    const part = job.parts[b.data.index];
+    if (!part) return res.status(400).json({ error: "bad_meta" });
+    if (part.status === "done") return res.json({ index: b.data.index, result: part.result });
+    if (!guard.allow(`bookpart:${who.id}`, 60)) return res.status(429).json({ error: "rate_limited" });
+    const t0 = Date.now();
+    try {
+      const buf = await cloud.downloadOwn(who.id, job.path, BOOK_MAX_BYTES);
+      const slice = await extractPages(buf, part.from, part.to);
+      const out = await withBudget(summarizeBook([{ buffer: slice, mimetype: "application/pdf", originalname: `${job.name} p${part.from}-${part.to}.pdf` }], modeOf(job.lang), job.topic_names, { from: part.from, to: part.to, total: job.pages }));
+      const fresh = await cloud.getBookJob(who.id, job.id);
+      const parts = (fresh ?? job).parts.map((p, i) => (i === b.data.index ? { ...p, status: "done" as const, result: { chapters: out.chapters, unclear: out.unclear } } : p));
+      await cloud.saveBookJob(job.id, { parts });
+      cloud.logActivity(who.id, "ai:book_part", { ms: Date.now() - t0, pages: part.to - part.from + 1, mb: Math.round(slice.length / 1e5) / 10 });
+      res.json({ index: b.data.index, result: { chapters: out.chapters, unclear: out.unclear } });
+    } catch (err) {
+      cloud.logActivity(who.id, "ai:book_part_failed", { ms: Date.now() - t0, error: String((err as Error).message).slice(0, 200) });
+      if (err instanceof AnalysisError) return res.status(errorStatus(err)).json({ error: err.code });
+      throw err;
+    }
+  } catch (e) {
+    next(e);
+  }
+});
+
+/** Merge every finished part into one whole-book guide, delete the source file, close the job. */
+app.post("/api/book/finish", json, async (req, res, next) => {
+  try {
+    const who = await identify(req, res, { needProfile: true });
+    if (!who) return;
+    const b = z.object({ jobId: z.string().uuid() }).safeParse(req.body);
+    if (!b.success) return res.status(400).json({ error: "bad_meta" });
+    const job = await cloud.getBookJob(who.id, b.data.jobId);
+    if (!job) return res.status(404).json({ error: "not_found" });
+    if (job.status === "done") return res.json({ book: job.result });
+    const done = job.parts.filter((p) => p.status === "done").map((p) => p.result as { chapters: BookSummary["chapters"]; unclear: string[] });
+    if (done.length === 0) {
+      await refundKind(who, "book");
+      await cloud.saveBookJob(job.id, { status: "failed" });
+      await cloud.removeUploads(who.id, [{ path: job.path, mimetype: "application/pdf", name: job.name }]).catch(() => {});
+      return res.status(422).json({ error: "unreadable" });
+    }
+    const chapters = done.flatMap((d) => d.chapters);
+    const missing = job.parts.filter((p) => p.status !== "done").map((p) => `${p.from}–${p.to}`);
+    let merged: BookMerge;
+    try {
+      merged = await withBudget(mergeBook(chapters, modeOf(job.lang), job.topic_names, job.name), 120_000);
+    } catch {
+      merged = { title: job.name, overview: "", study_order: chapters.map((c) => c.title), highest_yield: [] };
+    }
+    const book = {
+      title: merged.title || job.name,
+      overview: merged.overview,
+      highest_yield: merged.highest_yield,
+      chapters,
+      study_order: merged.study_order,
+      unclear: [...done.flatMap((d) => d.unclear), ...missing.map((r) => (job.lang === "en" ? `Pages ${r} could not be read` : `الصفحات ${r} مقدرناش نقراها`))],
+      pages: job.pages,
+    };
+    await cloud.saveBookJob(job.id, { status: "done", result: book });
+    await cloud.removeUploads(who.id, [{ path: job.path, mimetype: "application/pdf", name: job.name }]).catch(() => {});
+    res.json({ book });
+  } catch (e) {
+    next(e);
+  }
+});
+
+app.get("/api/book/job/:id", async (req, res, next) => {
+  try {
+    const who = await identify(req, res, { needProfile: true });
+    if (!who) return;
+    const job = /^[0-9a-f-]{36}$/i.test(req.params.id) ? await cloud.getBookJob(who.id, req.params.id) : null;
+    if (!job) return res.status(404).json({ error: "not_found" });
+    res.json({ job: { id: job.id, pages: job.pages, status: job.status, parts: job.parts.map(({ from, to, status }) => ({ from, to, status })) } });
+  } catch (e) {
+    next(e);
+  }
+});
 
 /* ───────────────────────── «صحّحلي» — handwritten answer from a photo ───────────────────────── */
 

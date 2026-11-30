@@ -230,6 +230,15 @@ export const BookSummary = z.object({
 });
 export type BookSummary = z.infer<typeof BookSummary>;
 
+/** Text-only merge of all parts of a whole book into one map. */
+export const BookMerge = z.object({
+  title: z.string(),
+  overview: z.string().describe("3-5 sentences: what the whole book covers and how its parts connect"),
+  study_order: z.array(z.string()).describe("whole-book study order (chapter titles) with a one-line reason each, most important first"),
+  highest_yield: z.array(z.string()).describe("the 5-8 chapters/sections most likely to be examined, with why"),
+});
+export type BookMerge = z.infer<typeof BookMerge>;
+
 /* ---------- handwritten answer grading ---------- */
 export const Grade = z.object({
   transcription: z.string().describe("what the student wrote, transcribed faithfully"),

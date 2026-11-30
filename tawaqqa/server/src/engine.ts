@@ -9,6 +9,7 @@ import { confidenceFor, rankTopics } from "./scoring.js";
 import {
   BlindAnswers,
   BookSummary,
+  BookMerge,
   Extraction,
   Generation,
   Grade,
@@ -440,12 +441,36 @@ export async function generateQBank(args: { context: string; level: string; trac
 }
 
 /** Textbook / long PDF / chapter photos → chapter map, summaries, likely questions (linked to the map). */
-export async function summarizeBook(files: UploadedFile[], lang: Mode, topicNames: string[]): Promise<BookSummary> {
-  if (isMockMode()) return mockBook(baseLang(lang), topicNames);
+export async function summarizeBook(files: UploadedFile[], lang: Mode, topicNames: string[], range?: { from: number; to: number; total: number }): Promise<BookSummary> {
+  if (isMockMode()) {
+    const m = mockBook(baseLang(lang), topicNames);
+    return range ? { ...m, chapters: m.chapters.map((c) => ({ ...c, title: `${c.title} (${range.from}–${range.to})`, pages: `${range.from}-${range.to}` })) } : m;
+  }
   const content = fileBlocks(files, "Book part");
-  content.push({ type: "text", text: `${langDirective(lang, "notes")}${topicNames.length ? `\nThe student's prediction map topics (most likely first): ${topicNames.slice(0, 30).join(" | ")}` : ""}\nProduce the study guide.` });
+  const where = range ? `\nThis PDF is pages ${range.from}–${range.to} of a ${range.total}-page book. Use the real book page numbers (offset by ${range.from - 1}) in "pages". A chapter may start before or continue after this part — summarise only what is here.` : "";
+  content.push({ type: "text", text: `${langDirective(lang, "notes")}${topicNames.length ? `\nThe student's prediction map topics (most likely first): ${topicNames.slice(0, 30).join(" | ")}` : ""}${where}\nProduce the study guide.` });
   const res = await callStructured({ model: MODEL_EXTRACT, task: "fast", system: BOOK_SYSTEM, content, schema: BookSummary, jsonSchema: toOutputSchema(BookSummary), effort: "medium", maxTokens: 48000 });
   log("book", res.usage);
+  return res.data;
+}
+
+/** Whole-book merge: one cheap text-only call over the chapter list from every part. */
+export async function mergeBook(chapters: BookSummary["chapters"], lang: Mode, topicNames: string[], name: string): Promise<BookMerge> {
+  const ar = baseLang(lang) === "ar";
+  if (isMockMode())
+    return { title: name || (ar ? "الكتاب كامل" : "Whole book"), overview: ar ? "(عرض تجريبي) الكتاب كله في خريطة واحدة." : "(demo) The whole book in one map.", study_order: chapters.map((c) => c.title).slice(0, 12), highest_yield: chapters.slice(0, 5).map((c) => c.title) };
+  const list = chapters.map((c, i) => `${i + 1}. ${c.title} [p. ${c.pages}] — ${c.summary.slice(0, 300)}${c.linked_topics.length ? ` (topics: ${c.linked_topics.join(", ")})` : ""}`).join("\n").slice(0, 60_000);
+  const res = await callStructured({
+    model: MODEL_GENERATE,
+    task: "fast",
+    system: `${BOOK_SYSTEM}\nYou now see the chapter list of the WHOLE book (from several parts). Merge duplicates split across parts, then give the overview, the whole-book study order and the highest-yield chapters.`,
+    content: [{ type: "text", text: `${langDirective(lang, "notes")}${topicNames.length ? `\nPrediction map topics (most likely first): ${topicNames.slice(0, 30).join(" | ")}` : ""}\nBook: ${name}\n\n${list}` }],
+    schema: BookMerge,
+    jsonSchema: toOutputSchema(BookMerge),
+    effort: "low",
+    maxTokens: 6000,
+  });
+  log("book_merge", res.usage);
   return res.data;
 }
 

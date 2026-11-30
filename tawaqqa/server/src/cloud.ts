@@ -349,3 +349,51 @@ export async function announcementRecipients(audience: "all" | "paid" | "free") 
   const now = Date.now();
   return rows.filter((r) => (r.email_lectures || r.email_exams || r.email_daily || r.email_weekly) && (audience !== "free" || !r.paid_until || Date.parse(r.paid_until as string) <= now));
 }
+
+/* ───────── «ارفع المادة كاملة» book jobs ───────── */
+export interface BookJob {
+  id: string;
+  user_id: string;
+  path: string;
+  name: string;
+  pages: number;
+  parts: { from: number; to: number; status: "todo" | "done" | "failed"; result?: unknown }[];
+  lang: string;
+  topic_names: string[];
+  analysis_id: string | null;
+  status: "running" | "done" | "failed" | "cancelled";
+  result: unknown;
+  created_at: string;
+}
+export async function downloadOwn(uid: string, path: string, maxBytes: number): Promise<Buffer> {
+  if (!path.startsWith(`${uid}/`) || path.includes("..")) throw new Error("forbidden_path");
+  const { data, error } = await admin!.storage.from("uploads").download(path);
+  if (error || !data) throw new Error("missing_file");
+  const buf = Buffer.from(await data.arrayBuffer());
+  if (buf.length > maxBytes) throw new Error("too_large");
+  return buf;
+}
+export async function createBookJob(j: Omit<BookJob, "id" | "status" | "result" | "created_at">): Promise<BookJob> {
+  const { data, error } = await admin!.from("book_jobs").insert(j).select("*").single();
+  if (error) throw error;
+  return data as BookJob;
+}
+export async function getBookJob(uid: string, id: string): Promise<BookJob | null> {
+  const { data } = await admin!.from("book_jobs").select("*").eq("id", id).eq("user_id", uid).maybeSingle();
+  return (data as BookJob) ?? null;
+}
+export async function saveBookJob(id: string, patch: Partial<BookJob>) {
+  const { error } = await admin!.from("book_jobs").update({ ...patch, updated_at: new Date().toISOString() }).eq("id", id);
+  if (error) throw error;
+}
+/** Abandoned jobs (> 2 days): delete their source files so nothing outlives its purpose. */
+export async function sweepBookJobs(uid?: string) {
+  let q = admin!.from("book_jobs").select("id, path").eq("status", "running").lt("updated_at", new Date(Date.now() - 2 * 86_400_000).toISOString()).limit(200);
+  if (uid) q = q.eq("user_id", uid);
+  const { data } = await q;
+  const rows = (data as { id: string; path: string }[]) ?? [];
+  if (!rows.length) return 0;
+  await admin!.storage.from("uploads").remove(rows.map((r) => r.path)).catch(() => {});
+  await admin!.from("book_jobs").update({ status: "cancelled" }).in("id", rows.map((r) => r.id));
+  return rows.length;
+}

@@ -99,6 +99,10 @@ export interface BookGuide {
   chapters: { title: string; pages: string; summary: string; key_points: string[]; terms: { term: string; meaning: string }[]; likely_questions: { question: string; type: string; why: string }[]; linked_topics: string[] }[];
   study_order: string[];
   unclear: string[];
+  /** Whole-book mode only. */
+  overview?: string;
+  highest_yield?: string[];
+  pages?: number;
 }
 export interface GradeResult {
   transcription: string;

@@ -332,6 +332,23 @@ export async function summarizeBook(files: File[], lang: Mode, topicNames: strin
   return (await postFiles<{ book: BookGuide }>("/api/book", files, { lang, topicNames }, signal)).book;
 }
 
+/* ---------- «ارفع المادة كاملة»: whole book in parts (cloud) ---------- */
+export interface BookJob { id: string; pages: number; status?: string; parts: { from: number; to: number; status: "todo" | "done" | "failed" }[] }
+export const BOOK_MAX_MB = 50;
+export async function bookStart(file: File, lang: Mode, topicNames: string[], analysisId?: string): Promise<BookJob> {
+  const [ref] = await uploadToStorage([file]);
+  return (await call<{ job: BookJob }>("/api/book/start", { method: "POST", headers: { ...(await headers()), "content-type": "application/json" }, body: JSON.stringify({ file: { ...ref, mimetype: "application/pdf" }, lang, topicNames, analysisId }) })).job;
+}
+export async function bookPart(jobId: string, index: number) {
+  return call<{ index: number; result: { chapters: BookGuide["chapters"]; unclear: string[] } }>("/api/book/part", { method: "POST", headers: { ...(await headers()), "content-type": "application/json" }, body: JSON.stringify({ jobId, index }) });
+}
+export async function bookFinish(jobId: string): Promise<BookGuide> {
+  return (await call<{ book: BookGuide }>("/api/book/finish", { method: "POST", headers: { ...(await headers()), "content-type": "application/json" }, body: JSON.stringify({ jobId }) })).book;
+}
+export async function bookJob(jobId: string): Promise<BookJob> {
+  return (await call<{ job: BookJob }>(`/api/book/job/${jobId}`, { headers: await headers() })).job;
+}
+
 /* ---------- «صحّحلي» ---------- */
 export async function gradeAnswer(files: File[], question: string, modelAnswer: string, marks: number, lang: Mode): Promise<GradeResult> {
   return (await postFiles<{ grade: GradeResult }>("/api/grade", files, { question, modelAnswer, marks, lang })).grade;
