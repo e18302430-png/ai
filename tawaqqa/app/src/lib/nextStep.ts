@@ -55,7 +55,7 @@ export function nextStep(a: SavedAnalysis, lang: "ar" | "en", today = new Date()
   if (!a.examDate)
     return step({ id: "date", emoji: "📅", tab: "plan", title: tr("حدد ميعاد الامتحان", "Set your exam date"), why: tr("الخطة اليومية والتذكيرات والعدّاد بيتظبطوا على الميعاد.", "Your daily plan and reminders depend on it."), cta: tr("حدد", "Set") });
   if (Object.keys(a.mastery).length === 0 && top)
-    return step({ id: "map", emoji: "🗺️", tab: "map", title: tr(`ابدأ بـ «${top.name}»`, `Start with "${top.name}"`), why: tr(`أعلى موضوع احتمالًا (${top.probability}%). قيّم نفسك في كل موضوع عشان الخطة تتظبط عليك.`, `Most likely topic (${top.probability}%). Rate yourself so the plan adapts.`), cta: tr("افتح الخريطة", "Open map") });
+    return step({ id: "map", emoji: "🗺️", tab: "map", title: tr(`ابدأ بـ «${top.name}»`, `Start with "${top.name}"`), why: tr(`أعلى موضوع احتمالًا (${Math.round(top.probability * 100)}%). قيّم نفسك في كل موضوع عشان الخطة تتظبط عليك.`, `Most likely topic (${Math.round(top.probability * 100)}%). Rate yourself so the plan adapts.`), cta: tr("افتح الخريطة", "Open map") });
   if (due >= 5)
     return step({ id: "cards", emoji: "🃏", tab: "cards", title: tr(`${due} بطاقة مستنياك`, `${due} cards due`), why: tr("المراجعة المتباعدة بتثبّت المعلومة قبل ما تنساها — 5 دقايق بس.", "Spaced review locks it in before you forget — 5 minutes."), cta: tr("راجع", "Review") });
   if (left.length > 0)

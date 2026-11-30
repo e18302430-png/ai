@@ -154,7 +154,9 @@ async function runAndRespond(
   meta: AnalyzeMeta,
   hooks: { charge: () => Promise<boolean> | boolean; refund: () => Promise<void> | void; save?: (r: Awaited<ReturnType<typeof analyze>>) => Promise<void>; quota: () => unknown },
 ) {
-  const slot = guard.acquire(ipOf(req), false);
+  // Signed-in (cloud) students already have per-account quotas in Postgres; the per-IP cap only guards
+  // anonymous local mode (it would block a whole campus Wi-Fi or mobile-carrier NAT).
+  const slot = guard.acquire(ipOf(req), cloud.cloudMode);
   if ("denied" in slot) return res.status(slot.denied === "busy" ? 503 : 429).json({ error: slot.denied });
   let charged = false;
   const abort = new AbortController();

@@ -10,7 +10,24 @@ export function LectureTool(props: { items: SavedAnalysis[]; onChange?: (a: Save
   const tr = (a: string, e: string) => (lang === "ar" ? a : e);
   const [itemId, setItemId] = useState(props.items[0]?.result.id ?? "");
   const [subject, setSubject] = useState("");
-  const [fresh, setFresh] = useState<LectureResult[]>([]);
+  // Lectures made without a saved subject survive navigation (kept on this device; wiped on sign-out).
+  const [fresh, setFreshState] = useState<LectureResult[]>(() => {
+    try {
+      return JSON.parse(localStorage.getItem("tq-fresh-lectures") || "[]");
+    } catch {
+      return [];
+    }
+  });
+  const setFresh = (f: (x: LectureResult[]) => LectureResult[]) =>
+    setFreshState((cur) => {
+      const next = f(cur).slice(0, 10);
+      try {
+        localStorage.setItem("tq-fresh-lectures", JSON.stringify(next));
+      } catch {
+        /* full or private mode */
+      }
+      return next;
+    });
   const item = props.items.find((x) => x.result.id === itemId);
   const saved = item?.extras?.lectures ?? [];
 
