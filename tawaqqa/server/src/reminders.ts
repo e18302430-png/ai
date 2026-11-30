@@ -137,16 +137,18 @@ export function computeDue(args: {
     }
   }
 
-  // Daily plan at 07:00–07:59, weekly report Friday 19:00–19:59 (Cairo).
+  // Daily plan in the 06:00–09:59 morning window, weekly report on Friday mornings (Cairo).
+  // Wide windows + per-date keys: works with Vercel Hobby's single daily cron (05:10 UTC = 07:10/08:10 Cairo)
+  // and never double-sends when a more frequent pinger is added.
   for (const p of byId.values()) {
-    if (p.email_daily && c.hour === 7) {
+    if (p.email_daily && c.hour >= 6 && c.hour <= 9) {
       const todays = args.lectures.filter((l) => l.user_id === p.id && l.weekday === c.weekday);
       const soon = args.exams.filter((e) => e.user_id === p.id && new Date(e.exam_at).getTime() - now.getTime() < 7 * DAY && new Date(e.exam_at) > now);
       const focus = args.focus.filter((f) => f.user_id === p.id).slice(0, 3);
       if (todays.length || soon.length || focus.length)
         push({ key: `daily:${p.id}:${c.date}`, user_id: p.id, kind: "daily", subject: subjectLine("daily", p.lang, "") }, dailyEmail(p, todays, soon, focus, now, args.appUrl));
     }
-    if (p.email_weekly && c.weekday === 5 && c.hour === 19) {
+    if (p.email_weekly && c.weekday === 5 && c.hour >= 6 && c.hour <= 9) {
       const soon = args.exams.filter((e) => e.user_id === p.id && new Date(e.exam_at) > now && new Date(e.exam_at).getTime() - now.getTime() < 14 * DAY);
       push({ key: `weekly:${p.id}:${c.date}`, user_id: p.id, kind: "weekly", subject: subjectLine("weekly", p.lang, "") }, weeklyEmail(p, args.doneLast7[p.id] ?? 0, soon, now, args.appUrl));
     }
