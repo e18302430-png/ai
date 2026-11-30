@@ -26,7 +26,14 @@ export function EmailLogin() {
     const { error } = await sendEmailCode(email);
     setBusy(false);
     if (error) {
-      setErr(/rate|seconds/i.test(error.message) ? tr("استنى دقيقة قبل ما تطلب كود تاني.", "Wait a minute before requesting another code.") : tr("مقدرناش نبعت الكود. اتأكد من الإيميل.", "Couldn't send the code. Check the email."));
+      const m = error.message || "";
+      setErr(
+        /rate|seconds|too many/i.test(m)
+          ? tr("استنى دقيقة قبل ما تطلب كود تاني.", "Wait a minute before requesting another code.")
+          : /sending|smtp|email/i.test(m) && !/invalid.*email|email.*invalid/i.test(m)
+            ? tr(`خدمة الإيميل مش قادرة تبعت دلوقتي — جرّب كمان شوية. (${m})`, `Email service couldn't send right now. (${m})`)
+            : tr(`مقدرناش نبعت الكود. اتأكد من الإيميل. (${m})`, `Couldn't send the code. Check the email. (${m})`),
+      );
       return;
     }
     setStep("code");
