@@ -1,7 +1,8 @@
 import { useMemo, useState } from "react";
+import { planFor } from "../lib/stats";
 import { Share } from "@capacitor/share";
 import type { Mode, MockQuestion, RankedTopic, SavedAnalysis } from "../lib/types";
-import { buildPlan, daysUntil, toISODate, type PlanTask } from "../lib/plan";
+import { daysUntil, toISODate, type PlanTask } from "../lib/plan";
 import { createChallenge, modeOf, report } from "../lib/api";
 import { TutorTab } from "./TutorTab";
 import { Paywall } from "../ui/Paywall";
@@ -406,7 +407,8 @@ function PlanTab({ item, onChange, paid, onUpgrade }: { item: SavedAnalysis; onC
   const topics = item.result.topics;
   const byId = useMemo(() => new Map(topics.map((x) => [x.id, x])), [topics]);
   const examDate = item.examDate || toISODate(new Date(Date.now() + 14 * 86_400_000));
-  const plan = useMemo(() => buildPlan(topics, item.mastery, examDate, new Date(), item.done), [topics, item.mastery, examDate, item.done]);
+  // Same plan as Home/«النهارده» (incl. the no-exam-date horizon), continuing from real progress.
+  const plan = useMemo(() => planFor(item), [item]);
   const todayIso = toISODate(new Date());
   const left = daysUntil(examDate);
 
