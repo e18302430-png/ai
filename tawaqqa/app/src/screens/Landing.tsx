@@ -5,7 +5,7 @@ import { EmailLogin } from "../ui/EmailLogin";
 import { GOOGLE_LOGIN, PLAN, SUPPORT_WHATSAPP, waLink } from "../lib/config";
 import { testimonials } from "../lib/cloudData";
 import { UNIVERSITIES } from "../lib/catalog";
-import { ChaosToOrder, PlanBuilder, UniMarquee, useReveal, useSpotlight } from "./LandingMotion";
+import { ChaosToOrder, PlanBuilder, UniMarquee, VsChatGPT, useReveal, useSpotlight } from "./LandingMotion";
 import { IconLogo } from "../ui/icons";
 import { useT } from "../ui/context";
 import type { Lang } from "../lib/types";
@@ -169,6 +169,7 @@ export function Landing({ onLang, onLocalStart }: { onLang: (l: Lang) => void; o
             <b>{tr("توقّع", "Tawaqqa")}</b>
           </a>
           <nav className="lp-links" aria-label={tr("أقسام الصفحة", "Page sections")}>
+            <a href="#vs">{tr("ليه مش ChatGPT؟", "Why not ChatGPT?")}</a>
             <a href="#how">{tr("إزاي بيشتغل", "How it works")}</a>
             <a href="#services">{tr("الخدمات", "Services")}</a>
             <a href="#pricing">{tr("السعر", "Pricing")}</a>
@@ -235,6 +236,7 @@ export function Landing({ onLang, onLocalStart }: { onLang: (l: Lang) => void; o
 
       <UniMarquee ar={ar} />
       <ChaosToOrder ar={ar} />
+      <VsChatGPT ar={ar} onStart={start} />
 
       <section className="lp-section" id="how">
         <div className="lp-wrap">

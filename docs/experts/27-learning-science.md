@@ -1,71 +1,79 @@
 # 27 — Learning-science audit (expert #27)
 
-Scope: what the code actually does, checked against the cognitive-science evidence (Dunlosky et al. 2013; Roediger & Karpicke 2006; Cepeda et al. 2006/2008; Rohrer & Taylor 2007). I ran the two biggest defects (marked "ran") from scratch-pad scripts against the real `plan.ts` and `srs.ts`. Points already covered in docs 04, 18 and 20 are listed only where they are **still unfixed in code**.
+I audited the code itself, not the docs. Defects 1 and 2 were reproduced by running the real `plan.ts` and `srs.ts` in scratch scripts. Points that docs 04, 18 and 20 already raise are repeated here only where the code still has not fixed them.
 
 ## 1. Scorecard
 
 | Technique | Status | Evidence |
 |---|---|---|
-| Retrieval practice | **Well** | Mock exam, Q-bank, lecture quiz, the drill tutor mode (`server/src/prompts.ts:146`), and cards that say "think first" (`CardsTab.tsx:47`) |
-| Spaced repetition (cards) | **Weak** | Leitner with 5 boxes and intervals of 0/1/3/7/16 days (`srs.ts:8`), graded only right/wrong (`srs.ts:44`). The cap does not depend on the exam date. Lecture-studio cards are never put into the SRS (`LectureStudio.tsx:199`, held in component state only) |
-| Spacing in the plan | **Broken** | See defect 1 |
-| Interleaving | **Weak** | Only the drill mode mixes topics. The card queue is sorted by probability (`srs.ts:34`), so it is blocked by topic. The plan does one topic per learn block |
-| Mastery learning | **Missing** | Mastery is a 3-button self-rating (`Result.tsx:247`). Nothing measures it, and nothing gates moving on (`types.ts:71`) |
-| Calibration / metacognition | **Missing** | No confidence capture anywhere. `confidence` appears only as the *analysis* confidence (`Result.tsx:76`) |
-| Formative feedback loop | **Open** | Mock answers live only in `useState` (`Result.tsx:286`). Q-bank misses are stored but never read back (`QBankTab.tsx:98` uses self-rating, not scores) |
-| Elaboration / self-explanation | **Well** | Feynman and Socratic modes (`prompts.ts:144-145`) and the "why" field on cards (`prompts.ts:44`) |
-| Worked examples | **Partial** | Model answers have worked steps, but there is no fading or completion problems |
-| Dual coding | **Partial** | Mind map and podcast in LectureStudio (`prompts.ts:122,124`). The core cards are text only |
-| Desirable difficulty / generation | **Partial** | The Socratic mode withholds the answer. The mock lets students peek at model answers before submitting (`Result.tsx:391`) |
-| Pretesting | **Missing** | "Learn" tasks start with no pre-questions |
-| Habit / streak | **Weak** | The streak counts plan ticks and focus minutes only, not card reviews (`achievements.ts:17-22`). There is no streak freeze. A badge rewards *self-rating* "strong" 10 times (`achievements.ts:47`), which rewards overconfidence |
-| Focus (Pomodoro) | **OK** | 25/5 cycles that count toward study time (`Focus.tsx:10`) |
+| Retrieval practice | **Well** | The mock exam, Q-bank, lecture quiz, drill mode (`server/src/prompts.ts:150`) and "think first" cards (`CardsTab.tsx:47`) all make the student recall. |
+| Spaced repetition (cards) | **Weak** | It is Leitner with intervals 0/1/3/7/16 days (`srs.ts:8`). Grading is only right/wrong (`srs.ts:44`) and intervals ignore the exam date. Lecture cards never enter the SRS; they live in component state only (`LectureStudio.tsx:199`). |
+| Spacing in the plan | **Broken** | See defect 1. |
+| Interleaving | **Weak** | Only the drill mode mixes topics. The card queue is sorted by probability, so it is blocked by topic (`srs.ts:34`). |
+| Mastery learning | **Missing** | "Mastery" is a 3-button self-rating (`Result.tsx:247`, `types.ts:71`). It is never measured and never gates anything. |
+| Calibration | **Missing** | The student is never asked how confident they are. `confidence` exists only for the analysis itself (`Result.tsx:76`). |
+| Feedback loop | **Open** | Mock answers live only in `useState` (`Result.tsx:286`). Q-bank scores are never read back; its weak-topic filter uses the self-rating (`QBankTab.tsx:98`). |
+| Elaboration | **Well** | Feynman and Socratic modes (`prompts.ts:148-149`) and "why…?" cards (`prompts.ts:26`). |
+| Worked examples | **Partial** | Model answers show steps, but there is no fading. |
+| Dual coding | **Partial** | LectureStudio has a mind map and a podcast (`prompts.ts:137,139`). Core cards are text only. |
+| Desirable difficulty | **Partial** | Socratic mode withholds the answer. On written mock questions the student can open the model answer before submitting (`Result.tsx:391`). |
+| Pretesting | **Missing** | Nothing asks questions before a "learn" task. |
+| Streaks | **Weak** | Card reviews don't count toward the streak (`achievements.ts:17-22`), and there is no streak freeze. One badge rewards *self-rating* "strong" ten times, which rewards overconfidence (`achievements.ts:51`). |
 
-## 2. Top 8 defects (ranked)
+## 2. Top 8 defects
 
-**1. The plan's spacing does not work: reviews never arrive (ran).** `buildPlan` is re-anchored on *today* every time it runs (`stats.ts:18-20`, `Result.tsx:409`). It never reads `done` and never records when a topic was learned. So the top topic's "learn" lands on today *every day*, and its reviews always stay 2 days ahead. With 12 topics, Nov 1–12, "today" was only `learn:t0` every single day. Self-rating t0 as strong just made `learn:t1` the new permanent "today", and the reviews kept sliding (17→18→17→18). A missing exam date also means a deadline that is always 14 days away (`stats.ts:19`).
-*Fix:* store `learnedAt[topicId]` when a learn task is ticked. Build reviews from that date with expanding gaps capped at 10–20% of the days left (Cepeda 2008, already asked for in doc 04 §5). Drop finished learn tasks before placing new ones. Carry missed tasks forward instead of rebuilding from scratch.
+**1. Plan reviews never arrive (ran).** `buildPlan` is re-anchored on today on every call (`stats.ts:18-20`, `Result.tsx:409`). It ignores `done`, and nothing records when a topic was learned.
+- In a run with 12 topics from Nov 1 to Nov 12, "today" was `learn:t0` alone every day. t0's reviews stayed 2 days ahead.
+- After rating t0 "strong", `learn:t1` became the permanent "today". t0's reviews kept bouncing between the 17th and the 18th.
+- If no exam date is set, the deadline is always 14 days away (`stats.ts:19`).
 
-**2. "Not yet" traps the student on one card (ran).** A miss sets the card back to box 1, due today. The queue is sorted by probability, so the same card comes straight back. Four "لسه" presses showed `c0,c0,c0,c0`. That is massed rote repetition.
-*Fix:* re-insert a missed card about 5 cards later (Anki-style learning steps), and shuffle the due queue across topics.
+*Fix:* store `learnedAt[topic]` when a learn task is ticked. Schedule expanding reviews from that date, with each gap at most 10–20% of the days left (Cepeda 2008, doc 04 §5). Drop learn tasks that are already done, and carry missed tasks forward.
 
-**3. Mastery is self-reported, so the whole plan and dashboard can be steered by overconfidence.** Plan priority, the weak-topic filter, Next-step and the badges all read `item.mastery`.
-*Fix:* compute `mastery[t]` = an exponentially weighted accuracy over that topic's mock, Q-bank, drill and card outcomes (every item already carries `topic_id`, `schemas.ts:112`). Keep the self-rating only as a *prediction* for calibration (feature A).
+**2. "لسه" traps the student on one card (ran).** A missed card goes back to box 1, due today, and the probability sort puts it first again. Four presses showed `c0,c0,c0,c0`. *Fix:* re-insert a missed card about 5 positions later and shuffle the due queue across topics.
 
-**4. The feedback loop does not close.** Mock answers are discarded (`Result.tsx:286`). The bubble sheet reports time only (`BubbleSheet.tsx:58-68`). Doc 18 #4 marked "which question type you get wrong" as ✅, but it is not built. Q-bank requests never send previous misses or previous stems (`engine.ts:425`).
-*Fix:* persist `attempts[]` as {item, topic, type, correct, confidence, seconds}. Feed wrong items into an error log, then into cards, then into a re-test 1 and 3 days later (feature B).
+**3. Self-rated mastery drives everything.** The plan's priority, the Q-bank's weak filter, Next-step and the badges all read `item.mastery`. *Fix:* measure mastery as a weighted accuracy over mock, Q-bank, drill and card outcomes. Every question already carries a `topic_id` (`schemas.ts:113`). Keep the self-rating only as a prediction to compare against (feature A).
 
-**5. Feedback sits behind the paywall at the moment it matters most.** Free users get right/wrong only (`Result.tsx:381`). The bubble sheet hides the key (`Result.tsx:293`). A score with no explanation produces the least learning (Butler & Roediger 2008).
-*Fix:* show explanations for the first 3 wrong answers free, and gate *volume* instead.
+**4. Mistakes never come back for re-study.**
+- Mock attempts are thrown away.
+- The bubble-sheet report shows only where the time went (`BubbleSheet.tsx:58-68`). Doc 18 #4's analysis of which question types the student gets wrong is marked ✅ there but is not in the code.
+- The Q-bank prompt includes neither past misses nor past stems (`engine.ts:425`).
 
-**6. Practice material contaminates the mock.** `tutorContext` puts the 12 mock questions *with their answers* into every tutor and Q-bank prompt (`tutor.ts:20-24`). The drill mode and the Q-bank can therefore recycle the final mock, and then the mock measures recognition, not mastery. The mock is also a single fixed set, so "retry" (`Result.tsx:349`) re-tests memorised answers.
-*Fix:* exclude the mock from the context and generate a fresh parallel mock on retry. Schedule more than one mock: at 60% and 85% of the time to the exam, plus the final one.
+*Fix:* persist `attempts[]` as {item, topic, type, correct, confidence, seconds}. Route each wrong answer to an error log, then a card, then a re-test 1 and 3 days later.
 
-**7. The drill mode loses state and burns quota.** Each answer costs one tutor credit (`index.ts:325`), which means 1 a day for free users. History is cut to 10 turns (`api.ts:252`), so the "(3/4)" running score and the no-repeat rule forget after 5 questions. Results are never saved.
-*Fix:* charge per 10-question drill session, keep drill state on the client (asked items, score) and send it with each turn, then write the outcomes to `attempts`.
+**5. Explanations are paywalled exactly when they matter most.** Free users see only right or wrong (`Result.tsx:381`), and the bubble-sheet key is hidden (`Result.tsx:293`). A score without an explanation teaches the least (Butler & Roediger 2008). *Fix:* explain the first 3 wrong answers for free, and gate volume instead.
 
-**8. The SRS cap ignores the exam and the course.** The 16-day cap and right/wrong grading over-review easy cards early and under-review them across a 4-month term. Also, card ids are array positions (`srs.ts:24`), so a regenerated analysis scrambles the history.
-*Fix:* move to FSRS-lite (difficulty and stability per card, Again/Hard/Good/Easy). Bound each interval so a card is seen again in the final week before the exam. Use stable ids (a hash of front and topic).
+**6. The mock gets contaminated.** `tutorContext` puts the mock questions *and their answers* into every tutor and Q-bank prompt (`tutor.ts:20-24`), so practice can recycle the final mock. "Retry" also re-serves the same fixed set (`Result.tsx:349`). *Fix:* keep the mock out of that context. Generate a fresh parallel form for each retry. Schedule mocks at 60% and 85% of the run-up as well as at the end.
 
-## 3. Four new features adapted from US/European practice
+**7. Drill mode forgets and burns quota.** Each answer costs one tutor credit, and free users get one a day (`index.ts:325`). History is cut to 10 turns (`api.ts:252`), so the running score and the no-repeat rule are lost after 5 questions. Results are never saved. *Fix:* charge once per 10-question session, keep the drill state on the client and send it with each turn, and log outcomes to `attempts`.
 
-**A. «واثق؟» Confidence-tagged practice and a calibration mirror.** *Research:* certainty-based marking (Gardner-Medwin, UCL medical school); Brainscape's confidence rating; the hypercorrection effect (Butterfield & Metcalfe 2001: confidently held errors are corrected best once shown wrong).
-*Screen:* every mock, bubble-sheet and Q-bank item gets three chips: متأكد / شاكك / بخمّن. After submission, show a 2×2 grid ("confident and wrong" in red at the top) and a per-topic chart: self-rating vs measured accuracy, for example «انت قايل قوي في الكهربية بس جبت 40%».
-*AI:* explain the confident-wrong items first, with the misconception named.
-*Data:* `attempts.confidence`.
-Thanaweya bubble-sheet marking is not known to be negative, so frame this as a study tool, not an exam strategy.
+**8. The SRS is crude.** The 16-day cap and binary grading suit neither a 4-month term nor the last week before the exam. Card ids are array positions (`srs.ts:24`), so regenerating the analysis scrambles the review history. *Fix:* move to FSRS-lite with Again/Hard/Good/Easy grades. Bound intervals so every card is seen in the final week. Use stable hashed ids.
 
-**B. «دفتر الأخطاء» Error log with an exam wrapper.** *Research:* exam wrappers (Lovett, Carnegie Mellon); successive relearning (Rawson & Dunlosky 2011–2013: recall to criterion across 3+ sessions); the GCSE/A-level "mistake log".
-*Screen:* every wrong attempt is logged automatically. After each mock, a 3-question wrapper asks for the cause (didn't know / misread / careless / ran out of time). Each entry becomes a card and gets a twin question on days 1, 3 and 7. It leaves the log only after 2 correct twins in a row.
-*AI:* write an isomorphic twin question (same concept, new numbers or context) and tag the error type.
-*Data:* `attempts`, `errors[]` {cause, twinsCorrect}.
+## 3. Four new features
 
-**C. «فرّغ دماغك» Blurting / free recall.** *Research:* free-recall testing (Karpicke & Blunt 2011 beat concept mapping); "blurting", now standard in UK GCSE revision.
-*Screen:* pick a topic, then a 3-minute timer and a blank box (typing or a photo of handwriting). The result shows ✓ the key points recalled and ✗ the ones missed, side by side.
-*AI:* match the dump against `key_points` and the lecture `sections`, and make each missed point a card.
-*Data:* existing `key_points`. Make it the default first step of every plan "review" task.
+**A. «واثق؟» confidence tags and a calibration mirror.**
+- *Research:* certainty-based marking (Gardner-Medwin, UCL Medical School); Brainscape's confidence rating; the hypercorrection effect, where confident errors are the ones fixed best (Butterfield & Metcalfe 2001).
+- *Screen:* every mock, bubble-sheet and Q-bank item gets three chips: متأكد / شاكك / بخمّن.
+- *Result:* a 2×2 grid with "confident and wrong" on top, and per topic the self-rating against measured accuracy (for example «قايل قوي في الكهربية وجبت 40%»).
+- *AI:* explains the confident-wrong items first and names the misconception behind each.
+- *Data:* `attempts.confidence`.
+- *Framing:* a study tool, not exam tactics. Thanaweya marking is not negative.
 
-**D. «كمّل الحل» Faded worked examples plus a pretest, for math, physics, chemistry and engineering.** *Research:* the worked-example effect and fading (Sweller; Renkl & Atkinson 2003); the pretesting effect (Richland, Kornell & Kao 2009).
-*Screen:* each "learn" task opens with 3 pre-questions (wrong answers are expected and fine). Then come problem pairs: a full worked example, a version with the last step blank, then one with two steps blank, and finally the student solves one alone. The student photographs the steps for grading.
-*AI:* generate a fading ladder from one model answer and grade each step, reusing GRADE_SYSTEM.
-*Data:* `model_answer` steps and a per-step grade, with the outcomes written to `attempts`. This fits university MCQ finals in engineering and commerce and the Thanaweya numeric MCQs.
+**B. «دفتر الأخطاء» error log plus exam wrapper.**
+- *Research:* exam wrappers (Lovett, Carnegie Mellon); successive relearning (Rawson & Dunlosky); the mistake log common in GCSE and A-level revision.
+- *Screen:* every wrong attempt is logged automatically. After a mock, a 3-question wrapper asks why: didn't know / misread / careless / ran out of time.
+- *Loop:* each entry becomes a card plus a twin question on days 1, 3 and 7. It leaves the log after 2 correct twins in a row.
+- *AI:* writes an isomorphic twin (same idea, new numbers or context) and tags the error type.
+- *Data:* `errors[]` {cause, twinsCorrect}.
+
+**C. «فرّغ دماغك» blurting (free recall).**
+- *Research:* free-recall practice beat concept mapping (Karpicke & Blunt 2011); "blurting" is a staple of UK GCSE revision.
+- *Screen:* pick a topic, then a 3-minute timer and a blank page (typed or photographed). The result lists the points recalled ✓ and missed ✗.
+- *AI:* matches the page against `key_points` and the lecture `sections`, and turns each missed point into a card.
+- *Placement:* the default opening step of every plan "review" task.
+
+**D. «كمّل الحل» pretest plus faded worked examples** (math, physics, chemistry, engineering, accounting).
+- *Research:* the pretesting effect (Richland, Kornell & Kao 2009); worked examples and fading (Sweller; Renkl & Atkinson 2003).
+- *Screen:* a learn task opens with 3 pre-questions, and errors are expected. Then a fading ladder: a fully worked example, then the last step blank, then two steps blank, then a problem the student solves alone and photographs.
+- *AI:* builds the ladder from one `model_answer` and grades each step with GRADE_SYSTEM.
+- *Fit:* Thanaweya numeric MCQs and university problem-based finals.
+- *Data:* per-step grades, logged to `attempts`.
