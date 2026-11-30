@@ -1041,3 +1041,4 @@ textarea.input { min-height: 96px; resize: vertical; }
 
 .avatar { background: var(--ink) !important; color: var(--hl) !important; }
 @media (max-width: 959px) { .sugg-fab { display: none !important; } }
+.lp-stage-line { font-weight: 600; color: var(--ink-2); border-inline-start: 3px solid var(--hl); padding-inline-start: 10px; }

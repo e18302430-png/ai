@@ -119,8 +119,9 @@ export function Landing({ onLang, onLocalStart }: { onLang: (l: Lang) => void; o
         <div className="lp-wrap lp-hero-grid">
           <div className="lp-hero-copy">
             <span className="lp-eyebrow">{tr("لكل طالب في مصر — ثانوي، أزهري، بكالوريا، وكل الجامعات", "For every student in Egypt — secondary, Azhar, Baccalaureate & every university")}</span>
-            <h1>{ar ? <>ذاكر <span className="mark">الأهم</span> الأول.<br />وتوقّع يعلّملك عليه.</> : <>Study <span className="mark">what matters</span> first.<br />Tawaqqa highlights it for you.</>}</h1>
-            <p className="lp-lede">{tr("ارفع ملازمك ومحاضراتك وامتحانات السنين اللي فاتت — وتوقّع يرتبلك المنهج حسب الأهم، ويعملك خطة يوم بيوم، وامتحانات تجريبية، ومدرّس يشرحلك بالعامية في أي وقت.", "Upload your handouts, lectures and past exams — Tawaqqa ranks the syllabus by what matters, builds a daily plan, mock exams and a tutor that explains any time.")}</p>
+            <h1>{ar ? <>ادخل الامتحان<br />وإنت <span className="mark">متوقّعه</span>.</> : <>Walk into the exam<br />already <span className="mark">expecting it</span>.</>}</h1>
+            <p className="lp-lede">{tr("ارفع ملازمك وامتحانات السنين اللي فاتت، وتوقّع يرتبلك المنهج من الأهم للأقل، ويديك خطة يوم بيوم ومدرّس يشرحلك بالعامية.", "Upload your handouts and past exams — Tawaqqa ranks the syllabus from most to least likely, gives you a daily plan and a tutor that explains in plain words.")}</p>
+            <p className="lp-stage-line" aria-live="polite">{stage === "school" ? tr("الـ 30 يوم الأخيرة؟ اعرف تبدأ بإيه النهارده.", "Last 30 days? Know what to start with today.") : stage === "azhar" ? tr("المنهج تقيل؟ خده حتة حتة وبالترتيب.", "Heavy syllabus? Take it piece by piece, in order.") : tr("الميدترم بعد أسبوع؟ 3 ساعات على الأهم أحسن من ليلة على كله.", "Midterm next week? 3 hours on what matters beats a night on everything.")}</p>
 
             <div className="lp-stage" role="radiogroup" aria-label={tr("إنت في أنهي مرحلة؟", "Which stage are you in?")}>
               {stages.map((s) => (
@@ -132,7 +133,7 @@ export function Landing({ onLang, onLocalStart }: { onLang: (l: Lang) => void; o
             </div>
 
             <div className="lp-cta-row">
-              <button className="btn primary lp-cta" onClick={start}>{tr(`ابدأ مجانًا — ${cur.title}`, `Start free — ${cur.title}`)}</button>
+              <button className="btn primary lp-cta" onClick={start}>{tr(`ابدأ توقّعك مجانًا — ${cur.title}`, `Start free — ${cur.title}`)}</button>
               <a className="lp-link" href="#how">{tr("شوف إزاي بيشتغل ↓", "See how it works ↓")}</a>
             </div>
             <ul className="lp-trust">
