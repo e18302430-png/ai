@@ -391,6 +391,13 @@ export async function podcastAudio(lines: { speaker: "A" | "B"; line: string }[]
     throw new ApiError("network");
   }
   if (!r.ok) throw new ApiError(((await r.json().catch(() => ({}))) as { error?: string }).error ?? "server");
+  // Cloud mode answers with a signed Storage URL (big audio never streams through the function).
+  if ((r.headers.get("content-type") ?? "").includes("application/json")) {
+    const { url } = (await r.json()) as { url: string };
+    const a = await fetch(url).catch(() => null);
+    if (!a?.ok) throw new ApiError("server");
+    return a.blob();
+  }
   return r.blob();
 }
 

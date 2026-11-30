@@ -1193,3 +1193,12 @@ textarea.input { min-height: 96px; resize: vertical; }
 @media (min-width: 640px) { .tutor-modes { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 .tutor-modes button { border: 1.5px solid var(--line); background: var(--card); color: var(--ink, inherit); border-radius: 12px; padding: 10px 8px; font: inherit; font-weight: 600; font-size: 14px; cursor: pointer; min-height: 44px; transition: all .15s; }
 .tutor-modes button[aria-checked="true"] { border-color: var(--brand); background: var(--brand-soft); color: var(--brand); box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand) 15%, transparent); }
+
+/* Robot logo */
+.logo { background: transparent !important; width: 40px; height: 40px; }
+.logo svg { width: 100% !important; height: 100% !important; overflow: visible; }
+.logo .tq-eyes { transform-origin: 256px 222px; animation: tqBlink 5s infinite; }
+.logo .tq-antenna { animation: tqPing 2.4s ease-in-out infinite; transform-origin: 256px 40px; }
+@keyframes tqBlink { 0%, 92%, 100% { transform: scaleY(1); } 95% { transform: scaleY(.1); } }
+@keyframes tqPing { 0%, 100% { fill: #FFD23F; } 50% { fill: #FFF6CC; } }
+@media (prefers-reduced-motion: reduce) { .logo .tq-eyes, .logo .tq-antenna { animation: none; } }

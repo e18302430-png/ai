@@ -19,4 +19,28 @@ export const IconRepeat = () => <svg {...P}><path d="M17 2l4 4-4 4" /><path d="M
 export const IconTarget = () => <svg {...P}><circle cx="12" cy="12" r="9" /><circle cx="12" cy="12" r="5" /><circle cx="12" cy="12" r="1" /></svg>;
 export const IconFire = () => <svg {...P}><path d="M12 22c4 0 7-3 7-7 0-4-3-6-4-9-1 2-2 3-4 3 0-2 0-4-2-6-1 4-4 6-4 12 0 4 3 7 7 7z" /></svg>;
 export const IconChevron = ({ rtl }: { rtl: boolean }) => <svg {...P} style={{ transform: rtl ? "scaleX(-1)" : undefined }}><path d="M9 6l6 6-6 6" /></svg>;
-export const IconLogo = () => <svg viewBox="0 0 24 24" aria-hidden><rect x="4" y="13" width="3.5" height="7" rx="1" fill="#fff" opacity=".55" /><rect x="10.2" y="5" width="3.5" height="15" rx="1" fill="#fff" /><rect x="16.5" y="10" width="3.5" height="10" rx="1" fill="#fff" opacity=".55" /></svg>;
+/** The «توقّع» robot: the two dots of «ت» are its glowing eyes, the bowl of «ت» is its smile. */
+export const IconLogo = () => (
+  <svg viewBox="0 0 512 512" aria-hidden>
+    <defs>
+      <linearGradient id="tqLogoBg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#3A5BE0" /><stop offset="1" stopColor="#1C379F" /></linearGradient>
+      <radialGradient id="tqLogoGlow" cx=".5" cy=".5" r=".5"><stop offset="0" stopColor="#FFF6CC" /><stop offset=".55" stopColor="#FFD23F" /><stop offset="1" stopColor="#FFD23F" stopOpacity="0" /></radialGradient>
+    </defs>
+    <path d="M256 92V48" stroke="#14161F" strokeWidth="18" strokeLinecap="round" />
+    <circle className="tq-antenna" cx="256" cy="40" r="22" fill="#FFD23F" stroke="#14161F" strokeWidth="10" />
+    <rect x="34" y="214" width="40" height="110" rx="20" fill="#14161F" />
+    <rect x="438" y="214" width="40" height="110" rx="20" fill="#14161F" />
+    <rect x="62" y="96" width="388" height="356" rx="110" fill="url(#tqLogoBg)" stroke="#14161F" strokeWidth="14" />
+    <rect x="104" y="146" width="304" height="256" rx="76" fill="#FAF8F3" />
+    <g className="tq-eyes">
+      <circle cx="206" cy="222" r="46" fill="url(#tqLogoGlow)" />
+      <circle cx="306" cy="222" r="46" fill="url(#tqLogoGlow)" />
+      <circle cx="206" cy="222" r="22" fill="#14161F" />
+      <circle cx="306" cy="222" r="22" fill="#14161F" />
+      <circle cx="214" cy="214" r="7" fill="#fff" />
+      <circle cx="314" cy="214" r="7" fill="#fff" />
+    </g>
+    <path d="M150 268C150 360 362 360 362 268" fill="none" stroke="#2445C8" strokeWidth="30" strokeLinecap="round" />
+    <path d="M176 352Q256 372 336 352" fill="none" stroke="#FFD23F" strokeWidth="16" strokeLinecap="round" opacity=".9" />
+  </svg>
+);

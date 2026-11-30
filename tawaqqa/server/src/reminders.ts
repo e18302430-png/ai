@@ -196,14 +196,14 @@ export function verifyUnsubscribe(uid: string, token: string) {
 }
 export const unsubscribeUrl = (appUrl: string, uid: string) => `${appUrl}/api/unsubscribe?u=${uid}&t=${unsubscribeToken(uid)}`;
 
+const EMAIL_HEADER = `${(process.env.APP_URL || "https://tawaqqa.gaddedhaeg.com").replace(/\/$/, "")}/brand/email-header.png`;
 function layout(p: ProfileRow, title: string, body: string, cta: { label: string; url: string }) {
   const rtl = p.lang === "ar";
   return `<!doctype html><html lang="${p.lang}" dir="${rtl ? "rtl" : "ltr"}"><body style="margin:0;background:#FAF8F3;font-family:Tahoma,Arial,sans-serif;color:#14161F">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#FAF8F3;padding:24px 12px"><tr><td align="center">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#ffffff;border-radius:20px;overflow:hidden;border:1px solid #E6E2D8">
-<tr><td style="background-color:#2445C8;border-bottom:4px solid #FFD23F;padding:20px 24px;color:#ffffff;text-align:${rtl ? "right" : "left"}">
-<div style="font-size:20px;font-weight:bold">${rtl ? "توقّع" : "Tawaqqa"}</div>
-<div style="font-size:15px;opacity:.9;margin-top:4px">${esc(title)}</div></td></tr>
+<tr><td style="background-color:#2445C8;padding:0"><img src="${EMAIL_HEADER}" width="560" alt="${rtl ? "توقّع" : "Tawaqqa"}" style="display:block;width:100%;max-width:560px;height:auto;border:0;color:#ffffff;font-size:22px;font-weight:bold"></td></tr>
+<tr><td style="padding:18px 24px 0;font-size:18px;font-weight:bold;color:#14161F;text-align:${rtl ? "right" : "left"}">${esc(title)}</td></tr>
 <tr><td style="padding:22px 24px;font-size:15px;line-height:1.8;text-align:${rtl ? "right" : "left"}">${body}
 <p style="margin:22px 0 0"><a href="${cta.url}" style="display:inline-block;background:#2445C8;color:#ffffff;text-decoration:none;padding:12px 22px;border-radius:12px;font-weight:bold">${esc(cta.label)}</a></p></td></tr>
 <tr><td style="padding:14px 24px;background:#F3F0E8;color:#5B6070;font-size:12px;text-align:${rtl ? "right" : "left"}">${rtl ? "بتوصلك الرسالة دي لأنك مفعّل التذكيرات في توقّع." : "You get this because reminders are on in Tawaqqa."} <a href="${cta.url.split("/").slice(0, 3).join("/")}/api/unsubscribe?u=${p.id}&t=${unsubscribeToken(p.id)}" style="color:#5B6070">${rtl ? "إيقاف كل الإيميلات" : "Unsubscribe from all"}</a></td></tr>

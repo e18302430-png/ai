@@ -9,7 +9,7 @@ import { aiProvider, analyze, gradeAnswer, generateQBank, lectureNotes, scanNote
 import { geminiAudioMime, geminiConfigured, geminiModel } from "./ai-gemini.js";
 import { mockTranscript, sttConfigured, transcribe, SttError, type Transcript } from "./stt.js";
 import type { Mode } from "./langmode.js";
-import { podcastChars, podcastKey, synthesize, ttsConfigured } from "./tts.js";
+import { podcastChars, podcastKey, synthesize, ttsConfigured, ttsProvider } from "./tts.js";
 import * as bank from "./bank.js";
 import * as quota from "./quota.js";
 import * as guard from "./guard.js";
@@ -107,6 +107,7 @@ app.get("/api/health", (_req, res) => {
   // Which services are connected — shown on the admin «حالة الربط» checklist. Booleans only, never values.
   res.json({
     ok: true,
+    version: (process.env.VERCEL_GIT_COMMIT_SHA || process.env.BUILD_SHA || "dev").slice(0, 7),
     mock: isMockMode(),
     cloud: cloud.cloudMode,
     services: {
@@ -118,6 +119,7 @@ app.get("/api/health", (_req, res) => {
       cron: !!process.env.CRON_SECRET,
       stt: sttConfigured(),
       voice: ttsConfigured(),
+      voice_provider: ttsProvider(),
     },
   });
 });
@@ -562,7 +564,7 @@ const PodcastBody = z.object({
   lines: z.array(z.object({ speaker: z.enum(["A", "B"]), line: z.string().min(1).max(600) })).min(1).max(60),
   rate: z.number().min(0.7).max(1.5).default(1),
 });
-const podcastCache = new Map<string, Buffer>(); // warm-instance cache (local + Vercel)
+const podcastCache = new Map<string, { buf: Buffer; mime: string }>(); // warm-instance cache (local + Vercel)
 app.post("/api/podcast-audio", express.json({ limit: "64kb" }), async (req, res, next) => {
   try {
     const who = await identify(req, res, { needProfile: true });
@@ -572,16 +574,21 @@ app.post("/api/podcast-audio", express.json({ limit: "64kb" }), async (req, res,
     if (!ttsConfigured()) return res.status(503).json({ error: "tts_unconfigured" });
     if (!guard.allow(`voice:${who.id}`, 10)) return res.status(429).json({ error: "rate_limited" });
     const key = podcastKey(body.data.lines, body.data.rate);
-    const send = (buf: Buffer) => res.type("audio/mpeg").setHeader("cache-control", "private, max-age=31536000, immutable").send(buf);
-    const hit = podcastCache.get(key) ?? (cloud.cloudMode ? await cloud.cachedPodcast(key) : null);
-    if (hit) return send(hit);
+    const sendBytes = (a: { buf: Buffer; mime: string }) => res.type(a.mime).setHeader("cache-control", "private, max-age=31536000, immutable").send(a.buf);
+    if (cloud.cloudMode) {
+      const url = await cloud.cachedPodcastUrl(key);
+      if (url) return res.json({ url });
+    } else {
+      const hit = podcastCache.get(key);
+      if (hit) return sendBytes(hit);
+    }
     if (!(await charge(who, "voice"))) return res.status(402).json({ error: "quota_exceeded" });
     try {
-      const mp3 = await synthesize(body.data.lines, body.data.rate);
-      if (podcastCache.size > 50) podcastCache.delete(podcastCache.keys().next().value!);
-      podcastCache.set(key, mp3);
-      if (cloud.cloudMode) await cloud.storePodcast(key, mp3).catch(() => {});
-      send(mp3);
+      const audio = await synthesize(body.data.lines, body.data.rate);
+      if (cloud.cloudMode) return res.json({ url: await cloud.storePodcast(key, audio) });
+      if (podcastCache.size > 20) podcastCache.delete(podcastCache.keys().next().value!);
+      podcastCache.set(key, audio);
+      sendBytes(audio);
     } catch (e) {
       await refundKind(who, "voice");
       return res.status((e as Error).message === "tts_quota" ? 429 : 502).json({ error: (e as Error).message });
@@ -711,6 +718,9 @@ app.post("/api/admin/broadcast", json, async (req, res, next) => {
       list = p ? [p] : [];
     } else list = (await cloud.announcementRecipients(b.data.audience)) as unknown as ProfileRow[];
     const msgs = list.filter((p) => p.email).map((p) => ({ to: p.email!, ...announcementEmail(p, b.data.subject, b.data.text, appUrl), unsubscribeUrl: unsubscribeUrl(appUrl, p.id) }));
+    // Login codes share the same Resend quota (free plan: 100/day). Never let an announcement starve sign-in.
+    const cap = Number(process.env.BROADCAST_MAX || 60);
+    if (!b.data.test && msgs.length > cap) return res.status(400).json({ error: "over_cap", total: msgs.length, cap });
     const sent = await sendBatch(msgs);
     if (!b.data.test) cloud.logActivity(me.id, "admin:broadcast", { subject: b.data.subject, audience: b.data.audience, sent });
     res.json({ ok: true, sent, total: msgs.length, configured: !!process.env.RESEND_API_KEY });

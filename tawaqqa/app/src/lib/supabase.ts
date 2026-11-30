@@ -76,7 +76,9 @@ export const isEmail = (s: string) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(s.tri
 export async function signOut() {
   await supabase?.auth.signOut();
   try {
-    for (const k of Object.keys(localStorage)) if (/^(tawaqqa|tq-|CapacitorStorage)/i.test(k)) localStorage.removeItem(k);
+    // Keep the device id: it identifies the phone, not the student — wiping it would make the
+    // same phone look like a brand-new device after every sign-out (and trip the device limit).
+    for (const k of Object.keys(localStorage)) if (/^(tawaqqa|tq-|CapacitorStorage)/i.test(k) && !/device_id$/.test(k)) localStorage.removeItem(k);
   } catch {
     /* private mode */
   }

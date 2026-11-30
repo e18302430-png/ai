@@ -41,20 +41,32 @@ export async function profileOf(uid: string) {
  * the last 30 days. A new device beyond that is refused until the admin resets devices.
  * Also flags "parallel use" (two devices active within 10 minutes from different IPs).
  */
+/**
+ * Device limit without locking out honest students: a new device beyond the limit replaces the
+ * least-recently-used one (phone changed, browser cleared…). Only when devices keep rotating —
+ * the signature of a shared account — is the new device refused.
+ */
 export async function touchDevice(uid: string, device: string, ip: string, ua: string, maxDevices = 2): Promise<"ok" | "limit"> {
   if (!device) return "ok";
   const since = new Date(Date.now() - 30 * 86_400_000).toISOString();
-  const { data: rows } = await admin!.from("user_devices").select("device, ip, last_seen").eq("user_id", uid).gte("last_seen", since);
+  const { data: rows } = await admin!.from("user_devices").select("device, ip, last_seen").eq("user_id", uid).gte("last_seen", since).order("last_seen", { ascending: true });
   const list = (rows as { device: string; ip: string | null; last_seen: string }[]) ?? [];
   const known = list.some((r) => r.device === device);
   if (!known && list.length >= maxDevices) {
-    logActivity(uid, "device_blocked", { device: device.slice(0, 12), devices: list.length }, ip, device);
-    return "limit";
+    const week = new Date(Date.now() - 7 * 86_400_000).toISOString();
+    const { count } = await admin!.from("activity").select("id", { count: "exact", head: true }).eq("user_id", uid).in("action", ["new_device", "device_swap"]).gte("created_at", week);
+    if ((count ?? 0) >= maxDevices + 2) {
+      logActivity(uid, "device_blocked", { device: device.slice(0, 12), devices: list.length, new_devices_7d: count }, ip, device);
+      return "limit";
+    }
+    const oldest = list[0];
+    await admin!.from("user_devices").delete().eq("user_id", uid).eq("device", oldest.device);
+    logActivity(uid, "device_swap", { replaced: oldest.device.slice(0, 12), ua: ua.slice(0, 120) }, ip, device);
   }
   const now = new Date().toISOString();
   const recentOther = list.find((r) => r.device !== device && r.ip && r.ip !== ip && Date.now() - Date.parse(r.last_seen) < 10 * 60_000);
   if (recentOther) logActivity(uid, "parallel_use", { other_device: recentOther.device.slice(0, 12), other_ip: recentOther.ip }, ip, device);
-  if (!known) logActivity(uid, "new_device", { ua: ua.slice(0, 120) }, ip, device);
+  if (!known && list.length < maxDevices) logActivity(uid, "new_device", { ua: ua.slice(0, 120) }, ip, device);
   await admin!.from("user_devices").upsert({ user_id: uid, device, ip, user_agent: ua.slice(0, 200), last_seen: now }, { onConflict: "user_id,device" });
   await admin!.from("profiles").update({ last_seen: now }).eq("id", uid);
   return "ok";
@@ -298,12 +310,27 @@ export async function claimOnce(key: string, uid: string) {
 }
 
 /* Podcast audio cache in Storage (uploads/cache/podcast/<key>.mp3) — service role only. */
-export async function cachedPodcast(key: string): Promise<Buffer | null> {
-  const { data } = await admin!.storage.from("uploads").download(`cache/podcast/${key}.mp3`);
-  return data ? Buffer.from(await data.arrayBuffer()) : null;
+/**
+ * Podcast audio lives in Storage and is handed to the browser as a signed URL — a 5-minute WAV
+ * is ~14 MB, far above Vercel's ~4.5 MB response limit, so it must never stream through the function.
+ */
+export async function cachedPodcastUrl(key: string): Promise<string | null> {
+  for (const ext of ["mp3", "wav"]) {
+    const { data } = await admin!.storage.from("uploads").createSignedUrl(`cache/podcast/${key}.${ext}`, 7 * 86_400);
+    if (data?.signedUrl) {
+      const head = await fetch(data.signedUrl, { method: "HEAD" }).catch(() => null);
+      if (head?.ok) return data.signedUrl;
+    }
+  }
+  return null;
 }
-export async function storePodcast(key: string, mp3: Buffer) {
-  await admin!.storage.from("uploads").upload(`cache/podcast/${key}.mp3`, mp3, { contentType: "audio/mpeg", upsert: true });
+export async function storePodcast(key: string, audio: { buf: Buffer; mime: string; ext: string }): Promise<string> {
+  const path = `cache/podcast/${key}.${audio.ext}`;
+  const { error } = await admin!.storage.from("uploads").upload(path, audio.buf, { contentType: audio.mime, upsert: true });
+  if (error) throw error;
+  const { data } = await admin!.storage.from("uploads").createSignedUrl(path, 7 * 86_400);
+  if (!data?.signedUrl) throw new Error("sign_failed");
+  return data.signedUrl;
 }
 
 /** Recipients for an admin announcement. Students who turned off all emails are skipped. */

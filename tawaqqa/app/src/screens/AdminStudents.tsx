@@ -15,7 +15,7 @@ const paid = (r: { paid_until: string | null }) => !!r.paid_until && Date.parse(
 const ACTION_AR: Record<string, string> = {
   "use:analysis": "عمل تحليل مادة", "use:tutor": "سأل المدرّس", "use:tutor_daily": "سأل المدرّس (اليومي)", "use:scan": "نضّف صفحات", "use:qbank": "ولّد بنك أسئلة",
   "use:book": "لخّص كتاب", "use:grade": "صحّح إجابة", "use:audio": "فرّغ محاضرة صوتية", "use:voice": "بودكاست بصوت بشري",
-  new_device: "دخل من جهاز جديد", device_blocked: "⛔ اتمنع: جهاز تالت", parallel_use: "⚠️ استخدام من جهازين في نفس الوقت",
+  new_device: "دخل من جهاز جديد", device_blocked: "⛔ اتمنع: الأجهزة بتتغير كتير (غالبًا الحساب متشارك)", device_swap: "🔄 جهاز جديد بدّل جهاز قديم", parallel_use: "⚠️ استخدام من جهازين في نفس الوقت",
   "admin:suspend": "🛡️ الإدارة علّقت الحساب", "admin:unsuspend": "🛡️ الإدارة رجّعت الحساب", "admin:activate": "🛡️ الإدارة فعّلت الاشتراك", "admin:deactivate": "🛡️ الإدارة وقفت الاشتراك", "admin:reset_devices": "🛡️ الإدارة مسحت الأجهزة", "admin:max_devices": "🛡️ الإدارة غيّرت حد الأجهزة",
 };
 const actionLabel = (a: string) => ACTION_AR[a] ?? (a.startsWith("quota_hit:") ? `خلص رصيد: ${a.slice(10)}` : a);
@@ -267,8 +267,9 @@ export function Broadcast() {
         setTested(true);
         setMsg({ ok: true, text: "✓ اتبعتت نسخة تجربة لإيميلك — بُص عليها الأول." });
       } else setMsg({ ok: true, text: `✓ اتبعت لـ ${r.sent} من ${r.total} طالب.` });
-    } catch {
-      setMsg({ ok: false, text: "محصلش إرسال، جرّب تاني." });
+    } catch (e) {
+      const code = (e as { code?: string }).code;
+      setMsg({ ok: false, text: code === "over_cap" ? "عدد الطلاب أكبر من حد الإرسال المجاني في اليوم (عشان أكواد الدخول ما تقفش). اختار «المشتركين» بس، أو رقّي خطة Resend وزوّد BROADCAST_MAX في Vercel." : "محصلش إرسال، جرّب تاني." });
     } finally {
       setBusy(false);
     }
