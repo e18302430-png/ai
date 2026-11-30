@@ -293,9 +293,14 @@ export async function sendEmail(to: string, subject: string, html: string, opts:
     headers: { authorization: `Bearer ${key}`, "content-type": "application/json" },
     body: JSON.stringify({ from, to: [to], subject, html, text: htmlToText(html), headers, ...(process.env.EMAIL_REPLY_TO ? { reply_to: process.env.EMAIL_REPLY_TO } : {}) }),
   });
-  if (!r.ok) console.error("email failed", r.status, (await r.text()).slice(0, 200));
+  if (!r.ok) {
+    lastEmailError = `${r.status}: ${(await r.text()).slice(0, 300)}`;
+    console.error("email failed", lastEmailError);
+  } else lastEmailError = null;
   return r.ok;
 }
+/** Resend's raw error from the last failed send (shown to the admin so it can be screenshotted). */
+export let lastEmailError: string | null = null;
 
 export function welcomeEmail(p: ProfileRow, appUrl: string) {
   const ar = p.lang === "ar";

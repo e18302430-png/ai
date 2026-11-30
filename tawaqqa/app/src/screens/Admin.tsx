@@ -19,7 +19,7 @@ export function Admin() {
     <main className="screen wide stack-lg">
       <div className="row between wrap">
         <h2 style={{ fontSize: 24 }}>{tr("لوحة الإدارة", "Admin")}</h2>
-        <TestEmailButton />
+        <span className="row wrap" style={{ gap: 8 }}><TestEmailButton /><AiSelfTest /></span>
       </div>
       <SetupStatus />
       <div className="seg block" role="tablist" style={{ maxWidth: 760, flexWrap: "wrap" }}>
@@ -302,7 +302,7 @@ function TestEmailButton() {
       <button className="btn" onClick={async () => {
         setMsg("…");
         const r = await adminTestEmail();
-        setMsg(r.ok ? (r.configured ? tr(`اتبعت لـ ${r.to} — بُص على الـ Inbox`, `Sent to ${r.to}`) : tr("RESEND_API_KEY مش متضبط (تجربة بس)", "RESEND_API_KEY not set (dry run)")) : tr("فشل الإرسال", "Send failed"));
+        setMsg(r.ok ? (r.configured ? tr(`اتبعت لـ ${r.to} — بُص على الـ Inbox (ولو في الـ Spam دوس «مش سبام»)`, `Sent to ${r.to}`) : tr("RESEND_API_KEY مش متضبط (تجربة بس)", "RESEND_API_KEY not set (dry run)")) : tr(`فشل الإرسال — صوّر الرسالة دي: ${r.error ?? "?"}`, `Send failed: ${r.error ?? "?"}`));
       }}>📧 {tr("ابعت إيميل تجربة لنفسي", "Send me a test email")}</button>
       {msg && <span className="muted small">{msg}</span>}
     </span>
@@ -448,5 +448,27 @@ function AdminsTab() {
         ))}
       </section>
     </div>
+  );
+}
+
+/** «اختبر الذكاء الاصطناعي» — proves the live AI answers, which model served, how fast, and the raw error if not. */
+function AiSelfTest() {
+  const [busy, setBusy] = useState(false);
+  const [r, setR] = useState<Awaited<ReturnType<typeof adminApi.aiSelfTest>> | null>(null);
+  return (
+    <span className="stack" style={{ gap: 6 }}>
+      <button className="btn" disabled={busy} onClick={async () => { setBusy(true); setR(await adminApi.aiSelfTest().catch(() => null)); setBusy(false); }}>🤖 {busy ? "بنختبر…" : "اختبر الذكاء الاصطناعي"}</button>
+      {r && (
+        <div className="card small stack" style={{ gap: 4, maxWidth: 520 }} dir="ltr">
+          {!r.configured ? <span>GEMINI_API_KEY مش موجود في Vercel</span> : (
+            <>
+              <b>tier: {r.tier}</b>
+              {r.tiers!.map((t) => <span key={t.task} style={{ color: t.error ? "var(--bad)" : "var(--ok)" }}>{t.error ? "✗" : "✓"} {t.task}: {t.served ?? t.configured} · {t.ms} ms{t.error ? ` · ${t.error}` : ""}</span>)}
+              <span style={{ color: r.voice!.ok ? "var(--ok)" : "var(--bad)" }}>{r.voice!.ok ? "✓" : "✗"} voice ({r.voice!.provider ?? "off"}) · {r.voice!.ms} ms{r.voice!.error ? ` · ${r.voice!.error}` : ""}</span>
+            </>
+          )}
+        </div>
+      )}
+    </span>
   );
 }

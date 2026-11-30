@@ -300,7 +300,7 @@ export async function sendWelcome() {
     /* best effort */
   }
 }
-export async function adminTestEmail(): Promise<{ ok: boolean; to?: string; configured?: boolean; error?: string }> {
+export async function adminTestEmail(): Promise<{ ok: boolean; to?: string; configured?: boolean; error?: string | null }> {
   try {
     const r = await fetch(`${API_URL}/api/admin/test-email`, { method: "POST", headers: await headers() });
     return await r.json();
@@ -483,5 +483,7 @@ export const adminApi = {
     call<{ ok: boolean }>("/api/admin/notify", { method: "POST", headers: { ...(await headers()), "content-type": "application/json" }, body: JSON.stringify({ userId, kind, note }) }).catch(() => ({ ok: false })),
   broadcast: async (b: { subject: string; text: string; audience: "all" | "paid" | "free"; test: boolean }) =>
     call<{ ok: boolean; sent: number; total: number; configured: boolean }>("/api/admin/broadcast", { method: "POST", headers: { ...(await headers()), "content-type": "application/json" }, body: JSON.stringify(b) }),
+  aiSelfTest: async () =>
+    call<{ configured: boolean; tier?: string; tiers?: { task: string; configured: string; served: string | null; ms: number; error: string | null }[]; voice?: { ok: boolean; ms: number; error: string | null; provider: string | null } }>("/api/admin/ai-selftest", { method: "POST", headers: await headers() }),
   trace: async (prefix: string) => (await call<{ items: { id: string; email: string | null; full_name: string | null; whatsapp: string | null; track: string | null; created_at: string }[] }>("/api/admin/trace", { method: "POST", headers: { ...(await headers()), "content-type": "application/json" }, body: JSON.stringify({ prefix }) })).items,
 };

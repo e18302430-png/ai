@@ -229,3 +229,16 @@ export async function geminiChat(a: { system: string; history: { role: "user" | 
     return mapError(err);
   }
 }
+
+/** Admin self-test: one tiny call per tier → which model actually answered, latency, raw error. */
+export async function geminiPing(task: GTask): Promise<{ task: GTask; configured: string; served: string | null; ms: number; error: string | null }> {
+  const configured = geminiModel(task);
+  const t0 = Date.now();
+  try {
+    const res = await once(configured, [{ role: "user", parts: [{ text: "Reply with the single word OK." }] }], { maxOutputTokens: 20, thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } });
+    return { task, configured, served: res.modelVersion ?? configured, ms: Date.now() - t0, error: null };
+  } catch (e) {
+    const msg = e instanceof ApiError ? `${e.status}: ${e.message}` : String((e as Error)?.message ?? e);
+    return { task, configured, served: null, ms: Date.now() - t0, error: msg.slice(0, 400) };
+  }
+}

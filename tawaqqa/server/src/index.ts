@@ -7,7 +7,7 @@ import path from "node:path";
 import { z } from "zod";
 import { AnalyzeMeta, Generation } from "./schemas.js";
 import { aiProvider, analyze, gradeAnswer, generateQBank, lectureNotes, scanNotes, summarizeBook, tutorAnswer, AnalysisError, isMockMode, type UploadedFile } from "./engine.js";
-import { geminiAudioMime, geminiConfigured, geminiModel } from "./ai-gemini.js";
+import { geminiAudioMime, geminiConfigured, geminiModel, geminiPing } from "./ai-gemini.js";
 import { mockTranscript, sttConfigured, transcribe, SttError, type Transcript } from "./stt.js";
 import type { Mode } from "./langmode.js";
 import { podcastChars, podcastKey, synthesize, ttsConfigured, ttsProvider } from "./tts.js";
@@ -19,7 +19,7 @@ import * as challenges from "./challenges.js";
 import * as suggestions from "./suggestions.js";
 import { tutorContext } from "./tutor.js";
 import { inExamBlackout, type Kind } from "./limits.js";
-import { announcementEmail, computeDue, noticeEmail, sendBatch, sendEmail, testEmail, unsubscribeUrl, verifyUnsubscribe, welcomeEmail, type NoticeKind, type ProfileRow } from "./reminders.js";
+import { announcementEmail, computeDue, lastEmailError, noticeEmail, sendBatch, sendEmail, testEmail, unsubscribeUrl, verifyUnsubscribe, welcomeEmail, type NoticeKind, type ProfileRow } from "./reminders.js";
 
 /**
  * One Express app, two modes:
@@ -1009,7 +1009,29 @@ app.post("/api/admin/test-email", async (req, res, next) => {
     const appUrl = (process.env.APP_URL || `https://${req.header("host")}`).replace(/\/$/, "");
     const m = testEmail(p, appUrl);
     const ok = await sendEmail(p.email, m.subject, m.html);
-    res.json({ ok, to: p.email, configured: !!process.env.RESEND_API_KEY });
+    res.json({ ok, to: p.email, configured: !!process.env.RESEND_API_KEY, from: process.env.EMAIL_FROM ?? null, error: ok ? null : lastEmailError });
+  } catch (e) {
+    next(e);
+  }
+});
+
+/** Admin: is the AI really answering? One tiny call per model tier + the podcast voice. */
+app.post("/api/admin/ai-selftest", async (req, res, next) => {
+  try {
+    if (!(await requireAdmin(req, res))) return;
+    if (!geminiConfigured()) return res.json({ configured: false });
+    const tiers = await Promise.all((["smart", "fast", "chat"] as const).map((t) => geminiPing(t)));
+    let voice: { ok: boolean; ms: number; error: string | null; provider: string | null } = { ok: false, ms: 0, error: null, provider: ttsProvider() };
+    if (ttsConfigured()) {
+      const t0 = Date.now();
+      try {
+        const a = await synthesize([{ speaker: "A", line: "أهلًا" }, { speaker: "B", line: "أهلًا بيك" }], 1);
+        voice = { ok: a.buf.length > 1000, ms: Date.now() - t0, error: null, provider: ttsProvider() };
+      } catch (e) {
+        voice = { ok: false, ms: Date.now() - t0, error: String((e as Error).message).slice(0, 300), provider: ttsProvider() };
+      }
+    }
+    res.json({ configured: true, tier: process.env.GEMINI_TIER ?? "paid", tiers, voice });
   } catch (e) {
     next(e);
   }
