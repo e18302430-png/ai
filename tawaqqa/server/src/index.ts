@@ -518,7 +518,16 @@ app.post("/api/book/start", json, async (req, res, next) => {
       await cloud.removeUploads(who.id, [b.data.file]).catch(() => {});
       return res.status(402).json({ error: "quota_exceeded" });
     }
-    const job = await cloud.createBookJob({ user_id: who.id, path: b.data.file.path, name: b.data.file.name.replace(/\.pdf$/i, ""), pages, parts: planParts(pages, buf.length), lang: b.data.lang, topic_names: b.data.topicNames, analysis_id: b.data.analysisId ?? null });
+    let job: Awaited<ReturnType<typeof cloud.createBookJob>>;
+    try {
+      job = await cloud.createBookJob({ user_id: who.id, path: b.data.file.path, name: b.data.file.name.replace(/\.pdf$/i, ""), pages, parts: planParts(pages, buf.length), lang: b.data.lang, topic_names: b.data.topicNames, analysis_id: b.data.analysisId ?? null });
+    } catch (e) {
+      // e.g. migration 0013 not run yet — never keep the charge.
+      console.error("book job create failed", (e as Error).message);
+      await refundKind(who, "book");
+      await cloud.removeUploads(who.id, [b.data.file]).catch(() => {});
+      return res.status(503).json({ error: "book_unavailable" });
+    }
     res.json({ job: { id: job.id, pages, parts: job.parts.map(({ from, to, status }) => ({ from, to, status })) } });
   } catch (e) {
     next(e);
