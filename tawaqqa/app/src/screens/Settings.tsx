@@ -69,7 +69,7 @@ export function Settings(props: {
           <div className="small" dir="ltr" style={{ textAlign: "start" }}>WhatsApp: {acc.whatsapp}</div>
           <div className="row wrap" style={{ gap: 8 }}>
             {acc.isAdmin && props.onAdmin && <button className="btn" onClick={props.onAdmin}>{t.nav_admin}</button>}
-            {props.onSignOut && <button className="btn" onClick={props.onSignOut}>{t.sign_out}</button>}
+            {props.onSignOut && <SignOutButton label={t.sign_out} onConfirm={props.onSignOut} />}
           </div>
         </section>
       )}
@@ -93,5 +93,17 @@ export function Settings(props: {
 
       <p className="muted small" style={{ textAlign: "center" }}>{t.appName} · v1.0.0</p>
     </main>
+  );
+}
+
+function SignOutButton({ label, onConfirm }: { label: string; onConfirm: () => void }) {
+  const [ask, setAsk] = useState(false);
+  if (!ask) return <button className="btn" onClick={() => setAsk(true)}>🚪 {label}</button>;
+  return (
+    <div className="row wrap" style={{ gap: 8, alignItems: "center" }}>
+      <span className="small">متأكد إنك عايز تخرج؟</span>
+      <button className="btn primary" onClick={onConfirm}>أيوه، اخرج</button>
+      <button className="link-btn" onClick={() => setAsk(false)}>لأ</button>
+    </div>
   );
 }

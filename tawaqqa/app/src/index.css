@@ -857,3 +857,5 @@ textarea.input { min-height: 96px; resize: vertical; }
 .pod-audio { width: 100%; max-width: 100%; }
 .setup-row { display: grid; grid-template-columns: auto 1fr; gap: 10px; align-items: start; }
 .setup-row code { overflow-wrap: anywhere; font-size: 11px; }
+.gis-wrap { display: grid; gap: 6px; justify-items: center; min-height: 44px; }
+.gis-btn { width: 100%; max-width: 400px; display: flex; justify-content: center; }

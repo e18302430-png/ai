@@ -56,8 +56,15 @@ export async function verifyEmailCode(email: string, token: string) {
 }
 export const isEmail = (s: string) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(s.trim());
 
+/** Sign out and wipe this device's copy of the student's data (shared phones), then start fresh. */
 export async function signOut() {
   await supabase?.auth.signOut();
+  try {
+    for (const k of Object.keys(localStorage)) if (/^(tawaqqa|tq-|CapacitorStorage)/i.test(k)) localStorage.removeItem(k);
+  } catch {
+    /* private mode */
+  }
+  location.replace("/");
 }
 
 export async function loadProfile(): Promise<Profile | null> {

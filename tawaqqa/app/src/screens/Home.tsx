@@ -27,6 +27,9 @@ export function Home(props: {
   onSchedule: () => void;
   onBank: () => void;
   onLectures: () => void;
+  isAdmin?: boolean;
+  onAdmin?: () => void;
+  placeText?: string;
 }) {
   const { t, lang } = useT();
   const { items, quota } = props;
@@ -56,6 +59,7 @@ export function Home(props: {
           <div>
             <div className="hello">{greeting}</div>
             <div className="who">{display}</div>
+            {props.placeText && <div className="tiny muted">{props.placeText}</div>}
           </div>
         </button>
         <div className="row" style={{ gap: 8 }}>
@@ -97,6 +101,16 @@ export function Home(props: {
             )}
             <BooksArt />
           </section>
+
+          {props.isAdmin && props.onAdmin && (
+            <button className="card nafas-card admin-entry" onClick={props.onAdmin}>
+              <span aria-hidden>🛡️</span>
+              <span>
+                <b>{lang === "ar" ? "لوحة الإدارة" : "Admin panel"}</b>
+                <span className="muted small" style={{ display: "block" }}>{lang === "ar" ? "المدفوعات والدعم والمكتبة والمشرفين — ظاهرة ليك إنت بس." : "Payments, support, library and admins — visible only to you."}</span>
+              </span>
+            </button>
+          )}
 
           {(next ?? items[0]) && <NextStepCard item={(next ?? items[0])!} showSubject hide={["date"]} onGo={(tab) => props.onOpen((next ?? items[0])!.result.id, tab)} />}
 

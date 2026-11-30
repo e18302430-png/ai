@@ -22,6 +22,7 @@ import { Tools } from "./screens/Tools";
 import { Support } from "./screens/Support";
 import { Checkout } from "./screens/Checkout";
 import { AdminPanel } from "./screens/AdminPanel";
+import { decodePlace, placeLabel } from "./lib/studentProfile";
 import { ChallengePage } from "./screens/ChallengePage";
 import { Schedule } from "./screens/Schedule";
 import { Suggestions } from "./screens/Suggestions";
@@ -80,7 +81,7 @@ export default function App() {
       const p = await loadProfile();
       setProfile(p);
       if (!p) return setAuth("signed_out");
-      if (!p.whatsapp) return setAuth("need_profile");
+      if (!p.whatsapp || !decodePlace(p.track)) return setAuth("need_profile");
       setAuth("ready");
       refreshData();
     };
@@ -228,6 +229,9 @@ export default function App() {
     case "home":
       screen = (
         <Home
+          isAdmin={isAdmin}
+          onAdmin={() => go({ name: "admin" })}
+          placeText={placeLabel(decodePlace(profile?.track), settings.lang)}
           name={displayName}
           items={items}
           quota={quota}
@@ -337,7 +341,7 @@ export default function App() {
     <Shell active={isMain ? (route.name as MainTab) : null} showBottomNav={isMain} isAdmin={isAdmin} onNav={(tab) => go({ name: tab })} onNew={openNew}>
       {formAlive && (
         <div hidden={route.name !== "new"}>
-          <NewAnalysis key={formKey} onBack={goHome} onSubmit={runAnalysis} error={error} />
+          <NewAnalysis key={formKey} onBack={goHome} onSubmit={runAnalysis} error={error} place={decodePlace(profile?.track)} />
         </div>
       )}
       {screen}

@@ -6,6 +6,7 @@ import { BankResults } from "./Bank";
 import { LectureRecorder } from "./LectureTool";
 import type { OutMode } from "../lib/types";
 import { IconBack, IconCamera, IconUpload } from "../ui/icons";
+import type { StudyPlace } from "../lib/studentProfile";
 import { useT } from "../ui/context";
 
 const MAX_FILES = 40;
@@ -22,8 +23,11 @@ interface Pick {
   trackId: string;
   azTrackId: string;
 }
-function loadPick(): Pick {
+function loadPick(place?: StudyPlace | null): Pick {
   const d: Pick = { stage: "thanaweya", uniId: "", facultyId: "", trackId: THANAWEYA_TRACKS[0].id, azTrackId: AZHAR_TRACKS[0].id };
+  // The student's profile (onboarding) is the default; a later pick on this device wins.
+  if (place?.kind === "uni") Object.assign(d, { stage: "university", uniId: place.universityId, facultyId: place.facultyId });
+  else if (place?.kind === "school") Object.assign(d, place.system === "azhar" ? { stage: "azhar", azTrackId: place.trackId } : { stage: "thanaweya", trackId: place.trackId });
   try {
     return { ...d, ...JSON.parse(localStorage.getItem(PICK_KEY) || "{}") };
   } catch {
@@ -34,10 +38,10 @@ function loadPick(): Pick {
 /** Arabic-aware comparison so "الفسيولوجي" from the bank and "فسيولوجي" from the list merge. */
 const norm = (s: string) => s.trim().toLowerCase().replace(/^ال/, "").replace(/[أإآ]/g, "ا").replace(/ة$/, "ه").replace(/\s+/g, " ");
 
-export function NewAnalysis(props: { onBack: () => void; onSubmit: (input: AnalyzeInput) => void; error: string | null }) {
+export function NewAnalysis(props: { onBack: () => void; onSubmit: (input: AnalyzeInput) => void; error: string | null; place?: StudyPlace | null }) {
   const { t, lang } = useT();
   const tr = (a: string, e: string) => (lang === "ar" ? a : e);
-  const initial = useMemo(loadPick, []);
+  const initial = useMemo(() => loadPick(props.place), []); // eslint-disable-line react-hooks/exhaustive-deps
   const [stage, setStage] = useState<Stage>(initial.stage);
   const [uniId, setUniId] = useState(initial.uniId);
   const [gov, setGov] = useState(() => UNIVERSITIES.find((u) => u.id === initial.uniId)?.gov ?? "");

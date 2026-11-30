@@ -47,7 +47,7 @@ export function EmailLogin() {
     setErr(null);
     const { error } = await verifyEmailCode(email, value);
     setBusy(false);
-    if (error) setErr(tr("الكود غلط أو انتهى. جرّب تاني.", "Wrong or expired code. Try again."));
+    if (error) setErr(/expired|invalid/i.test(error.message) ? tr("الكود غلط أو انتهى. اكتب آخر كود وصلك، أو دوس «ابعت الكود تاني».", "Wrong or expired code — use the latest one or resend.") : tr(`محصلش دخول. (${error.message})`, `Sign-in failed. (${error.message})`));
     // On success, onAuthStateChange in App takes over.
   }
 
@@ -71,14 +71,16 @@ export function EmailLogin() {
         className="input otp"
         inputMode="numeric"
         autoComplete="one-time-code"
-        maxLength={6}
+        maxLength={8}
         dir="ltr"
         placeholder="••••••"
         value={code}
         onChange={(e) => {
-          const v = e.target.value.replace(/\D/g, "").slice(0, 6);
+          // Supabase can be set to 6–8 digit codes; verify automatically at 6 and at 8.
+          // Arabic-Indic digits (٠١٢…) are converted, so any phone keyboard works.
+          const v = e.target.value.replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d))).replace(/[۰-۹]/g, (d) => String("۰۱۲۳۴۵۶۷۸۹".indexOf(d))).replace(/\D/g, "").slice(0, 8);
           setCode(v);
-          if (v.length === 6) verify(v);
+          if (v.length === 6 || v.length === 8) verify(v);
         }}
       />
       <button className="btn primary" disabled={code.length < 6 || busy} onClick={() => verify()}>{busy ? "…" : tr("ادخل", "Sign in")}</button>

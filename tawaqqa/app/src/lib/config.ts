@@ -53,5 +53,11 @@ export function termEnd(d = new Date()): Date {
 }
 
 
+/**
+ * Google OAuth *client ID* (public, not a secret). Sign-in uses Google's own button on our domain
+ * (Google Identity Services → supabase.auth.signInWithIdToken), so the Google window shows the
+ * platform's address instead of the Supabase project address.
+ */
+export const GOOGLE_CLIENT_ID = (env.VITE_GOOGLE_CLIENT_ID as string | undefined) || "261304660316-n24i735v44e7n3t8k95et486lppq0sfj.apps.googleusercontent.com";
 /** «ادخل بجوجل» — on by default (set VITE_GOOGLE_LOGIN=0 to hide it). Email-code login stays as a fallback. */
 export const GOOGLE_LOGIN = (env.VITE_GOOGLE_LOGIN as string | undefined) !== "0";
