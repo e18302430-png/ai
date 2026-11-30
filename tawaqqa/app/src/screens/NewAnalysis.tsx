@@ -1,0 +1,196 @@
+import { useEffect, useRef, useState } from "react";
+import { FACULTIES, THANAWEYA_TRACKS, type Level } from "../lib/catalog";
+import { compressImage, type AnalyzeInput, type FileKind, type PendingFile } from "../lib/api";
+import type { Lang } from "../lib/types";
+import { IconBack, IconCamera, IconUpload } from "../ui/icons";
+import { useT } from "../ui/context";
+
+const MAX_FILES = 40;
+
+export function NewAnalysis(props: { onBack: () => void; onSubmit: (input: AnalyzeInput) => void; error: string | null }) {
+  const { t, lang } = useT();
+  const [level, setLevel] = useState<Level>("thanaweya");
+  const [trackId, setTrackId] = useState(THANAWEYA_TRACKS[0].id);
+  const [facultyId, setFacultyId] = useState(FACULTIES[0].id);
+  const [subject, setSubject] = useState("");
+  const [teacher, setTeacher] = useState("");
+  const [examDate, setExamDate] = useState("");
+  const [outLang, setOutLang] = useState<Lang>(lang);
+  const [hints, setHints] = useState("");
+  const [files, setFiles] = useState<PendingFile[]>([]);
+  const [agreed, setAgreed] = useState(false);
+  const camRef = useRef<HTMLInputElement>(null);
+  const pickRef = useRef<HTMLInputElement>(null);
+
+  const track = THANAWEYA_TRACKS.find((x) => x.id === trackId)!;
+  const faculty = FACULTIES.find((x) => x.id === facultyId)!;
+
+  // Release object URLs when the screen closes.
+  useEffect(() => () => files.forEach((f) => f.preview && URL.revokeObjectURL(f.preview)), []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  async function addFiles(list: FileList | null, kind: FileKind) {
+    if (!list) return;
+    const incoming = Array.from(list).slice(0, MAX_FILES - files.length);
+    const prepared = await Promise.all(
+      incoming.map(async (raw) => {
+        const file = await compressImage(raw);
+        return {
+          key: crypto.randomUUID(),
+          file,
+          kind: /امتحان|exam|final|midterm/i.test(raw.name) ? "past_exam" : kind,
+          label: raw.name.match(/20\d\d/)?.[0] ?? "",
+          preview: file.type.startsWith("image/") ? URL.createObjectURL(file) : undefined,
+        } satisfies PendingFile;
+      }),
+    );
+    setFiles((f) => [...f, ...prepared]);
+  }
+
+  const update = (key: string, patch: Partial<PendingFile>) => setFiles((fs) => fs.map((f) => (f.key === key ? { ...f, ...patch } : f)));
+  const remove = (key: string) => setFiles((fs) => fs.filter((f) => f.key !== key));
+
+  const ready = subject.trim().length > 0 && files.length > 0 && agreed;
+
+  function submit() {
+    if (!ready) return;
+    props.onSubmit({
+      level,
+      track: level === "thanaweya" ? track[lang] : faculty[lang],
+      subject: subject.trim(),
+      teacher: teacher.trim(),
+      examDate,
+      lang: outLang,
+      hints,
+      files,
+    });
+  }
+
+  return (
+    <main className="screen stack-lg">
+      <header className="topbar">
+        <button className="icon-btn" onClick={props.onBack} aria-label={t.back}>
+          <IconBack rtl={lang === "ar"} />
+        </button>
+        <h2 style={{ fontSize: 20 }}>{t.new_analysis}</h2>
+        <span style={{ width: 44 }} />
+      </header>
+
+      <section className="stack">
+        <h3>{t.step_level}</h3>
+        <div className="choice">
+          <button aria-pressed={level === "thanaweya"} onClick={() => setLevel("thanaweya")}>
+            <b>{t.thanaweya}</b>
+            <small>{t.thanaweya_sub}</small>
+          </button>
+          <button aria-pressed={level === "university"} onClick={() => setLevel("university")}>
+            <b>{t.university}</b>
+            <small>{t.university_sub}</small>
+          </button>
+        </div>
+      </section>
+
+      <section className="stack">
+        {level === "thanaweya" ? (
+          <>
+            <label className="field">
+              <span>{t.track}</span>
+              <select className="input" value={trackId} onChange={(e) => { setTrackId(e.target.value); setSubject(""); }}>
+                {THANAWEYA_TRACKS.map((x) => <option key={x.id} value={x.id}>{x[lang]}</option>)}
+              </select>
+            </label>
+            <label className="field">
+              <span>{t.subject}</span>
+              <select className="input" value={subject} onChange={(e) => setSubject(e.target.value)}>
+                <option value="">—</option>
+                {track.subjects.map((s) => <option key={s.en} value={s[lang]}>{s[lang]}</option>)}
+              </select>
+            </label>
+          </>
+        ) : (
+          <>
+            <label className="field">
+              <span>{t.faculty}</span>
+              <select className="input" value={facultyId} onChange={(e) => setFacultyId(e.target.value)}>
+                {FACULTIES.map((x) => <option key={x.id} value={x.id}>{x[lang]}</option>)}
+              </select>
+            </label>
+            <label className="field">
+              <span>{t.subject}</span>
+              <input className="input" value={subject} onChange={(e) => setSubject(e.target.value)} placeholder={t.subject_ph} maxLength={160} />
+            </label>
+          </>
+        )}
+        <label className="field">
+          <span>{t.teacher}</span>
+          <input className="input" value={teacher} onChange={(e) => setTeacher(e.target.value)} maxLength={120} />
+          <small className="muted">{t.teacher_ph}</small>
+        </label>
+        <div className="row wrap" style={{ gap: 12 }}>
+          <label className="field" style={{ flex: "1 1 180px" }}>
+            <span>{t.exam_date}</span>
+            <input className="input" type="date" value={examDate} onChange={(e) => setExamDate(e.target.value)} />
+          </label>
+          <div className="field">
+            <span>{t.output_lang}</span>
+            <div className="seg" role="group">
+              <button aria-pressed={outLang === "ar"} onClick={() => setOutLang("ar")}>العربية</button>
+              <button aria-pressed={outLang === "en"} onClick={() => setOutLang("en")}>English</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section className="stack">
+        <h3>{t.files_title}</h3>
+        <p className="muted small">{t.files_help}</p>
+        <div className="row">
+          <button className="btn" style={{ flex: 1 }} onClick={() => camRef.current?.click()}>
+            <IconCamera /> {t.add_camera}
+          </button>
+          <button className="btn" style={{ flex: 1 }} onClick={() => pickRef.current?.click()}>
+            <IconUpload /> {t.add_files}
+          </button>
+        </div>
+        {/* System pickers only — no storage permission needed (Play photo-picker policy). */}
+        <input ref={camRef} type="file" accept="image/*" capture="environment" hidden onChange={(e) => { addFiles(e.target.files, "lecture"); e.target.value = ""; }} />
+        <input ref={pickRef} type="file" accept="image/*,application/pdf" multiple hidden onChange={(e) => { addFiles(e.target.files, "lecture"); e.target.value = ""; }} />
+
+        {files.map((f) => (
+          <div className="file-row" key={f.key}>
+            <div className="thumb" style={f.preview ? { backgroundImage: `url(${f.preview})` } : undefined}>{f.preview ? "" : "PDF"}</div>
+            <div style={{ minWidth: 0 }}>
+              <div className="name">{f.file.name}</div>
+              <div className="controls">
+                <select value={f.kind} onChange={(e) => update(f.key, { kind: e.target.value as FileKind })} aria-label={t.files_title}>
+                  <option value="lecture">{t.kind_lecture}</option>
+                  <option value="past_exam">{t.kind_past_exam}</option>
+                  <option value="notes">{t.kind_notes}</option>
+                </select>
+                {f.kind === "past_exam" && (
+                  <input value={f.label} onChange={(e) => update(f.key, { label: e.target.value.slice(0, 60) })} placeholder={t.year_ph} inputMode="numeric" />
+                )}
+              </div>
+            </div>
+            <button className="link-btn" onClick={() => remove(f.key)}>{t.remove}</button>
+          </div>
+        ))}
+      </section>
+
+      <label className="field">
+        <span>{t.hints}</span>
+        <textarea className="input" value={hints} onChange={(e) => setHints(e.target.value)} placeholder={t.hints_ph} maxLength={4000} />
+      </label>
+
+      <label className="check">
+        <input type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} />
+        <span>{t.integrity}</span>
+      </label>
+
+      {props.error && <div className="error" role="alert">{props.error}</div>}
+
+      <button className="btn primary block fab" disabled={!ready} onClick={submit}>
+        {files.length === 0 ? t.need_files : t.analyze}
+      </button>
+    </main>
+  );
+}

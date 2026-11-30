@@ -1,0 +1,12 @@
+node_modules/
+dist/
+server/data/
+*.log
+app/android/app/build/
+app/android/build/
+app/android/.gradle/
+app/android/local.properties
+app/android/app/src/main/assets/public/
+*.jks
+*.keystore
+.env

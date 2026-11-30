@@ -1,0 +1,61 @@
+// Mirrors server/src/schemas.ts response types.
+export type Lang = "ar" | "en";
+export type Tier = "very_likely" | "likely" | "possible" | "unlikely";
+export type QuestionType = "mcq" | "true_false" | "short_answer" | "essay" | "problem" | "definition" | "compare" | "diagram" | "case_study";
+
+export interface RankedTopic {
+  id: string;
+  name: string;
+  chapter: string;
+  probability: number;
+  tier: Tier;
+  score: number;
+  signals: { frequency: number; marks_share: number; recency: number; emphasis: number; coverage: number; gap_bonus: number };
+  times_asked: number;
+  exams_seen: number;
+  last_asked: string | null;
+  emphasis_evidence: string[];
+  key_points: string[];
+  why: string;
+  likely_question_forms: string[];
+}
+
+export interface MockQuestion {
+  n: number;
+  topic_id: string;
+  type: QuestionType;
+  prompt: string;
+  options: string[];
+  correct_option: number | null;
+  model_answer: string;
+  marks: number;
+}
+
+export interface AnalysisResult {
+  id: string;
+  created_at: string;
+  meta: { level: "thanaweya" | "university"; track: string; subject: string; teacher: string; examDate: string; lang: Lang; hints: string; file_count: number };
+  course_title: string;
+  confidence: "low" | "medium" | "high";
+  confidence_reason: string;
+  examiner_style: { summary: string; type_mix: { type: QuestionType; share: number }[]; typical_question_count: number | null; typical_duration_minutes: number | null; repeats_questions: boolean };
+  topics: RankedTopic[];
+  mock_exam: { title: string; duration_minutes: number; instructions: string; questions: MockQuestion[] };
+  last_night_summary: string[];
+  disclaimer: string;
+}
+
+export interface QuotaStatus {
+  paid: boolean;
+  used: number;
+  limit: number;
+  remaining: number | null;
+}
+
+/** What we keep on the device per analysis (results + the student's own progress). */
+export interface SavedAnalysis {
+  result: AnalysisResult;
+  mastery: Record<string, 0 | 1 | 2>; // 0 = weak, 1 = ok, 2 = strong
+  done: Record<string, boolean>; // plan task ids completed
+  examDate: string; // editable after analysis
+}

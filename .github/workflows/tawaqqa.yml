@@ -1,0 +1,65 @@
+name: tawaqqa
+
+on:
+  push:
+    paths: ["tawaqqa/**", ".github/workflows/tawaqqa.yml"]
+  workflow_dispatch:
+
+jobs:
+  server:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: tawaqqa/server } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: tawaqqa/server/package-lock.json }
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+
+  android:
+    runs-on: ubuntu-latest
+    needs: server
+    defaults: { run: { working-directory: tawaqqa/app } }
+    env:
+      # Set this repository variable to your deployed server, e.g. https://api.example.com
+      VITE_API_URL: ${{ vars.TAWAQQA_API_URL }}
+      HAS_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: tawaqqa/app/package-lock.json }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - uses: android-actions/setup-android@v3
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - run: npx cap sync android
+
+      - name: Debug APK (install directly on a phone to test)
+        working-directory: tawaqqa/app/android
+        run: ./gradlew assembleDebug --no-daemon
+
+      - name: Signed release bundle for Google Play
+        if: ${{ env.HAS_KEYSTORE == 'true' }}
+        working-directory: tawaqqa/app/android
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/upload.jks"
+          ./gradlew bundleRelease --no-daemon \
+            -Pandroid.injected.signing.store.file="$RUNNER_TEMP/upload.jks" \
+            -Pandroid.injected.signing.store.password="$KEYSTORE_PASSWORD" \
+            -Pandroid.injected.signing.key.alias="$KEY_ALIAS" \
+            -Pandroid.injected.signing.key.password="$KEY_PASSWORD"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tawaqqa-android
+          path: |
+            tawaqqa/app/android/app/build/outputs/apk/debug/*.apk
+            tawaqqa/app/android/app/build/outputs/bundle/release/*.aab
+          if-no-files-found: warn

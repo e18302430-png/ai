@@ -1,0 +1,378 @@
+import { useMemo, useState } from "react";
+import { Share } from "@capacitor/share";
+import type { MockQuestion, RankedTopic, SavedAnalysis } from "../lib/types";
+import { buildPlan, daysUntil, toISODate, type PlanTask } from "../lib/plan";
+import { report } from "../lib/api";
+import { qTypeLabel, tierLabel } from "../lib/i18n";
+import { IconBack, IconExam, IconFlag, IconMap, IconMoon, IconPlan, IconShare } from "../ui/icons";
+import { fmtDate, tierColor, useT } from "../ui/context";
+
+type Tab = "map" | "exam" | "plan" | "summary";
+
+export function Result(props: {
+  item: SavedAnalysis;
+  demo: boolean;
+  onBack: () => void;
+  onChange: (a: SavedAnalysis) => void;
+  onDelete: () => void;
+}) {
+  const { t, lang } = useT();
+  const [tab, setTab] = useState<Tab>("map");
+  const { item } = props;
+  const r = item.result;
+
+  async function share() {
+    try {
+      await Share.share({ title: t.appName, text: t.share_text(r.meta.subject), dialogTitle: t.share });
+    } catch {
+      /* user cancelled or unsupported */
+    }
+  }
+
+  const tabs: { id: Tab; label: string; icon: React.ReactNode }[] = [
+    { id: "map", label: t.tab_map, icon: <IconMap /> },
+    { id: "exam", label: t.tab_exam, icon: <IconExam /> },
+    { id: "plan", label: t.tab_plan, icon: <IconPlan /> },
+    { id: "summary", label: t.tab_summary, icon: <IconMoon /> },
+  ];
+
+  return (
+    <main className="screen">
+      <header className="topbar">
+        <button className="icon-btn" onClick={props.onBack} aria-label={t.back}>
+          <IconBack rtl={lang === "ar"} />
+        </button>
+        <button className="icon-btn" onClick={share} aria-label={t.share}>
+          <IconShare />
+        </button>
+      </header>
+
+      <section className="result-head">
+        <span className="muted small">{r.meta.track}{r.meta.teacher ? ` · ${r.meta.teacher}` : ""}</span>
+        <h2>{r.meta.subject}</h2>
+        <div className="row wrap">
+          <span className={r.confidence === "high" ? "pill signal" : "pill"}>
+            {t.confidence}: {r.confidence === "high" ? t.conf_high : r.confidence === "medium" ? t.conf_medium : t.conf_low}
+          </span>
+          <span className="pill">{t.disclaimer_short}</span>
+        </div>
+        {props.demo && <div className="banner">{t.demo_banner}</div>}
+      </section>
+
+      {tab === "map" && <MapTab item={item} onChange={props.onChange} />}
+      {tab === "exam" && <ExamTab item={item} />}
+      {tab === "plan" && <PlanTab item={item} onChange={props.onChange} />}
+      {tab === "summary" && <SummaryTab item={item} />}
+
+      {tab === "map" && (
+        <div style={{ marginTop: 28, textAlign: "center" }}>
+          <button className="link-btn danger" onClick={props.onDelete}>{t.delete_analysis}</button>
+        </div>
+      )}
+
+      <nav className="tabs" role="tablist">
+        <div className="inner">
+          {tabs.map((x) => (
+            <button key={x.id} role="tab" aria-selected={tab === x.id} onClick={() => { setTab(x.id); window.scrollTo({ top: 0 }); }}>
+              {x.icon}
+              {x.label}
+            </button>
+          ))}
+        </div>
+      </nav>
+    </main>
+  );
+}
+
+/* ---------------- Prediction map ---------------- */
+
+function MapTab({ item, onChange }: { item: SavedAnalysis; onChange: (a: SavedAnalysis) => void }) {
+  const { t, lang } = useT();
+  const r = item.result;
+  const [open, setOpen] = useState<string | null>(r.topics[0]?.id ?? null);
+
+  return (
+    <div className="stack">
+      <p className="muted small">{r.confidence_reason}</p>
+      {r.examiner_style.summary && (
+        <div className="card stack" style={{ gap: 6 }}>
+          <b>{t.examiner}</b>
+          <p className="small">{r.examiner_style.summary}</p>
+          <div className="row wrap" style={{ gap: 6 }}>
+            {r.examiner_style.type_mix.map((m) => (
+              <span key={m.type} className="pill">{qTypeLabel[lang][m.type] ?? m.type} {Math.round(m.share * 100)}%</span>
+            ))}
+          </div>
+        </div>
+      )}
+      <div className="legend">
+        {(["very_likely", "likely", "possible", "unlikely"] as const).map((k, i) => (
+          <span key={k}><i style={{ background: tierColor([0.8, 0.6, 0.4, 0.1][i]) }} />{tierLabel[lang][k]}</span>
+        ))}
+      </div>
+      {r.topics.map((tp) => (
+        <TopicCard
+          key={tp.id}
+          tp={tp}
+          open={open === tp.id}
+          onToggle={() => setOpen(open === tp.id ? null : tp.id)}
+          mastery={item.mastery[tp.id] ?? 0}
+          onMastery={(m) => onChange({ ...item, mastery: { ...item.mastery, [tp.id]: m } })}
+          analysisId={r.id}
+        />
+      ))}
+      <p className="muted small">{r.disclaimer}</p>
+    </div>
+  );
+}
+
+function TopicCard(props: {
+  tp: RankedTopic;
+  open: boolean;
+  onToggle: () => void;
+  mastery: 0 | 1 | 2;
+  onMastery: (m: 0 | 1 | 2) => void;
+  analysisId: string;
+}) {
+  const { t, lang } = useT();
+  const { tp } = props;
+  const color = tierColor(tp.probability);
+  const pct = Math.round(tp.probability * 100);
+  return (
+    <article className="card topic">
+      <button className="topic-head" onClick={props.onToggle} aria-expanded={props.open}>
+        <div className="pct" style={{ color }}>
+          {pct}<small>%</small>
+        </div>
+        <div style={{ minWidth: 0 }}>
+          <h3>{tp.name}</h3>
+          <div className="meta">
+            <span style={{ color, fontWeight: 700 }}>{tierLabel[lang][tp.tier]}</span>
+            {tp.chapter && <span>{tp.chapter}</span>}
+            {tp.exams_seen > 0 && <span>{tp.times_asked > 0 ? t.asked_x_of_y(tp.times_asked, tp.exams_seen) : t.never_asked}</span>}
+          </div>
+          <div className="heat"><span style={{ width: `${pct}%`, background: color }} /></div>
+        </div>
+      </button>
+      {props.open && (
+        <div className="details">
+          {tp.why && (
+            <div><b>{t.evidence}: </b><span>{tp.why}</span></div>
+          )}
+          {tp.emphasis_evidence.length > 0 && (
+            <div className="row wrap" style={{ gap: 6 }}>
+              {tp.emphasis_evidence.map((e) => <span key={e} className="pill signal">“{e}”</span>)}
+            </div>
+          )}
+          <div className="signals">
+            <div><b>{Math.round(tp.signals.frequency * 100)}</b>{lang === "ar" ? "التكرار" : "Frequency"}</div>
+            <div><b>{Math.round(tp.signals.emphasis * 100)}</b>{lang === "ar" ? "تركيز المدرس" : "Emphasis"}</div>
+            <div><b>{Math.round(tp.signals.coverage * 100)}</b>{lang === "ar" ? "حجمه في المنهج" : "Coverage"}</div>
+          </div>
+          {tp.key_points.length > 0 && (
+            <div>
+              <b>{t.key_points}</b>
+              <ul>{tp.key_points.map((k) => <li key={k}>{k}</li>)}</ul>
+            </div>
+          )}
+          {tp.likely_question_forms.length > 0 && (
+            <div>
+              <b>{t.forms}</b>
+              <ul>{tp.likely_question_forms.map((k) => <li key={k}>{k}</li>)}</ul>
+            </div>
+          )}
+          <div className="row between wrap">
+            <div className="field">
+              <span className="small">{t.mastery}</span>
+              <div className="seg" role="group">
+                {([0, 1, 2] as const).map((m) => (
+                  <button key={m} aria-pressed={props.mastery === m} onClick={() => props.onMastery(m)}>
+                    {[t.m0, t.m1, t.m2][m]}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <ReportButton analysisId={props.analysisId} itemRef={`topic:${tp.id}`} />
+          </div>
+        </div>
+      )}
+    </article>
+  );
+}
+
+function ReportButton({ analysisId, itemRef }: { analysisId: string; itemRef: string }) {
+  const { t } = useT();
+  const [sent, setSent] = useState(false);
+  if (sent) return <span className="muted small">{t.report_thanks}</span>;
+  return (
+    <button
+      className="link-btn row"
+      style={{ gap: 4 }}
+      onClick={async () => {
+        const reason = window.prompt(t.report_prompt);
+        if (reason === null) return;
+        await report(analysisId, itemRef, reason);
+        setSent(true);
+      }}
+    >
+      <span style={{ width: 16, height: 16, display: "inline-flex" }}><IconFlag /></span>
+      {t.report}
+    </button>
+  );
+}
+
+/* ---------------- Mock exam ---------------- */
+
+function ExamTab({ item }: { item: SavedAnalysis }) {
+  const { t, lang } = useT();
+  const exam = item.result.mock_exam;
+  const [answers, setAnswers] = useState<Record<number, number>>({});
+  const [submitted, setSubmitted] = useState(false);
+  const [shown, setShown] = useState<Record<number, boolean>>({});
+
+  const objective = exam.questions.filter((q) => q.correct_option !== null && q.options.length > 0);
+  const score = objective.filter((q) => answers[q.n] === q.correct_option).length;
+
+  return (
+    <div className="stack">
+      <div className="card stack" style={{ gap: 6 }}>
+        <h3>{exam.title}</h3>
+        <span className="muted small">{t.minutes(exam.duration_minutes)} · {exam.questions.length} {lang === "ar" ? "سؤال" : "questions"}</span>
+        <p className="small">{exam.instructions}</p>
+      </div>
+
+      {submitted && (
+        <div className="card stack" style={{ gap: 4 }}>
+          <span className="score">{t.your_score(score, objective.length)}</span>
+          <span className="muted small">{t.self_grade}</span>
+        </div>
+      )}
+
+      {exam.questions.map((q) => (
+        <QuestionCard
+          key={q.n}
+          q={q}
+          chosen={answers[q.n]}
+          submitted={submitted}
+          shown={!!shown[q.n] || submitted}
+          onChoose={(i) => !submitted && setAnswers({ ...answers, [q.n]: i })}
+          onToggle={() => setShown({ ...shown, [q.n]: !shown[q.n] })}
+          analysisId={item.result.id}
+        />
+      ))}
+
+      {!submitted ? (
+        <button className="btn primary block" onClick={() => { setSubmitted(true); window.scrollTo({ top: 0, behavior: "smooth" }); }}>
+          {t.submit_exam}
+        </button>
+      ) : (
+        <button className="btn block" onClick={() => { setSubmitted(false); setAnswers({}); setShown({}); }}>
+          {t.retry}
+        </button>
+      )}
+    </div>
+  );
+}
+
+function QuestionCard(props: {
+  q: MockQuestion;
+  chosen: number | undefined;
+  submitted: boolean;
+  shown: boolean;
+  onChoose: (i: number) => void;
+  onToggle: () => void;
+  analysisId: string;
+}) {
+  const { t, lang } = useT();
+  const { q } = props;
+  const objective = q.correct_option !== null && q.options.length > 0;
+  return (
+    <article className="card q">
+      <div className="row between">
+        <span className="num">{lang === "ar" ? "س" : "Q"}{q.n}</span>
+        <span className="muted small">{qTypeLabel[lang][q.type] ?? q.type} · {q.marks} {lang === "ar" ? "درجة" : "marks"}</span>
+      </div>
+      <p style={{ whiteSpace: "pre-wrap" }}>{q.prompt}</p>
+      {objective &&
+        q.options.map((o, i) => {
+          const cls = props.submitted ? (i === q.correct_option ? "opt correct" : props.chosen === i ? "opt wrong" : "opt") : "opt";
+          return (
+            <button key={i} className={cls} aria-pressed={props.chosen === i} onClick={() => props.onChoose(i)}>
+              <b>{(lang === "ar" ? ["أ", "ب", "ج", "د"] : ["A", "B", "C", "D"])[i] ?? i + 1}</b>
+              <span>{o}</span>
+            </button>
+          );
+        })}
+      {!objective && !props.submitted && (
+        <button className="link-btn" onClick={props.onToggle}>{props.shown ? t.hide_answer : t.show_answer}</button>
+      )}
+      {(props.shown || (objective && props.submitted)) && <div className="answer">{q.model_answer}</div>}
+      {props.submitted && <ReportButton analysisId={props.analysisId} itemRef={`question:${q.n}`} />}
+    </article>
+  );
+}
+
+/* ---------------- Study plan ---------------- */
+
+function PlanTab({ item, onChange }: { item: SavedAnalysis; onChange: (a: SavedAnalysis) => void }) {
+  const { t, lang } = useT();
+  const topics = item.result.topics;
+  const byId = useMemo(() => new Map(topics.map((x) => [x.id, x])), [topics]);
+  const examDate = item.examDate || toISODate(new Date(Date.now() + 14 * 86_400_000));
+  const plan = useMemo(() => buildPlan(topics, item.mastery, examDate), [topics, item.mastery, examDate]);
+  const todayIso = toISODate(new Date());
+  const left = daysUntil(examDate);
+
+  const label = (task: PlanTask) =>
+    task.kind === "mock" ? t.task_mock : task.kind === "summary" ? t.task_summary : `${task.kind === "learn" ? t.task_learn : t.task_review}: ${byId.get(task.topicId!)?.name ?? ""}`;
+
+  return (
+    <div className="stack">
+      <div className="card stack" style={{ gap: 8 }}>
+        <label className="field">
+          <span>{t.exam_date}</span>
+          <input className="input" type="date" value={examDate} onChange={(e) => onChange({ ...item, examDate: e.target.value })} />
+        </label>
+        <b>{t.days_left(left)}</b>
+        <span className="muted small">{t.plan_hint}</span>
+      </div>
+      {plan.map((d) => {
+        const mins = d.tasks.reduce((a, x) => a + x.minutes, 0);
+        return (
+          <section key={d.date} className="card day">
+            <div className="day-head">
+              <b>{d.date === todayIso ? t.today : fmtDate(d.date, lang)}</b>
+              <span className="muted small">{mins > 0 ? t.minutes(mins) : ""}</span>
+            </div>
+            {d.tasks.length === 0 && <span className="muted small">—</span>}
+            {d.tasks.map((task) => {
+              const done = !!item.done[task.id];
+              return (
+                <label key={task.id} className={done ? "task done" : "task"}>
+                  <input type="checkbox" checked={done} onChange={(e) => onChange({ ...item, done: { ...item.done, [task.id]: e.target.checked } })} />
+                  <span style={{ flex: 1 }}>{label(task)}</span>
+                  <span className={`kind ${task.kind}`}>{t.minutes(task.minutes)}</span>
+                </label>
+              );
+            })}
+          </section>
+        );
+      })}
+    </div>
+  );
+}
+
+/* ---------------- Night before ---------------- */
+
+function SummaryTab({ item }: { item: SavedAnalysis }) {
+  const { t } = useT();
+  return (
+    <div className="stack">
+      <section className="card summary">
+        <h3 style={{ marginBottom: 8 }}>{t.tab_summary}</h3>
+        <ul>{item.result.last_night_summary.map((s) => <li key={s}>{s}</li>)}</ul>
+      </section>
+      <p className="muted small">{item.result.disclaimer}</p>
+    </div>
+  );
+}
