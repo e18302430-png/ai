@@ -8,7 +8,7 @@ import { useT } from "../ui/context";
  * Lightweight admin: payments (approve/reject), support tickets (reply/close),
  * and student feedback (approve as testimonials). Access is enforced by RLS (role = 'admin').
  */
-type Tab = "payments" | "tickets" | "bank" | "suggestions" | "feedback";
+type Tab = "payments" | "tickets" | "bank" | "suggestions" | "feedback" | "admins";
 
 export function Admin() {
   const { lang } = useT();
@@ -27,12 +27,14 @@ export function Admin() {
         <button role="tab" aria-selected={tab === "bank"} onClick={() => setTab("bank")}>{tr("بنك الامتحانات", "Exam bank")}</button>
         <button role="tab" aria-selected={tab === "suggestions"} onClick={() => setTab("suggestions")}>{tr("الاقتراحات", "Suggestions")}</button>
         <button role="tab" aria-selected={tab === "feedback"} onClick={() => setTab("feedback")}>{tr("آراء الطلاب", "Feedback")}</button>
+        <button role="tab" aria-selected={tab === "admins"} onClick={() => setTab("admins")}>{tr("المشرفين", "Admins")}</button>
       </div>
       {tab === "payments" && <Payments />}
       {tab === "tickets" && <Tickets />}
       {tab === "bank" && <BankAdmin />}
       {tab === "suggestions" && <SuggestionsAdmin />}
       {tab === "feedback" && <FeedbackTab />}
+      {tab === "admins" && <AdminsTab />}
     </main>
   );
 }
@@ -368,5 +370,76 @@ function SetupStatus() {
         ))}
       </div>
     </details>
+  );
+}
+
+/** «المشرفين» — add or remove who can open this panel, by email. */
+function AdminsTab() {
+  const { lang } = useT();
+  const tr = (ar: string, en: string) => (lang === "ar" ? ar : en);
+  const [list, setList] = useState<{ email: string | null; full_name: string | null; created_at: string }[]>([]);
+  const [email, setEmail] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [confirm, setConfirm] = useState<string | null>(null);
+  const load = useCallback(() => { admin.admins().then(setList).catch(() => setList([])); }, []);
+  useEffect(load, [load]);
+
+  const explain = (r: string, added: boolean) =>
+    r === "ok"
+      ? { ok: true, text: added ? tr("اتضاف كمشرف ✓ — يعمل Refresh للمنصة وهيلاقي لوحة الإدارة.", "Added ✓ — they refresh and see the panel.") : tr("اتشال من المشرفين ✓", "Removed ✓") }
+      : r === "not_found"
+        ? { ok: false, text: tr("الإيميل ده لسه ما سجّلش في المنصة. خليه يدخل المنصة مرة واحدة بإيميله، وبعدين ضيفه.", "This email hasn't signed in yet. Ask them to sign in once, then add them.") }
+        : r === "self"
+          ? { ok: false, text: tr("مينفعش تشيل نفسك. خلّي مشرف تاني يشيلك.", "You can't remove yourself.") }
+          : { ok: false, text: tr("لازم يفضل مشرف واحد على الأقل.", "At least one admin must remain.") };
+
+  async function run(target: string, makeAdmin: boolean) {
+    setBusy(true);
+    setMsg(null);
+    try {
+      setMsg(explain(await admin.setAdmin(target, makeAdmin), makeAdmin));
+      if (makeAdmin) setEmail("");
+      load();
+    } catch {
+      setMsg({ ok: false, text: tr("محصلش، جرّب تاني.", "Failed, try again.") });
+    } finally {
+      setBusy(false);
+      setConfirm(null);
+    }
+  }
+
+  const valid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
+  return (
+    <div className="stack">
+      <section className="card stack">
+        <h3>{tr("ضيف مشرف", "Add an admin")}</h3>
+        <p className="muted small">{tr("المشرف بيقدر يوافق على المدفوعات ويرد على الدعم ويراجع المكتبة ويضيف مشرفين. لازم يكون دخل المنصة بإيميله مرة واحدة قبل كده.", "Admins can approve payments, answer support, moderate the library and add admins. They must have signed in once.")}</p>
+        <div className="row wrap" style={{ gap: 8 }}>
+          <input className="input" style={{ flex: "1 1 220px" }} type="email" dir="ltr" placeholder="name@gmail.com" value={email} onChange={(e) => setEmail(e.target.value)} onKeyDown={(e) => e.key === "Enter" && valid && run(email.trim(), true)} />
+          <button className="btn primary" disabled={!valid || busy} onClick={() => run(email.trim(), true)}>{tr("ضيف كمشرف", "Make admin")}</button>
+        </div>
+        {msg && <div className={msg.ok ? "banner small" : "error small"} role="status">{msg.text}</div>}
+      </section>
+      <section className="card stack">
+        <h3>{tr(`المشرفين (${list.length})`, `Admins (${list.length})`)}</h3>
+        {list.map((a) => (
+          <div key={a.email ?? a.created_at} className="row between wrap" style={{ gap: 8, borderTop: "1px solid var(--line)", paddingTop: 8 }}>
+            <div style={{ minWidth: 0 }}>
+              <b dir="ltr" style={{ overflowWrap: "anywhere" }}>{a.email}</b>
+              {a.full_name && <div className="tiny muted">{a.full_name}</div>}
+            </div>
+            {confirm === a.email ? (
+              <div className="row" style={{ gap: 6 }}>
+                <button className="btn" disabled={busy} onClick={() => a.email && run(a.email, false)}>{tr("أيوه، شيله", "Yes, remove")}</button>
+                <button className="link-btn" onClick={() => setConfirm(null)}>{tr("لأ", "No")}</button>
+              </div>
+            ) : (
+              <button className="link-btn" onClick={() => setConfirm(a.email)}>{tr("شيل", "Remove")}</button>
+            )}
+          </div>
+        ))}
+      </section>
+    </div>
   );
 }

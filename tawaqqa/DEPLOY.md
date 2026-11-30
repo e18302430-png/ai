@@ -35,6 +35,7 @@
    5. `tawaqqa/supabase/migrations/0005_lecture_audio.sql` (تسجيل المحاضرات: نوع استخدام `audio` وملفات صوت لحد 25 ميجا)
    6. `tawaqqa/supabase/migrations/0006_course_library.sql` (مكتبة المادة: نوع الملف محاضرة / امتحان / توصيف / ملخص)
    7. `tawaqqa/supabase/migrations/0007_voice_podcast.sql` (البودكاست بالصوت البشري)
+   8. `tawaqqa/supabase/migrations/0010_manage_admins.sql` (إضافة مشرفين من لوحة الإدارة)
 3. من **Project Settings → API** خد القيم دي:
    - `Project URL`
    - `anon public key`، ودي تنفع تظهر في المتصفح عادي.
@@ -181,6 +182,8 @@ update public.profiles set role = 'admin' where email = 'إيميلك@gmail.com'
 ```
 
 ارجع للمنصة واعمل Refresh، وهتلاقي **لوحة الإدارة** في القايمة وفي «حسابي».
+
+**مشرف تاني؟** من لوحة الإدارة ← تبويب **«المشرفين»** ← اكتب إيميله ← **ضيف كمشرف**. لازم يكون دخل المنصة بإيميله مرة واحدة قبل كده. ومن نفس المكان تقدر تشيل أي مشرف (ماعدا نفسك، ولازم يفضل مشرف واحد على الأقل).
 
 > احمي إيميل جوجل بتاعك نفسه بالتحقق بخطوتين من إعدادات حساب جوجل (myaccount.google.com ← Security)، لأن اللي يدخل إيميلك يدخل اللوحة.
 

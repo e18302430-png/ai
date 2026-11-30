@@ -102,6 +102,18 @@ export async function saveParent(parent_whatsapp: string | null, parent_consent:
 
 /* ---------- admin (RLS: role = 'admin') ---------- */
 export const admin = {
+  /** «المشرفين»: who can open the admin panel. */
+  async admins(): Promise<{ email: string | null; full_name: string | null; created_at: string }[]> {
+    const { data, error } = await supabase!.rpc("list_admins");
+    if (error) throw error;
+    return data ?? [];
+  },
+  /** Returns "ok" | "not_found" (never signed in) | "self" | "last_admin". */
+  async setAdmin(email: string, makeAdmin: boolean): Promise<string> {
+    const { data, error } = await supabase!.rpc("set_admin", { p_email: email, p_admin: makeAdmin });
+    if (error) throw error;
+    return data as string;
+  },
   async payments(status: "pending" | "approved" | "rejected" | "all") {
     let q = supabase!.from("payments").select("*").order("created_at", { ascending: false }).limit(200);
     if (status !== "all") q = q.eq("status", status);
