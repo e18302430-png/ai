@@ -50,7 +50,7 @@ export function BubbleSheet({ questions, minutesPerQuestion = 1.5, revealAnswers
     return (
       <div className="stack">
         <section className="card stack" style={{ textAlign: "center" }}>
-          <span className="score" style={{ fontSize: 40 }}>{score}/{qs.length}</span>
+          <span className="score" dir="ltr" style={{ fontSize: 40 }}>{score}/{qs.length}</span>
           <span className="muted">{tr(`خلّصت في ${Math.floor(used / 60)} دقيقة و${used % 60} ثانية من ${Math.round(totalSec / 60)} دقيقة`, `Finished in ${Math.floor(used / 60)}m ${used % 60}s of ${Math.round(totalSec / 60)} min`)}</span>
           {answered < qs.length && <span className="small" style={{ color: "var(--bad)" }}>{tr(`سبت ${qs.length - answered} سؤال من غير إجابة — في البابل شيت الحقيقي ده درجات ضايعة.`, `${qs.length - answered} unanswered.`)}</span>}
         </section>

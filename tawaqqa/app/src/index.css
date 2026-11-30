@@ -743,3 +743,6 @@ textarea.input { min-height: 96px; resize: vertical; }
 .book-ch-head b { font-size: 16px; }
 .grade-box { padding: 12px; border-radius: 16px; background: var(--card-2); border: 1px dashed var(--line); }
 .grade-result .score { font-size: 28px; }
+.row > .seg { min-width: 0; flex: 0 1 auto; }
+@media (max-width: 380px) { .seg button { padding: 8px 10px; } }
+@media (max-width: 340px) { .seg:not(.block) { flex-wrap: wrap; border-radius: 18px; } }

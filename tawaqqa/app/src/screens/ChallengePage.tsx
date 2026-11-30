@@ -95,7 +95,7 @@ export function ChallengePage({ id }: { id: string }) {
       {c && result && (
         <>
           <section className="card stack" style={{ textAlign: "center" }}>
-            <span className="score" style={{ fontSize: 40 }}>{result.score}/{result.total}</span>
+            <span className="score" dir="ltr" style={{ fontSize: 40 }}>{result.score}/{result.total}</span>
             <b>{tr(`ترتيبك ${result.rank} من ${result.of}`, `You ranked ${result.rank} of ${result.of}`)}</b>
             <a className="btn wa-btn" target="_blank" rel="noreferrer" href={waShare(shareText(result.score, result.total))}>{tr("تحدّى صحابك على واتساب", "Challenge friends on WhatsApp")}</a>
           </section>

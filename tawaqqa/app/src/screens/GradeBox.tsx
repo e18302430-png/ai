@@ -67,7 +67,7 @@ export function GradeBox(props: { question: string; modelAnswer?: string; marks?
       {res && (
         <div className="grade-result stack">
           <div className="row between wrap">
-            <span className="score">{res.score} / {res.max}</span>
+            <span className="score" dir="ltr">{res.score} / {res.max}</span>
             <b>{verdict}</b>
           </div>
           {res.strengths.length > 0 && <div className="small"><b>✅ {tr("جبت فيها درجات:", "Earned marks for:")}</b> {res.strengths.join(" · ")}</div>}
