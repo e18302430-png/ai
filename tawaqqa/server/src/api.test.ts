@@ -3,6 +3,7 @@ import type { AddressInfo } from "node:net";
 
 process.env.NODE_ENV = "test";
 process.env.MOCK_AI = "1";
+process.env.FREE_ANALYSES = "2";
 process.env.QUOTA_FILE = `/tmp/tawaqqa-quota-${process.pid}.json`;
 process.env.REPORTS_FILE = `/tmp/tawaqqa-reports-${process.pid}.jsonl`;
 process.env.CHALLENGES_FILE = `/tmp/tawaqqa-ch-${process.pid}.json`;

@@ -120,6 +120,13 @@ export function mockGeneration(meta: AnalyzeMeta, ranked: RankedTopic[]): Genera
       ],
     },
     last_night_summary: top.flatMap((t) => t.key_points.slice(0, 2)).slice(0, 10),
+    flashcards: ranked.flatMap((t) =>
+      t.key_points.slice(0, 2).map((k) => {
+        const i = k.indexOf(":");
+        const [a, b] = i > 0 ? [k.slice(0, i), k.slice(i + 1)] : [k, ""];
+        return b.trim() ? { topic_id: t.id, front: a.trim(), back: b.trim() } : { topic_id: t.id, front: ar ? `${t.name}: اذكر نقطة مهمة` : `${t.name}: key point?`, back: k };
+      }),
+    ),
   };
 }
 

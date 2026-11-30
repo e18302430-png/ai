@@ -8,7 +8,7 @@ import type { Lang, QuotaStatus, SavedAnalysis } from "./lib/types";
 import { toISODate } from "./lib/plan";
 import { LangCtx } from "./ui/context";
 import { Shell, type MainTab } from "./ui/Shell";
-import { Welcome } from "./screens/Welcome";
+import { Landing } from "./screens/Landing";
 import { Onboarding } from "./screens/Onboarding";
 import { Home } from "./screens/Home";
 import { PlanAll } from "./screens/PlanAll";
@@ -22,6 +22,8 @@ import { Support } from "./screens/Support";
 import { Checkout } from "./screens/Checkout";
 import { Admin } from "./screens/Admin";
 import { ChallengePage } from "./screens/ChallengePage";
+import { Schedule } from "./screens/Schedule";
+import { ensureExamFromAnalysis, listExams, listLectures, type Exam, type Lecture } from "./lib/schedule";
 
 type Route =
   | { name: MainTab; tool?: "scan" | "nafas" | "parent" }
@@ -29,7 +31,7 @@ type Route =
   | { name: "processing" }
   | { name: "result"; id: string; tab?: Tab };
 
-const BOTTOM_NAV: string[] = ["home", "plan", "progress", "tools", "support", "settings", "admin", "checkout"];
+const BOTTOM_NAV: string[] = ["home", "schedule", "plan", "progress", "tools", "support", "settings", "admin", "checkout"];
 const challengeId = location.pathname.match(/^\/c\/([A-Za-z0-9]{6,12})\/?$/)?.[1] ?? null;
 
 type AuthState = "loading" | "signed_out" | "need_profile" | "ready";
@@ -45,15 +47,18 @@ export default function App() {
   const [demo, setDemo] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [formKey, setFormKey] = useState(0);
+  const [sched, setSched] = useState<{ lectures: Lecture[]; exams: Exam[] }>({ lectures: [], exams: [] });
   const abortRef = useRef<AbortController | null>(null);
 
   const t = dict[settings.lang];
   const ctx = useMemo(() => ({ lang: settings.lang, t }), [settings.lang, t]);
 
+  const refreshSchedule = useCallback(async () => setSched({ lectures: await listLectures(), exams: await listExams() }), []);
   const refreshData = useCallback(async () => {
     setItems(await store.listAnalyses());
     getQuota().then(setQuota);
-  }, []);
+    refreshSchedule();
+  }, [refreshSchedule]);
 
   /* ---------- boot ---------- */
   useEffect(() => {
@@ -149,7 +154,11 @@ export default function App() {
     try {
       const { result, quota } = await analyze(input, ctl.signal);
       const saved: SavedAnalysis = { result, mastery: {}, done: {}, examDate: input.examDate };
-      if (!cloud) await store.saveAnalysis(saved); // cloud: the server already stored it
+      if (!cloud) {
+        await store.saveAnalysis(saved); // cloud: the server already stored it (and the exam date)
+        await ensureExamFromAnalysis(result.meta.subject, input.examDate);
+      }
+      refreshSchedule();
       setItems((xs) => [saved, ...xs.filter((x) => x.result.id !== result.id)]);
       setQuota(quota);
       setRoute({ name: "result", id: result.id });
@@ -181,7 +190,7 @@ export default function App() {
 
   if (cloud) {
     if (auth === "loading") return null;
-    if (auth === "signed_out") return wrap(<Welcome onLang={(l: Lang) => changeSettings({ ...settings, lang: l })} onDone={() => {}} />);
+    if (auth === "signed_out") return wrap(<Landing onLang={(l: Lang) => changeSettings({ ...settings, lang: l })} onLocalStart={() => {}} />);
     if (auth === "need_profile" && profile)
       return wrap(
         <Onboarding
@@ -199,7 +208,7 @@ export default function App() {
         />,
       );
   } else if (!settings.onboarded) {
-    return wrap(<Welcome onLang={(l: Lang) => changeSettings({ ...settings, lang: l })} onDone={(name) => changeSettings({ ...settings, name, onboarded: true })} />);
+    return wrap(<Landing onLang={(l: Lang) => changeSettings({ ...settings, lang: l })} onLocalStart={(name) => changeSettings({ ...settings, name, onboarded: true })} />);
   }
 
   const displayName = profile?.full_name || settings.name;
@@ -222,8 +231,14 @@ export default function App() {
           onSupport={() => go({ name: "support" })}
           onUpgrade={upgrade}
           onNafas={() => go({ name: "tools", tool: "nafas" })}
+          lectures={sched.lectures}
+          exams={sched.exams}
+          onSchedule={() => go({ name: "schedule" })}
         />
       );
+      break;
+    case "schedule":
+      screen = <Schedule key={route.name} subjects={[...new Set(items.map((x) => x.result.meta.subject))]} />;
       break;
     case "plan":
       screen = <PlanAll items={items} onToggle={toggleTask} onNew={openNew} />;
@@ -281,6 +296,8 @@ export default function App() {
           item={item}
           initialTab={route.tab}
           demo={demo}
+          paid={!quota || quota.paid}
+          onUpgrade={upgrade}
           onBack={goHome}
           onChange={updateItem}
           onDelete={async () => {

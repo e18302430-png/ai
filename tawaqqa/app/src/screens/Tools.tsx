@@ -200,7 +200,6 @@ function Nafas({ items, onBack }: { items: SavedAnalysis[]; onBack: () => void }
           <div className="card stack" style={{ textAlign: "start" }}>
             <b>{tr("لو حاسس إن الموضوع أكبر من التوتر العادي، كلّم حد:", "If it feels bigger than normal stress, talk to someone:")}</b>
             <span className="small">{tr("• خط نجدة الطفل (لأقل من 18 سنة): ", "• Child helpline (under 18): ")}<a href="tel:16000">16000</a></span>
-            <span className="small">{tr("• الخط الساخن للصحة النفسية (الأمانة العامة للصحة النفسية): ", "• Mental health hotline (General Secretariat of Mental Health): ")}<a href="tel:08008880700" dir="ltr">0800 888 0700</a></span>
             <span className="small">{tr("• أو كلّم حد بتثق فيه من أهلك أو صحابك.", "• Or talk to someone you trust.")}</span>
           </div>
         </>

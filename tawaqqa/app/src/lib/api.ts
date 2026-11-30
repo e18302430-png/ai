@@ -212,3 +212,27 @@ export async function report(analysisId: string, itemRef: string, reason: string
     return false;
   }
 }
+
+/* ---------- «اسأل توقّع» AI tutor ---------- */
+export interface ChatTurn {
+  role: "user" | "assistant";
+  content: string;
+}
+/** Same shape as server/src/tutor.ts — used in local mode where the analysis lives on the device. */
+export function tutorContext(a: AnalysisResult): string {
+  const lines: string[] = [`Course: ${a.meta.subject} (${a.meta.track})`];
+  if (a.examiner_style?.summary) lines.push(`Examiner style: ${a.examiner_style.summary}`);
+  lines.push("", "Topics (most likely first):");
+  for (const t of a.topics.slice(0, 25)) {
+    lines.push(`- ${t.name} [${Math.round(t.probability * 100)}%]`);
+    for (const k of t.key_points.slice(0, 6)) lines.push(`    • ${k}`);
+  }
+  lines.push("", "Night-before summary:", ...a.last_night_summary.slice(0, 12).map((x) => `- ${x}`));
+  lines.push("", "Mock exam:");
+  for (const q of a.mock_exam.questions.slice(0, 12)) lines.push(`Q${q.n}: ${q.prompt}`, `  answer: ${q.model_answer}`);
+  return lines.join("\n").slice(0, 18_000);
+}
+export async function askTutor(a: AnalysisResult, history: ChatTurn[], question: string, lang: Lang): Promise<{ answer: string; quota?: QuotaStatus }> {
+  const body = { analysisId: a.id, history: history.slice(-10), question, lang, context: cloud ? undefined : tutorContext(a) };
+  return call("/api/tutor", { method: "POST", headers: { ...(await headers()), "content-type": "application/json" }, body: JSON.stringify(body) });
+}

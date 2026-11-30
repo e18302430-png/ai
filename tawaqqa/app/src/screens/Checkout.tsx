@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { PAY_INSTAPAY, PAY_VODAFONE_CASH, PLANS, planByCode, type Plan } from "../lib/config";
+import { PAY_INSTAPAY, PAY_VODAFONE_CASH, PLAN, termEnd } from "../lib/config";
 import { myPayments, submitPayment, type PayMethod, type Payment } from "../lib/cloudData";
 import { cloud, normalizeEgyptPhone } from "../lib/supabase";
 import { compressImage } from "../lib/api";
@@ -9,7 +9,7 @@ import { useT } from "../ui/context";
 export function Checkout({ paidUntil, onDone }: { paidUntil: string | null; onDone: () => void }) {
   const { lang } = useT();
   const tr = (ar: string, en: string) => (lang === "ar" ? ar : en);
-  const [plan, setPlan] = useState<Plan>(PLANS[1]);
+  const plan = PLAN;
   const [method, setMethod] = useState<PayMethod>(PAY_VODAFONE_CASH ? "vodafone_cash" : "instapay");
   const [sender, setSender] = useState("");
   const [reference, setReference] = useState("");
@@ -58,7 +58,7 @@ export function Checkout({ paidUntil, onDone }: { paidUntil: string | null; onDo
       <main className="screen stack-lg">
         <h2 style={{ fontSize: 24 }}>{tr("الباقات", "Plans")}</h2>
         <div className="banner">{tr("الدفع بيشتغل بعد ربط المنصة بـ Supabase (وضع العرض الحالي محلي).", "Payments work once the platform is connected to Supabase (current demo is local).")}</div>
-        <PlanGrid plan={plan} setPlan={setPlan} />
+        <PlanCard />
       </main>
     );
   }
@@ -71,7 +71,7 @@ export function Checkout({ paidUntil, onDone }: { paidUntil: string | null; onDo
       </header>
       {active && <div className="banner">{tr(`باقتك شغالة لحد ${new Date(paidUntil!).toLocaleDateString("ar-EG")}. لو اشتركت تاني المدة هتتزود.`, `Your plan is active until ${new Date(paidUntil!).toLocaleDateString("en-GB")}. Buying again extends it.`)}</div>}
 
-      <PlanGrid plan={plan} setPlan={setPlan} />
+      <PlanCard />
 
       <section className="card stack">
         <h3>{tr("1. حوّل المبلغ", "1. Send the payment")}</h3>
@@ -115,7 +115,7 @@ export function Checkout({ paidUntil, onDone }: { paidUntil: string | null; onDo
           <h3>{tr("طلباتك", "Your requests")}</h3>
           {history.map((p) => (
             <div key={p.id} className="card row between wrap">
-              <span>{planByCode(p.plan_code)?.[lang] ?? p.plan_code} · {p.amount_egp} {tr("ج", "EGP")}</span>
+              <span>{PLAN[lang]} · {p.amount_egp} {tr("ج", "EGP")}</span>
               <span className={`status ${p.status}`}>{p.status === "pending" ? tr("بيتراجع", "Pending") : p.status === "approved" ? tr("اتفعّلت ✓", "Activated ✓") : tr("مرفوض", "Rejected")}</span>
               {p.admin_note && <span className="muted small" style={{ flexBasis: "100%" }}>{p.admin_note}</span>}
             </div>
@@ -126,18 +126,23 @@ export function Checkout({ paidUntil, onDone }: { paidUntil: string | null; onDo
   );
 }
 
-function PlanGrid({ plan, setPlan }: { plan: Plan; setPlan: (p: Plan) => void }) {
+function PlanCard() {
   const { lang } = useT();
+  const tr = (ar: string, en: string) => (lang === "ar" ? ar : en);
+  const until = termEnd().toLocaleDateString(lang === "ar" ? "ar-EG" : "en-GB", { day: "numeric", month: "long", year: "numeric" });
   return (
-    <div className="plans">
-      {PLANS.map((p) => (
-        <button key={p.code} className="plan" aria-pressed={plan.code === p.code} onClick={() => setPlan(p)}>
-          {p.best && <span className="pill brand plan-badge">{lang === "ar" ? "الأكثر اختيارًا" : "Most popular"}</span>}
-          <b>{p[lang]}</b>
-          <span className="price">{p.egp}<small> {lang === "ar" ? "ج" : "EGP"}</small></span>
-          <span className="muted small">{lang === "ar" ? p.noteAr : p.noteEn}</span>
-        </button>
-      ))}
-    </div>
+    <section className="plan-hero">
+      <div className="plan-hero-top">
+        <span className="pill brand">{tr("اشتراك واحد · كل حاجة", "One plan · everything")}</span>
+        <b className="plan-name">{PLAN[lang]}</b>
+        <div className="plan-price"><span>{PLAN.egp}</span><small>{tr("جنيه", "EGP")}</small></div>
+        <span className="muted">{lang === "ar" ? PLAN.periodAr : PLAN.periodEn} · {tr(`شغال لحد ${until}`, `active until ${until}`)}</span>
+        <span className="tiny muted">{tr("يعني أقل من تمن حصة سنتر واحدة في الشهر", "Less than one tutoring session a month")}</span>
+      </div>
+      <ul className="plan-features">
+        {(lang === "ar" ? PLAN.featuresAr : PLAN.featuresEn).map((f) => <li key={f}>{f}</li>)}
+      </ul>
+      <div className="plan-guarantee">🛡️ {tr("مش عاجبك؟ فلوسك ترجعلك كاملة خلال 7 أيام من الاشتراك (مرة واحدة لكل طالب).", "Not for you? Full refund within 7 days (once per student).")}</div>
+    </section>
   );
 }

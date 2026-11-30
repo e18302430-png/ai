@@ -17,8 +17,7 @@ export const admin: SupabaseClient | null = cloudMode
   ? createClient(URL!, SERVICE_KEY!, { auth: { persistSession: false, autoRefreshToken: false } })
   : null;
 
-const num = (v: string | undefined, d: number) => (Number.isFinite(Number(v)) && Number(v) >= 0 ? Number(v) : d);
-export const FREE_PER_MONTH = num(process.env.FREE_ANALYSES_PER_MONTH, 2);
+import { FREE, PAID, paidPeriod, type Kind } from "./limits.js";
 
 export async function userFrom(req: express.Request): Promise<User | null> {
   if (!admin) return null;
@@ -35,24 +34,27 @@ export async function profileOf(uid: string) {
 }
 
 export async function quotaStatus(uid: string) {
-  const month = cairoMonth();
-  const [{ data: usage }, profile] = await Promise.all([
-    admin!.from("usage").select("used").eq("user_id", uid).eq("month", month).maybeSingle(),
-    profileOf(uid),
-  ]);
+  const profile = await profileOf(uid);
   const paid = !!profile?.paid_until && new Date(profile.paid_until) > new Date();
-  const used = (usage?.used as number | undefined) ?? 0;
-  return { paid, used, limit: FREE_PER_MONTH, remaining: paid ? null : Math.max(0, FREE_PER_MONTH - used), paid_until: profile?.paid_until ?? null };
+  const periods = paid ? [paidPeriod("analysis"), paidPeriod("tutor")] : ["trial"];
+  const { data } = await admin!.from("usage_counters").select("kind, used, period").eq("user_id", uid).in("period", periods);
+  const rows = (data as { kind: Kind; used: number; period: string }[]) ?? [];
+  const used = Object.fromEntries(rows.filter((r) => !paid || r.period === paidPeriod(r.kind)).map((r) => [r.kind, r.used])) as Partial<Record<Kind, number>>;
+  const limits = paid ? PAID : FREE;
+  const of = (k: Kind) => ({ used: used[k] ?? 0, limit: limits[k], remaining: Math.max(0, limits[k] - (used[k] ?? 0)) });
+  const analysis = of("analysis");
+  return { paid, paid_until: profile?.paid_until ?? null, used: analysis.used, limit: analysis.limit, remaining: analysis.remaining, analysis, tutor: of("tutor"), scan: of("scan") };
 }
 
-export async function reserve(uid: string): Promise<boolean> {
-  const { data, error } = await admin!.rpc("reserve_analysis", { p_user: uid, p_limit: FREE_PER_MONTH });
+/** Atomically use one unit of a feature (trial for free users, monthly fair use for subscribers). */
+export async function consume(uid: string, kind: Kind): Promise<boolean> {
+  const { data, error } = await admin!.rpc("consume_usage", { p_user: uid, p_kind: kind, p_free_limit: FREE[kind], p_paid_limit: PAID[kind] });
   if (error) throw error;
   return data === true;
 }
 
-export async function refund(uid: string) {
-  await admin!.rpc("refund_analysis", { p_user: uid });
+export async function refund(uid: string, kind: Kind = "analysis") {
+  await admin!.rpc("refund_usage", { p_user: uid, p_kind: kind });
 }
 
 const ALLOWED = /^(application\/pdf|image\/(jpeg|png|webp)|text\/plain)$/;
@@ -92,6 +94,7 @@ export async function saveAnalysis(uid: string, result: AnalysisResult, examDate
     exam_date: /^\d{4}-\d{2}-\d{2}$/.test(examDate) ? examDate : null,
   });
   if (error) throw error;
+  await addExamFromAnalysis(uid, result.id, result.meta.subject, examDate).catch((e) => console.error("exam add failed", e));
 }
 
 export async function loadAnalysis(uid: string, id: string): Promise<AnalysisResult | null> {
@@ -106,4 +109,46 @@ export async function insertTicket(uid: string, category: string, message: strin
 
 function cairoMonth() {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Cairo", year: "numeric", month: "2-digit" }).format(new Date()).slice(0, 7);
+}
+
+/* ───────── reminders (cron) ───────── */
+import type { ExamRow, FocusTopic, LectureRow, ProfileRow } from "./reminders.js";
+
+export async function reminderData(now: Date) {
+  const since = new Date(now.getTime() - 3 * 86_400_000).toISOString();
+  const [profiles, lectures, exams, analyses, sent] = await Promise.all([
+    admin!.from("profiles").select("id,email,full_name,lang,email_lectures,email_exams,email_daily,email_weekly").not("email", "is", null),
+    admin!.from("lectures").select("id,user_id,subject,weekday,start_time,place,remind_min"),
+    admin!.from("exams").select("id,user_id,subject,exam_at,place").gte("exam_at", now.toISOString()),
+    admin!.from("analyses").select("user_id,subject,result,mastery,done"),
+    admin!.from("reminders_sent").select("key").gte("sent_at", since),
+  ]);
+  const focus: FocusTopic[] = [];
+  const doneLast7: Record<string, number> = {};
+  const weekAgo = new Date(now.getTime() - 7 * 86_400_000).toISOString().slice(0, 10);
+  for (const a of (analyses.data as { user_id: string; subject: string; result: AnalysisResult; mastery: Record<string, number>; done: Record<string, string | boolean> }[]) ?? []) {
+    for (const t of a.result.topics.slice(0, 12))
+      if ((a.mastery?.[t.id] ?? 0) < 2 && t.probability >= 0.5) focus.push({ user_id: a.user_id, subject: a.subject, topic: t.name, probability: t.probability });
+    doneLast7[a.user_id] = (doneLast7[a.user_id] ?? 0) + Object.values(a.done ?? {}).filter((v) => typeof v === "string" && v >= weekAgo).length;
+  }
+  focus.sort((x, y) => y.probability - x.probability);
+  return {
+    profiles: (profiles.data as ProfileRow[]) ?? [],
+    lectures: (lectures.data as LectureRow[]) ?? [],
+    exams: (exams.data as ExamRow[]) ?? [],
+    focus,
+    doneLast7,
+    sent: new Set(((sent.data as { key: string }[]) ?? []).map((r) => r.key)),
+  };
+}
+
+export async function markSent(rows: { key: string; user_id: string }[]) {
+  if (rows.length) await admin!.from("reminders_sent").upsert(rows, { onConflict: "key", ignoreDuplicates: true });
+}
+
+/** When an analysis has an exam date, add it to the exam timetable (09:00 Cairo by default). */
+export async function addExamFromAnalysis(uid: string, analysisId: string, subject: string, examDate: string) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(examDate)) return;
+  const { fromCairo } = await import("./reminders.js");
+  await admin!.from("exams").insert({ user_id: uid, subject, exam_at: fromCairo(examDate, "09:00").toISOString(), analysis_id: analysisId });
 }

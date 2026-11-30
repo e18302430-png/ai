@@ -5,11 +5,14 @@ import fs from "node:fs";
 import path from "node:path";
 import { z } from "zod";
 import { AnalyzeMeta, Generation } from "./schemas.js";
-import { analyze, scanNotes, AnalysisError, isMockMode, type UploadedFile } from "./engine.js";
+import { analyze, scanNotes, tutorAnswer, AnalysisError, isMockMode, type UploadedFile } from "./engine.js";
 import * as quota from "./quota.js";
 import * as guard from "./guard.js";
 import * as cloud from "./cloud.js";
 import * as challenges from "./challenges.js";
+import { tutorContext } from "./tutor.js";
+import { inExamBlackout } from "./limits.js";
+import { computeDue, sendEmail } from "./reminders.js";
 
 /**
  * One Express app, two modes:
@@ -157,8 +160,8 @@ app.post("/api/analyze", async (req, res, next) => {
         }
         try {
           await runAndRespond(res, req, who.id, files, meta, {
-            charge: () => cloud.reserve(who.id),
-            refund: () => cloud.refund(who.id),
+            charge: () => cloud.consume(who.id, "analysis"),
+            refund: () => cloud.refund(who.id, "analysis"),
             save: (r) => cloud.saveAnalysis(who.id, r, meta.examDate),
             quota: () => cloud.quotaStatus(who.id),
           });
@@ -188,12 +191,8 @@ app.post("/api/analyze", async (req, res, next) => {
       if (files.length === 0 && meta.hints.trim().length < 40) return res.status(400).json({ error: "no_material" });
       if (files.reduce((a, f) => a + f.size, 0) > MAX_TOTAL_MB * 1024 * 1024) return res.status(413).json({ error: "too_large" });
       await runAndRespond(res, req, who.id, files, meta, {
-        charge: () => {
-          if (!quota.canAnalyze(who.id)) return false;
-          quota.consume(who.id);
-          return true;
-        },
-        refund: () => quota.refund(who.id),
+        charge: () => quota.consume(who.id, "analysis"),
+        refund: () => quota.refund(who.id, "analysis"),
         quota: () => quota.status(who.id),
       });
     });
@@ -206,12 +205,17 @@ app.post("/api/analyze", async (req, res, next) => {
 
 app.post("/api/scan", async (req, res, next) => {
   const handle = async (who: { id: string }, files: UploadedFile[], lang: "ar" | "en", cleanup: () => Promise<void>) => {
+    let charged = false;
     try {
+      if (inExamBlackout()) return res.status(423).json({ error: "exam_blackout" });
       if (!guard.allow(`scan:${who.id}`, SCANS_PER_HOUR) || !guard.allow(`scanip:${ipOf(req)}`, SCANS_PER_HOUR * 2)) return res.status(429).json({ error: "rate_limited" });
       if (files.length === 0) return res.status(400).json({ error: "no_material" });
+      charged = cloud.cloudMode ? await cloud.consume(who.id, "scan") : quota.consume(who.id, "scan");
+      if (!charged) return res.status(402).json({ error: "quota_exceeded" });
       const notes = await scanNotes(files, lang);
       res.json({ notes });
     } catch (err) {
+      if (charged) await (cloud.cloudMode ? cloud.refund(who.id, "scan") : quota.refund(who.id, "scan"));
       if (err instanceof AnalysisError) return res.status(errorStatus(err)).json({ error: err.code });
       next(err);
     } finally {
@@ -245,6 +249,44 @@ app.post("/api/scan", async (req, res, next) => {
     });
   } catch (e) {
     next(e);
+  }
+});
+
+/* ───────────────────────── AI tutor («اسأل توقّع») ───────────────────────── */
+
+const TutorBody = z.object({
+  analysisId: z.string().max(64),
+  context: z.string().max(20_000).optional(), // local mode only (device-stored analysis)
+  history: z.array(z.object({ role: z.enum(["user", "assistant"]), content: z.string().max(4000) })).max(12),
+  question: z.string().min(1).max(2000),
+  lang: z.enum(["ar", "en"]).default("ar"),
+});
+
+app.post("/api/tutor", json, async (req, res, next) => {
+  let charged = false;
+  let who: { id: string } | null = null;
+  try {
+    who = await identify(req, res, { needProfile: true });
+    if (!who) return;
+    if (inExamBlackout()) return res.status(423).json({ error: "exam_blackout" });
+    if (!guard.allow(`tutor:${who.id}`, 60)) return res.status(429).json({ error: "rate_limited" });
+    const body = TutorBody.safeParse(req.body);
+    if (!body.success) return res.status(400).json({ error: "bad_meta" });
+    let context = body.data.context ?? "";
+    if (cloud.cloudMode) {
+      const a = await cloud.loadAnalysis(who.id, body.data.analysisId);
+      if (!a) return res.status(404).json({ error: "not_found" });
+      context = tutorContext(a);
+    }
+    if (!context) return res.status(400).json({ error: "no_material" });
+    charged = cloud.cloudMode ? await cloud.consume(who.id, "tutor") : quota.consume(who.id, "tutor");
+    if (!charged) return res.status(402).json({ error: "quota_exceeded" });
+    const answer = await tutorAnswer(context, body.data.history, body.data.question, body.data.lang);
+    res.json({ answer, quota: cloud.cloudMode ? await cloud.quotaStatus(who.id) : quota.status(who.id) });
+  } catch (err) {
+    if (charged && who) await (cloud.cloudMode ? cloud.refund(who.id, "tutor") : quota.refund(who.id, "tutor"));
+    if (err instanceof AnalysisError) return res.status(errorStatus(err)).json({ error: err.code });
+    next(err);
   }
 });
 
@@ -298,6 +340,30 @@ app.post("/api/challenges/:id/attempt", json, async (req, res, next) => {
     const r = await challenges.submit(req.params.id, body.data.name, body.data.answers, body.data.seconds ?? null);
     if (!r) return res.status(404).json({ error: "not_found" });
     res.json(r);
+  } catch (e) {
+    next(e);
+  }
+});
+
+/* ───────────────────────── email reminders (Vercel cron, every 15 min) ───────────────────────── */
+
+app.get("/api/cron/reminders", async (req, res, next) => {
+  try {
+    const secret = process.env.CRON_SECRET;
+    if (!secret || req.header("authorization") !== `Bearer ${secret}`) return res.status(401).json({ error: "unauthorized" });
+    if (!cloud.cloudMode) return res.json({ ok: true, skipped: "local mode" });
+    const now = new Date();
+    const data = await cloud.reminderData(now);
+    const appUrl = (process.env.APP_URL || `https://${req.header("host")}`).replace(/\/$/, "");
+    const due = computeDue({ now, appUrl, ...data });
+    const emails = new Map(data.profiles.map((p) => [p.id, p.email!]));
+    const sent: { key: string; user_id: string }[] = [];
+    for (const d of due.slice(0, 400)) {
+      const ok = await sendEmail(emails.get(d.user_id)!, d.subject, d.html).catch(() => false);
+      if (ok) sent.push({ key: d.key, user_id: d.user_id });
+    }
+    await cloud.markSent(sent);
+    res.json({ ok: true, due: due.length, sent: sent.length });
   } catch (e) {
     next(e);
   }

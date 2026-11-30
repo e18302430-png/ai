@@ -1,0 +1,263 @@
+/**
+ * Email reminders («توقّع بيفكّرك»). A Vercel cron calls /api/cron/reminders every 15 minutes;
+ * computeDue() decides what is due now (pure, unit-tested), sendEmail() delivers via Resend,
+ * and each reminder key is stored in reminders_sent so it goes out exactly once.
+ * All times are Africa/Cairo.
+ */
+
+export interface LectureRow {
+  id: string;
+  user_id: string;
+  subject: string;
+  weekday: number; // 0 = Sunday
+  start_time: string; // "HH:MM[:SS]"
+  place: string | null;
+  remind_min: number;
+}
+export interface ExamRow {
+  id: string;
+  user_id: string;
+  subject: string;
+  exam_at: string; // ISO
+  place: string | null;
+}
+export interface ProfileRow {
+  id: string;
+  email: string | null;
+  full_name: string | null;
+  lang: "ar" | "en";
+  email_lectures: boolean;
+  email_exams: boolean;
+  email_daily: boolean;
+  email_weekly: boolean;
+}
+export interface FocusTopic {
+  user_id: string;
+  subject: string;
+  topic: string;
+  probability: number;
+}
+export interface Due {
+  key: string;
+  user_id: string;
+  kind: "lecture" | "exam" | "daily" | "weekly";
+  subject: string;
+  html: string;
+}
+
+const TZ = "Africa/Cairo";
+const MIN = 60_000;
+const HOUR = 60 * MIN;
+const DAY = 24 * HOUR;
+const LATE_WINDOW = 45 * MIN; // don't send a reminder that is more than 45 min late
+
+/** Cairo wall-clock parts for a UTC instant. */
+export function cairo(d: Date) {
+  const p = Object.fromEntries(
+    new Intl.DateTimeFormat("en-GB", { timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", weekday: "short", hourCycle: "h23" })
+      .formatToParts(d)
+      .map((x) => [x.type, x.value]),
+  );
+  const weekday = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].indexOf(p.weekday);
+  return { date: `${p.year}-${p.month}-${p.day}`, hour: Number(p.hour), minute: Number(p.minute), weekday };
+}
+
+/** UTC instant of a Cairo wall-clock date+time (handles DST by probing the offset). */
+export function fromCairo(date: string, time: string): Date {
+  const [h, m] = time.split(":").map(Number);
+  const guess = new Date(`${date}T${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}:00Z`);
+  const c = cairo(guess);
+  const shown = Date.UTC(Number(c.date.slice(0, 4)), Number(c.date.slice(5, 7)) - 1, Number(c.date.slice(8, 10)), c.hour, c.minute);
+  return new Date(guess.getTime() - (shown - guess.getTime()));
+}
+
+function addDays(date: string, n: number) {
+  const d = new Date(`${date}T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+}
+
+/** The next start (≥ now − 1h) of a weekly lecture. */
+export function nextOccurrence(l: Pick<LectureRow, "weekday" | "start_time">, now: Date): Date {
+  const c = cairo(now);
+  for (let i = 0; i < 8; i++) {
+    const date = addDays(c.date, i);
+    const wd = cairo(fromCairo(date, "12:00")).weekday;
+    if (wd !== l.weekday) continue;
+    const at = fromCairo(date, l.start_time);
+    if (at.getTime() > now.getTime() - HOUR) return at;
+  }
+  return fromCairo(addDays(c.date, 7), l.start_time);
+}
+
+const EXAM_STAGES = [
+  { id: "d7", before: 7 * DAY },
+  { id: "d3", before: 3 * DAY },
+  { id: "d1", before: 1 * DAY },
+  { id: "h3", before: 3 * HOUR },
+] as const;
+
+export function computeDue(args: {
+  now: Date;
+  profiles: ProfileRow[];
+  lectures: LectureRow[];
+  exams: ExamRow[];
+  focus: FocusTopic[];
+  doneLast7: Record<string, number>; // user_id → tasks completed in the last 7 days
+  sent: Set<string>;
+  appUrl: string;
+}): Due[] {
+  const { now, sent } = args;
+  const byId = new Map(args.profiles.filter((p) => p.email).map((p) => [p.id, p]));
+  const out: Due[] = [];
+  const push = (d: Omit<Due, "html">, html: string) => {
+    if (!sent.has(d.key)) out.push({ ...d, html });
+  };
+  const c = cairo(now);
+
+  for (const l of args.lectures) {
+    const p = byId.get(l.user_id);
+    if (!p?.email_lectures) continue;
+    const at = nextOccurrence(l, now);
+    const remindAt = at.getTime() - l.remind_min * MIN;
+    if (now.getTime() >= remindAt && now.getTime() < at.getTime() && now.getTime() - remindAt <= LATE_WINDOW) {
+      push({ key: `lecture:${l.id}:${cairo(at).date}`, user_id: p.id, kind: "lecture", subject: subjectLine("lecture", p.lang, l.subject) }, lectureEmail(p, l, at, args.appUrl));
+    }
+  }
+
+  for (const e of args.exams) {
+    const p = byId.get(e.user_id);
+    if (!p?.email_exams) continue;
+    const at = new Date(e.exam_at).getTime();
+    for (const s of EXAM_STAGES) {
+      const t = at - s.before;
+      if (now.getTime() >= t && now.getTime() < at && now.getTime() - t <= LATE_WINDOW) {
+        push({ key: `exam:${e.id}:${s.id}`, user_id: p.id, kind: "exam", subject: subjectLine(s.id, p.lang, e.subject) }, examEmail(p, e, s.id, args.focus.filter((f) => f.user_id === p.id && f.subject === e.subject), args.appUrl));
+      }
+    }
+  }
+
+  // Daily plan at 07:00–07:59, weekly report Friday 19:00–19:59 (Cairo).
+  for (const p of byId.values()) {
+    if (p.email_daily && c.hour === 7) {
+      const todays = args.lectures.filter((l) => l.user_id === p.id && l.weekday === c.weekday);
+      const soon = args.exams.filter((e) => e.user_id === p.id && new Date(e.exam_at).getTime() - now.getTime() < 7 * DAY && new Date(e.exam_at) > now);
+      const focus = args.focus.filter((f) => f.user_id === p.id).slice(0, 3);
+      if (todays.length || soon.length || focus.length)
+        push({ key: `daily:${p.id}:${c.date}`, user_id: p.id, kind: "daily", subject: subjectLine("daily", p.lang, "") }, dailyEmail(p, todays, soon, focus, now, args.appUrl));
+    }
+    if (p.email_weekly && c.weekday === 5 && c.hour === 19) {
+      const soon = args.exams.filter((e) => e.user_id === p.id && new Date(e.exam_at) > now && new Date(e.exam_at).getTime() - now.getTime() < 14 * DAY);
+      push({ key: `weekly:${p.id}:${c.date}`, user_id: p.id, kind: "weekly", subject: subjectLine("weekly", p.lang, "") }, weeklyEmail(p, args.doneLast7[p.id] ?? 0, soon, now, args.appUrl));
+    }
+  }
+  return out;
+}
+
+/* ───────────── templates (inline-styled, RTL, work in Gmail/Outlook) ───────────── */
+
+const esc = (s: string) => s.replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[ch]!);
+const first = (p: ProfileRow) => esc((p.full_name || "").split(" ")[0] || (p.lang === "ar" ? "يا بطل" : "there"));
+const fmtTime = (d: Date, lang: string) => d.toLocaleTimeString(lang === "ar" ? "ar-EG" : "en-GB", { timeZone: TZ, hour: "numeric", minute: "2-digit" });
+const fmtDate = (d: Date, lang: string) => d.toLocaleDateString(lang === "ar" ? "ar-EG" : "en-GB", { timeZone: TZ, weekday: "long", day: "numeric", month: "long" });
+
+function subjectLine(kind: string, lang: string, subject: string) {
+  const ar: Record<string, string> = {
+    lecture: `⏰ محاضرة ${subject} قربت`,
+    d7: `📅 فاضل أسبوع على امتحان ${subject}`,
+    d3: `🔥 فاضل 3 أيام على امتحان ${subject}`,
+    d1: `🌙 امتحان ${subject} بكرة — خطة الليلة`,
+    h3: `💜 امتحان ${subject} كمان 3 ساعات — بالتوفيق`,
+    daily: "☀️ خطة النهارده من توقّع",
+    weekly: "📊 تقريرك الأسبوعي من توقّع",
+  };
+  const en: Record<string, string> = {
+    lecture: `⏰ ${subject} lecture soon`,
+    d7: `📅 One week to your ${subject} exam`,
+    d3: `🔥 3 days to your ${subject} exam`,
+    d1: `🌙 ${subject} exam tomorrow — tonight's plan`,
+    h3: `💜 ${subject} exam in 3 hours — good luck`,
+    daily: "☀️ Today's plan from Tawaqqa",
+    weekly: "📊 Your weekly Tawaqqa report",
+  };
+  return (lang === "ar" ? ar : en)[kind] ?? "Tawaqqa";
+}
+
+function layout(p: ProfileRow, title: string, body: string, cta: { label: string; url: string }) {
+  const rtl = p.lang === "ar";
+  return `<!doctype html><html lang="${p.lang}" dir="${rtl ? "rtl" : "ltr"}"><body style="margin:0;background:#f1eefc;font-family:Tahoma,Arial,sans-serif;color:#1d1b2e">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f1eefc;padding:24px 12px"><tr><td align="center">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#ffffff;border-radius:20px;overflow:hidden;border:1px solid #e4dff7">
+<tr><td style="background:linear-gradient(135deg,#7b5cf0,#9f8bff);background-color:#7b5cf0;padding:20px 24px;color:#ffffff;text-align:${rtl ? "right" : "left"}">
+<div style="font-size:20px;font-weight:bold">${rtl ? "توقّع" : "Tawaqqa"}</div>
+<div style="font-size:15px;opacity:.9;margin-top:4px">${esc(title)}</div></td></tr>
+<tr><td style="padding:22px 24px;font-size:15px;line-height:1.8;text-align:${rtl ? "right" : "left"}">${body}
+<p style="margin:22px 0 0"><a href="${cta.url}" style="display:inline-block;background:#6a4ce2;color:#ffffff;text-decoration:none;padding:12px 22px;border-radius:12px;font-weight:bold">${esc(cta.label)}</a></p></td></tr>
+<tr><td style="padding:14px 24px;background:#f7f5ff;color:#6b6886;font-size:12px;text-align:${rtl ? "right" : "left"}">${rtl ? "بتوصلك الرسالة دي لأنك مفعّل التذكيرات. تقدر توقفها من حسابي ← التذكيرات." : "You get this because reminders are on. Turn them off in Profile → Reminders."}</td></tr>
+</table></td></tr></table></body></html>`;
+}
+
+const li = (items: string[]) => (items.length ? `<ul style="padding-${"inline-start"}:18px;margin:8px 0">${items.map((i) => `<li style="margin:4px 0">${i}</li>`).join("")}</ul>` : "");
+
+function lectureEmail(p: ProfileRow, l: LectureRow, at: Date, appUrl: string) {
+  const ar = p.lang === "ar";
+  const body = ar
+    ? `<p>أهلًا ${first(p)} 👋</p><p>محاضرة <b>${esc(l.subject)}</b> الساعة <b>${fmtTime(at, "ar")}</b>${l.place ? ` في <b>${esc(l.place)}</b>` : ""}.</p><p>نصيحة: راجع آخر محاضرة 5 دقايق قبل ما تدخل، وركّز على أي جملة الدكتور يقول عليها «مهم» — اكتبها وضيفها في ملاحظات المادة على توقّع.</p>`
+    : `<p>Hi ${first(p)} 👋</p><p><b>${esc(l.subject)}</b> lecture at <b>${fmtTime(at, "en")}</b>${l.place ? ` in <b>${esc(l.place)}</b>` : ""}.</p><p>Tip: skim the last lecture for 5 minutes, and note anything the professor calls "important".</p>`;
+  return layout(p, ar ? "تذكير بمحاضرة" : "Lecture reminder", body, { label: ar ? "افتح جدولي" : "Open my schedule", url: `${appUrl}/` });
+}
+
+function examEmail(p: ProfileRow, e: ExamRow, stage: string, focus: FocusTopic[], appUrl: string) {
+  const ar = p.lang === "ar";
+  const at = new Date(e.exam_at);
+  const topics = focus.slice(0, 5).map((f) => `${esc(f.topic)} <span style="color:#6a4ce2">(${Math.round(f.probability * 100)}%)</span>`);
+  const advice: Record<string, [string, string]> = {
+    d7: ["أسبوع كفاية جدًا لو ماشي بالخطة. ابدأ بالمواضيع الأعلى احتمالًا وحل امتحان تجريبي آخر الأسبوع.", "A week is plenty if you follow the plan. Start with the most likely topics."],
+    d3: ["وقت المراجعة النشطة: بطاقات المراجعة + امتحان تجريبي كامل في وقته.", "Time for active recall: flashcards + one full timed mock exam."],
+    d1: ["الليلة: ورقة الصفحة الواحدة + ملخص ليلة الامتحان، ونام بدري — النوم بيثبّت المذاكرة.", "Tonight: the one-page sheet + night-before summary, then sleep early."],
+    h3: ["خد نفس عميق، افطر كويس، وراجع أهم القوانين بس. إنت مذاكر — بالتوفيق 💜", "Breathe, eat well, glance at key formulas only. You've got this 💜"],
+  };
+  const body = ar
+    ? `<p>أهلًا ${first(p)} 👋</p><p>امتحان <b>${esc(e.subject)}</b> يوم <b>${fmtDate(at, "ar")}</b> الساعة <b>${fmtTime(at, "ar")}</b>${e.place ? ` — ${esc(e.place)}` : ""}.</p><p>${advice[stage][0]}</p>${topics.length ? `<p><b>أعلى مواضيع لسه محتاجة شغل:</b></p>${li(topics)}` : ""}`
+    : `<p>Hi ${first(p)} 👋</p><p><b>${esc(e.subject)}</b> exam on <b>${fmtDate(at, "en")}</b> at <b>${fmtTime(at, "en")}</b>${e.place ? ` — ${esc(e.place)}` : ""}.</p><p>${advice[stage][1]}</p>${topics.length ? `<p><b>Likely topics that still need work:</b></p>${li(topics)}` : ""}`;
+  return layout(p, ar ? "عدّاد الامتحان" : "Exam countdown", body, { label: ar ? "افتح خطة المادة" : "Open my plan", url: `${appUrl}/` });
+}
+
+function dailyEmail(p: ProfileRow, lectures: LectureRow[], exams: ExamRow[], focus: FocusTopic[], now: Date, appUrl: string) {
+  const ar = p.lang === "ar";
+  const L = lectures.map((l) => `${esc(l.subject)} — ${fmtTime(fromCairo(cairo(now).date, l.start_time), p.lang)}${l.place ? ` (${esc(l.place)})` : ""}`);
+  const E = exams.map((e) => `${esc(e.subject)} — ${fmtDate(new Date(e.exam_at), p.lang)}`);
+  const F = focus.map((f) => `${esc(f.subject)}: ${esc(f.topic)} (${Math.round(f.probability * 100)}%)`);
+  const body = ar
+    ? `<p>صباح الخير ${first(p)} ☀️</p>${L.length ? `<p><b>محاضرات النهارده:</b></p>${li(L)}` : ""}${E.length ? `<p><b>امتحانات الأسبوع ده:</b></p>${li(E)}` : ""}${F.length ? `<p><b>ركّز النهارده في:</b></p>${li(F)}` : ""}<p>3 حاجات بس النهارده تكفي. خطوة خطوة 💪</p>`
+    : `<p>Good morning ${first(p)} ☀️</p>${L.length ? `<p><b>Today's lectures:</b></p>${li(L)}` : ""}${E.length ? `<p><b>Exams this week:</b></p>${li(E)}` : ""}${F.length ? `<p><b>Focus today on:</b></p>${li(F)}` : ""}<p>Three things today are enough 💪</p>`;
+  return layout(p, ar ? "خطة النهارده" : "Today's plan", body, { label: ar ? "ابدأ مذاكرة النهارده" : "Start today's study", url: `${appUrl}/` });
+}
+
+function weeklyEmail(p: ProfileRow, done: number, exams: ExamRow[], now: Date, appUrl: string) {
+  const ar = p.lang === "ar";
+  const E = exams.map((e) => `${esc(e.subject)} — ${fmtDate(new Date(e.exam_at), p.lang)}`);
+  void now;
+  const body = ar
+    ? `<p>أهلًا ${first(p)} 👋</p><p>الأسبوع ده خلّصت <b>${done}</b> مهمة مذاكرة. ${done >= 10 ? "أداء ممتاز 🔥" : done > 0 ? "بداية كويسة، كمّل 💪" : "مفيش مشكلة — الأسبوع الجاي بداية جديدة."}</p>${E.length ? `<p><b>امتحانات خلال أسبوعين:</b></p>${li(E)}` : ""}`
+    : `<p>Hi ${first(p)} 👋</p><p>You completed <b>${done}</b> study tasks this week.</p>${E.length ? `<p><b>Exams in the next two weeks:</b></p>${li(E)}` : ""}`;
+  return layout(p, ar ? "تقريرك الأسبوعي" : "Weekly report", body, { label: ar ? "شوف تقدّمك" : "See your progress", url: `${appUrl}/` });
+}
+
+/* ───────────── delivery ───────────── */
+
+export async function sendEmail(to: string, subject: string, html: string): Promise<boolean> {
+  const key = process.env.RESEND_API_KEY;
+  const from = process.env.EMAIL_FROM || "Tawaqqa <noreply@example.com>";
+  if (!key) {
+    console.log(JSON.stringify({ type: "email_dry_run", to: to.replace(/(.).+(@.+)/, "$1***$2"), subject }));
+    return true;
+  }
+  const r = await fetch("https://api.resend.com/emails", {
+    method: "POST",
+    headers: { authorization: `Bearer ${key}`, "content-type": "application/json" },
+    body: JSON.stringify({ from, to: [to], subject, html }),
+  });
+  if (!r.ok) console.error("email failed", r.status, (await r.text()).slice(0, 200));
+  return r.ok;
+}

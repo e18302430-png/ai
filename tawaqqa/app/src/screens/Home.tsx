@@ -1,4 +1,5 @@
 import type { QuotaStatus, SavedAnalysis } from "../lib/types";
+import { countdown, nextLecture, type Exam, type Lecture } from "../lib/schedule";
 import { daysUntil } from "../lib/plan";
 import { nextExam, tip, todayItems } from "../lib/stats";
 import { BooksArt, Mascot } from "../ui/art";
@@ -17,6 +18,9 @@ export function Home(props: {
   onSupport: () => void;
   onUpgrade: () => void;
   onNafas: () => void;
+  lectures: Lecture[];
+  exams: Exam[];
+  onSchedule: () => void;
 }) {
   const { t, lang } = useT();
   const { items, quota } = props;
@@ -80,6 +84,8 @@ export function Home(props: {
             )}
             <BooksArt />
           </section>
+
+          <UpNext lectures={props.lectures} exams={props.exams} onOpen={props.onSchedule} />
 
           <section className="stack">
             <div className="section-head">
@@ -166,5 +172,41 @@ export function Home(props: {
         </div>
       </div>
     </main>
+  );
+}
+
+function UpNext({ lectures, exams, onOpen }: { lectures: Lecture[]; exams: Exam[]; onOpen: () => void }) {
+  const { lang } = useT();
+  const tr = (ar: string, en: string) => (lang === "ar" ? ar : en);
+  const now = new Date();
+  const lec = lectures.map((l) => ({ l, at: nextLecture(l, now) })).sort((a, b) => +a.at - +b.at)[0];
+  const ex = exams.filter((e) => new Date(e.exam_at) > now).sort((a, b) => a.exam_at.localeCompare(b.exam_at))[0];
+  if (!lec && !ex)
+    return (
+      <button className="card nafas-card" onClick={onOpen}>
+        <span aria-hidden>🗓️</span>
+        <span>
+          <b>{tr("ضيف جدول محاضراتك وامتحاناتك", "Add your lectures & exams")}</b>
+          <span className="muted small" style={{ display: "block" }}>{tr("وتوقّع يفكّرك بكل حاجة على الإيميل.", "Tawaqqa will remind you of everything by email.")}</span>
+        </span>
+      </button>
+    );
+  return (
+    <div className="upnext">
+      {lec && (
+        <button className="card" onClick={onOpen}>
+          <span className="lbl">⏰ {tr("المحاضرة الجاية", "Next lecture")}</span>
+          <b>{lec.l.subject}</b>
+          <span className="muted small">{countdown(lec.at, lang)}{lec.l.place ? ` · ${lec.l.place}` : ""}</span>
+        </button>
+      )}
+      {ex && (
+        <button className="card" onClick={onOpen}>
+          <span className="lbl">📅 {tr("أقرب امتحان", "Next exam")}</span>
+          <b>{ex.subject}</b>
+          <span className="muted small">{countdown(new Date(ex.exam_at), lang)}</span>
+        </button>
+      )}
+    </div>
   );
 }

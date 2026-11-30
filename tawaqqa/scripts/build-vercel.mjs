@@ -47,6 +47,8 @@ fs.writeFileSync(
   JSON.stringify(
     {
       version: 3,
+      // Email reminders: Vercel calls this every 15 min with "Authorization: Bearer $CRON_SECRET".
+      crons: [{ path: "/api/cron/reminders", schedule: "*/15 * * * *" }],
       routes: [
         { src: "^/assets/(.*)$", headers: { "cache-control": "public, max-age=31536000, immutable" }, continue: true },
         { src: "^/(.*)$", headers: { "x-content-type-options": "nosniff", "referrer-policy": "strict-origin-when-cross-origin", "x-frame-options": "DENY" }, continue: true },

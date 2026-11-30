@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { FACULTIES, THANAWEYA_TRACKS, type Level } from "../lib/catalog";
+import { FACULTIES, THANAWEYA_TRACKS, UNIVERSITIES, UNI_GROUPS, type Level } from "../lib/catalog";
 import { compressImage, type AnalyzeInput, type FileKind, type PendingFile } from "../lib/api";
 import type { Lang } from "../lib/types";
 import { IconBack, IconCamera, IconUpload } from "../ui/icons";
@@ -12,6 +12,7 @@ export function NewAnalysis(props: { onBack: () => void; onSubmit: (input: Analy
   const [level, setLevel] = useState<Level>("thanaweya");
   const [trackId, setTrackId] = useState(THANAWEYA_TRACKS[0].id);
   const [facultyId, setFacultyId] = useState(FACULTIES[0].id);
+  const [uniId, setUniId] = useState("");
   const [subject, setSubject] = useState("");
   const [teacher, setTeacher] = useState("");
   const [examDate, setExamDate] = useState("");
@@ -24,6 +25,7 @@ export function NewAnalysis(props: { onBack: () => void; onSubmit: (input: Analy
 
   const track = THANAWEYA_TRACKS.find((x) => x.id === trackId)!;
   const faculty = FACULTIES.find((x) => x.id === facultyId)!;
+  const uni = UNIVERSITIES.find((x) => x.id === uniId);
 
   // Release object URLs when the screen closes.
   useEffect(() => () => files.forEach((f) => f.preview && URL.revokeObjectURL(f.preview)), []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -55,7 +57,7 @@ export function NewAnalysis(props: { onBack: () => void; onSubmit: (input: Analy
     if (!ready) return;
     props.onSubmit({
       level,
-      track: level === "thanaweya" ? track[lang] : faculty[lang],
+      track: level === "thanaweya" ? track[lang] : uni ? `${faculty[lang]} — ${uni[lang]}` : faculty[lang],
       subject: subject.trim(),
       teacher: teacher.trim(),
       examDate,
@@ -102,12 +104,23 @@ export function NewAnalysis(props: { onBack: () => void; onSubmit: (input: Analy
               <span>{t.subject}</span>
               <select className="input" value={subject} onChange={(e) => setSubject(e.target.value)}>
                 <option value="">—</option>
-                {track.subjects.map((s) => <option key={s.en} value={s[lang]}>{s[lang]}</option>)}
+                {track.subjects.map((s) => <option key={s.en} value={s[lang]}>{s[lang]}{s.counted === false ? (lang === "ar" ? " (خارج المجموع)" : " (not counted)") : ""}</option>)}
               </select>
             </label>
           </>
         ) : (
           <>
+            <label className="field">
+              <span>{lang === "ar" ? "الجامعة" : "University"}</span>
+              <select className="input" value={uniId} onChange={(e) => setUniId(e.target.value)}>
+                <option value="">{lang === "ar" ? "اختار جامعتك" : "Choose your university"}</option>
+                {UNI_GROUPS.map((g) => (
+                  <optgroup key={g.type} label={g[lang]}>
+                    {UNIVERSITIES.filter((u) => u.type === g.type).map((u) => <option key={u.id} value={u.id}>{u[lang]}</option>)}
+                  </optgroup>
+                ))}
+              </select>
+            </label>
             <label className="field">
               <span>{t.faculty}</span>
               <select className="input" value={facultyId} onChange={(e) => setFacultyId(e.target.value)}>

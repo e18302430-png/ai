@@ -116,6 +116,9 @@ export const Generation = z.object({
     ),
   }),
   last_night_summary: z.array(z.string()).describe("8-12 bullets to revise the night before"),
+  flashcards: z
+    .array(z.object({ topic_id: z.string(), front: z.string(), back: z.string() }))
+    .describe("15-30 active-recall cards weighted toward likely topics: front = a short question/cue, back = the concise answer"),
 });
 export type Generation = z.infer<typeof Generation>;
 
@@ -158,6 +161,7 @@ export interface AnalysisResult {
   topics: RankedTopic[];
   mock_exam: Generation["mock_exam"];
   last_night_summary: string[];
+  flashcards: Generation["flashcards"];
   disclaimer: string;
 }
 

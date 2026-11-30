@@ -2,11 +2,16 @@ import type { ReactNode } from "react";
 import { IconChart, IconFlag, IconGear, IconHome, IconLogo, IconPlan, IconPlus, IconUser } from "./icons";
 import { useT } from "./context";
 
-export type MainTab = "home" | "plan" | "progress" | "tools" | "support" | "settings" | "admin" | "checkout";
+export type MainTab = "home" | "schedule" | "plan" | "progress" | "tools" | "support" | "settings" | "admin" | "checkout";
 
 const IconTools = () => (
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
     <rect x="3" y="3" width="7" height="7" rx="2" /><rect x="14" y="3" width="7" height="7" rx="2" /><rect x="3" y="14" width="7" height="7" rx="2" /><path d="M17.5 14v7M14 17.5h7" />
+  </svg>
+);
+const IconCal = () => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+    <rect x="3" y="5" width="18" height="16" rx="3" /><path d="M3 10h18M8 3v4M16 3v4M8 14h3v3H8z" />
   </svg>
 );
 const IconHelp = () => (
@@ -19,6 +24,7 @@ export function Shell(props: { active: MainTab | null; showBottomNav: boolean; i
   const { t } = useT();
   const all: { id: MainTab; label: string; icon: ReactNode }[] = [
     { id: "home", label: t.nav_home, icon: <IconHome /> },
+    { id: "schedule", label: t.nav_schedule, icon: <IconCal /> },
     { id: "plan", label: t.nav_plan, icon: <IconPlan /> },
     { id: "progress", label: t.nav_progress, icon: <IconChart /> },
     { id: "tools", label: t.nav_tools, icon: <IconTools /> },
@@ -51,7 +57,7 @@ export function Shell(props: { active: MainTab | null; showBottomNav: boolean; i
         <nav className="bottom-nav" aria-label={t.appName}>
           <div className="bar">
             {btn(by("home"))}
-            {btn(by("plan"))}
+            {btn(by("schedule"))}
             <button className="nav-fab" onClick={props.onNew} aria-label={t.new_analysis}>
               <IconPlus />
             </button>

@@ -1,6 +1,6 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { randomUUID } from "node:crypto";
-import { EXTRACT_SYSTEM, GENERATE_SYSTEM, SCAN_SYSTEM, extractUserText, generateUserText } from "./prompts.js";
+import { EXTRACT_SYSTEM, GENERATE_SYSTEM, SCAN_SYSTEM, TUTOR_SYSTEM, extractUserText, generateUserText } from "./prompts.js";
 import { confidenceFor, rankTopics } from "./scoring.js";
 import {
   Extraction,
@@ -221,10 +221,11 @@ export async function analyze(files: UploadedFile[], meta: AnalyzeMeta, signal?:
     topics: ranked,
     mock_exam: generation.mock_exam,
     last_night_summary: generation.last_night_summary,
+    flashcards: generation.flashcards,
     disclaimer:
       meta.lang === "ar"
-        ? "التوقعات احتمالات مبنية على تحليل إحصائي لنمط المدرس، ومش ضمان. ذاكر المنهج كله وابدأ بالأعلى احتمالًا."
-        : "Predictions are probabilities from a statistical analysis of the examiner's pattern, not a guarantee. Study the whole syllabus, starting with the highest-ranked topics.",
+        ? "التوقعات احتمالات من تحليل إحصائي لامتحانات سابقة ومحاضراتك أنت — مفيش أي أسئلة مسرّبة، ومش ضمان. الخطة بتغطي المنهج كله وبتبدأ بالأعلى احتمالًا."
+        : "Predictions are probabilities from a statistical analysis of past exams and your own lectures — no leaked questions, no guarantee. The plan covers the whole syllabus, starting with the most likely topics.",
   };
 }
 
@@ -259,7 +260,8 @@ export function sanitizeGeneration(gen: Generation, topicIds: Set<string>): Gene
     const valid = q.correct_option !== null && Number.isInteger(q.correct_option) && q.correct_option >= 0 && q.correct_option < q.options.length;
     return { ...q, n: i + 1, correct_option: valid ? q.correct_option : null, topic_id: topicIds.has(q.topic_id) ? q.topic_id : "" };
   });
-  return { ...gen, mock_exam: { ...gen.mock_exam, questions } };
+  const flashcards = (gen.flashcards ?? []).filter((c) => c.front.trim() && c.back.trim()).slice(0, 40);
+  return { ...gen, flashcards, mock_exam: { ...gen.mock_exam, questions } };
 }
 
 /** «صوّرها وخلاص»: images/PDF pages → clean structured notes. */
@@ -286,4 +288,49 @@ export async function scanNotes(files: UploadedFile[], lang: "ar" | "en", signal
   });
   log("scan", res.usage);
   return res.data;
+}
+
+const MODEL_TUTOR = process.env.MODEL_TUTOR || "claude-opus-5-5";
+
+/** «اسأل توقّع»: grounded tutor reply. History is the last few turns (client-held). */
+export async function tutorAnswer(
+  context: string,
+  history: { role: "user" | "assistant"; content: string }[],
+  question: string,
+  lang: "ar" | "en",
+): Promise<string> {
+  if (isMockMode()) {
+    return lang === "ar"
+      ? `(عرض تجريبي) سؤال حلو! من ملزمتك: «${question.slice(0, 60)}» مرتبط بقانون أوم V = I × R. يعني لو المقاومة 10 أوم والتيار 2 أمبير، يبقى فرق الجهد 20 فولت. تحب أديك سؤال زي بتاع الامتحان؟`
+      : `(demo) Great question! From your material: "${question.slice(0, 60)}" relates to Ohm's law V = I × R. With 10 Ω and 2 A, V = 20 V. Want an exam-style question?`;
+  }
+  const withFallback = SUPPORTS_FALLBACKS.test(MODEL_TUTOR);
+  // Mid-conversation turns must alternate; the first must be from the user.
+  const turns = history.filter((h, i) => !(i === 0 && h.role === "assistant")).slice(-10);
+  try {
+    const message = await getClient().beta.messages.create({
+      model: MODEL_TUTOR,
+      max_tokens: 4000,
+      ...(withFallback ? { betas: [FALLBACK_BETA], fallbacks: "default" as const } : {}),
+      system: [
+        { type: "text", text: TUTOR_SYSTEM, cache_control: { type: "ephemeral" } },
+        { type: "text", text: `<course_material>\n${context}\n</course_material>\nReply language: ${lang === "ar" ? "Egyptian Arabic" : "English"}.`, cache_control: { type: "ephemeral" } },
+      ],
+      output_config: { effort: "low" },
+      messages: [...turns.map((t) => ({ role: t.role, content: t.content })), { role: "user" as const, content: question }],
+    });
+    if (message.stop_reason === "refusal") throw new AnalysisError("refused", "refused");
+    const text = message.content
+      .filter((b): b is Anthropic.Beta.BetaTextBlock => b.type === "text")
+      .map((b) => b.text)
+      .join("")
+      .trim();
+    log("tutor", message.usage);
+    return text || (lang === "ar" ? "مقدرتش أجاوب دلوقتي، جرّب تسأل بطريقة تانية." : "I couldn't answer that — try rephrasing.");
+  } catch (err) {
+    if (err instanceof AnalysisError) throw err;
+    if (err instanceof Anthropic.RateLimitError) throw new AnalysisError("rate_limited", "busy");
+    if (err instanceof Anthropic.APIError) throw new AnalysisError("upstream", `AI error ${err.status}`);
+    throw err;
+  }
 }

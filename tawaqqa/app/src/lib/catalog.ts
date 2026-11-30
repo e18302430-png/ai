@@ -1,51 +1,54 @@
-// Subjects per Thanaweya Amma track (2026/27 revised system) and university faculties.
-// Source: docs/experts/04-exam-pedagogy.md — editable here when the ministry changes things.
+// Egyptian education catalog: every Thanaweya grade under the current system (revised
+// Thanaweya + the new Egyptian Baccalaureate) and all Egyptian universities & faculties.
+// Data: lib/catalog-data.json — researched in docs/experts/10-egypt-catalog.md (verify yearly).
+import data from "./catalog-data.json";
 
 export type Level = "thanaweya" | "university";
 
+export interface Subject {
+  ar: string;
+  en: string;
+  counted?: boolean;
+}
 export interface Track {
+  id: string; // "<grade>:<track>"
+  ar: string;
+  en: string;
+  subjects: Subject[];
+}
+
+type Grade = { id: string; ar: string; en: string; tracks: { id: string; ar: string; en: string; subjects: Subject[] }[] };
+const grades = data.thanaweya.grades as Grade[];
+
+export const THANAWEYA_NOTE = data.thanaweya.system_note_ar as string;
+
+/** Flattened grade × track list; the 3rd secondary (exam year) first. */
+export const THANAWEYA_TRACKS: Track[] = [...grades]
+  .sort((a, b) => (a.id === "g3" ? -1 : b.id === "g3" ? 1 : 0))
+  .flatMap((g) =>
+    g.tracks.map((t) => ({
+      id: `${g.id}:${t.id}`,
+      ar: g.tracks.length > 1 || g.id === "bac" ? `${g.ar} — ${t.ar}` : g.ar,
+      en: g.tracks.length > 1 || g.id === "bac" ? `${g.en} — ${t.en}` : g.en,
+      subjects: t.subjects,
+    })),
+  );
+
+export type UniType = "public" | "azhar" | "national" | "private" | "international" | "technological";
+export interface University {
   id: string;
   ar: string;
   en: string;
-  subjects: { ar: string; en: string }[];
+  type: UniType;
 }
-
-const S = (ar: string, en: string) => ({ ar, en });
-const COMMON = [S("اللغة العربية", "Arabic"), S("اللغة الأجنبية الأولى (إنجليزي)", "First foreign language (English)")];
-const EXTRA = [S("اللغة الأجنبية الثانية", "Second foreign language"), S("التربية الدينية", "Religious education"), S("التربية الوطنية", "Civic education")];
-
-export const THANAWEYA_TRACKS: Track[] = [
-  { id: "sci", ar: "علمي علوم", en: "Science", subjects: [...COMMON, S("الفيزياء", "Physics"), S("الكيمياء", "Chemistry"), S("الأحياء", "Biology"), ...EXTRA] },
-  { id: "math", ar: "علمي رياضة", en: "Mathematics", subjects: [...COMMON, S("الرياضيات (تفاضل وتكامل)", "Calculus"), S("الرياضيات (جبر وهندسة فراغية)", "Algebra & solid geometry"), S("الرياضيات (ديناميكا واستاتيكا)", "Mechanics"), S("الفيزياء", "Physics"), S("الكيمياء", "Chemistry"), ...EXTRA] },
-  { id: "lit", ar: "أدبي", en: "Literary", subjects: [...COMMON, S("التاريخ", "History"), S("الجغرافيا", "Geography"), S("الإحصاء", "Statistics"), ...EXTRA] },
-  {
-    id: "bac",
-    ar: "البكالوريا المصرية",
-    en: "Egyptian Baccalaureate",
-    subjects: [...COMMON, S("التاريخ", "History"), S("الأحياء", "Biology"), S("الكيمياء متقدم", "Advanced chemistry"), S("الرياضيات", "Mathematics"), S("الفيزياء متقدم", "Advanced physics"), S("الاقتصاد متقدم", "Advanced economics"), S("الجغرافيا متقدم", "Advanced geography"), S("الإحصاء", "Statistics")],
-  },
+export const UNIVERSITIES = data.universities as University[];
+export const UNI_GROUPS: { type: UniType; ar: string; en: string }[] = [
+  { type: "public", ar: "جامعات حكومية", en: "Public universities" },
+  { type: "azhar", ar: "جامعة الأزهر", en: "Al-Azhar" },
+  { type: "national", ar: "جامعات أهلية", en: "National (Ahliya) universities" },
+  { type: "private", ar: "جامعات خاصة", en: "Private universities" },
+  { type: "international", ar: "جامعات دولية وفروع أجنبية", en: "International universities" },
+  { type: "technological", ar: "جامعات تكنولوجية", en: "Technological universities" },
 ];
 
-export const FACULTIES: { id: string; ar: string; en: string }[] = [
-  { id: "med", ar: "طب بشري", en: "Medicine" },
-  { id: "dent", ar: "طب أسنان", en: "Dentistry" },
-  { id: "pharm", ar: "صيدلة", en: "Pharmacy" },
-  { id: "nurs", ar: "تمريض", en: "Nursing" },
-  { id: "vet", ar: "طب بيطري", en: "Veterinary medicine" },
-  { id: "pt", ar: "علاج طبيعي", en: "Physical therapy" },
-  { id: "eng", ar: "هندسة", en: "Engineering" },
-  { id: "cs", ar: "حاسبات ومعلومات / ذكاء اصطناعي", en: "Computer science / AI" },
-  { id: "sci", ar: "علوم", en: "Science" },
-  { id: "agri", ar: "زراعة", en: "Agriculture" },
-  { id: "com", ar: "تجارة", en: "Commerce / Business" },
-  { id: "econ", ar: "اقتصاد وعلوم سياسية", en: "Economics & political science" },
-  { id: "law", ar: "حقوق", en: "Law" },
-  { id: "arts", ar: "آداب", en: "Arts" },
-  { id: "lang", ar: "ألسن / لغات وترجمة", en: "Languages & translation" },
-  { id: "edu", ar: "تربية", en: "Education" },
-  { id: "mass", ar: "إعلام", en: "Mass communication" },
-  { id: "fa", ar: "فنون جميلة / تطبيقية", en: "Fine / applied arts" },
-  { id: "tour", ar: "سياحة وفنادق", en: "Tourism & hotels" },
-  { id: "azhar", ar: "كليات الأزهر", en: "Al-Azhar faculties" },
-  { id: "other", ar: "كلية أخرى", en: "Other faculty" },
-];
+export const FACULTIES = data.faculties as { id: string; ar: string; en: string }[];

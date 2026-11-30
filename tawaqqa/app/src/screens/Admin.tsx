@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { admin, type Feedback, type Payment, type ProfileLite, type Ticket } from "../lib/cloudData";
-import { planByCode, waLink } from "../lib/config";
+import { PLAN, termEnd, waLink } from "../lib/config";
 import { useT } from "../ui/context";
 
 /**
@@ -93,7 +93,6 @@ function Payments() {
 function PaymentCard({ p, who, onDone }: { p: Payment; who?: ProfileLite; onDone: () => void }) {
   const { lang } = useT();
   const tr = (ar: string, en: string) => (lang === "ar" ? ar : en);
-  const plan = planByCode(p.plan_code);
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -119,7 +118,7 @@ function PaymentCard({ p, who, onDone }: { p: Payment; who?: ProfileLite; onDone
       </div>
       <div className="muted small">{who?.email}</div>
       <div className="row wrap" style={{ gap: 6 }}>
-        <span className="pill brand">{plan?.[lang] ?? p.plan_code} · {p.amount_egp} {tr("ج", "EGP")}</span>
+        <span className="pill brand">{PLAN[lang]} · {p.amount_egp} {tr("ج", "EGP")}</span>
         <span className="pill">{p.method === "vodafone_cash" ? "Vodafone Cash" : p.method === "instapay" ? "InstaPay" : p.method}</span>
       </div>
       <div className="small" dir="ltr" style={{ textAlign: "start" }}>{tr("من: ", "From: ")}{p.sender_phone} {p.reference ? `· #${p.reference}` : ""}</div>
@@ -136,8 +135,8 @@ function PaymentCard({ p, who, onDone }: { p: Payment; who?: ProfileLite; onDone
         <>
           <input className="input" placeholder={tr("ملاحظة للطالب (اختياري للقبول، مطلوبة للرفض)", "Note to student (required to reject)")} value={note} onChange={(e) => setNote(e.target.value)} />
           <div className="row" style={{ gap: 8 }}>
-            <button className="btn primary" style={{ flex: 1 }} disabled={busy} onClick={() => act(() => admin.approve(p.id, plan?.days ?? 30, note))}>
-              {tr(`فعّل (${plan?.days ?? 30} يوم)`, `Approve (${plan?.days ?? 30} days)`)}
+            <button className="btn primary" style={{ flex: 1 }} disabled={busy} onClick={() => act(() => admin.approveTerm(p.id, note))}>
+              {tr(`فعّل لحد ${termEnd().toLocaleDateString("ar-EG", { day: "numeric", month: "short" })}`, `Approve until ${termEnd().toLocaleDateString("en-GB", { day: "numeric", month: "short" })}`)}
             </button>
             <button className="btn danger" style={{ flex: 1 }} disabled={busy || note.trim().length < 3} onClick={() => act(() => admin.reject(p.id, note))}>{tr("ارفض", "Reject")}</button>
           </div>

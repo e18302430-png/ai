@@ -52,7 +52,7 @@ async function uid() {
 }
 
 /* ---------- payments ---------- */
-export async function submitPayment(p: { plan_code: string; amount_egp: number; method: PayMethod; sender_phone: string; reference: string; receipt?: File | null }) {
+export async function submitPayment(p: { plan_code: "all" | string; amount_egp: number; method: PayMethod; sender_phone: string; reference: string; receipt?: File | null }) {
   const id = await uid();
   let receipt_path: string | null = null;
   if (p.receipt) {
@@ -120,6 +120,11 @@ export const admin = {
   },
   async approve(id: string, days: number, note: string) {
     const { error } = await supabase!.rpc("approve_payment", { p_id: id, p_days: days, p_note: note || null });
+    if (error) throw error;
+  },
+  /** 250 EGP "whole term" plan → active until the end of the current term. */
+  async approveTerm(id: string, note: string) {
+    const { error } = await supabase!.rpc("approve_term_payment", { p_id: id, p_note: note || null });
     if (error) throw error;
   },
   async reject(id: string, note: string) {

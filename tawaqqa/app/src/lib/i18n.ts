@@ -13,6 +13,7 @@ const ar = {
   save_continue: "احفظ وكمّل",
   sign_out: "تسجيل الخروج",
   nav_support: "الدعم",
+  nav_schedule: "جدولي",
   nav_tools: "الأدوات",
   nav_admin: "الإدارة",
   nav_home: "الرئيسية",
@@ -184,6 +185,7 @@ const en: Dict = {
   save_continue: "Save & continue",
   sign_out: "Sign out",
   nav_support: "Support",
+  nav_schedule: "Schedule",
   nav_tools: "Tools",
   nav_admin: "Admin",
   nav_home: "Home",
@@ -344,8 +346,8 @@ export const dict: Record<Lang, Dict> = { ar, en };
 export type T = Dict;
 
 export const tierLabel: Record<Lang, Record<Tier, string>> = {
-  ar: { very_likely: "مرجّح جدًا", likely: "مرجّح", possible: "محتمل", unlikely: "ضعيف" },
-  en: { very_likely: "Very likely", likely: "Likely", possible: "Possible", unlikely: "Unlikely" },
+  ar: { very_likely: "مرجّح جدًا", likely: "مرجّح", possible: "محتمل", unlikely: "راجعه بسرعة" },
+  en: { very_likely: "Very likely", likely: "Likely", possible: "Possible", unlikely: "Quick review" },
 };
 
 export const qTypeLabel: Record<Lang, Record<string, string>> = {

@@ -42,14 +42,24 @@ export interface AnalysisResult {
   topics: RankedTopic[];
   mock_exam: { title: string; duration_minutes: number; instructions: string; questions: MockQuestion[] };
   last_night_summary: string[];
+  flashcards?: { topic_id: string; front: string; back: string }[];
   disclaimer: string;
 }
 
+export interface Usage {
+  used: number;
+  limit: number;
+  remaining: number;
+}
 export interface QuotaStatus {
   paid: boolean;
+  paid_until?: string | null;
   used: number;
   limit: number;
   remaining: number | null;
+  analysis?: Usage;
+  tutor?: Usage;
+  scan?: Usage;
 }
 
 /** What we keep on the device per analysis (results + the student's own progress). */
@@ -59,4 +69,6 @@ export interface SavedAnalysis {
   /** plan task id → completion date (YYYY-MM-DD). Legacy `true` values count as done with no date. */
   done: Record<string, string | boolean>;
   examDate: string; // editable after analysis
+  /** Flashcard spaced-repetition state: card index → Leitner box (1–5) and next due date. */
+  srs?: Record<string, { box: number; due: string }>;
 }

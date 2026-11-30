@@ -1,23 +1,21 @@
 import fs from "node:fs";
 import path from "node:path";
+import { FREE, PAID, paidPeriod, type Kind } from "./limits.js";
 
 /**
- * Free-tier quota per device per calendar month, persisted to a small JSON file.
- * Paid users (verified Google Play purchase) bypass it — see billing.ts.
- * Single-instance only: for multiple instances swap this for Redis/Postgres.
+ * Local-mode quota (no Supabase): per device, same rules as cloud — a lifetime free
+ * trial per feature, per-term fair use for paid devices (tutor per day). Single instance only.
  */
 const FILE = process.env.QUOTA_FILE || path.resolve("data/quota.json");
-const parsed = Number(process.env.FREE_ANALYSES_PER_MONTH);
-export const FREE_PER_MONTH = Number.isFinite(parsed) && parsed >= 0 ? parsed : 2;
 
-type Store = Record<string, { month: string; used: number; paidUntil?: string }>;
+type Rec = { paidUntil?: string; counters: Record<string, number> }; // key: `${kind}:${period}`
+type Store = Record<string, Rec>;
 let store: Store = {};
 if (fs.existsSync(FILE)) {
   // Fail loudly on a corrupt file instead of silently wiping everyone's quota & subscriptions.
-  store = JSON.parse(fs.readFileSync(FILE, "utf8"));
+  const raw = JSON.parse(fs.readFileSync(FILE, "utf8")) as Record<string, Partial<Rec>>;
+  for (const [k, v] of Object.entries(raw)) store[k] = { paidUntil: v.paidUntil, counters: v.counters ?? {} };
 }
-
-const month = () => new Date().toISOString().slice(0, 7);
 
 function save() {
   fs.mkdirSync(path.dirname(FILE), { recursive: true });
@@ -26,37 +24,45 @@ function save() {
   fs.renameSync(tmp, FILE); // atomic replace
 }
 
-export function status(deviceId: string) {
-  const rec = store[deviceId];
-  const paid = !!rec?.paidUntil && rec.paidUntil > new Date().toISOString();
-  const used = rec && rec.month === month() ? rec.used : 0;
-  return { paid, used, limit: FREE_PER_MONTH, remaining: paid ? null : Math.max(0, FREE_PER_MONTH - used) };
+const rec = (id: string) => (store[id] ??= { counters: {} });
+const isPaid = (id: string) => !!store[id]?.paidUntil && store[id]!.paidUntil! > new Date().toISOString();
+const key = (id: string, kind: Kind) => `${kind}:${isPaid(id) ? paidPeriod(kind) : "trial"}`;
+const limit = (id: string, kind: Kind) => (isPaid(id) ? PAID : FREE)[kind];
+
+export function status(id: string) {
+  const of = (k: Kind) => {
+    const used = store[id]?.counters[key(id, k)] ?? 0;
+    return { used, limit: limit(id, k), remaining: Math.max(0, limit(id, k) - used) };
+  };
+  const analysis = of("analysis");
+  return { paid: isPaid(id), paid_until: store[id]?.paidUntil ?? null, used: analysis.used, limit: analysis.limit, remaining: analysis.remaining, analysis, tutor: of("tutor"), scan: of("scan") };
 }
 
-export function canAnalyze(deviceId: string) {
-  const s = status(deviceId);
-  return s.paid || s.used < FREE_PER_MONTH;
+export function canUse(id: string, kind: Kind = "analysis") {
+  return (store[id]?.counters[key(id, kind)] ?? 0) < limit(id, kind);
 }
+/** Back-compat alias. */
+export const canAnalyze = (id: string) => canUse(id, "analysis");
 
-export function consume(deviceId: string) {
-  const m = month();
-  const rec = store[deviceId];
-  if (!rec || rec.month !== m) store[deviceId] = { month: m, used: 1, paidUntil: rec?.paidUntil };
-  else rec.used++;
+export function consume(id: string, kind: Kind = "analysis") {
+  if (!canUse(id, kind)) return false;
+  const r = rec(id);
+  const k = key(id, kind);
+  r.counters[k] = (r.counters[k] ?? 0) + 1;
   save();
+  return true;
 }
 
-export function refund(deviceId: string) {
-  const rec = store[deviceId];
-  if (rec && rec.month === month() && rec.used > 0) {
-    rec.used--;
+export function refund(id: string, kind: Kind = "analysis") {
+  const r = store[id];
+  const k = key(id, kind);
+  if (r && (r.counters[k] ?? 0) > 0) {
+    r.counters[k]--;
     save();
   }
 }
 
-export function grantPaid(deviceId: string, untilIso: string) {
-  const rec = store[deviceId] ?? { month: month(), used: 0 };
-  rec.paidUntil = untilIso;
-  store[deviceId] = rec;
+export function grantPaid(id: string, untilIso: string) {
+  rec(id).paidUntil = untilIso;
   save();
 }

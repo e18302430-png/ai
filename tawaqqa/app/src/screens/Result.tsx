@@ -3,6 +3,8 @@ import { Share } from "@capacitor/share";
 import type { MockQuestion, RankedTopic, SavedAnalysis } from "../lib/types";
 import { buildPlan, daysUntil, toISODate, type PlanTask } from "../lib/plan";
 import { createChallenge, report } from "../lib/api";
+import { TutorTab } from "./TutorTab";
+import { CardsTab } from "./CardsTab";
 import { waShare } from "../lib/config";
 import { submitFeedback } from "../lib/cloudData";
 import { cloud } from "../lib/supabase";
@@ -10,11 +12,14 @@ import { qTypeLabel, tierLabel } from "../lib/i18n";
 import { IconBack, IconExam, IconFlag, IconMap, IconMoon, IconPlan, IconShare } from "../ui/icons";
 import { fmtDate, tierColor, useT } from "../ui/context";
 
-export type Tab = "map" | "exam" | "plan" | "summary";
+export type Tab = "map" | "exam" | "plan" | "tutor" | "cards" | "summary";
 
 export function Result(props: {
   item: SavedAnalysis;
   initialTab?: Tab;
+  /** Free trial: only the top 3 topics are visible on the map. */
+  paid?: boolean;
+  onUpgrade?: () => void;
   demo: boolean;
   onBack: () => void;
   onChange: (a: SavedAnalysis) => void;
@@ -37,6 +42,8 @@ export function Result(props: {
     { id: "map", label: t.tab_map, icon: <IconMap /> },
     { id: "exam", label: t.tab_exam, icon: <IconExam /> },
     { id: "plan", label: t.tab_plan, icon: <IconPlan /> },
+    { id: "tutor", label: lang === "ar" ? "اسأل توقّع" : "Tutor", icon: <IconPlan /> },
+    { id: "cards", label: lang === "ar" ? "بطاقات" : "Cards", icon: <IconPlan /> },
     { id: "summary", label: t.tab_summary, icon: <IconMoon /> },
   ];
 
@@ -74,9 +81,11 @@ export function Result(props: {
         </div>
       </div>
 
-      {tab === "map" && <MapTab item={item} onChange={props.onChange} />}
+      {tab === "map" && <MapTab item={item} onChange={props.onChange} paid={props.paid ?? true} onUpgrade={props.onUpgrade} />}
       {tab === "exam" && <ExamTab item={item} />}
       {tab === "plan" && <PlanTab item={item} onChange={props.onChange} />}
+      {tab === "tutor" && <TutorTab item={item} onUpgrade={props.onUpgrade} />}
+      {tab === "cards" && <CardsTab item={item} onChange={props.onChange} />}
       {tab === "summary" && <SummaryTab item={item} />}
 
       {tab === "map" && (
@@ -91,7 +100,7 @@ export function Result(props: {
 
 /* ---------------- Prediction map ---------------- */
 
-function MapTab({ item, onChange }: { item: SavedAnalysis; onChange: (a: SavedAnalysis) => void }) {
+function MapTab({ item, onChange, paid, onUpgrade }: { item: SavedAnalysis; onChange: (a: SavedAnalysis) => void; paid: boolean; onUpgrade?: () => void }) {
   const { t, lang } = useT();
   const r = item.result;
   const [open, setOpen] = useState<string | null>(r.topics[0]?.id ?? null);
@@ -117,17 +126,31 @@ function MapTab({ item, onChange }: { item: SavedAnalysis; onChange: (a: SavedAn
         ))}
       </div>
       <div className="topics-grid">
-      {r.topics.map((tp) => (
+      {r.topics.map((tp, i) => {
+        const locked = !paid && i >= 3;
+        return (
+        <div key={tp.id} style={{ display: "contents" }}>
+        {!paid && i === 3 && (
+          <div className="lock-cta" style={{ gridColumn: "1 / -1" }}>
+            <b>{lang === "ar" ? `🔒 فاضل ${r.topics.length - 3} ${r.topics.length - 3 <= 10 ? "مواضيع" : "موضوع"} مرتبين بالاحتمال` : `🔒 ${r.topics.length - 3} more topics ranked by likelihood`}</b>
+            <span className="small muted">{lang === "ar" ? "إنت شايف أعلى 3 مواضيع في التجربة المجانية. اشترك عشان تشوف الخريطة كاملة وتستخدم كل الأدوات." : "The free trial shows the top 3. Subscribe to unlock the full map and every tool."}</span>
+            {onUpgrade && <button className="btn primary" onClick={onUpgrade}>{lang === "ar" ? "افتح الخريطة كاملة — 250 ج للترم" : "Unlock — EGP 250 per term"}</button>}
+          </div>
+        )}
+        <div className={locked ? "locked" : undefined} aria-hidden={locked || undefined}>
         <TopicCard
           key={tp.id}
           tp={tp}
-          open={open === tp.id}
-          onToggle={() => setOpen(open === tp.id ? null : tp.id)}
+          open={!locked && open === tp.id}
+          onToggle={() => !locked && setOpen(open === tp.id ? null : tp.id)}
           mastery={item.mastery[tp.id] ?? 0}
           onMastery={(m) => onChange({ ...item, mastery: { ...item.mastery, [tp.id]: m } })}
           analysisId={r.id}
         />
-      ))}
+        </div>
+        </div>
+        );
+      })}
       </div>
       <FeedbackCard item={item} />
       <p className="muted small">{r.disclaimer}</p>

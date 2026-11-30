@@ -1,0 +1,46 @@
+import { describe, expect, it } from "vitest";
+import { cairo, computeDue, fromCairo, nextOccurrence, type ProfileRow } from "./reminders.js";
+
+const p: ProfileRow = { id: "u1", email: "s@x.com", full_name: "منى أحمد", lang: "ar", email_lectures: true, email_exams: true, email_daily: true, email_weekly: true };
+const base = { profiles: [p], lectures: [], exams: [], focus: [], doneLast7: {}, sent: new Set<string>(), appUrl: "https://app.test" };
+
+describe("reminders", () => {
+  it("converts Cairo wall clock to UTC", () => {
+    const d = fromCairo("2026-12-01", "09:00"); // winter, UTC+2
+    expect(d.toISOString()).toBe("2026-12-01T07:00:00.000Z");
+    expect(cairo(d)).toMatchObject({ date: "2026-12-01", hour: 9, minute: 0 });
+  });
+
+  it("finds the next weekly lecture", () => {
+    const now = fromCairo("2026-12-01", "10:00"); // Tuesday
+    const next = nextOccurrence({ weekday: 3, start_time: "11:00" }, now); // Wednesday
+    expect(cairo(next)).toMatchObject({ date: "2026-12-02", hour: 11 });
+  });
+
+  it("sends a lecture reminder inside the window, once", () => {
+    const lectures = [{ id: "l1", user_id: "u1", subject: "Anatomy", weekday: 2, start_time: "12:00", place: "مدرج 3", remind_min: 60 }];
+    const now = fromCairo("2026-12-01", "11:10"); // Tuesday 11:10, lecture at 12:00
+    const due = computeDue({ ...base, now, lectures });
+    expect(due.map((d) => d.key)).toEqual(["lecture:l1:2026-12-01"]);
+    expect(due[0].html).toContain("Anatomy");
+    expect(due[0].subject).toContain("Anatomy");
+    expect(computeDue({ ...base, now, lectures, sent: new Set(["lecture:l1:2026-12-01"]) })).toHaveLength(0);
+    expect(computeDue({ ...base, now: fromCairo("2026-12-01", "10:30"), lectures })).toHaveLength(0); // too early
+  });
+
+  it("exam countdown stages and daily plan", () => {
+    const exams = [{ id: "e1", user_id: "u1", subject: "Physics", exam_at: fromCairo("2026-12-04", "09:00").toISOString(), place: null }];
+    const d1 = computeDue({ ...base, now: fromCairo("2026-12-03", "09:10"), exams });
+    expect(d1.map((d) => d.key)).toContain("exam:e1:d1");
+    const morning = computeDue({ ...base, now: fromCairo("2026-12-02", "07:05"), exams, focus: [{ user_id: "u1", subject: "Physics", topic: "Induction", probability: 0.9 }] });
+    expect(morning.map((d) => d.key)).toContain("daily:u1:2026-12-02");
+    expect(morning.find((d) => d.kind === "daily")!.html).toContain("Induction");
+  });
+
+  it("respects email preferences and escapes HTML", () => {
+    const lectures = [{ id: "l2", user_id: "u1", subject: "<script>x</script>", weekday: 2, start_time: "12:00", place: null, remind_min: 30 }];
+    const now = fromCairo("2026-12-01", "11:40");
+    expect(computeDue({ ...base, now, lectures })[0].html).not.toContain("<script>");
+    expect(computeDue({ ...base, now, lectures, profiles: [{ ...p, email_lectures: false }] })).toHaveLength(0);
+  });
+});

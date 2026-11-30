@@ -55,7 +55,7 @@ export async function loadProfile(): Promise<Profile | null> {
   return (data as Profile) ?? null;
 }
 
-export async function updateProfile(patch: Partial<Pick<Profile, "full_name" | "whatsapp" | "whatsapp_consent" | "level" | "track" | "lang">>) {
+export async function updateProfile(patch: Partial<Pick<Profile, "full_name" | "whatsapp" | "whatsapp_consent" | "level" | "track" | "lang">> & { is_minor?: boolean; guardian_consent?: boolean }) {
   if (!supabase) return { error: null };
   const s = await getSession();
   if (!s) return { error: new Error("no session") };
