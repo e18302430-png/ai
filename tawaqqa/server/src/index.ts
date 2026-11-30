@@ -168,8 +168,8 @@ async function runAndRespond(
     await hooks.save?.(result);
     res.json({ result, quota: await hooks.quota() });
   } catch (err) {
-    const cheap = err instanceof AnalysisError && (err.code === "rate_limited" || err.code === "unreadable" || err.code === "aborted");
-    if (charged && (cheap || !(err instanceof AnalysisError))) {
+    // The student got nothing back → never keep the charge (a free user would lose their only analysis).
+    if (charged) {
       await hooks.refund();
       charged = false;
     }

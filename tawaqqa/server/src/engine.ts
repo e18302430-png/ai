@@ -110,7 +110,7 @@ async function callStructured<T>(args: {
 }): Promise<{ data: T; usage: Anthropic.Beta.BetaUsage }> {
   if (geminiConfigured()) {
     try {
-      const r = await geminiStructured({ task: args.task ?? (args.model === MODEL_EXTRACT ? "smart" : "fast"), system: args.system, parts: blocksToParts(args.content, args.rawFiles), schema: args.schema, jsonSchema: args.jsonSchema, effort: args.effort, maxTokens: args.maxTokens, signal: args.signal });
+      const r = await geminiStructured({ task: args.task ?? "smart", system: args.system, parts: blocksToParts(args.content, args.rawFiles), schema: args.schema, jsonSchema: args.jsonSchema, effort: args.effort, maxTokens: args.maxTokens, signal: args.signal });
       return { data: r.data, usage: { input_tokens: r.usage.input, output_tokens: r.usage.output + r.usage.thinking, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 } as Anthropic.Beta.BetaUsage };
     } catch (e) {
       if (e instanceof GeminiError) throw new AnalysisError(e.code, e.message);
@@ -219,6 +219,7 @@ export async function analyze(files: UploadedFile[], meta: AnalyzeMeta, signal?:
     };
     const res = await callStructured({
       model: MODEL_GENERATE,
+      task: "fast",
       system: GENERATE_SYSTEM,
       content: [
         {
@@ -416,6 +417,7 @@ export async function generateQBank(args: { context: string; level: string; trac
   if (isMockMode()) return mockQBank(baseLang(args.lang), style.family, args.count);
   const res = await callStructured({
     model: MODEL_GENERATE,
+    task: "fast",
     system: QBANK_SYSTEM,
     content: [
       {
@@ -494,23 +496,29 @@ export async function verifyMcqKeys(items: { stem: string; options: string[]; co
   const keep = new Set(items.map((_, i) => i));
   const mcq = items.map((q, i) => ({ q, i })).filter(({ q }) => q.correct !== null && q.options.length >= 2);
   if (isMockMode() || mcq.length === 0) return keep;
-  try {
-    const listing = mcq.map(({ q, i }) => `#${i}\n${q.stem}\n${q.options.map((o, k) => `  ${k}) ${o}`).join("\n")}`).join("\n\n");
-    const res = await callStructured({
-      model: MODEL_GENERATE,
-      task: "chat",
-      system: BLIND_SYSTEM,
-      content: [{ type: "text", text: `${context ? `<course_material>\n${context.slice(0, 15000)}\n</course_material>\n\n` : ""}Answer each question; use its # number as n.\n\n${listing}` }],
-      schema: BlindAnswers,
-      jsonSchema: toOutputSchema(BlindAnswers),
-      effort: "low",
-      maxTokens: 12000,
-    });
-    log("verify", res.usage);
-    const got = new Map(res.data.answers.map((a) => [a.n, a.choice]));
-    for (const { q, i } of mcq) if (got.has(i) && got.get(i) !== q.correct) keep.delete(i);
-  } catch (e) {
-    console.error("verifyMcqKeys failed", (e as Error).message);
+  const listing = mcq.map(({ q, i }) => `#${i}\n${q.stem}\n${q.options.map((o, k) => `  ${k}) ${o}`).join("\n")}`).join("\n\n");
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const res = await callStructured({
+        model: MODEL_GENERATE,
+        task: "chat",
+        system: BLIND_SYSTEM,
+        content: [{ type: "text", text: `${context ? `<course_material>\n${context.slice(0, 15000)}\n</course_material>\n\n` : ""}Answer each question; use its # number as n.\n\n${listing}` }],
+        schema: BlindAnswers,
+        jsonSchema: toOutputSchema(BlindAnswers),
+        effort: "low",
+        maxTokens: 12000,
+      });
+      log("verify", res.usage);
+      const got = new Map(res.data.answers.map((a) => [a.n, a.choice]));
+      // Fail closed: a key the checker disagreed with OR skipped is not trusted.
+      for (const { q, i } of mcq) if (!got.has(i) || got.get(i) !== q.correct) keep.delete(i);
+      return keep;
+    } catch (e) {
+      console.error("verifyMcqKeys failed", attempt, (e as Error).message);
+    }
   }
+  // Checker unavailable twice (e.g. free-tier 429): trust no MCQ key — callers turn them into written questions.
+  for (const { i } of mcq) keep.delete(i);
   return keep;
 }

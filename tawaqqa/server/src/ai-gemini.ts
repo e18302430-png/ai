@@ -147,13 +147,29 @@ const usageOf = (r: GenerateContentResponse): GUsage => ({ input: r.usageMetadat
 
 const notFound = (e: unknown) => e instanceof ApiError && (e.status === 404 || (e.status === 400 && /model/i.test(e.message) && /not (found|supported)/i.test(e.message)));
 
-async function generate(model: string, contents: Content[], config: GenerateContentConfig) {
+const transient = (e: unknown) => e instanceof ApiError && (e.status === 429 || e.status === 500 || e.status === 503 || e.status === 504);
+const sleep = (ms: number, signal?: AbortSignal) => new Promise<void>((r) => { const t = setTimeout(r, ms); signal?.addEventListener("abort", () => { clearTimeout(t); r(); }, { once: true }); });
+
+async function once(model: string, contents: Content[], config: GenerateContentConfig) {
   try {
     return await ai().models.generateContent({ model, contents, config });
   } catch (e) {
     if (!notFound(e) || model === FALLBACK()) throw e;
     console.error(`Gemini model ${model} unavailable; using ${FALLBACK()}`);
     return ai().models.generateContent({ model: FALLBACK(), contents, config });
+  }
+}
+/** Busy/overloaded (429/5xx) → back off and retry twice (free tier hits per-minute caps often). */
+async function generate(model: string, contents: Content[], config: GenerateContentConfig) {
+  const waits = [3000, 9000];
+  for (let i = 0; ; i++) {
+    try {
+      return await once(model, contents, config);
+    } catch (e) {
+      if (!transient(e) || i >= waits.length || config.abortSignal?.aborted) throw e;
+      console.error(`Gemini ${(e as ApiError).status}; retry in ${waits[i]}ms`);
+      await sleep(waits[i] + Math.random() * 1000, config.abortSignal);
+    }
   }
 }
 
