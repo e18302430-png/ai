@@ -9,6 +9,7 @@ import { useT } from "../ui/context";
 import { useCountUp, useReveal } from "../ui/motion";
 import { SuggestionsBoard } from "./Suggestions";
 import { EmailLogin } from "../ui/EmailLogin";
+import { GOOGLE_LOGIN } from "../lib/config";
 import type { Lang } from "../lib/types";
 
 /**
@@ -37,10 +38,14 @@ export function Landing({ onLang, onLocalStart }: { onLang: (l: Lang) => void; o
   const tone = (p: number) => (p >= 75 ? "var(--t-very)" : p >= 50 ? "var(--t-likely)" : "var(--t-possible)");
 
   const start = () => {
-    if (cloud) {
+    if (cloud && GOOGLE_LOGIN) {
       setBusy(true);
       signInWithGoogle();
-    } else document.getElementById("start")?.scrollIntoView({ behavior: "smooth", block: "center" });
+      return;
+    }
+    const box = document.getElementById("start");
+    box?.scrollIntoView({ behavior: "smooth", block: "center" });
+    setTimeout(() => box?.querySelector("input")?.focus(), 400);
   };
 
   const problems = [
@@ -90,11 +95,15 @@ export function Landing({ onLang, onLocalStart }: { onLang: (l: Lang) => void; o
             <h1>{tr("المنهج كبير والوقت قليل..", "Huge syllabus, little time..")}<br /><span className="grad">{tr("اعرف تبدأ منين.", "know where to start.")}</span></h1>
             <p className="l-lede">{tr("ارفع محاضراتك وامتحانات مدرسك القديمة، والذكاء الاصطناعي يقولك أنهي مواضيع أقرب تيجي، ويعملك امتحان تجريبي بأسلوبه، وخطة مذاكرة لحد يوم الامتحان، ومدرّس يرد عليك الساعة 2 بالليل.", "Upload your lectures and your teacher's past exams. AI tells you which topics are most likely, builds a mock exam in their style, a study plan to exam day, and a tutor that answers at 2 a.m.")}</p>
             {cloud ? (
-              <div className="l-hero-cta">
-                <button className="btn block google-btn l-google" disabled={busy} onClick={start}>
-                  <GoogleG /> {tr("ابدأ مجانًا بحساب جوجل", "Start free with Google")}
-                </button>
-                <div className="or-sep">{tr("أو ادخل بالإيميل", "or use your email")}</div>
+              <div className="l-hero-cta" id="start">
+                {GOOGLE_LOGIN && (
+                  <>
+                    <button className="btn block google-btn l-google" disabled={busy} onClick={start}>
+                      <GoogleG /> {tr("ابدأ مجانًا بحساب جوجل", "Start free with Google")}
+                    </button>
+                    <div className="or-sep">{tr("أو ادخل بالإيميل", "or use your email")}</div>
+                  </>
+                )}
                 <EmailLogin />
                 <span className="muted small">{tr("تجربة مجانية حقيقية: تحليل مادة كاملة + أسئلة للمدرّس الذكي — من غير ما تدفع.", "A real free trial: one full subject analysis + tutor questions — no payment.")}</span>
               </div>
