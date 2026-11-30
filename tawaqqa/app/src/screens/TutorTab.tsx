@@ -97,7 +97,7 @@ export function TutorTab({ item, onUpgrade }: { item: SavedAnalysis; onUpgrade?:
       {err === "__paywall" ? (
         <Paywall
           headline={tr("سؤالك محفوظ، كمّل من مكان ما وقفت", "Your question is saved — continue where you left off")}
-          value={tr("خلصت أسئلة التجربة المجانية (وبتاخد سؤال واحد كل يوم ببلاش). المشتركين بياخدوا 40 سؤال في اليوم من ملزمتهم.", "You've used the free tutor questions (1 free question a day). Subscribers get 40 a day.")}
+          value={tr("خلصت أسئلة التجربة المجانية (وبتاخد سؤال واحد كل يوم ببلاش). المشتركين بياخدوا 15 سؤال في اليوم من ملزمتهم.", "You've used the free tutor questions (1 free question a day). Subscribers get 15 a day.")}
           cta={tr("كمّل المذاكرة", "Keep studying")}
           onUpgrade={onUpgrade}
           subject={item.result.meta.subject}

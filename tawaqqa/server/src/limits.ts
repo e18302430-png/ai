@@ -23,7 +23,7 @@ export const FREE: Record<Kind, number> = {
 /** Subscriber fair use: analyses & scans per term, tutor questions per day. */
 export const PAID: Record<Kind, number> = {
   analysis: n(process.env.PAID_ANALYSES_PER_TERM, 8),
-  tutor: n(process.env.PAID_TUTOR_PER_DAY, 40),
+  tutor: n(process.env.PAID_TUTOR_PER_DAY, 15), // docs/experts/23: keeps AI cost per student under the 250 EGP term price
   scan: n(process.env.PAID_SCANS_PER_TERM, 300),
   tutor_daily: 0,
   qbank: n(process.env.PAID_QBANK_PER_TERM, 40),
