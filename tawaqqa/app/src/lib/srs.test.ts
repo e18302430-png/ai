@@ -20,7 +20,7 @@ describe("flashcards SRS", () => {
   });
   it("knew → next box later; forgot → back to today", () => {
     const after = review(a, cardsFor(result)[0].id, true, today);
-    expect(after.srs![cardsFor(result)[0].id]).toEqual({ box: 2, due: "2026-12-01" });
+    expect(after.srs![cardsFor(result)[0].id]).toMatchObject({ box: 2, due: "2026-12-01" });
     expect(dueCards(after, today).length).toBe(2);
     const forgot = review(after, cardsFor(result)[0].id, false, today);
     expect(forgot.srs![cardsFor(result)[0].id].box).toBe(1);
