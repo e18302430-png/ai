@@ -77,6 +77,31 @@ export async function listAttemptHistory(uid: string, limit = 20) {
     result: row.submitted_at && row.results ? { score: row.score ?? 0, total: row.questions.length, results: row.results } : null,
   }));
 }
+export async function getLearningProfile(uid: string) {
+  const history = await listAttemptHistory(uid, 50);
+  const completed = history.filter((item) => item.submitted_at && item.result);
+  const groups = new Map<string, { system: Meta["system"]; track: string; subject: string; lesson: string; attempts: number; questions: number; correct: number; latest: string | null }>();
+  for (const item of completed) {
+    const key = [item.system, item.track, item.subject, item.lesson].join("\\u0000");
+    const group = groups.get(key) ?? { system: item.system, track: item.track, subject: item.subject, lesson: item.lesson, attempts: 0, questions: 0, correct: 0, latest: null };
+    group.attempts += 1;
+    group.questions += item.result!.total;
+    group.correct += item.result!.results.filter((answer) => answer.correct).length;
+    if (!group.latest || (item.submitted_at && item.submitted_at > group.latest)) group.latest = item.submitted_at;
+    groups.set(key, group);
+  }
+  const lessons = [...groups.values()].map((group) => {
+    const accuracy = group.questions ? Math.round((group.correct / group.questions) * 100) : 0;
+    const status = group.attempts < 2 ? "needs_more_data" as const : accuracy < 60 ? "focus" as const : accuracy >= 80 ? "strong" as const : "practice" as const;
+    return { ...group, accuracy, status };
+  }).sort((a, b) => a.accuracy - b.accuracy);
+  return {
+    completedAttempts: completed.length,
+    totalQuestions: lessons.reduce((sum, item) => sum + item.questions, 0),
+    lessons,
+    note: "المؤشرات مبنية على إجابات الاختبارات المحفوظة فقط. يلزم اختباران على الأقل قبل تصنيف الدرس كنقطة ضعف تحتاج تركيزًا.",
+  };
+}
 export async function recordAnswer(uid: string, id: string, index: number, choice: number) {
   if (cloud.cloudMode) {
     // A single Postgres transaction locks the attempt row, validates the answer slot,
