@@ -682,6 +682,8 @@ const LearnBody = z.object({
   action: z.enum(["explain", "concepts", "quiz", "ask"]),
   system: z.enum(["thanaweya", "azhar", "bac", "university"]),
   track: z.string().max(200).default(""),
+  curriculumKey: z.string().trim().max(240).optional(),
+  subjectKey: z.string().trim().max(180).optional(),
   subject: z.string().min(1).max(160),
   lesson: z.string().max(200).default(""),
   focusConcept: z.string().max(120).optional(),
@@ -704,7 +706,7 @@ app.post("/api/learn", json, async (req, res, next) => {
     // Analytics + knowledge-gap signal: which subjects/lessons students study without files.
     if (cloud.cloudMode) cloud.logActivity(who.id, "learn", { action: d.action, system: d.system, track: d.track.slice(0, 80), subject: d.subject.slice(0, 80), lesson: d.lesson.slice(0, 120) });
     if (d.action === "ask") {
-      const r = await academicTurn({ uid: who.id, channel: "website", text: d.question, subject: d.subject, lesson: d.lesson, lang: d.lang, analysisId: null });
+      const r = await academicTurn({ uid: who.id, channel: "website", text: d.question, subject: d.subject, lesson: d.lesson, curriculumKey: d.curriculumKey, subjectKey: d.subjectKey, lang: d.lang, analysisId: null });
       if (!r.ok) return res.status(r.error === "quota_exceeded" ? 402 : r.error === "rate_limited" ? 429 : r.error === "ai_error" ? 502 : 400).json({ error: r.message === "sharia_needs_book" ? "sharia_needs_book" : r.error });
       return res.json({ text: r.reply, general: true, quota: cloud.cloudMode ? await cloud.quotaStatus(who.id) : quota.status(who.id) });
     }
@@ -738,7 +740,7 @@ app.post("/api/learn", json, async (req, res, next) => {
         }
         const set = await withBudget(generalQuiz({ stage, subject: d.subject, lesson: d.lesson, count: 6, lang: d.lang, focusConcept: d.focusConcept, source }), 120_000);
         if (set.questions.length < 2) throw new AnalysisError("bad_output", "too few verified questions");
-        const attemptId = await learning.createAttempt(who.id, { system: d.system, track: d.track, subject: d.subject, lesson: d.lesson, source: sourceMeta }, set.questions);
+        const attemptId = await learning.createAttempt(who.id, { system: d.system, track: d.track, curriculumKey: d.curriculumKey, subjectKey: d.subjectKey, subject: d.subject, lesson: d.lesson, source: sourceMeta }, set.questions);
         return res.json({ quiz: { id: attemptId, coverage_note: set.coverage_note, questions: learning.publicQuestions(set.questions) }, label: generalLabel(d.lang), quota: cloud.cloudMode ? await cloud.quotaStatus(who.id) : quota.status(who.id) });
       }
       const text = await withBudget(generalLearn({ action: d.action, stage, subject: d.subject, lesson: d.lesson, question: "", history: [], lang: d.lang }), 90_000);
