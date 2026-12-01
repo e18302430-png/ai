@@ -367,6 +367,14 @@ export interface LearnQuizResult { score: number; total: number; results: { chos
 export async function learn(body: { action: "explain" | "concepts" | "quiz" | "ask"; system: "thanaweya" | "azhar" | "bac" | "university"; track: string; subject: string; lesson?: string; question?: string; lang: Mode }) {
   return call<{ text?: string; quiz?: LearnQuiz; label?: string; quota?: QuotaStatus }>("/api/learn", { method: "POST", headers: { ...(await headers()), "content-type": "application/json" }, body: JSON.stringify(body) });
 }
+export interface ActiveLearnAttempt {
+  quiz: LearnQuiz;
+  answers: (number | null)[];
+  meta: { system: "thanaweya" | "azhar" | "bac" | "university"; track: string; subject: string; lesson: string };
+}
+export async function fetchActiveLearnQuiz() {
+  return call<{ attempt: ActiveLearnAttempt | null }>("/api/learn/quiz/active", { headers: await headers() });
+}
 export async function answerLearnQuiz(id: string, index: number, choice: number) {
   return call<{ status: "saved" | "completed"; answered: number; total: number; result?: LearnQuizResult }>(`/api/learn/quiz/${encodeURIComponent(id)}/answer`, {
     method: "POST", headers: { ...(await headers()), "content-type": "application/json" }, body: JSON.stringify({ index, choice }),
