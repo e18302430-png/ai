@@ -98,6 +98,16 @@ export async function handleInbound(d: Deps, m: Inbound): Promise<string> {
     await reply(d, m.from, link.user_id, { kind: "text", body: `تمام ✅ بقينا في «${m.text}». اسأل أي سؤال.` });
     return "course_set";
   }
+  // WAHA uses numbered text choices so course selection works on every WAHA engine.
+  if (/^\\s*\\d{1,2}\\s*$/.test(m.text)) {
+    const courses = await d.courses(link.user_id);
+    const selected = courses[Number(m.text.trim()) - 1];
+    if (selected) {
+      await d.patchLink(link.user_id, { active_analysis: selected.id });
+      await reply(d, m.from, link.user_id, { kind: "text", body: `تمام ✅ بقينا في «${selected.subject}». اسأل أي سؤال.` });
+      return "course_set";
+    }
+  }
   if (/^\s*(مواد|المواد|مادة|courses?)\s*$/i.test(m.text)) {
     const cs = await d.courses(link.user_id);
     await reply(d, m.from, link.user_id, cs.length ? courseList(cs) : { kind: "text", body: HELP(d.siteUrl) });
@@ -134,7 +144,7 @@ export async function handleInbound(d: Deps, m: Inbound): Promise<string> {
 }
 
 /* ───────── production deps (Postgres + Cloud API) ───────── */
-export function waDeps(siteUrl: string): Deps {
+export function waDeps(siteUrl: string, sender: (to: string, message: OutMsg) => Promise<string> = sendWhatsApp): Deps {
   const db = cloud.admin!;
   return {
     siteUrl,
@@ -166,7 +176,7 @@ export function waDeps(siteUrl: string): Deps {
     },
     courses: (uid) => listCourses(uid),
     turn: (uid, text, analysisId, providerId) => academicTurn({ uid, channel: "whatsapp", text, analysisId, providerId }),
-    send: (to, m) => sendWhatsApp(to, m),
+    send: (to, m) => sender(to, m),
     async logOut(id, phone, uid, status, error) {
       await db.from("whatsapp_events").insert({ id, direction: "out", phone, user_id: uid, kind: "text", status, error: error ?? null });
     },
