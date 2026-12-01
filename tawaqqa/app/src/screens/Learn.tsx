@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { learn, ApiError, type LearnQuiz } from "../lib/api";
+import { learn, answerLearnQuiz, ApiError, type LearnQuiz, type LearnQuizResult } from "../lib/api";
 import { THANAWEYA_TRACKS, type Subject, type Track } from "../lib/catalog";
 import { AZHAR_TRACKS, subjectsFor } from "../lib/subjects";
 import type { StudyPlace } from "../lib/studentProfile";
@@ -33,6 +33,8 @@ export function Learn({ place, onUpload }: { place: StudyPlace | null; onUpload:
   const [busy, setBusy] = useState<string | null>(null);
   const [text, setText] = useState<string | null>(null);
   const [quiz, setQuiz] = useState<LearnQuiz | null>(null);
+  const [quizResult, setQuizResult] = useState<LearnQuizResult | null>(null);
+  const [answerBusy, setAnswerBusy] = useState(false);
   const [picked, setPicked] = useState<Record<number, number>>({});
   const [chat, setChat] = useState<{ role: "user" | "assistant"; content: string }[]>([]);
   const [q, setQ] = useState("");
@@ -46,7 +48,7 @@ export function Learn({ place, onUpload }: { place: StudyPlace | null; onUpload:
   async function run(action: "explain" | "concepts" | "quiz") {
     if (!subj) return setErr(tr("اختار المادة الأول.", "Pick a subject first."));
     if (action === "explain" && !lesson.trim()) return setErr(tr("اكتب اسم الدرس اللي عايز تفهمه.", "Type the lesson name."));
-    setBusy(action); setErr(null); setText(null); setQuiz(null); setPicked({});
+    setBusy(action); setErr(null); setText(null); setQuiz(null); setQuizResult(null); setPicked({});
     try {
       const r = await learn({ action, system: initial.sys, track: initial.track, subject: subj, lesson: lesson.trim(), lang });
       if (r.quiz) setQuiz(r.quiz);
@@ -57,6 +59,18 @@ export function Learn({ place, onUpload }: { place: StudyPlace | null; onUpload:
       setBusy(null);
     }
   }
+  async function chooseAnswer(index: number, choice: number) {
+    if (!quiz || picked[index] !== undefined || answerBusy || quizResult) return;
+    setAnswerBusy(true); setErr(null);
+    try {
+      const saved = await answerLearnQuiz(quiz.id, index, choice);
+      setPicked((current) => ({ ...current, [index]: choice }));
+      if (saved.result) setQuizResult(saved.result);
+    } catch (e) {
+      setErr(errText(e instanceof ApiError ? e.code : ""));
+    } finally { setAnswerBusy(false); }
+  }
+
   async function ask() {
     const question = q.trim();
     if (!question || !subj) return;
@@ -125,15 +139,18 @@ export function Learn({ place, onUpload }: { place: StudyPlace | null; onUpload:
               <b dir="auto">{i + 1}. {qq.stem}</b>
               {qq.options.map((o, k) => {
                 const chosen = picked[i];
-                const cls = chosen === undefined ? "opt" : k === qq.correct_option ? "opt correct" : chosen === k ? "opt wrong" : "opt";
-                return <button key={k} className={cls} disabled={chosen !== undefined} onClick={() => setPicked({ ...picked, [i]: k })}><b>{["أ", "ب", "ج", "د"][k]}</b><span dir="auto">{o}</span></button>;
+                const graded = quizResult?.results[i];
+                const cls = graded ? (k === graded.correct_option ? "opt correct" : chosen === k ? "opt wrong" : "opt") : chosen === k ? "opt selected" : "opt";
+                return <button key={k} className={cls} disabled={chosen !== undefined || answerBusy || !!quizResult} onClick={() => chooseAnswer(i, k)}><b>{["أ", "ب", "ج", "د"][k]}</b><span dir="auto">{o}</span></button>;
               })}
-              {picked[i] !== undefined && <div className="answer small" dir="auto">{qq.explanation}</div>}
+              {quizResult && <div className="answer small" dir="auto">{quizResult.results[i].explanation}</div>}
             </article>
           ))}
-          {Object.keys(picked).length === quiz.questions.length && (
+          {answerBusy && <p className="muted small">{tr("بنحفظ إجابتك…", "Saving your answer…")}</p>}
+          {quizResult && (
             <div className="card stack" style={{ gap: 6 }}>
-              <b style={{ fontSize: 20 }}>{tr(`نتيجتك: ${quiz.questions.filter((qq, i) => picked[i] === qq.correct_option).length} من ${quiz.questions.length}`, `Score: ${quiz.questions.filter((qq, i) => picked[i] === qq.correct_option).length}/${quiz.questions.length}`)}</b>
+              <b style={{ fontSize: 20 }}>{tr(`نتيجتك المحفوظة: ${quizResult.score} من ${quizResult.total}`, `Saved score: ${quizResult.score}/${quizResult.total}`)}</b>
+              <span className="small">{tr("إجاباتك وأخطاؤك اتحفظت في ملف تعلمك. هنستخدمها لتحسين تدريباتك القادمة.", "Your answers and mistakes are saved to your learning record.")}</span>
               <span className="small">{tr("عايز التدريب يبقى بأسلوب ممتحنك أنت؟ ارفع امتحانات السنين اللي فاتت وتوقّع هيرتبلك المنهج من الأهم للأقل.", "Want practice in YOUR examiner's style? Upload past exams.")}</span>
               <button className="btn primary" onClick={onUpload}>{tr("حلّل امتحانات مدرسي", "Analyse my teacher's exams")}</button>
             </div>
