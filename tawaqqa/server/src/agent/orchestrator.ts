@@ -12,6 +12,7 @@ import { generalLabel, generalLearn, tutorAnswer, AnalysisError, SHARIA_RE } fro
 import type { TutorStyle } from "../prompts.js";
 import type { AnalysisResult } from "../schemas.js";
 import { append, conversationFor, history, type Channel } from "./store.js";
+import { getLearningProfile } from "../learning.js";
 
 export type TurnError = "exam_blackout" | "rate_limited" | "quota_exceeded" | "no_material" | "choose_course" | "not_found" | "ai_error";
 export interface Course { id: string; subject: string }
@@ -63,6 +64,21 @@ export function resolveCourse(courses: Course[], text: string, explicit?: string
 const charge = async (uid: string, kind: "tutor" | "tutor_daily") => (cloud.cloudMode ? cloud.consume(uid, kind) : quota.consume(uid, kind));
 const refund = async (uid: string, kind: "tutor" | "tutor_daily") => (cloud.cloudMode ? cloud.refund(uid, kind) : quota.refund(uid, kind));
 
+async function learningEvidence(uid: string, subject: string): Promise<string> {
+  if (!cloud.cloudMode || !subject.trim()) return "";
+  try {
+    const profile = await getLearningProfile(uid);
+    const rows = profile.lessons.filter((item) => item.subject.trim().toLocaleLowerCase() === subject.trim().toLocaleLowerCase());
+    if (!rows.length) return "";
+    return rows.slice(0, 5).map((item) =>
+      `- ${item.lesson || item.subject}: ${item.accuracy}% accuracy across ${item.attempts} completed diagnostic quiz(zes); ${item.status === "focus" ? "repeated low performance; revisit gently" : item.status === "strong" ? "strong recent evidence" : item.status === "practice" ? "moderate performance; offer practice" : "early signal only; gather more evidence"}.`
+    ).join("\\n");
+  } catch (e) {
+    console.error("learning profile unavailable", (e as Error).message);
+    return "";
+  }
+}
+
 export async function academicTurn(input: TurnInput): Promise<TurnResult> {
   if (inExamBlackout()) return { ok: false, error: "exam_blackout" };
   if (!allow(`tutor:${input.uid}`, 60)) return { ok: false, error: "rate_limited" };
@@ -80,6 +96,8 @@ export async function academicTurn(input: TurnInput): Promise<TurnResult> {
     const a = (await cloud.loadAnalysis(input.uid, course.id)) as AnalysisResult | null;
     if (!a) return { ok: false, error: "not_found" };
     context = tutorContext(a);
+    const evidence = await learningEvidence(input.uid, course.subject);
+    if (evidence) context += `\n\n<student_learning_evidence>\n${evidence}\n</student_learning_evidence>`;
   }
   if (!context) return input.subject ? generalTurn(input) : { ok: false, error: "no_material" };
 
@@ -121,6 +139,7 @@ export async function academicTurn(input: TurnInput): Promise<TurnResult> {
 async function generalTurn(input: TurnInput): Promise<TurnResult> {
   const prof = cloud.cloudMode ? await cloud.profileOf(input.uid) : null;
   const subject = input.subject ?? "";
+  const evidence = await learningEvidence(input.uid, subject);
   if (SHARIA_RE.test(subject) || SHARIA_RE.test(input.text)) {
     return { ok: false, error: "no_material", message: "sharia_needs_book" };
   }
@@ -140,7 +159,7 @@ async function generalTurn(input: TurnInput): Promise<TurnResult> {
     /* store unavailable → no history */
   }
   try {
-    const body = await generalLearn({ action: "ask", stage: stageFromPlace((prof as { track?: string } | null)?.track), subject: subject || "(not specified)", lesson: input.lesson ?? "", question: input.text, history: past, lang: input.lang ?? "ar" });
+    const body = await generalLearn({ action: "ask", stage: stageFromPlace((prof as { track?: string } | null)?.track), subject: subject || "(not specified)", lesson: input.lesson ?? "", question: input.text, history: past, lang: input.lang ?? "ar", learningContext: evidence });
     const reply = `${generalLabel(input.lang ?? "ar")}\n\n${body}`;
     if (conv) {
       await append(conv, { role: "user", channel: input.channel, content: input.text, provider_id: input.providerId ?? null }).catch(() => {});
