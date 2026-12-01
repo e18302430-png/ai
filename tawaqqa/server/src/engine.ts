@@ -508,7 +508,7 @@ export async function generalQuiz(a: { stage: string; subject: string; lesson: s
   if (isMockMode())
     return {
       coverage_note: ar ? "(عرض تجريبي) تدريب عام — مش امتحان رسمي." : "(demo) General practice.",
-      questions: Array.from({ length: Math.min(a.count, 5) }, (_, i) => ({ stem: ar ? `سؤال تجريبي ${i + 1} عن «${a.lesson || a.subject}»؟` : `Demo question ${i + 1}?`, options: ["أ", "ب", "ج", "د"], explanation: ar ? "شرح تجريبي." : "Demo explanation.", correct_option: i % 4 })),
+      questions: Array.from({ length: Math.min(a.count, 5) }, (_, i) => ({ stem: ar ? `سؤال تجريبي ${i + 1} عن «${a.lesson || a.subject}»؟` : `Demo question ${i + 1}?`, concept: `Demo concept ${i + 1}`, options: ["أ", "ب", "ج", "د"], explanation: ar ? "شرح تجريبي." : "Demo explanation.", correct_option: i % 4 })),
     };
   const res = await callStructured({
     model: MODEL_GENERATE,
