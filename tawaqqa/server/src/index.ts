@@ -6,7 +6,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { z } from "zod";
 import { AnalyzeMeta, Generation, type BookMerge, type BookSummary } from "./schemas.js";
-import { aiProvider, analyze, mergeBook, gradeAnswer, generateQBank, lectureNotes, scanNotes, summarizeBook, tutorAnswer, AnalysisError, isMockMode, type UploadedFile } from "./engine.js";
+import { aiProvider, analyze, checkRecall, mergeBook, gradeAnswer, generateQBank, lectureNotes, scanNotes, summarizeBook, tutorAnswer, AnalysisError, isMockMode, type UploadedFile } from "./engine.js";
 import { extractPages, pdfPageCount, planParts } from "./books.js";
 import { geminiAudioMime, geminiConfigured, geminiModel, geminiPing } from "./ai-gemini.js";
 import { mockTranscript, sttConfigured, transcribe, SttError, type Transcript } from "./stt.js";
@@ -426,6 +426,16 @@ const charge = async (who: Who, kind: Kind) => {
 };
 const refundKind = (who: Who, kind: Kind) => (cloud.cloudMode ? cloud.refund(who.id, kind) : Promise.resolve(quota.refund(who.id, kind)));
 
+/** Like runCharged, for callers that already charged (e.g. tutor → tutor_daily fallback). */
+async function runChargedAlready<T>(res: express.Response, who: Who, kind: Kind, work: () => Promise<T>) {
+  try {
+    return res.json(await work());
+  } catch (err) {
+    await refundKind(who, kind);
+    if (err instanceof AnalysisError) return res.status(errorStatus(err)).json({ error: err.code });
+    throw err;
+  }
+}
 async function runCharged<T>(res: express.Response, who: Who, kind: Kind, work: () => Promise<T>) {
   if (!(await charge(who, kind))) return res.status(402).json({ error: "quota_exceeded" });
   try {
@@ -483,6 +493,42 @@ app.post(
     await runCharged(res, who, "book", async () => ({ book: await summarizeBook(files, lang, topics) }));
   }),
 );
+
+/* ───────── «فرّغ دماغك» — free recall checked against the student's own material ───────── */
+app.post("/api/recall", json, async (req, res, next) => {
+  try {
+    const who = await identify(req, res, { needProfile: true });
+    if (!who) return;
+    if (inExamBlackout()) return res.status(423).json({ error: "exam_blackout" });
+    const b = z.object({
+      analysisId: z.string().max(80),
+      topicId: z.string().max(40),
+      text: z.string().min(20).max(4000),
+      lang: z.enum(["ar", "en", "mixed"]).default("ar"),
+      topic: z.object({ name: z.string().max(200), key_points: z.array(z.string().max(400)).max(12), why: z.string().max(800) }).optional(), // local mode only
+    }).safeParse(req.body);
+    if (!b.success) return res.status(400).json({ error: "bad_meta" });
+    if (!guard.allow(`recall:${who.id}`, 30)) return res.status(429).json({ error: "rate_limited" });
+    let topic = b.data.topic;
+    if (cloud.cloudMode) {
+      const a = await cloud.loadAnalysis(who.id, b.data.analysisId);
+      const t = a?.topics.find((x) => x.id === b.data.topicId);
+      if (!t) return res.status(404).json({ error: "not_found" });
+      topic = { name: t.name, key_points: t.key_points, why: t.why };
+    }
+    if (!topic || !topic.key_points.length) return res.status(400).json({ error: "no_material" });
+    const t = topic;
+    // Same allowance as the tutor (one recall check = one tutor question).
+    let kind: "tutor" | "tutor_daily" = "tutor";
+    if (!(await charge(who, "tutor"))) {
+      kind = "tutor_daily";
+      if (!(await charge(who, "tutor_daily"))) return res.status(402).json({ error: "quota_exceeded" });
+    }
+    await runChargedAlready(res, who, kind, async () => ({ check: await checkRecall({ topic: t.name, keyPoints: t.key_points, why: t.why, text: b.data.text, lang: b.data.lang }) }));
+  } catch (e) {
+    next(e);
+  }
+});
 
 /* ───────── «ارفع المادة كاملة»: whole book → parts → merge (cloud only; progress lives in book_jobs) ───────── */
 const BOOK_MAX_BYTES = 50 * 1024 * 1024;

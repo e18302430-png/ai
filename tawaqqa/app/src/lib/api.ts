@@ -332,6 +332,13 @@ export async function summarizeBook(files: File[], lang: Mode, topicNames: strin
   return (await postFiles<{ book: BookGuide }>("/api/book", files, { lang, topicNames }, signal)).book;
 }
 
+/* ---------- «فرّغ دماغك» free recall check ---------- */
+export interface RecallCheck { score: number; remembered: string[]; missed: string[]; wrong: { said: string; correct: string }[]; tip: string }
+export async function recallCheck(a: AnalysisResult, topic: { id: string; name: string; key_points: string[]; why: string }, text: string, lang: Mode): Promise<RecallCheck> {
+  const body = { analysisId: a.id, topicId: topic.id, text, lang, topic: cloud ? undefined : { name: topic.name, key_points: topic.key_points.slice(0, 12), why: topic.why.slice(0, 800) } };
+  return (await call<{ check: RecallCheck }>("/api/recall", { method: "POST", headers: { ...(await headers()), "content-type": "application/json" }, body: JSON.stringify(body) })).check;
+}
+
 /* ---------- first-login sample subject (no AI, no quota) ---------- */
 export async function fetchSample(level: "thanaweya" | "university", lang: "ar" | "en"): Promise<AnalysisResult | null> {
   try {

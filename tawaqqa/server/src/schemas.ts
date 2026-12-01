@@ -297,3 +297,13 @@ export const BlindAnswers = z.object({
   answers: z.array(z.object({ n: z.number(), choice: z.number().nullable().describe("0-based index, or null if no option is clearly correct or more than one is") })),
 });
 export type BlindAnswers = z.infer<typeof BlindAnswers>;
+
+/* ---------- «فرّغ دماغك» free recall check ---------- */
+export const RecallCheck = z.object({
+  score: z.number().describe("0-100: how much of the topic's key content the student recalled correctly"),
+  remembered: z.array(z.string()).describe("key points the student recalled correctly (short)"),
+  missed: z.array(z.string()).describe("important key points from the material the student did NOT mention, most exam-relevant first"),
+  wrong: z.array(z.object({ said: z.string(), correct: z.string() })).describe("things the student stated incorrectly, with the correct version from the material"),
+  tip: z.string().describe("one concrete next step in the student's language"),
+});
+export type RecallCheck = z.infer<typeof RecallCheck>;

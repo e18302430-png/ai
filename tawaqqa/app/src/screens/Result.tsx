@@ -1,11 +1,12 @@
 import { useMemo, useState } from "react";
+import { shareCard } from "../lib/shareCard";
 import { addMistakes } from "../lib/mistakes";
 import { isSample } from "../lib/store";
 import { planFor } from "../lib/stats";
 import { Share } from "@capacitor/share";
-import type { Mode, MockQuestion, RankedTopic, SavedAnalysis } from "../lib/types";
+import type { AnalysisResult, Mode, MockQuestion, RankedTopic, SavedAnalysis } from "../lib/types";
 import { daysUntil, toISODate, type PlanTask } from "../lib/plan";
-import { createChallenge, modeOf, report } from "../lib/api";
+import { createChallenge, modeOf, recallCheck, report, ApiError, type RecallCheck } from "../lib/api";
 import { TutorTab } from "./TutorTab";
 import { Paywall } from "../ui/Paywall";
 import { FREE_TOPICS, lockedSummary, visibleTopicIds } from "../lib/paywall";
@@ -69,9 +70,12 @@ export function Result(props: {
         <button className="icon-btn" onClick={props.onBack} aria-label={t.back}>
           <IconBack rtl={lang === "ar"} />
         </button>
-        <button className="icon-btn" onClick={share} aria-label={t.share}>
-          <IconShare />
-        </button>
+        <span className="row" style={{ gap: 8 }}>
+          {!isSample(r.id) && <button className="btn story-btn" onClick={() => shareCard(r, lang)}>📸 {lang === "ar" ? "ستوري" : "Story"}</button>}
+          <button className="icon-btn" onClick={share} aria-label={t.share}>
+            <IconShare />
+          </button>
+        </span>
       </header>
 
       <section className="result-head">
@@ -145,8 +149,28 @@ function MapTab({ item, onChange, paid, onUpgrade }: { item: SavedAnalysis; onCh
   const r = item.result;
   const [open, setOpen] = useState<string | null>(r.topics[0]?.id ?? null);
 
+  const seen = r.topics[0]?.exams_seen ?? 0;
+  const top = [...r.topics].sort((a, b) => b.times_asked - a.times_asked || b.probability - a.probability)[0];
+  const teacher = r.meta.teacher || (lang === "ar" ? (r.meta.level === "thanaweya" ? "الوزارة" : "مدرسك") : "your examiner");
   return (
     <div className="stack">
+      {seen >= 2 && top && top.times_asked > 0 ? (
+        <div className="evidence-card">
+          <span className="ev-ico" aria-hidden>🔎</span>
+          <div>
+            <b>{lang === "ar" ? `حللنا ${seen} امتحانات لـ${teacher}.` : `We analysed ${seen} of ${teacher}'s past exams.`}</b>
+            <p>{lang === "ar" ? <>«{top.name}» اتسأل <mark>{top.times_asked} من {seen}</mark>{top.last_asked ? `، وآخر مرة ${top.last_asked}` : ""}. الترتيب ده من عدّ أسئلة ورقك أنت — مش من إحساس، ومش إجابة عامة من شات.</> : <>“{top.name}” was asked <mark>{top.times_asked} of {seen}</mark> times{top.last_asked ? `, last in ${top.last_asked}` : ""}. Counted from your own papers — not a guess.</>}</p>
+          </div>
+        </div>
+      ) : seen < 2 ? (
+        <div className="evidence-card low">
+          <span className="ev-ico" aria-hidden>💡</span>
+          <div>
+            <b>{lang === "ar" ? "الترتيب ده من المحاضرات بس (ثقة أقل)." : "This ranking comes from lectures only (lower confidence)."}</b>
+            <p>{lang === "ar" ? "ضيف امتحان قديم واحد أو اتنين (من «مكتبة المادة» أو صوّرهم)، والخريطة هتتحسب من أسئلة الممتحن نفسه." : "Add one or two past exams and the map will be counted from the examiner's own questions."}</p>
+          </div>
+        </div>
+      ) : null}
       <p className="muted small">{r.confidence_reason}</p>
       {r.examiner_style.summary && (
         <div className="card stack" style={{ gap: 6 }}>
@@ -230,11 +254,17 @@ function TopicCard(props: {
             {tp.chapter && <span>{tp.chapter}</span>}
             {tp.exams_seen > 0 && <span>{tp.times_asked > 0 ? t.asked_x_of_y(tp.times_asked, tp.exams_seen) : t.never_asked}</span>}
           </div>
+          {tp.exams_seen > 0 && tp.exams_seen <= 12 && (
+            <div className="asked-dots" aria-label={t.asked_x_of_y(tp.times_asked, tp.exams_seen)}>
+              {Array.from({ length: tp.exams_seen }, (_, i) => <i key={i} className={i < tp.times_asked ? "on" : ""} style={i < tp.times_asked ? { background: color } : undefined} />)}
+            </div>
+          )}
           <div className="heat"><span style={{ width: `${pct}%`, background: color }} /></div>
         </div>
       </button>
       {props.open && (
         <div className="details">
+          {!isSample(props.analysisId) && <RecallPanel tp={tp} analysisId={props.analysisId} />}
           {tp.why && (
             <div><b>{t.evidence}: </b><span>{tp.why}</span></div>
           )}
@@ -307,6 +337,8 @@ function ExamTab({ item, paid, onUpgrade, onChange }: { item: SavedAnalysis; pai
   const [answers, setAnswers] = useState<Record<number, number>>({});
   const [submitted, setSubmitted] = useState(false);
   const [shown, setShown] = useState<Record<number, boolean>>({});
+  /** «واثق؟» — certainty per answer → calibration mirror after submitting (certainty-based marking). */
+  const [sure, setSure] = useState<Record<number, boolean>>({});
 
   const objective = exam.questions.filter((q) => q.correct_option !== null && q.options.length > 0);
   const score = objective.filter((q) => answers[q.n] === q.correct_option).length;
@@ -338,6 +370,23 @@ function ExamTab({ item, paid, onUpgrade, onChange }: { item: SavedAnalysis; pai
           <span className="muted small">{t.self_grade}</span>
         </div>
       )}
+      {submitted && Object.keys(sure).length >= 3 && (() => {
+        const rated = objective.filter((q) => answers[q.n] !== undefined && sure[q.n] !== undefined);
+        const danger = rated.filter((q) => sure[q.n] && answers[q.n] !== q.correct_option);
+        const lucky = rated.filter((q) => !sure[q.n] && answers[q.n] === q.correct_option);
+        const solid = rated.filter((q) => sure[q.n] && answers[q.n] === q.correct_option);
+        return (
+          <div className="card stack calib" style={{ gap: 8 }}>
+            <b>🎯 {lang === "ar" ? "مرآة الثقة" : "Confidence mirror"}</b>
+            <div className="calib-grid">
+              <div className="ok"><b>{solid.length}</b><span>{lang === "ar" ? "واثق وصح — ثابتين" : "Sure & right"}</span></div>
+              <div className="warn"><b>{lucky.length}</b><span>{lang === "ar" ? "مش متأكد وصح — راجعهم" : "Unsure but right"}</span></div>
+              <div className="bad"><b>{danger.length}</b><span>{lang === "ar" ? "واثق وغلط — الأخطر!" : "Sure but wrong — danger!"}</span></div>
+            </div>
+            {danger.length > 0 && <p className="small" style={{ margin: 0 }}>{lang === "ar" ? `⚠️ ${danger.length} سؤال كنت متأكد منهم وطلعوا غلط — دول اللي بيضيّعوا درجات في اللجنة لأنك مش هتراجعهم. اتحطوا أول حاجة في «دفتر الأخطاء».` : `⚠️ ${danger.length} confident mistakes — the ones that cost marks because you won't re-check them.`}</p>}
+          </div>
+        );
+      })()}
       {submitted && !paid && (
         <Paywall
           headline={lang === "ar" ? `جبت ${score} من ${objective.length}. شوف الدكتور كان مستني تكتب إيه` : `You scored ${score}/${objective.length}. See what the examiner expected`}
@@ -357,6 +406,8 @@ function ExamTab({ item, paid, onUpgrade, onChange }: { item: SavedAnalysis; pai
           submitted={submitted}
           shown={!!shown[q.n] || submitted}
           onChoose={(i) => !submitted && setAnswers({ ...answers, [q.n]: i })}
+          sure={sure[q.n]}
+          onSure={!submitted && answers[q.n] !== undefined && q.correct_option !== null ? (v) => setSure({ ...sure, [q.n]: v }) : undefined}
           onToggle={() => setShown({ ...shown, [q.n]: !shown[q.n] })}
           analysisId={item.result.id}
         />
@@ -383,6 +434,8 @@ function ExamTab({ item, paid, onUpgrade, onChange }: { item: SavedAnalysis; pai
 }
 
 function QuestionCard(props: {
+  sure?: boolean;
+  onSure?: (v: boolean) => void;
   lockedAnswer?: boolean;
   q: MockQuestion;
   chosen: number | undefined;
@@ -417,6 +470,13 @@ function QuestionCard(props: {
             </button>
           );
         })}
+      {props.onSure && (
+        <div className="sure-row" role="group" aria-label={lang === "ar" ? "متأكد من إجابتك؟" : "How sure are you?"}>
+          <span className="tiny muted">{lang === "ar" ? "متأكد؟" : "Sure?"}</span>
+          <button className={props.sure === true ? "on" : ""} onClick={() => props.onSure!(true)}>{lang === "ar" ? "💪 متأكد" : "💪 Sure"}</button>
+          <button className={props.sure === false ? "on" : ""} onClick={() => props.onSure!(false)}>{lang === "ar" ? "🤔 بخمّن" : "🤔 Guessing"}</button>
+        </div>
+      )}
       {!objective && !props.submitted && !props.lockedAnswer && (
         <button className="link-btn" onClick={props.onToggle}>{props.shown ? t.hide_answer : t.show_answer}</button>
       )}
@@ -683,6 +743,49 @@ function SampleOnly({ onNew }: { onNew?: () => void }) {
       <b style={{ fontSize: 18 }}>✨ {lang === "ar" ? "الأداة دي بتشتغل على مادتك أنت" : "This tool works on your own subject"}</b>
       <p className="muted small" style={{ maxWidth: 420 }}>{lang === "ar" ? "المدرّس الذكي، وبنك الأسئلة، واستوديو المحاضرة، وتلخيص الكتاب كامل — كلها بتقرا ملازمك وامتحاناتك إنت وبترد منها. حلّل مادتك وجرّبها." : "The tutor, question bank, lecture studio and whole-book summary all read YOUR material. Analyse a subject to try them."}</p>
       {onNew && <button className="btn primary" onClick={onNew}>{lang === "ar" ? "حلّل مادتك" : "Analyse my subject"}</button>}
+    </div>
+  );
+}
+
+/** «فرّغ دماغك» — write everything you remember (no notes), AI checks it against YOUR material's key points. */
+function RecallPanel({ tp, analysisId }: { tp: RankedTopic; analysisId: string }) {
+  const { lang } = useT();
+  const tr = (a: string, e: string) => (lang === "ar" ? a : e);
+  const [open, setOpen] = useState(false);
+  const [text, setText] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [r, setR] = useState<RecallCheck | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  if (!open)
+    return <button className="btn recall-cta" onClick={() => setOpen(true)}>🧠 {tr("فرّغ دماغك: اكتب كل اللي فاكره من غير ما تبص", "Brain dump: write all you remember, no peeking")}</button>;
+  return (
+    <div className="recall stack" style={{ gap: 8 }}>
+      <b className="small">🧠 {tr(`اكتب كل اللي فاكره عن «${tp.name}» — من غير كتاب. هنقولك نسيت إيه بالظبط من ملزمتك.`, `Write everything you remember about “${tp.name}” — we'll show exactly what you missed.`)}</b>
+      {!r && (
+        <>
+          <textarea className="input" rows={5} maxLength={4000} value={text} onChange={(e) => setText(e.target.value)} placeholder={tr("قوانين، تعريفات، خطوات، أمثلة… أي حاجة فاكرها", "Laws, definitions, steps, examples… anything")} />
+          <button className="btn primary" disabled={busy || text.trim().length < 20} onClick={async () => {
+            setBusy(true); setErr(null);
+            try {
+              setR(await recallCheck({ id: analysisId } as AnalysisResult, tp, text, lang));
+            } catch (e) {
+              const code = e instanceof ApiError ? e.code : "";
+              setErr(code === "quota_exceeded" ? tr("خلص رصيد الأسئلة النهارده — دي بتتحسب زي سؤال للمدرّس.", "Out of tutor questions for today.") : tr("محصلش، جرّب تاني.", "Something went wrong."));
+            } finally { setBusy(false); }
+          }}>{busy ? tr("بنقارن بملزمتك…", "Checking against your material…") : tr("قارن باللي في ملزمتي", "Check against my material")}</button>
+          {err && <div className="error small">{err}</div>}
+        </>
+      )}
+      {r && (
+        <div className="stack" style={{ gap: 6 }}>
+          <div className="recall-score"><b dir="ltr">{Math.round(r.score)}%</b><span>{tr("من النقط المهمة فاكرها", "of the key points recalled")}</span></div>
+          {r.remembered.length > 0 && <div className="small"><b style={{ color: "var(--ok)" }}>✓ {tr("فاكره:", "Recalled:")}</b> {r.remembered.join(" · ")}</div>}
+          {r.missed.length > 0 && <div className="small"><b style={{ color: "var(--bad)" }}>✗ {tr("نسيت:", "Missed:")}</b><ul style={{ margin: "4px 0 0", paddingInlineStart: 20 }}>{r.missed.map((m, i) => <li key={i}>{m}</li>)}</ul></div>}
+          {r.wrong.length > 0 && <div className="small"><b style={{ color: "var(--warn)" }}>⚠️ {tr("صحّح دي:", "Fix these:")}</b><ul style={{ margin: "4px 0 0", paddingInlineStart: 20 }}>{r.wrong.map((w, i) => <li key={i}>«{w.said}» ← {w.correct}</li>)}</ul></div>}
+          <p className="small" style={{ margin: 0 }}>💡 {r.tip}</p>
+          <button className="link-btn small" onClick={() => { setR(null); setText(""); }}>{tr("جرّب تاني بعد ما تراجع", "Try again after reviewing")}</button>
+        </div>
+      )}
     </div>
   );
 }

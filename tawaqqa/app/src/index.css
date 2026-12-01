@@ -1268,3 +1268,26 @@ textarea.input { min-height: 96px; resize: vertical; }
 .sample-tour ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
 .sample-tour .link-btn { text-align: start; font-weight: 600; font-size: 14px; color: var(--ink, inherit); padding: 6px 8px; border-radius: 10px; width: 100%; }
 .sample-tour .link-btn.on { background: var(--card); color: var(--brand); }
+
+/* Evidence (the moat, made visible) */
+.evidence-card { display: flex; gap: 12px; align-items: flex-start; padding: 14px 16px; border-radius: 16px; background: linear-gradient(135deg, var(--brand-soft), var(--card)); border: 1.5px solid var(--brand); }
+.evidence-card.low { background: var(--card); border-color: var(--line-strong); border-style: dashed; }
+.evidence-card .ev-ico { font-size: 26px; line-height: 1; }
+.evidence-card b { display: block; font-size: 15px; }
+.evidence-card p { margin: 4px 0 0; font-size: 14px; color: var(--ink-2, inherit); }
+.evidence-card mark { background: var(--hl); color: #14161F; padding: 0 4px; border-radius: 4px; font-weight: 700; }
+.asked-dots { display: flex; gap: 3px; margin-top: 6px; }
+.asked-dots i { width: 10px; height: 10px; border-radius: 3px; background: var(--sunk); display: block; }
+.sure-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.sure-row button { border: 1.5px solid var(--line); background: var(--card); border-radius: 999px; padding: 4px 12px; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; min-height: 34px; }
+.sure-row button.on { border-color: var(--brand); background: var(--brand-soft); color: var(--brand); }
+.calib-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.calib-grid > div { border-radius: 12px; padding: 8px; text-align: center; border: 1.5px solid var(--line); display: grid; gap: 2px; }
+.calib-grid b { font-size: 22px; }
+.calib-grid span { font-size: 12px; }
+.calib-grid .ok { border-color: var(--ok); } .calib-grid .warn { border-color: var(--warn); } .calib-grid .bad { border-color: var(--bad); background: color-mix(in srgb, var(--bad) 8%, transparent); }
+.recall-cta { width: 100%; justify-content: center; border-style: dashed; border-color: var(--brand); color: var(--brand); font-weight: 700; }
+.recall { background: var(--bg-2); border-radius: 14px; padding: 12px; }
+.recall-score { display: flex; align-items: baseline; gap: 8px; }
+.recall-score b { font: 700 32px var(--f-display, inherit); color: var(--brand); }
+.story-btn { min-height: 40px; padding: 6px 14px; font-weight: 700; border-color: var(--hl); background: color-mix(in srgb, var(--hl) 25%, var(--card)); }
