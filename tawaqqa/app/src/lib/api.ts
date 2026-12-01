@@ -388,6 +388,9 @@ export interface LearningProfile {
   lessons: { system: "thanaweya" | "azhar" | "bac" | "university"; track: string; subject: string; lesson: string;
     attempts: number; questions: number; correct: number; latest: string | null; accuracy: number;
     status: "needs_more_data" | "focus" | "strong" | "practice" }[];
+  concepts: { system: "thanaweya" | "azhar" | "bac" | "university"; track: string; subject: string; lesson: string; concept: string;
+    attempts: number; questions: number; correct: number; latest: string | null; accuracy: number;
+    status: "needs_more_data" | "focus" | "strong" | "practice" }[];
 }
 export async function fetchLearningProfile() {
   return call<{ profile: LearningProfile }>("/api/learn/profile", { headers: await headers() });
