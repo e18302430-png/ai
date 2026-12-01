@@ -39,6 +39,12 @@ begin
   end if;
 
   if v_attempt.answers -> p_index <> 'null'::jsonb then
+    if v_attempt.answers -> p_index = to_jsonb(p_choice) then
+      select count(*) into v_answered
+      from jsonb_array_elements(v_attempt.answers) as a(value)
+      where a.value <> 'null'::jsonb;
+      return jsonb_build_object('status', 'saved', 'answered', v_answered, 'total', v_total);
+    end if;
     return jsonb_build_object('status', 'already_answered');
   end if;
 
