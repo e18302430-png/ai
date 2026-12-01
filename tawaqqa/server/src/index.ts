@@ -743,7 +743,7 @@ app.post("/api/learn/quiz/:id/answer", json, async (req, res, next) => {
     if (result.status === "not_found") return res.status(404).json({ error: "not_found" });
     if (result.status === "invalid_index") return res.status(400).json({ error: "bad_meta" });
     if (result.status === "already_answered") return res.status(409).json({ error: "answer_exists" });
-    if (result.status === "completed") return res.status(409).json({ error: "already_submitted", result: result.result });
+    if (result.status === "already_submitted") return res.status(409).json({ error: "already_submitted", result: result.result });
     return res.json(result);
   } catch (e) { next(e); }
 });
