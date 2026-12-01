@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { AdminStudents, Broadcast, LeakTrace } from "./AdminStudents";
 import { adminApi, adminTestEmail, serviceStatus, type Services } from "../lib/api";
 import { admin, type Feedback, type Payment, type ProfileLite, type Ticket } from "../lib/cloudData";
@@ -417,7 +417,7 @@ function KnowledgeSources() {
     catch (e) { setError((e as Error).message || "load_failed"); }
   }, []);
   useEffect(() => { void load(); }, [load]);
-  const create = async (e: React.FormEvent) => {
+  const create = async (e: FormEvent) => {
     e.preventDefault();
     setBusy(true); setError("");
     try {
