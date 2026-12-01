@@ -1,5 +1,5 @@
-import { useMemo, useState } from "react";
-import { learn, answerLearnQuiz, ApiError, type LearnQuiz, type LearnQuizResult } from "../lib/api";
+import { useEffect, useMemo, useState } from "react";
+import { learn, answerLearnQuiz, fetchActiveLearnQuiz, ApiError, type LearnQuiz, type LearnQuizResult } from "../lib/api";
 import { THANAWEYA_TRACKS, type Subject, type Track } from "../lib/catalog";
 import { AZHAR_TRACKS, subjectsFor } from "../lib/subjects";
 import type { StudyPlace } from "../lib/studentProfile";
@@ -44,6 +44,21 @@ export function Learn({ place, onUpload }: { place: StudyPlace | null; onUpload:
   const [examDate, setExamDate] = useState("");
   const subj = (custom.trim() || subject).trim();
   const sharia = initial.sys === "azhar" && SHARIA.test(subj);
+  useEffect(() => {
+    let alive = true;
+    void fetchActiveLearnQuiz().then(({ attempt }) => {
+      if (!alive || !attempt) return;
+      setQuiz(attempt.quiz);
+      setSubject(attempt.meta.subject);
+      setCustom("");
+      setLesson(attempt.meta.lesson);
+      setPicked(Object.fromEntries(attempt.answers.flatMap((answer, index) => answer === null ? [] : [[index, answer]])));
+    }).catch(() => {
+      // Resume is best-effort; the rest of the learning screen remains usable if unavailable.
+    });
+    return () => { alive = false; };
+  }, []);
+
 
   async function run(action: "explain" | "concepts" | "quiz") {
     if (!subj) return setErr(tr("اختار المادة الأول.", "Pick a subject first."));
