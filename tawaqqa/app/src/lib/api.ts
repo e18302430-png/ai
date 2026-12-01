@@ -383,6 +383,15 @@ export interface LearnQuizHistoryItem {
 export async function fetchLearnQuizHistory() {
   return call<{ history: LearnQuizHistoryItem[] }>("/api/learn/quiz/history", { headers: await headers() });
 }
+export interface LearningProfile {
+  completedAttempts: number; totalQuestions: number; note: string;
+  lessons: { system: "thanaweya" | "azhar" | "bac" | "university"; track: string; subject: string; lesson: string;
+    attempts: number; questions: number; correct: number; latest: string | null; accuracy: number;
+    status: "needs_more_data" | "focus" | "strong" | "practice" }[];
+}
+export async function fetchLearningProfile() {
+  return call<{ profile: LearningProfile }>("/api/learn/profile", { headers: await headers() });
+}
 export async function answerLearnQuiz(id: string, index: number, choice: number) {
   return call<{ status: "saved" | "completed"; answered: number; total: number; result?: LearnQuizResult }>(`/api/learn/quiz/${encodeURIComponent(id)}/answer`, {
     method: "POST", headers: { ...(await headers()), "content-type": "application/json" }, body: JSON.stringify({ index, choice }),
