@@ -66,12 +66,21 @@ export function resolveCourse(courses: Course[], text: string, explicit?: string
 const charge = async (uid: string, kind: "tutor" | "tutor_daily") => (cloud.cloudMode ? cloud.consume(uid, kind) : quota.consume(uid, kind));
 const refund = async (uid: string, kind: "tutor" | "tutor_daily") => (cloud.cloudMode ? cloud.refund(uid, kind) : quota.refund(uid, kind));
 
+function curriculumKeyFromProfileTrack(track: string | null | undefined): string | undefined {
+  const parts = (track ?? "").split("|");
+  if (parts[0] === "school" && parts[1] && parts[2]) return [parts[1], parts[2]].join(":");
+  if (parts[0] === "uni" && parts[2] && parts[3]) return ["university", parts[2], parts[3], "year-" + (Number(parts[4]) || 1)].join(":");
+  return undefined;
+}
+
 async function learningEvidence(uid: string, subject: string, curriculumKey?: string, subjectKey?: string): Promise<string> {
   if (!cloud.cloudMode || !subject.trim()) return "";
   try {
     const profile = await getLearningProfile(uid);
     const wantedSubject = subjectKey?.trim() || normalizeLearningKey(subject);
-    const rows = profile.lessons.filter((item) => item.subjectKey === wantedSubject && (!curriculumKey || item.curriculumKey === curriculumKey));
+    const userProfile = curriculumKey ? null : await cloud.profileOf(uid);
+    const scopeKey = curriculumKey || curriculumKeyFromProfileTrack((userProfile as { track?: string } | null)?.track);
+    const rows = profile.lessons.filter((item) => item.subjectKey === wantedSubject && (!scopeKey || item.curriculumKey === scopeKey));
     if (!rows.length) return "";
     return rows.slice(0, 5).map((item) =>
       `- ${item.lesson || item.subject}: ${item.accuracy}% accuracy across ${item.attempts} completed diagnostic quiz(zes); ${item.status === "focus" ? "repeated low performance; revisit gently" : item.status === "strong" ? "strong recent evidence" : item.status === "practice" ? "moderate performance; offer practice" : "early signal only; gather more evidence"}.`
