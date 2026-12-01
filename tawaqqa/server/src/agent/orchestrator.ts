@@ -12,7 +12,7 @@ import { generalLabel, generalLearn, tutorAnswer, AnalysisError, SHARIA_RE } fro
 import type { TutorStyle } from "../prompts.js";
 import type { AnalysisResult } from "../schemas.js";
 import { append, conversationFor, history, type Channel } from "./store.js";
-import { getLearningProfile } from "../learning.js";
+import { getLearningProfile, normalizeLearningKey } from "../learning.js";
 
 export type TurnError = "exam_blackout" | "rate_limited" | "quota_exceeded" | "no_material" | "choose_course" | "not_found" | "ai_error";
 export interface Course { id: string; subject: string }
@@ -29,6 +29,8 @@ export interface TurnInput {
   /** Zero-upload: the subject/lesson the student picked (no analysis). */
   subject?: string;
   lesson?: string;
+  curriculumKey?: string;
+  subjectKey?: string;
   /** Client-held history (used only when the server store is unavailable). */
   history?: { role: "user" | "assistant"; content: string }[];
 }
@@ -64,11 +66,12 @@ export function resolveCourse(courses: Course[], text: string, explicit?: string
 const charge = async (uid: string, kind: "tutor" | "tutor_daily") => (cloud.cloudMode ? cloud.consume(uid, kind) : quota.consume(uid, kind));
 const refund = async (uid: string, kind: "tutor" | "tutor_daily") => (cloud.cloudMode ? cloud.refund(uid, kind) : quota.refund(uid, kind));
 
-async function learningEvidence(uid: string, subject: string): Promise<string> {
+async function learningEvidence(uid: string, subject: string, curriculumKey?: string, subjectKey?: string): Promise<string> {
   if (!cloud.cloudMode || !subject.trim()) return "";
   try {
     const profile = await getLearningProfile(uid);
-    const rows = profile.lessons.filter((item) => item.subject.trim().toLocaleLowerCase() === subject.trim().toLocaleLowerCase());
+    const wantedSubject = subjectKey?.trim() || normalizeLearningKey(subject);
+    const rows = profile.lessons.filter((item) => item.subjectKey === wantedSubject && (!curriculumKey || item.curriculumKey === curriculumKey));
     if (!rows.length) return "";
     return rows.slice(0, 5).map((item) =>
       `- ${item.lesson || item.subject}: ${item.accuracy}% accuracy across ${item.attempts} completed diagnostic quiz(zes); ${item.status === "focus" ? "repeated low performance; revisit gently" : item.status === "strong" ? "strong recent evidence" : item.status === "practice" ? "moderate performance; offer practice" : "early signal only; gather more evidence"}.`
@@ -139,7 +142,7 @@ export async function academicTurn(input: TurnInput): Promise<TurnResult> {
 async function generalTurn(input: TurnInput): Promise<TurnResult> {
   const prof = cloud.cloudMode ? await cloud.profileOf(input.uid) : null;
   const subject = input.subject ?? "";
-  const evidence = await learningEvidence(input.uid, subject);
+  const evidence = await learningEvidence(input.uid, subject, input.curriculumKey, input.subjectKey);
   if (SHARIA_RE.test(subject) || SHARIA_RE.test(input.text)) {
     return { ok: false, error: "no_material", message: "sharia_needs_book" };
   }
