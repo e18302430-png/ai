@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { learn, answerLearnQuiz, fetchActiveLearnQuiz, fetchLearnQuizHistory, ApiError, type LearnQuiz, type LearnQuizResult, type LearnQuizHistoryItem } from "../lib/api";
+import { learn, answerLearnQuiz, fetchActiveLearnQuiz, fetchLearnQuizHistory, fetchLearningProfile, ApiError, type LearnQuiz, type LearnQuizResult, type LearnQuizHistoryItem, type LearningProfile } from "../lib/api";
 import { THANAWEYA_TRACKS, type Subject, type Track } from "../lib/catalog";
 import { AZHAR_TRACKS, subjectsFor } from "../lib/subjects";
 import type { StudyPlace } from "../lib/studentProfile";
@@ -37,6 +37,7 @@ export function Learn({ place, onUpload }: { place: StudyPlace | null; onUpload:
   const [answerBusy, setAnswerBusy] = useState(false);
   const [picked, setPicked] = useState<Record<number, number>>({});
   const [history, setHistory] = useState<LearnQuizHistoryItem[]>([]);
+  const [learningProfile, setLearningProfile] = useState<LearningProfile | null>(null);
   const [chat, setChat] = useState<{ role: "user" | "assistant"; content: string }[]>([]);
   const [q, setQ] = useState("");
   const [err, setErr] = useState<string | null>(null);
@@ -48,6 +49,7 @@ export function Learn({ place, onUpload }: { place: StudyPlace | null; onUpload:
   useEffect(() => {
     let alive = true;
     void fetchLearnQuizHistory().then(({ history: items }) => { if (alive) setHistory(items); }).catch(() => {});
+    void fetchLearningProfile().then(({ profile }) => { if (alive) setLearningProfile(profile); }).catch(() => {});
     return () => { alive = false; };
   }, []);
 
@@ -152,6 +154,23 @@ export function Learn({ place, onUpload }: { place: StudyPlace | null; onUpload:
       {err && <div className="error small">{err}</div>}
 
       {text && <section className="card learn-text" dir="auto">{text}</section>}
+
+      {learningProfile && learningProfile.completedAttempts > 0 && !quiz && (
+        <section className="card stack">
+          <b>{tr("ملف تعلّمك من إجاباتك", "Your learning profile")}</b>
+          <span className="muted small">{tr(`حلّيت ${learningProfile.completedAttempts} اختبارًا — ${learningProfile.totalQuestions} سؤالًا محفوظًا`, `${learningProfile.completedAttempts} completed quizzes — ${learningProfile.totalQuestions} saved questions`)}</span>
+          {learningProfile.lessons.slice(0, 6).map((item) => (
+            <div key={[item.system,item.track,item.subject,item.lesson].join("|")} className="row-between small" style={{ gap: 12, borderTop: "1px solid var(--line)", paddingTop: 8 }}>
+              <div className="stack" style={{ gap: 2 }}>
+                <b>{item.subject}{item.lesson ? " — " + item.lesson : ""}</b>
+                <span className="muted">{item.attempts} {tr("اختبار", "attempts")} · {item.questions} {tr("سؤال", "questions")} · {item.accuracy}%</span>
+              </div>
+              <b>{item.status === "focus" ? tr("يحتاج تركيز", "Focus") : item.status === "strong" ? tr("قوي", "Strong") : item.status === "practice" ? tr("محتاج تدريب", "Practice") : tr("بيانات أولية", "Early signal")}</b>
+            </div>
+          ))}
+          <span className="muted small">{tr(learningProfile.note, "Based only on saved quiz answers. At least two attempts are needed to confirm a weak lesson.")}</span>
+        </section>
+      )}
 
       {history.length > 0 && !quiz && (
         <section className="card stack">
