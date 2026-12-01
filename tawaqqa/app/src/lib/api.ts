@@ -591,11 +591,11 @@ export type KnowledgeSourceReview = {
 
 export const adminApi = {
   knowledgeSources: async (status = "") =>
-    (await call<{ items: KnowledgeSourceRow[] }>(\`/api/admin/knowledge/sources?\${new URLSearchParams(status ? { status } : {})}\`, { headers: await headers() })).items,
+    (await call<{ items: KnowledgeSourceRow[] }>(`/api/admin/knowledge/sources?${new URLSearchParams(status ? { status } : {})}`, { headers: await headers() })).items,
   createKnowledgeSource: async (body: KnowledgeSourceCreate) =>
     call<{ item: KnowledgeSourceRow }>("/api/admin/knowledge/sources", { method: "POST", headers: { ...(await headers()), "content-type": "application/json" }, body: JSON.stringify(body) }),
   reviewKnowledgeSource: async (id: string, body: KnowledgeSourceReview) =>
-    call<{ item: KnowledgeSourceRow }>(\`/api/admin/knowledge/sources/\${id}\`, { method: "PATCH", headers: { ...(await headers()), "content-type": "application/json" }, body: JSON.stringify(body) }),
+    call<{ item: KnowledgeSourceRow }>(`/api/admin/knowledge/sources/${id}`, { method: "PATCH", headers: { ...(await headers()), "content-type": "application/json" }, body: JSON.stringify(body) }),
   students: async (q: string, status: string) => (await call<{ items: AdminStudentRow[] }>(`/api/admin/students?${new URLSearchParams({ q, status })}`, { headers: await headers() })).items,
   student: async (id: string) => call<AdminStudentDetail>(`/api/admin/students/${id}`, { headers: await headers() }),
   act: async (id: string, body: { action: string; reason?: string; days?: number; n?: number; confirm?: string }) =>
