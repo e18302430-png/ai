@@ -505,11 +505,13 @@ export async function generalLearn(a: { action: "explain" | "concepts" | "ask"; 
 }
 export async function generalQuiz(a: { stage: string; subject: string; lesson: string; count: number; lang: Mode; focusConcept?: string; source?: { file: UploadedFile; label: string; year: string; kind: string; official: boolean } }): Promise<PracticeSet> {
   const ar = baseLang(a.lang) === "ar";
-  if (isMockMode())
+  if (isMockMode()) {
+    if (a.source) throw new AnalysisError("upstream", "source-grounded quiz unavailable in demo mode");
     return {
       coverage_note: ar ? "(عرض تجريبي) تدريب عام — مش امتحان رسمي." : "(demo) General practice.",
       questions: Array.from({ length: Math.min(a.count, 5) }, (_, i) => ({ stem: ar ? `سؤال تجريبي ${i + 1} عن «${a.lesson || a.subject}»؟` : `Demo question ${i + 1}?`, concept: a.focusConcept || `Demo concept ${i + 1}`, options: ["أ", "ب", "ج", "د"], explanation: ar ? "شرح تجريبي." : "Demo explanation.", correct_option: i % 4 })),
     };
+  }
   const res = await callStructured({
     model: MODEL_GENERATE,
     task: "fast",
