@@ -21,6 +21,28 @@ function grade(attempt: Attempt): Result {
   }));
   return { score: results.filter((r) => r.correct).length, total: results.length, results };
 }
+
+function attachQuestionEvidence(result: Result, questions: Question[]): Result {
+  return {
+    ...result,
+    results: result.results.map((answer, index) => ({
+      ...answer,
+      concept: answer.concept ?? questions[index]?.concept,
+      source: answer.source ?? questions[index]?.source,
+    })),
+  };
+}
+
+async function enrichCloudResult(uid: string, attemptId: string, result: Result): Promise<Result> {
+  const { data, error } = await cloud.admin!.from("learning_attempts")
+    .select("questions").eq("id", attemptId).eq("user_id", uid).maybeSingle();
+  if (error || !data) throw new Error("learning_attempts evidence lookup failed");
+  const enriched = attachQuestionEvidence(result, (data as { questions: Question[] }).questions);
+  const { error: updateError } = await cloud.admin!.from("learning_attempts")
+    .update({ results: enriched.results }).eq("id", attemptId).eq("user_id", uid);
+  if (updateError) throw new Error("learning_attempts result evidence update failed");
+  return enriched;
+}
 export async function createAttempt(uid: string, meta: Meta, questions: Question[]): Promise<string> {
   const id = randomUUID();
   const { source, ...courseMeta } = meta;
@@ -69,7 +91,7 @@ export async function listAttemptHistory(uid: string, limit = 20) {
         id: row.id, system: row.system, track: row.track, subject: row.subject, lesson: row.lesson,
         total: row.questions.length, answered: row.answers.filter((v) => v !== null && v !== undefined).length,
         score: row.score, submitted_at: row.submitted_at, created_at: row.created_at,
-        result: row.submitted_at && row.results ? { score: row.score ?? 0, total: row.questions.length, results: row.results } : null,
+        result: row.submitted_at && row.results ? attachQuestionEvidence({ score: row.score ?? 0, total: row.questions.length, results: row.results }, row.questions) : null,
       };
     });
   }
@@ -77,7 +99,7 @@ export async function listAttemptHistory(uid: string, limit = 20) {
     id: row.id, system: row.system, track: row.track, subject: row.subject, lesson: row.lesson,
     total: row.questions.length, answered: row.answers.filter((v) => v !== null && v !== undefined).length,
     score: row.score, submitted_at: row.submitted_at, created_at: row.submitted_at,
-    result: row.submitted_at && row.results ? { score: row.score ?? 0, total: row.questions.length, results: row.results } : null,
+    result: row.submitted_at && row.results ? attachQuestionEvidence({ score: row.score ?? 0, total: row.questions.length, results: row.results }, row.questions) : null,
   }));
 }
 export async function getLearningProfile(uid: string) {
@@ -133,9 +155,15 @@ export async function recordAnswer(uid: string, id: string, index: number, choic
     });
     if (error) throw new Error(`record_learning_answer: ${error.message}`);
     const response = data as { status: string; answered?: number; total?: number; result?: Result };
-    if (response.status === "completed") return { status: "completed" as const, answered: response.answered!, total: response.total!, result: response.result! };
+    if (response.status === "completed") {
+      const result = await enrichCloudResult(uid, id, response.result!);
+      return { status: "completed" as const, answered: response.answered!, total: response.total!, result };
+    }
     if (response.status === "saved") return { status: "saved" as const, answered: response.answered!, total: response.total! };
-    if (response.status === "already_submitted") return { status: "completed" as const, answered: response.result!.total, total: response.result!.total, result: response.result! };
+    if (response.status === "already_submitted") {
+      const result = await enrichCloudResult(uid, id, response.result!);
+      return { status: "completed" as const, answered: result.total, total: result.total, result };
+    }
     if (response.status === "already_answered") return { status: "already_answered" as const };
     if (response.status === "invalid_index") return { status: "invalid_index" as const };
     return { status: "not_found" as const };
