@@ -1,9 +1,9 @@
 import { randomUUID } from "node:crypto";
 import * as cloud from "./cloud.js";
 
-type Question = { stem: string; options: string[]; explanation: string; correct_option: number };
+type Question = { stem: string; concept?: string; options: string[]; explanation: string; correct_option: number };
 type Meta = { system: "thanaweya" | "azhar" | "bac" | "university"; track: string; subject: string; lesson: string };
-type Result = { score: number; total: number; results: { chosen: number; correct_option: number; correct: boolean; explanation: string }[] };
+type Result = { score: number; total: number; results: { chosen: number; correct_option: number; correct: boolean; explanation: string; concept?: string }[] };
 type Attempt = {
   id: string; user_id: string; system: Meta["system"]; track: string; subject: string; lesson: string;
   questions: Question[]; answers: (number | null)[]; score: number | null; results: Result["results"] | null; submitted_at: string | null;
@@ -16,7 +16,7 @@ export function publicQuestions(questions: Question[]) {
 function grade(attempt: Attempt): Result {
   const results = attempt.questions.map((q, i) => ({
     chosen: attempt.answers[i] as number, correct_option: q.correct_option,
-    correct: attempt.answers[i] === q.correct_option, explanation: q.explanation,
+    correct: attempt.answers[i] === q.correct_option, explanation: q.explanation, concept: q.concept,
   }));
   return { score: results.filter((r) => r.correct).length, total: results.length, results };
 }
@@ -81,6 +81,7 @@ export async function getLearningProfile(uid: string) {
   const history = await listAttemptHistory(uid, 50);
   const completed = history.filter((item) => item.submitted_at && item.result);
   const groups = new Map<string, { system: Meta["system"]; track: string; subject: string; lesson: string; attempts: number; questions: number; correct: number; latest: string | null }>();
+  const conceptGroups = new Map<string, { system: Meta["system"]; track: string; subject: string; lesson: string; concept: string; attempts: Set<string>; questions: number; correct: number; latest: string | null }>();
   for (const item of completed) {
     const key = [item.system, item.track, item.subject, item.lesson].join("\\u0000");
     const group = groups.get(key) ?? { system: item.system, track: item.track, subject: item.subject, lesson: item.lesson, attempts: 0, questions: 0, correct: 0, latest: null };
@@ -89,17 +90,35 @@ export async function getLearningProfile(uid: string) {
     group.correct += item.result!.results.filter((answer) => answer.correct).length;
     if (!group.latest || (item.submitted_at && item.submitted_at > group.latest)) group.latest = item.submitted_at;
     groups.set(key, group);
+    for (const answer of item.result!.results) {
+      const concept = answer.concept?.trim();
+      if (!concept) continue;
+      const conceptKey = [item.system, item.track, item.subject, item.lesson, concept.toLocaleLowerCase()].join("\\u0000");
+      const signal = conceptGroups.get(conceptKey) ?? { system: item.system, track: item.track, subject: item.subject, lesson: item.lesson, concept, attempts: new Set<string>(), questions: 0, correct: 0, latest: null };
+      signal.attempts.add(item.id);
+      signal.questions += 1;
+      if (answer.correct) signal.correct += 1;
+      if (!signal.latest || (item.submitted_at && item.submitted_at > signal.latest)) signal.latest = item.submitted_at;
+      conceptGroups.set(conceptKey, signal);
+    }
   }
   const lessons = [...groups.values()].map((group) => {
     const accuracy = group.questions ? Math.round((group.correct / group.questions) * 100) : 0;
     const status = group.attempts < 2 ? "needs_more_data" as const : accuracy < 60 ? "focus" as const : accuracy >= 80 ? "strong" as const : "practice" as const;
     return { ...group, accuracy, status };
   }).sort((a, b) => a.accuracy - b.accuracy);
+  const concepts = [...conceptGroups.values()].map((group) => {
+    const attempts = group.attempts.size;
+    const accuracy = group.questions ? Math.round((group.correct / group.questions) * 100) : 0;
+    const status = attempts < 2 ? "needs_more_data" as const : accuracy < 60 ? "focus" as const : accuracy >= 80 ? "strong" as const : "practice" as const;
+    return { ...group, attempts, accuracy, status };
+  }).sort((a, b) => a.accuracy - b.accuracy);
   return {
     completedAttempts: completed.length,
     totalQuestions: lessons.reduce((sum, item) => sum + item.questions, 0),
     lessons,
-    note: "المؤشرات مبنية على إجابات الاختبارات المحفوظة فقط. يلزم اختباران على الأقل قبل تصنيف الدرس كنقطة ضعف تحتاج تركيزًا.",
+    concepts,
+    note: "المؤشرات مبنية على إجابات الاختبارات المحفوظة فقط. يلزم تكرار قياس المفهوم في اختبارين على الأقل قبل تصنيفه كنقطة تحتاج تركيزًا. الاختبارات القديمة التي لا تحتوي على وسم مفهوم تظهر على مستوى الدرس فقط.",
   };
 }
 export async function recordAnswer(uid: string, id: string, index: number, choice: number) {
