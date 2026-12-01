@@ -68,4 +68,5 @@ Retrieval order 1 → 2 → 3; the answer label states which layer was used. Per
 - Additive migration `0015_learning_attempts.sql`: stores quiz attempts, per-question answers, final score and feedback; existing student data is untouched.
 - Answer keys and explanations are withheld from the browser until the server records the answers. Each choice is persisted; the final answer triggers server-side scoring.
 - Cloud mode stores attempts in Supabase under the authenticated user; local/demo mode uses an in-memory adapter for tests only.
+- Migration `0016_atomic_learning_answers.sql` serializes answer writes with a row lock and grades inside one Postgres transaction, preventing concurrent requests from overwriting one another. Apply migrations 0015 then 0016 in order after merge.
 - Repeated-mistake aggregation and confidence-aware mastery recommendations are a later phase; one wrong answer alone is not treated as a lasting weakness.
