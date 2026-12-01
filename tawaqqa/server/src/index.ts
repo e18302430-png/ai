@@ -757,6 +757,16 @@ app.get("/api/learn/quiz/active", async (req, res, next) => {
   } catch (e) { next(e); }
 });
 
+/* ───────── Owner-only history of saved diagnostic quizzes ───────── */
+app.get("/api/learn/quiz/history", async (req, res, next) => {
+  try {
+    const who = await identify(req, res, { needProfile: true });
+    if (!who) return;
+    const history = await learning.listAttemptHistory(who.id, 20);
+    return res.json({ history });
+  } catch (e) { next(e); }
+});
+
 /* ───────── «فرّغ دماغك» — free recall checked against the student's own material ───────── */
 app.post("/api/recall", json, async (req, res, next) => {
   try {
