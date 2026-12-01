@@ -54,6 +54,10 @@ export function Learn({ place, onUpload }: { place: StudyPlace | null; onUpload:
       .replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "").slice(0, 180);
   };
   const sharia = initial.sys === "azhar" && SHARIA.test(subj);
+  const currentLessons = learningProfile?.lessons.filter((item) => item.curriculumKey === initial.curriculumKey) ?? [];
+  const currentConcepts = learningProfile?.concepts.filter((item) => item.curriculumKey === initial.curriculumKey) ?? [];
+  const currentAttempts = currentLessons.reduce((sum, item) => sum + item.attempts, 0);
+  const currentQuestions = currentLessons.reduce((sum, item) => sum + item.questions, 0);
   useEffect(() => {
     let alive = true;
     void fetchLearnQuizHistory().then(({ history: items }) => { if (alive) setHistory(items); }).catch(() => {});
@@ -203,11 +207,11 @@ export function Learn({ place, onUpload }: { place: StudyPlace | null; onUpload:
 
       {text && <section className="card learn-text" dir="auto">{text}</section>}
 
-      {learningProfile && learningProfile.completedAttempts > 0 && !quiz && (
+      {learningProfile && currentLessons.length > 0 && !quiz && (
         <section className="card stack">
           <b>{tr("ملف تعلّمك من إجاباتك", "Your learning profile")}</b>
-          <span className="muted small">{tr(`حلّيت ${learningProfile.completedAttempts} اختبارًا — ${learningProfile.totalQuestions} سؤالًا محفوظًا`, `${learningProfile.completedAttempts} completed quizzes — ${learningProfile.totalQuestions} saved questions`)}</span>
-          {learningProfile.lessons.slice(0, 6).map((item) => (
+          <span className="muted small">{tr(`حلّيت ${currentAttempts} اختبارًا — ${currentQuestions} سؤالًا محفوظًا`, `${learningProfile.completedAttempts} completed quizzes — ${learningProfile.totalQuestions} saved questions`)}</span>
+          {currentLessons.slice(0, 6).map((item) => (
             <div key={[item.curriculumKey,item.subjectKey,item.lessonKey].join("|")} className="row-between small" style={{ gap: 12, borderTop: "1px solid var(--line)", paddingTop: 8 }}>
               <div className="stack" style={{ gap: 2 }}>
                 <b>{item.subject}{item.lesson ? " — " + item.lesson : ""}</b>
@@ -216,10 +220,10 @@ export function Learn({ place, onUpload }: { place: StudyPlace | null; onUpload:
               <b>{item.status === "focus" ? tr("يحتاج تركيز", "Focus") : item.status === "strong" ? tr("قوي", "Strong") : item.status === "practice" ? tr("محتاج تدريب", "Practice") : tr("بيانات أولية", "Early signal")}</b>
             </div>
           ))}
-          {learningProfile.concepts.length > 0 && (
+          {currentConcepts.length > 0 && (
             <div className="stack" style={{ gap: 6, paddingTop: 8 }}>
               <b>{tr("تحليل المفاهيم", "Concept-level signals")}</b>
-              {learningProfile.concepts.slice(0, 8).map((item) => (
+              {currentConcepts.slice(0, 8).map((item) => (
                 <div key={[item.curriculumKey,item.subjectKey,item.lessonKey,item.concept].join("|")} className="row-between small" style={{ gap: 12 }}>
                   <div className="stack" style={{ gap: 2 }}>
                   <span>{item.concept} · {item.accuracy}% · {item.attempts} {tr("اختبار", "attempts")}</span>
