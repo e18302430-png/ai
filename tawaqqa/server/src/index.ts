@@ -6,9 +6,9 @@ import fs from "node:fs";
 import path from "node:path";
 import { z } from "zod";
 import { AnalyzeMeta, Generation, type BookMerge, type BookSummary } from "./schemas.js";
-import { aiProvider, analyze, checkRecall, mergeBook, gradeAnswer, generateQBank, lectureNotes, scanNotes, summarizeBook, tutorAnswer, AnalysisError, isMockMode, type UploadedFile } from "./engine.js";
+import { aiProvider, analyze, checkRecall, generalLabel, generalLearn, generalQuiz, mergeBook, SHARIA_RE, gradeAnswer, generateQBank, lectureNotes, scanNotes, summarizeBook, tutorAnswer, AnalysisError, isMockMode, type UploadedFile } from "./engine.js";
 import { extractPages, pdfPageCount, planParts } from "./books.js";
-import { geminiAudioMime, geminiConfigured, geminiModel, geminiPing, lastAi } from "./ai-gemini.js";
+import { geminiAudioMime, geminiConfigured, geminiModel, geminiPing, lastAi, setAiListener } from "./ai-gemini.js";
 import { mockTranscript, sttConfigured, transcribe, SttError, type Transcript } from "./stt.js";
 import type { Mode } from "./langmode.js";
 import { podcastChars, podcastKey, synthesize, ttsConfigured, ttsProvider } from "./tts.js";
@@ -109,6 +109,31 @@ async function identify(req: express.Request, res: express.Response, opts: { nee
   return { id: device, kind: "device" as const };
 }
 
+// Persist the last real AI outcome (throttled) so /api/health shows it across serverless instances.
+let aiWrittenAt = 0;
+setAiListener((o) => {
+  if (!cloud.cloudMode || (o.ok && Date.now() - aiWrittenAt < 60_000)) return;
+  aiWrittenAt = Date.now();
+  void cloud.admin!.from("app_meta").upsert({ key: "last_ai", value: JSON.stringify(o), updated_at: o.at }).then(() => {}, () => {});
+});
+async function storedLastAi() {
+  if (lastAi || !cloud.cloudMode) return lastAi;
+  const { data } = await cloud.admin!.from("app_meta").select("value").eq("key", "last_ai").maybeSingle();
+  try {
+    return data ? JSON.parse((data as { value: string }).value) : null;
+  } catch {
+    return null;
+  }
+}
+async function storedProbe() {
+  if (!cloud.cloudMode) return null;
+  const { data } = await cloud.admin!.from("app_meta").select("value").eq("key", "ai_probe").maybeSingle();
+  try {
+    return data ? JSON.parse((data as { value: string }).value) : null;
+  } catch {
+    return null;
+  }
+}
 let schemaCache: { v: string | null; at: number } = { v: null, at: 0 };
 /** Highest migration applied (app_meta marker set by each SQL snippet from 0014 on). */
 async function schemaVersion(): Promise<string | null> {
@@ -124,7 +149,8 @@ app.get("/api/health", async (_req, res) => {
     ok: true,
     version: (process.env.VERCEL_GIT_COMMIT_SHA || process.env.BUILD_SHA || "dev").slice(0, 7),
     schema: await schemaVersion(),
-    last_ai: lastAi,
+    last_ai: await storedLastAi(),
+    ai_probe: await storedProbe(),
     mock: isMockMode(),
     cloud: cloud.cloudMode,
     services: {
@@ -649,6 +675,58 @@ app.post(
     await runCharged(res, who, "book", async () => ({ book: await summarizeBook(files, lang, topics) }));
   }),
 );
+
+/* ───────── «ذاكر من غير ما ترفع حاجة» — zero-upload learning (general knowledge, honestly labelled) ───────── */
+const LearnBody = z.object({
+  action: z.enum(["explain", "concepts", "quiz", "ask"]),
+  system: z.enum(["thanaweya", "azhar", "bac", "university"]),
+  track: z.string().max(200).default(""),
+  subject: z.string().min(1).max(160),
+  lesson: z.string().max(200).default(""),
+  question: z.string().max(2000).default(""),
+  lang: z.enum(["ar", "en", "mixed"]).default("ar"),
+});
+app.post("/api/learn", json, async (req, res, next) => {
+  try {
+    const who = await identify(req, res, { needProfile: true });
+    if (!who) return;
+    const b = LearnBody.safeParse(req.body);
+    if (!b.success) return res.status(400).json({ error: "bad_meta" });
+    const d = b.data;
+    if ((d.action === "explain" && !d.lesson.trim()) || (d.action === "ask" && d.question.trim().length < 2)) return res.status(400).json({ error: "bad_meta" });
+    if (d.system === "azhar" && SHARIA_RE.test(d.subject)) return res.status(422).json({ error: "sharia_needs_book" });
+    if (inExamBlackout()) return res.status(423).json({ error: "exam_blackout" });
+    const stage = { thanaweya: "Egyptian Thanaweya Amma", azhar: "Al-Azhar secondary", bac: "Egyptian Baccalaureate", university: "Egyptian university" }[d.system] + (d.track ? ` — ${d.track}` : "");
+    // Analytics + knowledge-gap signal: which subjects/lessons students study without files.
+    if (cloud.cloudMode) cloud.logActivity(who.id, "learn", { action: d.action, system: d.system, track: d.track.slice(0, 80), subject: d.subject.slice(0, 80), lesson: d.lesson.slice(0, 120) });
+    if (d.action === "ask") {
+      const r = await academicTurn({ uid: who.id, channel: "website", text: d.question, subject: d.subject, lesson: d.lesson, lang: d.lang, analysisId: null });
+      if (!r.ok) return res.status(r.error === "quota_exceeded" ? 402 : r.error === "rate_limited" ? 429 : r.error === "ai_error" ? 502 : 400).json({ error: r.message === "sharia_needs_book" ? "sharia_needs_book" : r.error });
+      return res.json({ text: r.reply, general: true, quota: cloud.cloudMode ? await cloud.quotaStatus(who.id) : quota.status(who.id) });
+    }
+    if (!guard.allow(`learn:${who.id}`, 40)) return res.status(429).json({ error: "rate_limited" });
+    let kind: "tutor" | "tutor_daily" = "tutor";
+    if (!(await charge(who, "tutor"))) {
+      kind = "tutor_daily";
+      if (!(await charge(who, "tutor_daily"))) return res.status(402).json({ error: "quota_exceeded" });
+    }
+    try {
+      if (d.action === "quiz") {
+        const set = await withBudget(generalQuiz({ stage, subject: d.subject, lesson: d.lesson, count: 6, lang: d.lang }), 120_000);
+        if (set.questions.length < 2) throw new AnalysisError("bad_output", "too few verified questions");
+        return res.json({ quiz: set, label: generalLabel(d.lang), quota: cloud.cloudMode ? await cloud.quotaStatus(who.id) : quota.status(who.id) });
+      }
+      const text = await withBudget(generalLearn({ action: d.action, stage, subject: d.subject, lesson: d.lesson, question: "", history: [], lang: d.lang }), 90_000);
+      res.json({ text: `${generalLabel(d.lang)}\n\n${text}`, general: true, quota: cloud.cloudMode ? await cloud.quotaStatus(who.id) : quota.status(who.id) });
+    } catch (err) {
+      await refundKind(who, kind);
+      if (err instanceof AnalysisError) return res.status(errorStatus(err)).json({ error: err.code });
+      throw err;
+    }
+  } catch (e) {
+    next(e);
+  }
+});
 
 /* ───────── «فرّغ دماغك» — free recall checked against the student's own material ───────── */
 app.post("/api/recall", json, async (req, res, next) => {
@@ -1250,6 +1328,11 @@ app.get("/api/cron/reminders", async (req, res, next) => {
     const secret = process.env.CRON_SECRET;
     if (!secret || req.header("authorization") !== `Bearer ${secret}`) return res.status(401).json({ error: "unauthorized" });
     if (!cloud.cloudMode) return res.json({ ok: true, skipped: "local mode" });
+    // Daily AI health probe: one tiny call per model tier → stored per tier in app_meta (admin + health read it).
+    if (geminiConfigured()) {
+      const probes = await Promise.all((["smart", "fast", "chat"] as const).map((t) => geminiPing(t)));
+      await cloud.admin!.from("app_meta").upsert({ key: "ai_probe", value: JSON.stringify({ at: new Date().toISOString(), probes }), updated_at: new Date().toISOString() }).then(() => {}, () => {});
+    }
     const now = new Date();
     const data = await cloud.reminderData(now);
     const appUrl = (process.env.APP_URL || `https://${req.header("host")}`).replace(/\/$/, "");

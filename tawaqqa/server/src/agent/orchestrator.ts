@@ -8,7 +8,7 @@ import { allow } from "../guard.js";
 import { inExamBlackout } from "../limits.js";
 import * as quota from "../quota.js";
 import { tutorContext } from "../tutor.js";
-import { tutorAnswer, AnalysisError } from "../engine.js";
+import { generalLabel, generalLearn, tutorAnswer, AnalysisError, SHARIA_RE } from "../engine.js";
 import type { TutorStyle } from "../prompts.js";
 import type { AnalysisResult } from "../schemas.js";
 import { append, conversationFor, history, type Channel } from "./store.js";
@@ -25,12 +25,24 @@ export interface TurnInput {
   lang?: "ar" | "en" | "mixed";
   style?: TutorStyle;
   providerId?: string | null;
+  /** Zero-upload: the subject/lesson the student picked (no analysis). */
+  subject?: string;
+  lesson?: string;
   /** Client-held history (used only when the server store is unavailable). */
   history?: { role: "user" | "assistant"; content: string }[];
 }
 export type TurnResult =
-  | { ok: true; reply: string; conversationId: string; analysisId: string | null; course?: Course }
+  | { ok: true; reply: string; conversationId: string; analysisId: string | null; course?: Course; general?: boolean }
   | { ok: false; error: TurnError; courses?: Course[]; message?: string };
+
+/** Human-readable stage from the encoded profile place (uni|… / school|thanaweya|g3:sci / school|azhar|…). */
+export function stageFromPlace(place: string | null | undefined): string {
+  const p = (place ?? "").split("|");
+  if (p[0] === "uni") return `Egyptian university student (faculty: ${p[3] ?? "?"}, year ${p[4] ?? "?"})`;
+  if (p[0] === "school" && p[1] === "azhar") return `Al-Azhar secondary student (${p[2] ?? ""})`;
+  if (p[0] === "school") return /^bac/.test(p[2] ?? "") ? `Egyptian Baccalaureate student (${p[2]})` : `Egyptian Thanaweya Amma student (${p[2] ?? ""})`;
+  return "Egyptian student";
+}
 
 export async function listCourses(uid: string): Promise<Course[]> {
   if (!cloud.cloudMode) return [];
@@ -62,13 +74,14 @@ export async function academicTurn(input: TurnInput): Promise<TurnResult> {
     const courses = await listCourses(input.uid);
     const r = resolveCourse(courses, input.text, input.analysisId);
     if (input.analysisId && !r.course) return { ok: false, error: "not_found" };
-    if (!r.course) return { ok: false, error: r.ambiguous ? "choose_course" : "no_material", courses };
+    if (!r.course && r.ambiguous) return { ok: false, error: "choose_course", courses };
+    if (!r.course) return generalTurn(input); // zero-upload: help anyway, honestly labelled
     course = r.course;
     const a = (await cloud.loadAnalysis(input.uid, course.id)) as AnalysisResult | null;
     if (!a) return { ok: false, error: "not_found" };
     context = tutorContext(a);
   }
-  if (!context) return { ok: false, error: "no_material" };
+  if (!context) return input.subject ? generalTurn(input) : { ok: false, error: "no_material" };
 
   // Quota (shared by every channel)
   let kind: "tutor" | "tutor_daily" = "tutor";
@@ -98,6 +111,42 @@ export async function academicTurn(input: TurnInput): Promise<TurnResult> {
       }
     }
     return { ok: true, reply, conversationId: conv?.id ?? "", analysisId: conv?.analysis_id ?? course?.id ?? input.analysisId ?? null, course };
+  } catch (e) {
+    await refund(input.uid, kind);
+    return { ok: false, error: "ai_error", message: e instanceof AnalysisError ? e.code : String((e as Error).message).slice(0, 120) };
+  }
+}
+
+/** No material at all → the general tutor (same guards & quota), answer prefixed with an honest label. */
+async function generalTurn(input: TurnInput): Promise<TurnResult> {
+  const prof = cloud.cloudMode ? await cloud.profileOf(input.uid) : null;
+  const subject = input.subject ?? "";
+  if (SHARIA_RE.test(subject) || SHARIA_RE.test(input.text)) {
+    return { ok: false, error: "no_material", message: "sharia_needs_book" };
+  }
+  let kind: "tutor" | "tutor_daily" = "tutor";
+  if (!(await charge(input.uid, "tutor"))) {
+    kind = "tutor_daily";
+    if (!(await charge(input.uid, "tutor_daily"))) return { ok: false, error: "quota_exceeded" };
+  }
+  const key = `subj:${subject || "general"}`;
+  let conv: Awaited<ReturnType<typeof conversationFor>> | null = null;
+  let past = input.history ?? [];
+  try {
+    conv = await conversationFor(input.uid, key, subject);
+    const h = await history(conv, 10);
+    if (h.length) past = h.map((m) => ({ role: m.role, content: m.content }));
+  } catch {
+    /* store unavailable → no history */
+  }
+  try {
+    const body = await generalLearn({ action: "ask", stage: stageFromPlace((prof as { track?: string } | null)?.track), subject: subject || "(not specified)", lesson: input.lesson ?? "", question: input.text, history: past, lang: input.lang ?? "ar" });
+    const reply = `${generalLabel(input.lang ?? "ar")}\n\n${body}`;
+    if (conv) {
+      await append(conv, { role: "user", channel: input.channel, content: input.text, provider_id: input.providerId ?? null }).catch(() => {});
+      await append(conv, { role: "assistant", channel: input.channel, content: reply }).catch(() => {});
+    }
+    return { ok: true, reply, conversationId: conv?.id ?? "", analysisId: key, general: true };
   } catch (e) {
     await refund(input.uid, kind);
     return { ok: false, error: "ai_error", message: e instanceof AnalysisError ? e.code : String((e as Error).message).slice(0, 120) };

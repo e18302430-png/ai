@@ -361,6 +361,12 @@ export const whatsapp = {
   unlink: async () => call<{ ok: boolean }>("/api/whatsapp/unlink", { method: "POST", headers: await headers() }),
 };
 
+/* ---------- «ذاكر من غير ما ترفع حاجة» zero-upload learning ---------- */
+export interface LearnQuiz { questions: { stem: string; options: string[]; explanation: string; correct_option: number }[]; coverage_note: string }
+export async function learn(body: { action: "explain" | "concepts" | "quiz" | "ask"; system: "thanaweya" | "azhar" | "bac" | "university"; track: string; subject: string; lesson?: string; question?: string; lang: Mode }) {
+  return call<{ text?: string; quiz?: LearnQuiz; label?: string; quota?: QuotaStatus }>("/api/learn", { method: "POST", headers: { ...(await headers()), "content-type": "application/json" }, body: JSON.stringify(body) });
+}
+
 /* ---------- first-login sample subject (no AI, no quota) ---------- */
 export async function fetchSample(level: "thanaweya" | "university", lang: "ar" | "en"): Promise<AnalysisResult | null> {
   try {

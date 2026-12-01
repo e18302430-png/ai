@@ -307,3 +307,15 @@ export const RecallCheck = z.object({
   tip: z.string().describe("one concrete next step in the student's language"),
 });
 export type RecallCheck = z.infer<typeof RecallCheck>;
+
+/* ---------- zero-upload practice set (general knowledge, keys cross-checked) ---------- */
+export const PracticeSet = z.object({
+  questions: z.array(z.object({
+    stem: z.string(),
+    options: z.array(z.string()).describe("exactly 4 options"),
+    explanation: z.string().describe("why the right option is right (written BEFORE choosing the key)"),
+    correct_option: z.number().int().describe("0-based index of the correct option"),
+  })),
+  coverage_note: z.string().describe("one line: what this quiz covers and that it is general practice, not the official exam"),
+});
+export type PracticeSet = z.infer<typeof PracticeSet>;

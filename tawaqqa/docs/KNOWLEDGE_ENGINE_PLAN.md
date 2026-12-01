@@ -1,0 +1,64 @@
+# Knowledge Engine & Zero-Upload — deliverables (plan gate) + slice 1 status
+
+## 1. Existing architecture assessment (observed in the repo)
+- **App**: React 19 + Vite (`tawaqqa/app`), RTL Arabic-first design system in `index.css`.
+- **Server**: Express/TS (`tawaqqa/server`) bundled to one Vercel function (`scripts/build-vercel.mjs`, 300 s, daily cron).
+- **Data**: Supabase Postgres with RLS + Auth (email OTP, Google) + Storage (`uploads`, `bank`, `receipts`). Migrations `supabase/migrations/0001…0014`; live schema reported by `/api/health → schema`.
+- **AI**: Gemini via `ai-gemini.ts` (structured JSON with zod schemas, retries, model fallback), Claude kept as code path. Shared academic brain `agent/orchestrator.ts` (website tutor + WhatsApp).
+- **Course identity today** = one `analyses` row (result JSON with ranked topics, mock exam, flashcards) — plan, mistakes notebook, tutor, conversations and WhatsApp all key on it.
+- **Shared, consented content already exists**: the exam/lecture **bank** (`bank_items`, moderated by admins, contributor declaration).
+- **Curriculum catalog** exists as static JSON (`app/src/lib/catalog-data.json`, `subjects.ts`): Thanaweya grades/tracks incl. Baccalaureate, Azhar tracks, 118 universities, faculties, faculty subject lists. It is **not** a lesson-level curriculum and has no source/verification metadata.
+- **There is NO RAG today**: no text chunks, no embeddings, no vector index. Uploaded files are deleted after analysis (stated in the privacy policy). Analytics use the `activity` table.
+
+## 2. Database change proposal (not applied yet — waits for decisions in §9)
+Additive tables (RLS on; shared tables readable by everyone only when `status='published'`, writable by admins only):
+- `curriculum_nodes(id, parent_id, system['thanaweya'|'azhar'|'bac'|'university'], academic_year, level_kind['grade'|'track'|'university'|'faculty'|'department'|'course'|'term'|'unit'|'chapter'|'lesson'|'topic'|'objective'], name_ar, name_en, version, source_id, verification['unverified'|'verified'|'outdated'], verified_at)` — flexible hierarchy; system and academic year are part of every row so curricula never mix.
+- `knowledge_sources(id, name, url, category, system, academic_year, license_status['unknown'|'link_only'|'permitted'|'denied'], last_checked_at, ingestion_status, verification, notes)` — admin registry.
+- `knowledge_items(id, node_id, kind['explanation'|'summary'|'definition'|'formula'|'example'|'mcq'|'essay'|'problem'|'misconception'|'objective'], body, source_id, status['draft'|'processing'|'pending_review'|'verified'|'published'|'rejected'|'outdated'], version, created_by, reviewed_by)`.
+- `knowledge_gaps` = a **view** over `activity` rows with `action='learn'` (subject/lesson students asked for) joined to `curriculum_nodes` coverage — no new write path.
+- Phase 3 only, after a source is *permitted*: `knowledge_chunks(item_id|document_id, page, text, embedding vector(N))` with pgvector; personal chunks keyed by `user_id` with owner-only RLS, shared chunks by `node_id`.
+
+## 3. Knowledge engine architecture
+Three layers, separately filtered, all reached through the existing orchestrator:
+1. **Student personal** (their analyses, uploads, conversations, mistakes) — owner-only.
+2. **Approved shared library** (bank items + `knowledge_items` with status `published`) — everyone, filtered by system/year/track/course.
+3. **General knowledge** (model) — always labelled «شرح عام — مش من ملفاتك ومش متراجع على الكتاب أو المقرر الرسمي».
+Retrieval order 1 → 2 → 3; the answer label states which layer was used. Percentages/«اتسأل X من Y» appear only with real exam evidence.
+
+## 4. Source ingestion strategy
+- Registry first, ingestion second: a source row starts `license_status='unknown'`, `ingestion_status='manual'`, `verification='unverified'`.
+- The three candidate portals (studentbooks.moe.gov.eg, mtrl.azhar.gov.eg, scu.eg) **could not be reached from this build environment** (outbound connection refused) — nothing about their terms or structure is asserted. They must be inspected from a normal browser by the owner/admin.
+- Allowed operations per license: `link_only` → store title/metadata/URL; `permitted` → download through official links, parse (PDF with page numbers), chunk, embed, admin review, publish. Never bypass logins, captchas or paywalls; no crawling.
+
+## 5. Copyright & permission strategy
+- Ministry/Azhar books: **owner decision required** (§9). Default until then: link + metadata only.
+- University material: only from contributors who declare ownership/permission (same declaration as the bank), moderated before publishing.
+- Private student uploads are never promoted to shared knowledge without the student's explicit opt-in and admin review.
+
+## 6. Zero-upload UX (slice 1 — implemented)
+- Home card **«🚀 ذاكر دلوقتي — من غير ما ترفع أي ملف»** → screen `screens/Learn.tsx`:
+  subject chips from the student's own stage (profile place → Thanaweya/Baccalaureate/Azhar track or faculty), free-text subject, lesson field, and actions:
+  📖 explain a lesson · 🎯 6-question diagnostic quiz (keys cross-checked by the blind re-answer) · 🧠 key concepts · 📅 plan built **from the student's own lesson list** (no AI, no invented syllabus) · 💬 ask the tutor.
+- Every AI output is prefixed with the general-knowledge label; quiz shows a coverage note; Azhar sharia subjects are **book-only** (blocked in general mode, pointed to «لخّص كتابك»).
+- WhatsApp: a linked student with no analysed subject now gets the same labelled general answer instead of "upload first".
+- Cost: each action = one tutor question (free users: 5 welcome + 1/day) — a free student can complete at least one action.
+
+## 7. Security & privacy plan
+- Same identity, quota and blackout guards for every channel (orchestrator). Sharia guard on server and client.
+- `learn` events logged to `activity` (subject/lesson only, no free text) for gap analytics.
+- Shared-content tables writable only by admins (service role / is_admin), readable only when published.
+- No private content in shared retrieval; pgvector rows carry owner/node scope enforced by RLS.
+
+## 8. Roadmap
+| Phase | Scope | Status |
+|---|---|---|
+| 1 | Audit, this document | DONE |
+| 2a | Zero-upload Learn screen + general mode in orchestrator + WhatsApp no-material path + tests | IMPLEMENTED · TESTED (unit + browser, demo AI) |
+| 2b | Curriculum/sources/items tables + admin registry & coverage (real counts) | PROPOSED — waits for §9 |
+| 3 | Permitted-source ingestion (PDF pages → chunks → pgvector), citations | NOT YET IMPLEMENTED |
+| 4 | Admin knowledge center, gap report UI, review workflow, feedback «الشرح ده صح ومفيد؟» | NOT YET IMPLEMENTED |
+| 5 | Accuracy/permission/OCR tests per system, incremental deploy | NOT YET IMPLEMENTED |
+
+## 9. Decisions needed from the owner
+1. May official ministry/Azhar book text be copied and indexed (after checking each portal's terms), or link + metadata only?
+2. Onboarding: keep the required name/phone/governorate (current policy) and add the subject step after it — confirm.

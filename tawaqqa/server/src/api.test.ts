@@ -232,3 +232,19 @@ describe("api", () => {
     expect(r.status).toBe(400);
   });
 });
+
+describe("/api/learn (zero-upload, demo AI)", () => {
+  const learn = (device: string, body: unknown) => fetch(`${base}/api/learn`, { method: "POST", headers: { "content-type": "application/json", "x-device-id": device }, body: JSON.stringify(body) });
+  it("explains a named lesson and builds a quiz without any upload", async () => {
+    const exp = await learn("dev-learn-1", { action: "explain", system: "thanaweya", subject: "فيزياء", lesson: "قانون أوم" });
+    expect(exp.status).toBe(200);
+    expect((await exp.json()).text).toContain("شرح عام");
+    const quiz = await learn("dev-learn-1", { action: "quiz", system: "university", subject: "Anatomy" });
+    expect(quiz.status).toBe(200);
+    expect((await quiz.json()).quiz.questions.length).toBeGreaterThanOrEqual(2);
+  });
+  it("blocks Azhar sharia subjects in general mode", async () => {
+    const r = await learn("dev-learn-2", { action: "concepts", system: "azhar", subject: "الفقه" });
+    expect(r.status).toBe(422);
+  });
+});

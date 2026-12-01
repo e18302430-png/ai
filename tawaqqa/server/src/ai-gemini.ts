@@ -160,7 +160,11 @@ async function once(model: string, contents: Content[], config: GenerateContentC
   }
 }
 /** Outcome of the last real AI call on this instance (shown in /api/health; costs nothing to read). */
-export let lastAi: { at: string; model: string; served: string | null; ok: boolean; status: number | null; error: string | null } | null = null;
+export type AiOutcome = { at: string; model: string; served: string | null; ok: boolean; status: number | null; error: string | null };
+export let lastAi: AiOutcome | null = null;
+let onAi: ((o: AiOutcome) => void) | null = null;
+/** Lets the server persist outcomes (serverless instances forget memory between requests). */
+export const setAiListener = (fn: (o: AiOutcome) => void) => void (onAi = fn);
 
 /** Busy/overloaded (429/5xx) → back off and retry twice (free tier hits per-minute caps often). */
 async function generate(model: string, contents: Content[], config: GenerateContentConfig) {
@@ -169,9 +173,11 @@ async function generate(model: string, contents: Content[], config: GenerateCont
     try {
       const r = await once(model, contents, config);
       lastAi = { at: new Date().toISOString(), model, served: r.modelVersion ?? null, ok: true, status: 200, error: null };
+      onAi?.(lastAi);
       return r;
     } catch (e) {
       lastAi = { at: new Date().toISOString(), model, served: null, ok: false, status: e instanceof ApiError ? e.status : null, error: String((e as Error)?.message ?? e).slice(0, 160) };
+      onAi?.(lastAi);
       if (!transient(e) || i >= waits.length || config.abortSignal?.aborted) throw e;
       console.error(`Gemini ${(e as ApiError).status}; retry in ${waits[i]}ms`);
       await sleep(waits[i] + Math.random() * 1000, config.abortSignal);

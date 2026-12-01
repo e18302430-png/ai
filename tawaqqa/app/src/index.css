@@ -716,8 +716,8 @@ textarea.input { min-height: 96px; resize: vertical; }
 .sheet-row { display: flex; align-items: center; gap: 6px; padding: 4px 6px; border-radius: 10px; }
 .sheet-row.cur { background: var(--brand-soft); }
 .sheet-n { width: 30px; border: 0; background: none; font-weight: 700; cursor: pointer; color: var(--muted); font-variant-numeric: tabular-nums; }
-.bubble { width: 34px; height: 34px; border-radius: 50%; border: 2px solid #8a83a8; background: transparent; font-size: 12px; font-weight: 700; color: #8a83a8; cursor: pointer; }
-.bubble.filled { background: #1d1b2e; border-color: #1d1b2e; color: #fff; }
+.bubble-sim .bubble { padding: 0; max-width: none; place-items: center; width: 34px; height: 34px; border-radius: 50%; border: 2px solid #8a83a8; background: transparent; font-size: 12px; font-weight: 700; color: #8a83a8; cursor: pointer; }
+.bubble-sim .bubble.filled { background: #1d1b2e; border-color: #1d1b2e; color: #fff; }
 .time-bars { display: grid; gap: 4px; }
 .time-bar { display: grid; grid-template-columns: 26px 1fr 40px; gap: 8px; align-items: center; font-size: 12px; }
 .tb-track { height: 8px; border-radius: 99px; background: var(--sunk); overflow: hidden; }
@@ -1299,3 +1299,18 @@ textarea.input { min-height: 96px; resize: vertical; }
 .wa-pill.pending { border-color: var(--warn); color: var(--warn); }
 .wa-code { font: 700 34px var(--f-display, inherit); letter-spacing: 3px; text-align: center; background: var(--bg-2); border: 2px dashed #25D366; border-radius: 14px; padding: 10px; }
 .bubble .ch { font-size: 11px; opacity: .7; display: block; margin-bottom: 2px; }
+
+/* Zero-upload «ذاكر دلوقتي» */
+.learn-hero { display: grid; gap: 8px; padding: 18px; border-radius: 20px; background: linear-gradient(135deg, var(--brand-soft), color-mix(in srgb, var(--hl) 20%, var(--card))); border: 1.5px solid var(--brand); }
+.learn-hero h2 { margin: 0; font-size: 24px; }
+.learn-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+@media (min-width: 720px) { .learn-actions { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.learn-actions button { display: grid; gap: 2px; justify-items: start; text-align: start; padding: 14px; border-radius: 16px; border: 1.5px solid var(--line); background: var(--card); font: inherit; cursor: pointer; min-height: 96px; color: inherit; }
+.learn-actions button:hover:not(:disabled) { border-color: var(--brand); }
+.learn-actions button:disabled { opacity: .5; cursor: default; }
+.learn-actions span { font-size: 24px; }
+.learn-actions small { color: var(--muted); font-size: 12px; }
+.learn-text { white-space: pre-wrap; line-height: 1.9; font-size: 15px; }
+.subj-pick { border: 1.5px solid var(--line) !important; cursor: pointer; }
+.subj-pick.on { border-color: var(--brand) !important; background: var(--brand-soft); color: var(--brand); }
+.learn-plan { margin: 0; padding-inline-start: 20px; display: grid; gap: 4px; font-size: 14px; }

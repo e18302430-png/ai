@@ -1,6 +1,6 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { randomUUID } from "node:crypto";
-import { BLIND_SYSTEM, BOOK_SYSTEM, EXTRACT_SYSTEM, GENERATE_SYSTEM, GRADE_SYSTEM, LECTURE_SYSTEM, QBANK_SYSTEM, SCAN_SYSTEM, TUTOR_STYLES, TUTOR_SYSTEM, type TutorStyle, extractUserText, generateUserText } from "./prompts.js";
+import { BLIND_SYSTEM, BOOK_SYSTEM, GENERAL_SYSTEM, EXTRACT_SYSTEM, GENERATE_SYSTEM, GRADE_SYSTEM, LECTURE_SYSTEM, QBANK_SYSTEM, SCAN_SYSTEM, TUTOR_STYLES, TUTOR_SYSTEM, type TutorStyle, extractUserText, generateUserText } from "./prompts.js";
 import { baseLang, langDirective, resolveMode, type Mode } from "./langmode.js";
 import { timestamped, type Transcript } from "./stt.js";
 import { geminiChat, geminiConfigured, geminiStructured, GeminiError, type GPart, type GTask } from "./ai-gemini.js";
@@ -11,6 +11,7 @@ import {
   BookSummary,
   BookMerge,
   RecallCheck,
+  PracticeSet,
   Extraction,
   Generation,
   Grade,
@@ -474,6 +475,55 @@ export async function mergeBook(chapters: BookSummary["chapters"], lang: Mode, t
   });
   log("book_merge", res.usage);
   return res.data;
+}
+
+/* ───────── zero-upload learning (no student material) ───────── */
+export const SHARIA_RE = /فقه|تفسير|حديث|توحيد|سيرة|قرآن|تجويد|عقيدة|مصطلح الحديث/;
+export function generalLabel(lang: Mode) {
+  return baseLang(lang) === "ar"
+    ? "📚 شرح عام — مش من ملفاتك ومش متراجع على الكتاب أو المقرر الرسمي. ارفع كتابك أو امتحاناتك عشان أخصّصه ليك."
+    : "📚 General explanation — not from your files and not checked against your official book/syllabus.";
+}
+export async function generalLearn(a: { action: "explain" | "concepts" | "ask"; stage: string; subject: string; lesson: string; question: string; history: { role: "user" | "assistant"; content: string }[]; lang: Mode }): Promise<string> {
+  const ar = baseLang(a.lang) === "ar";
+  const ask =
+    a.action === "explain" ? (ar ? `اشرحلي درس «${a.lesson}» من الأول بالترتيب، بأمثلة.` : `Explain the lesson "${a.lesson}" from scratch with examples.`)
+    : a.action === "concepts" ? (ar ? `لخّصلي أهم المفاهيم والتعريفات والقوانين في «${a.lesson || a.subject}» في نقط، مع أكتر غلطة بيقع فيها الطلبة.` : `List the key concepts, definitions and formulas of "${a.lesson || a.subject}" with the most common student mistake.`)
+    : a.question;
+  if (isMockMode()) return ar ? `(عرض تجريبي) شرح عام لـ«${a.lesson || a.subject}»: ${ask.slice(0, 80)}…\nسؤال سريع: إيه أهم فكرة فهمتها؟` : `(demo) General explanation of "${a.lesson || a.subject}".`;
+  const system = `${GENERAL_SYSTEM}\n\nStudent stage: ${a.stage}\nSubject: ${a.subject}${a.lesson ? `\nLesson the student named: ${a.lesson}` : ""}\n${langDirective(a.lang, "chat")}`;
+  if (geminiConfigured()) {
+    try {
+      const r = await geminiChat({ system, history: a.history, question: ask });
+      return r.text;
+    } catch (e) {
+      if (e instanceof GeminiError) throw new AnalysisError(e.code, e.message);
+      throw e;
+    }
+  }
+  throw new AnalysisError("upstream", "no AI provider");
+}
+export async function generalQuiz(a: { stage: string; subject: string; lesson: string; count: number; lang: Mode }): Promise<PracticeSet> {
+  const ar = baseLang(a.lang) === "ar";
+  if (isMockMode())
+    return {
+      coverage_note: ar ? "(عرض تجريبي) تدريب عام — مش امتحان رسمي." : "(demo) General practice.",
+      questions: Array.from({ length: Math.min(a.count, 5) }, (_, i) => ({ stem: ar ? `سؤال تجريبي ${i + 1} عن «${a.lesson || a.subject}»؟` : `Demo question ${i + 1}?`, options: ["أ", "ب", "ج", "د"], explanation: ar ? "شرح تجريبي." : "Demo explanation.", correct_option: i % 4 })),
+    };
+  const res = await callStructured({
+    model: MODEL_GENERATE,
+    task: "fast",
+    system: `${GENERAL_SYSTEM}\nWrite a short DIAGNOSTIC multiple-choice quiz (4 options, exactly one correct, plausible distractors, no "all of the above"). Mix easy→hard. Write the explanation before choosing the key.`,
+    content: [{ type: "text", text: `${langDirective(a.lang, "notes")}\nStage: ${a.stage}\nSubject: ${a.subject}\n${a.lesson ? `Lesson: ${a.lesson}\n` : ""}Questions: ${a.count}` }],
+    schema: PracticeSet,
+    jsonSchema: toOutputSchema(PracticeSet),
+    effort: "low",
+    maxTokens: 8000,
+  });
+  log("general_quiz", res.usage);
+  const qs = res.data.questions.filter((q) => q.options.length === 4 && q.correct_option >= 0 && q.correct_option < 4);
+  const keep = await verifyMcqKeys(qs.map((q) => ({ stem: q.stem, options: q.options, correct: q.correct_option })), `${a.stage} · ${a.subject} · ${a.lesson}`);
+  return { ...res.data, questions: qs.filter((_, i) => keep.has(i)) };
 }
 
 /** «فرّغ دماغك»: compare what the student recalled (without looking) against THEIR material's key points. */

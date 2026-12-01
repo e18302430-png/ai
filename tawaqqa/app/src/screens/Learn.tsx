@@ -1,0 +1,173 @@
+import { useMemo, useState } from "react";
+import { learn, ApiError, type LearnQuiz } from "../lib/api";
+import { THANAWEYA_TRACKS, type Subject, type Track } from "../lib/catalog";
+import { AZHAR_TRACKS, subjectsFor } from "../lib/subjects";
+import type { StudyPlace } from "../lib/studentProfile";
+import { buildPlan, toISODate } from "../lib/plan";
+import type { RankedTopic } from "../lib/types";
+import { useT } from "../ui/context";
+
+const SHARIA = /فقه|تفسير|حديث|توحيد|سيرة|قرآن|تجويد|عقيدة/;
+type Sys = "thanaweya" | "azhar" | "bac" | "university";
+
+/**
+ * «ذاكر دلوقتي — من غير ما ترفع أي ملف»: pick a subject (from the student's own stage) and immediately
+ * get an explanation, a diagnostic quiz, key concepts, a plan from YOUR lesson list, or ask anything.
+ * Everything here is general knowledge, clearly labelled — uploads stay optional and make it personal.
+ */
+export function Learn({ place, onUpload }: { place: StudyPlace | null; onUpload: () => void }) {
+  const { lang } = useT();
+  const tr = (a: string, e: string) => (lang === "ar" ? a : e);
+  const initial = useMemo(() => {
+    if (place?.kind === "uni") return { sys: "university" as Sys, track: place.facultyId, subjects: subjectsFor(place.facultyId) };
+    if (place?.kind === "school") {
+      const t = (place.system === "azhar" ? AZHAR_TRACKS : THANAWEYA_TRACKS).find((x: Track) => x.id === place.trackId);
+      return { sys: (place.system === "azhar" ? "azhar" : /^bac/.test(place.trackId) ? "bac" : "thanaweya") as Sys, track: t?.ar ?? place.trackId, subjects: t?.subjects ?? [] };
+    }
+    const t = THANAWEYA_TRACKS[0];
+    return { sys: "thanaweya" as Sys, track: t.ar, subjects: t.subjects };
+  }, [place]);
+  const [subject, setSubject] = useState<string>(initial.subjects[0]?.ar ?? "");
+  const [custom, setCustom] = useState("");
+  const [lesson, setLesson] = useState("");
+  const [busy, setBusy] = useState<string | null>(null);
+  const [text, setText] = useState<string | null>(null);
+  const [quiz, setQuiz] = useState<LearnQuiz | null>(null);
+  const [picked, setPicked] = useState<Record<number, number>>({});
+  const [chat, setChat] = useState<{ role: "user" | "assistant"; content: string }[]>([]);
+  const [q, setQ] = useState("");
+  const [err, setErr] = useState<string | null>(null);
+  const [planOpen, setPlanOpen] = useState(false);
+  const [lessons, setLessons] = useState("");
+  const [examDate, setExamDate] = useState("");
+  const subj = (custom.trim() || subject).trim();
+  const sharia = initial.sys === "azhar" && SHARIA.test(subj);
+
+  async function run(action: "explain" | "concepts" | "quiz") {
+    if (!subj) return setErr(tr("اختار المادة الأول.", "Pick a subject first."));
+    if (action === "explain" && !lesson.trim()) return setErr(tr("اكتب اسم الدرس اللي عايز تفهمه.", "Type the lesson name."));
+    setBusy(action); setErr(null); setText(null); setQuiz(null); setPicked({});
+    try {
+      const r = await learn({ action, system: initial.sys, track: initial.track, subject: subj, lesson: lesson.trim(), lang });
+      if (r.quiz) setQuiz(r.quiz);
+      else setText(r.text ?? "");
+    } catch (e) {
+      setErr(errText(e instanceof ApiError ? e.code : ""));
+    } finally {
+      setBusy(null);
+    }
+  }
+  async function ask() {
+    const question = q.trim();
+    if (!question || !subj) return;
+    setBusy("ask"); setErr(null);
+    setChat((c) => [...c, { role: "user", content: question }]); setQ("");
+    try {
+      const r = await learn({ action: "ask", system: initial.sys, track: initial.track, subject: subj, lesson: lesson.trim(), question, lang });
+      setChat((c) => [...c, { role: "assistant", content: r.text ?? "" }]);
+    } catch (e) {
+      setChat((c) => c.slice(0, -1)); setQ(question);
+      setErr(errText(e instanceof ApiError ? e.code : ""));
+    } finally {
+      setBusy(null);
+    }
+  }
+  const errText = (code: string) =>
+    code === "quota_exceeded" ? tr("خلص رصيد الأسئلة النهارده (كل أداة هنا = سؤال). المشتركين بياخدوا 15 في اليوم.", "Out of questions for today.")
+    : code === "sharia_needs_book" ? tr("المواد الشرعية بنشرحها من كتابك المقرر بس — ارفعه وهنشرح منه بالحرف.", "Religious subjects are explained from your own book only — upload it.")
+    : code === "exam_blackout" ? tr("الأدوات واقفة وقت الامتحانات الرسمية. بالتوفيق 💙", "Paused during official exams.")
+    : tr("حصلت مشكلة، جرّب تاني.", "Something went wrong.");
+
+  // «خطة من دروسك»: no AI — the student's own lesson list → day-by-day plan with spaced reviews.
+  const plan = useMemo(() => {
+    const names = lessons.split("\n").map((x) => x.trim()).filter(Boolean).slice(0, 60);
+    if (!planOpen || names.length < 2 || !/^\d{4}-\d{2}-\d{2}$/.test(examDate)) return null;
+    const topics = names.map((n, i) => ({ id: `l${i}`, name: n, probability: 0.6 - i * 0.002 })) as unknown as RankedTopic[];
+    return { days: buildPlan(topics, {}, examDate), names: new Map(names.map((n, i) => [`l${i}`, n])) };
+  }, [lessons, examDate, planOpen]);
+
+  return (
+    <main className="screen stack-lg" style={{ maxWidth: 820 }}>
+      <section className="learn-hero">
+        <span className="pill" style={{ background: "var(--hl)", color: "#14161F", justifySelf: "start" }}>🚀 {tr("من غير ما ترفع أي ملف", "No upload needed")}</span>
+        <h2>{tr("ذاكر دلوقتي — اختار المادة وابدأ", "Study now — pick a subject and go")}</h2>
+        <p className="muted small" style={{ margin: 0 }}>{tr(`${initial.track || ""} · شرح، امتحان تشخيصي، أهم المفاهيم، خطة، ومدرّس تسأله. ده شرح عام — لما ترفع كتابك أو امتحانات مدرسك، كل حاجة بتتخصص على مادتك أنت.`, "Explanations, diagnostic quiz, key concepts, a plan and a tutor. General knowledge — upload your book or past exams to make it yours.")}</p>
+      </section>
+
+      <section className="card stack">
+        <b>{tr("المادة", "Subject")}</b>
+        <div className="chips">
+          {initial.subjects.slice(0, 18).map((s: Subject) => (
+            <button key={s.ar} className={`pill subj-pick ${!custom && subject === s.ar ? "on" : ""}`} onClick={() => { setSubject(s.ar); setCustom(""); }}>{lang === "ar" ? s.ar : s.en}</button>
+          ))}
+        </div>
+        <input className="input" value={custom} onChange={(e) => setCustom(e.target.value)} maxLength={160} placeholder={tr("أو اكتب اسم المادة (مثلًا: محاسبة 1، Anatomy)", "Or type the subject")} />
+        <input className="input" value={lesson} onChange={(e) => setLesson(e.target.value)} maxLength={200} placeholder={tr("الدرس أو الفصل (مثلًا: قانون أوم، الباب التالت)", "Lesson or chapter")} />
+        {sharia && <div className="banner small">📖 {tr("المواد الشرعية بنشرحها من كتابك المقرر بس، بالحرف ومن غير فتاوى. ارفع الكتاب من «لخّص كتابك».", "Religious subjects are taught from your own book only.")} <button className="link-btn" onClick={onUpload}>{tr("ارفع الكتاب", "Upload")}</button></div>}
+      </section>
+
+      <div className="learn-actions">
+        <button disabled={!!busy || sharia} onClick={() => run("explain")}><span>📖</span><b>{tr("اشرحلي الدرس", "Explain the lesson")}</b><small>{tr("من الأول بأمثلة", "From scratch, with examples")}</small></button>
+        <button disabled={!!busy || sharia} onClick={() => run("quiz")}><span>🎯</span><b>{tr("امتحان تشخيصي", "Diagnostic quiz")}</b><small>{tr("6 أسئلة تعرف مستواك", "6 questions to find your level")}</small></button>
+        <button disabled={!!busy || sharia} onClick={() => run("concepts")}><span>🧠</span><b>{tr("أهم المفاهيم", "Key concepts")}</b><small>{tr("التعريفات والقوانين والغلطات", "Definitions, formulas, pitfalls")}</small></button>
+        <button disabled={!!busy} onClick={() => setPlanOpen((x) => !x)}><span>📅</span><b>{tr("خطة من دروسك", "Plan from your lessons")}</b><small>{tr("من غير ذكاء اصطناعي — فورًا", "Instant, no AI")}</small></button>
+      </div>
+      {busy && busy !== "ask" && <p className="muted small">⏳ {tr("بنجهّزلك…", "Preparing…")}</p>}
+      {err && <div className="error small">{err}</div>}
+
+      {text && <section className="card learn-text" dir="auto">{text}</section>}
+
+      {quiz && (
+        <section className="stack">
+          <p className="muted small" style={{ margin: 0 }}>📚 {quiz.coverage_note}</p>
+          {quiz.questions.map((qq, i) => (
+            <article key={i} className="card stack q" style={{ gap: 6 }}>
+              <b dir="auto">{i + 1}. {qq.stem}</b>
+              {qq.options.map((o, k) => {
+                const chosen = picked[i];
+                const cls = chosen === undefined ? "opt" : k === qq.correct_option ? "opt correct" : chosen === k ? "opt wrong" : "opt";
+                return <button key={k} className={cls} disabled={chosen !== undefined} onClick={() => setPicked({ ...picked, [i]: k })}><b>{["أ", "ب", "ج", "د"][k]}</b><span dir="auto">{o}</span></button>;
+              })}
+              {picked[i] !== undefined && <div className="answer small" dir="auto">{qq.explanation}</div>}
+            </article>
+          ))}
+          {Object.keys(picked).length === quiz.questions.length && (
+            <div className="card stack" style={{ gap: 6 }}>
+              <b style={{ fontSize: 20 }}>{tr(`نتيجتك: ${quiz.questions.filter((qq, i) => picked[i] === qq.correct_option).length} من ${quiz.questions.length}`, `Score: ${quiz.questions.filter((qq, i) => picked[i] === qq.correct_option).length}/${quiz.questions.length}`)}</b>
+              <span className="small">{tr("عايز التدريب يبقى بأسلوب ممتحنك أنت؟ ارفع امتحانات السنين اللي فاتت وتوقّع هيرتبلك المنهج من الأهم للأقل.", "Want practice in YOUR examiner's style? Upload past exams.")}</span>
+              <button className="btn primary" onClick={onUpload}>{tr("حلّل امتحانات مدرسي", "Analyse my teacher's exams")}</button>
+            </div>
+          )}
+        </section>
+      )}
+
+      {planOpen && (
+        <section className="card stack">
+          <b>📅 {tr("خطة من دروسك أنت", "A plan from YOUR lessons")}</b>
+          <textarea className="input" rows={5} value={lessons} onChange={(e) => setLessons(e.target.value)} placeholder={tr("اكتب دروس المادة اللي عليك — كل درس في سطر", "One lesson per line")} />
+          <label className="field"><span>{tr("ميعاد الامتحان", "Exam date")}</span><input className="input" type="date" value={examDate} min={toISODate(new Date())} onChange={(e) => setExamDate(e.target.value)} /></label>
+          {plan && (
+            <ol className="learn-plan">
+              {plan.days.filter((d) => d.tasks.length).slice(0, 30).map((d) => (
+                <li key={d.date}><b dir="ltr">{d.date}</b> {d.tasks.map((t) => (t.kind === "mock" ? tr("امتحان تجريبي", "Mock exam") : t.kind === "summary" ? tr("مراجعة ليلة الامتحان", "Exam-eve review") : `${t.kind === "learn" ? tr("ذاكر", "Learn") : tr("راجع", "Review")}: ${plan.names.get(t.topicId ?? "") ?? ""}`)).join(" · ")}</li>
+              ))}
+            </ol>
+          )}
+          {!plan && <span className="tiny muted">{tr("اكتب درسين على الأقل واختار الميعاد.", "Add at least two lessons and a date.")}</span>}
+        </section>
+      )}
+
+      <section className="card stack">
+        <b>💬 {tr("اسأل المدرّس في المادة دي", "Ask the tutor")}</b>
+        <div className="chat">
+          {chat.map((m, i) => <div key={i} className={`bubble ${m.role}`}><div className="bubble-text" dir="auto">{m.content}</div></div>)}
+          {busy === "ask" && <div className="bubble assistant typing"><span /><span /><span /></div>}
+        </div>
+        <form className="composer" onSubmit={(e) => { e.preventDefault(); ask(); }}>
+          <textarea className="input" rows={2} maxLength={2000} value={q} onChange={(e) => setQ(e.target.value)} placeholder={tr("اسأل أي حاجة في المادة…", "Ask anything…")} />
+          <button className="btn primary" disabled={!q.trim() || !!busy || sharia}>{tr("اسأل", "Ask")}</button>
+        </form>
+      </section>
+    </main>
+  );
+}

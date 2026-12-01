@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Learn } from "./screens/Learn";
 import { App as CapApp } from "@capacitor/app";
 import { dict } from "./lib/i18n";
 import { analyze, ApiError, fetchSample, getQuota, health, sendWelcome, type AnalyzeInput } from "./lib/api";
@@ -39,7 +40,7 @@ type Route =
   | { name: "processing" }
   | { name: "result"; id: string; tab?: Tab };
 
-const BOTTOM_NAV: string[] = ["home", "lectures", "bank", "suggestions", "schedule", "plan", "progress", "tools", "support", "settings", "admin", "checkout"];
+const BOTTOM_NAV: string[] = ["home", "learn", "lectures", "bank", "suggestions", "schedule", "plan", "progress", "tools", "support", "settings", "admin", "checkout"];
 const challengeId = location.pathname.match(/^\/c\/([A-Za-z0-9]{6,12})\/?$/)?.[1] ?? null;
 
 type AuthState = "loading" | "signed_out" | "need_profile" | "suspended" | "ready";
@@ -285,8 +286,12 @@ export default function App() {
           onSchedule={() => go({ name: "schedule" })}
           onBank={() => go({ name: "bank" })}
           onLectures={() => go({ name: "lectures" })}
+          onLearn={() => go({ name: "learn" })}
         />
       );
+      break;
+    case "learn":
+      screen = <Learn place={decodePlace(profile?.track)} onUpload={openNew} />;
       break;
     case "lectures":
       screen = <LectureTool items={items} onChange={updateItem} onBack={() => go({ name: "home" })} />;

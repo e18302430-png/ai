@@ -128,3 +128,20 @@ describe("orchestrator (local mode, demo AI)", () => {
     expect(none.ok).toBe(false);
   });
 });
+
+describe("zero-upload general mode (local, demo AI)", () => {
+  beforeEach(() => _resetMemory());
+  it("answers without any material when a subject is picked, with an honest label", async () => {
+    const r = await academicTurn({ uid: "local-z", channel: "website", text: "يعني إيه المقاومة؟", subject: "فيزياء" });
+    expect(r.ok).toBe(true);
+    if (r.ok) {
+      expect(r.reply).toContain("شرح عام");
+      expect(r.general).toBe(true);
+    }
+  });
+  it("refuses general mode for Azhar sharia subjects (book-only)", async () => {
+    const r = await academicTurn({ uid: "local-z", channel: "website", text: "حكم المسح على الخفين", subject: "الفقه" });
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.message).toBe("sharia_needs_book");
+  });
+});
