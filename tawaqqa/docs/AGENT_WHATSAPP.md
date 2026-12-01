@@ -50,7 +50,7 @@ Baseline before this work: commit `8eb7f24` on `main` (live). Roll back = redepl
 ## Why linking works this way
 Meta only allows free-form messages inside the 24-hour window that the **user** opens. Sending an OTP *to* the student would need an approved authentication template. Instead the website shows `TQ-123456` and the student sends it **from** their WhatsApp: that proves they own the number, opens the 24h window, and needs no template. `profiles.whatsapp` (typed by the student) is never used for identity.
 
-## Owner setup (Meta) — the long pole
+## Legacy Meta Cloud API setup (inactive for the WAHA deployment)
 1. developers.facebook.com → **Create app** → type **Business** → add product **WhatsApp**.
 2. In WhatsApp → API Setup: note **Phone number ID** and **WhatsApp Business Account ID**. Start with Meta's free **test number** to try everything without touching the real number.
 3. Create a **System User** in Business Settings with a **permanent access token** (permissions `whatsapp_business_messaging`, `whatsapp_business_management`).
