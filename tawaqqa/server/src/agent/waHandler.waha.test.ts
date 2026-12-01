@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { handleInbound, type Deps } from "./waHandler.js";
 import { parseWahaWebhook } from "./waha.js";
+import type { OutMsg } from "./whatsapp.js";
 
 describe("WAHA → shared student agent", () => {
   it("routes a received message with the linked student and active course context", async () => {
@@ -22,7 +23,7 @@ describe("WAHA → shared student agent", () => {
       patchLink: vi.fn(async () => {}),
       courses: vi.fn(async () => []),
       turn,
-      send: vi.fn(async (_to, message) => { sent.push(message.body); return "sent-1"; }),
+      send: vi.fn(async (_to: string, message: OutMsg) => { sent.push(message.body); return "sent-1"; }),
       logOut: vi.fn(async () => {}),
     };
     const [message] = parseWahaWebhook({
