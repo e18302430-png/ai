@@ -31,7 +31,10 @@ jobs:
         with: { node-version: 22, cache: npm, cache-dependency-path: tawaqqa/app/package-lock.json }
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 21 }
-      - uses: android-actions/setup-android@v3
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
+        with:
+          packages: platform-tools
       - run: npm ci
       - run: npm test
       - run: npm run build
