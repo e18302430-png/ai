@@ -363,8 +363,8 @@ export const whatsapp = {
 
 /* ---------- «ذاكر من غير ما ترفع حاجة» zero-upload learning ---------- */
 export interface LearnQuiz { id: string; questions: { stem: string; options: string[] }[]; coverage_note: string }
-export interface LearnQuizResult { score: number; total: number; results: { chosen: number; correct_option: number; correct: boolean; explanation: string }[] }
-export async function learn(body: { action: "explain" | "concepts" | "quiz" | "ask"; system: "thanaweya" | "azhar" | "bac" | "university"; track: string; subject: string; lesson?: string; question?: string; lang: Mode }) {
+export interface LearnQuizResult { score: number; total: number; results: { chosen: number; correct_option: number; correct: boolean; explanation: string; concept?: string }[] }
+export async function learn(body: { action: "explain" | "concepts" | "quiz" | "ask"; system: "thanaweya" | "azhar" | "bac" | "university"; track: string; subject: string; lesson?: string; focusConcept?: string; question?: string; lang: Mode }) {
   return call<{ text?: string; quiz?: LearnQuiz; label?: string; quota?: QuotaStatus }>("/api/learn", { method: "POST", headers: { ...(await headers()), "content-type": "application/json" }, body: JSON.stringify(body) });
 }
 export interface ActiveLearnAttempt {
