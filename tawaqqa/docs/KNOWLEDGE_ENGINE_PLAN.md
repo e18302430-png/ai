@@ -54,9 +54,9 @@ Retrieval order 1 → 2 → 3; the answer label states which layer was used. Per
 |---|---|---|
 | 1 | Audit, this document | DONE |
 | 2a | Zero-upload Learn screen + general mode in orchestrator + WhatsApp no-material path + tests | IMPLEMENTED · TESTED (unit + browser, demo AI) |
-| 2b | Curriculum/sources/items tables + admin registry & coverage (real counts) | PROPOSED — waits for §9 |
+| 2b | Curriculum hierarchy, normalized curriculum nodes, and reusable knowledge items | PROPOSED — requires curriculum/source-owner decisions |
 | 2b-slice | Generate diagnostic/remedial quizzes from a student-selected, admin-approved PDF in the existing exam bank; enforce subject/faculty match, 15 MB / 50-page limits, prompt-injection isolation, and preserve source provenance with each saved question | IMPLEMENTED IN CODE · CI PENDING |
-| 3 | Permitted-source ingestion (PDF pages → chunks → pgvector), page citations | NOT YET IMPLEMENTED |
+| 2b-registry | Source provenance/rights registry + admin create/review controls, verification and official-origin audit | IMPLEMENTED IN CODE · DB MIGRATIONS 0017–0018 APPLIED · CI PASSING |\n| 3 | Permitted-source ingestion (PDF pages → chunks → pgvector), page citations | NOT YET IMPLEMENTED |
 | 4a | Admin knowledge coverage view from real learn activity + approved/pending bank metadata; existing bank moderation remains the review workflow | IMPLEMENTED IN CODE · CI PENDING |
 | 4b | Curriculum hierarchy, source registry with permission/licence fields, lesson-level gap reports, answer feedback workflow | NOT YET IMPLEMENTED |
 | 5 | Accuracy/permission/OCR tests per system, incremental deploy | NOT YET IMPLEMENTED |
@@ -78,7 +78,7 @@ Retrieval order 1 → 2 → 3; the answer label states which layer was used. Per
 - It surfaces the most-requested subject/track combinations, number of approved metadata matches, and official-flagged source count. It explicitly labels this as an approximate signal, not proof that a curriculum or individual lesson is fully covered.
 - Existing Bank Admin moderation remains the approval gate; the dashboard does not automatically approve uploads or mark sources official.
 - The activity query is protected by the existing `activity` admin-only RLS policy; bank reads/writes continue through the existing admin-only `exam_bank` RLS policy.
-- The initial source registry is now implemented as `knowledge_sources` with HTTPS URLs, publisher/owner, academic scope, separate rights and verification states, official-origin verification, reviewer identity/timestamp, and optional linkage to an exam-bank item. Admin-only server routes create, list, verify, reject, and flag verified official origins.
+- Migrations `0017_knowledge_source_registry.sql` and `0018_knowledge_sources_admin_policy.sql` are applied to the connected Supabase project (`schema_version = 18`). The initial source registry is implemented as `knowledge_sources` with HTTPS URLs, publisher/owner, academic scope, separate rights and verification states, official-origin verification, reviewer identity/timestamp, and optional linkage to an exam-bank item. Admin-only server routes create, list, verify, reject, and flag verified official origins.
 - The registry does not grant reuse rights: an official-origin flag is separate from the rights status. Until permission is verified, the safe mode is link + metadata only. The table is RLS-enabled and granted only to the server `service_role`; normal browser roles cannot query it directly.
 - Still missing: normalized curriculum node IDs, lesson-level citations/coverage, pagination beyond the current bounded samples, and student answer feedback.
 
