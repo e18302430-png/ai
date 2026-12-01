@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { learn, answerLearnQuiz, fetchActiveLearnQuiz, ApiError, type LearnQuiz, type LearnQuizResult } from "../lib/api";
+import { learn, answerLearnQuiz, fetchActiveLearnQuiz, fetchLearnQuizHistory, ApiError, type LearnQuiz, type LearnQuizResult, type LearnQuizHistoryItem } from "../lib/api";
 import { THANAWEYA_TRACKS, type Subject, type Track } from "../lib/catalog";
 import { AZHAR_TRACKS, subjectsFor } from "../lib/subjects";
 import type { StudyPlace } from "../lib/studentProfile";
@@ -36,6 +36,7 @@ export function Learn({ place, onUpload }: { place: StudyPlace | null; onUpload:
   const [quizResult, setQuizResult] = useState<LearnQuizResult | null>(null);
   const [answerBusy, setAnswerBusy] = useState(false);
   const [picked, setPicked] = useState<Record<number, number>>({});
+  const [history, setHistory] = useState<LearnQuizHistoryItem[]>([]);
   const [chat, setChat] = useState<{ role: "user" | "assistant"; content: string }[]>([]);
   const [q, setQ] = useState("");
   const [err, setErr] = useState<string | null>(null);
@@ -44,6 +45,12 @@ export function Learn({ place, onUpload }: { place: StudyPlace | null; onUpload:
   const [examDate, setExamDate] = useState("");
   const subj = (custom.trim() || subject).trim();
   const sharia = initial.sys === "azhar" && SHARIA.test(subj);
+  useEffect(() => {
+    let alive = true;
+    void fetchLearnQuizHistory().then(({ history: items }) => { if (alive) setHistory(items); }).catch(() => {});
+    return () => { alive = false; };
+  }, []);
+
   useEffect(() => {
     let alive = true;
     void fetchActiveLearnQuiz().then(({ attempt }) => {
@@ -146,6 +153,20 @@ export function Learn({ place, onUpload }: { place: StudyPlace | null; onUpload:
 
       {text && <section className="card learn-text" dir="auto">{text}</section>}
 
+      {history.length > 0 && !quiz && (
+        <section className="card stack">
+          <b>{tr("سجل اختباراتك السابقة", "Your previous quizzes")}</b>
+          {history.slice(0, 8).map((item) => (
+            <div key={item.id} className="row-between small" style={{ gap: 12, borderTop: "1px solid var(--line)", paddingTop: 8 }}>
+              <div className="stack" style={{ gap: 2 }}>
+                <b>{item.subject}{item.lesson ? " — " + item.lesson : ""}</b>
+                <span className="muted">{item.submitted_at ? tr("مكتمل", "Completed") : tr("غير مكتمل", "In progress")} · {item.answered}/{item.total} {tr("إجابة", "answers")}</span>
+              </div>
+              <b>{item.score === null ? "—" : item.score + "/" + item.total}</b>
+            </div>
+          ))}
+        </section>
+      )}
       {quiz && (
         <section className="stack">
           <p className="muted small" style={{ margin: 0 }}>📚 {quiz.coverage_note}</p>
