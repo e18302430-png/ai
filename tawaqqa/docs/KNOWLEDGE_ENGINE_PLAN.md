@@ -62,3 +62,10 @@ Retrieval order 1 → 2 → 3; the answer label states which layer was used. Per
 ## 9. Decisions needed from the owner
 1. May official ministry/Azhar book text be copied and indexed (after checking each portal's terms), or link + metadata only?
 2. Onboarding: keep the required name/phone/governorate (current policy) and add the subject step after it — confirm.
+
+
+## 10. Learning memory — phase 1 implementation
+- Additive migration `0015_learning_attempts.sql`: stores quiz attempts, per-question answers, final score and feedback; existing student data is untouched.
+- Answer keys and explanations are withheld from the browser until the server records the answers. Each choice is persisted; the final answer triggers server-side scoring.
+- Cloud mode stores attempts in Supabase under the authenticated user; local/demo mode uses an in-memory adapter for tests only.
+- Repeated-mistake aggregation and confidence-aware mastery recommendations are a later phase; one wrong answer alone is not treated as a lasting weakness.
