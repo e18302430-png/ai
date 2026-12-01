@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { learn, answerLearnQuiz, fetchActiveLearnQuiz, fetchLearnQuizHistory, fetchLearningProfile, ApiError, type LearnQuiz, type LearnQuizResult, type LearnQuizHistoryItem, type LearningProfile } from "../lib/api";
+import { learn, answerLearnQuiz, fetchActiveLearnQuiz, fetchLearnQuizHistory, fetchLearningProfile, bankSearch, ApiError, type LearnQuiz, type LearnQuizResult, type LearnQuizHistoryItem, type LearningProfile, type BankItem } from "../lib/api";
 import { THANAWEYA_TRACKS, type Subject, type Track } from "../lib/catalog";
 import { AZHAR_TRACKS, subjectsFor } from "../lib/subjects";
 import type { StudyPlace } from "../lib/studentProfile";
@@ -38,6 +38,8 @@ export function Learn({ place, onUpload }: { place: StudyPlace | null; onUpload:
   const [picked, setPicked] = useState<Record<number, number>>({});
   const [history, setHistory] = useState<LearnQuizHistoryItem[]>([]);
   const [learningProfile, setLearningProfile] = useState<LearningProfile | null>(null);
+  const [bankSources, setBankSources] = useState<BankItem[]>([]);
+  const [selectedSourceId, setSelectedSourceId] = useState("");
   const [chat, setChat] = useState<{ role: "user" | "assistant"; content: string }[]>([]);
   const [q, setQ] = useState("");
   const [err, setErr] = useState<string | null>(null);
@@ -55,6 +57,23 @@ export function Learn({ place, onUpload }: { place: StudyPlace | null; onUpload:
 
   useEffect(() => {
     let alive = true;
+    setBankSources([]);
+    setSelectedSourceId("");
+    if (!subj) return () => { alive = false; };
+    void bankSearch({
+      level: initial.sys === "university" ? "university" : "thanaweya",
+      faculty: initial.sys === "university" ? initial.track : undefined,
+      subject: subj,
+    }).then((items) => {
+      if (alive) setBankSources(items.filter((item) => item.mimetype === "application/pdf"));
+    }).catch(() => {
+      if (alive) setBankSources([]);
+    });
+    return () => { alive = false; };
+  }, [initial.sys, initial.track, subj]);
+
+  useEffect(() => {
+    let alive = true;
     void fetchActiveLearnQuiz().then(({ attempt }) => {
       if (!alive || !attempt) return;
       setQuiz(attempt.quiz);
@@ -69,14 +88,14 @@ export function Learn({ place, onUpload }: { place: StudyPlace | null; onUpload:
   }, []);
 
 
-  async function run(action: "explain" | "concepts" | "quiz", focusConcept?: string, target?: { subject: string; lesson: string }) {
+  async function run(action: "explain" | "concepts" | "quiz", focusConcept?: string, target?: { subject: string; lesson: string }, sourceId?: string) {
     const targetSubject = target?.subject ?? subj;
     const targetLesson = target?.lesson ?? lesson.trim();
     if (!targetSubject) return setErr(tr("اختار المادة الأول.", "Pick a subject first."));
     if (action === "explain" && !targetLesson) return setErr(tr("اكتب اسم الدرس اللي عايز تفهمه.", "Type the lesson name."));
     setBusy(action); setErr(null); setText(null); setQuiz(null); setQuizResult(null); setPicked({});
     try {
-      const r = await learn({ action, system: initial.sys, track: initial.track, subject: targetSubject, lesson: targetLesson, focusConcept, lang });
+      const r = await learn({ action, system: initial.sys, track: initial.track, subject: targetSubject, lesson: targetLesson, focusConcept, sourceId: action === "quiz" ? (sourceId ?? selectedSourceId) || undefined : undefined, lang });
       if (r.quiz) setQuiz(r.quiz);
       else setText(r.text ?? "");
     } catch (e) {
@@ -146,7 +165,20 @@ export function Learn({ place, onUpload }: { place: StudyPlace | null; onUpload:
           ))}
         </div>
         <input className="input" value={custom} onChange={(e) => setCustom(e.target.value)} maxLength={160} placeholder={tr("أو اكتب اسم المادة (مثلًا: محاسبة 1، Anatomy)", "Or type the subject")} />
-        <input className="input" value={lesson} onChange={(e) => setLesson(e.target.value)} maxLength={200} placeholder={tr("الدرس أو الفصل (مثلًا: قانون أوم، الباب التالت)", "Lesson or chapter")} />
+        {bankSources.length > 0 && !sharia && (
+          <div className="stack" style={{ gap: 6 }}>
+            <label className="small" htmlFor="learn-bank-source">{tr("مصدر التدريب (اختياري)", "Practice source (optional)")}</label>
+            <select id="learn-bank-source" className="input" value={selectedSourceId} onChange={(e) => setSelectedSourceId(e.target.value)}>
+              <option value="">{tr("شرح عام بدون ملف من البنك", "General practice — no bank file")}</option>
+              {bankSources.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.subject}{item.track ? " · " + item.track : ""} · {item.year} · {item.kind === "exam" ? tr("امتحان قديم", "Past exam") : item.kind === "syllabus" ? tr("توصيف مقرر", "Syllabus") : item.kind === "lecture" ? tr("محاضرة", "Lecture") : tr("ملخص", "Notes")}{item.official ? " · " + tr("رسمي", "Official") : ""}
+                </option>
+              ))}
+            </select>
+            <span className="muted small">{tr("لو اخترت ملفًا معتمدًا من بنك المادة، هتتولد الأسئلة من محتواه فقط. ملفات PDF حتى 50 صفحة.", "Choose an approved bank PDF to generate questions from its contents only. Up to 50 pages.")}</span>
+          </div>
+        )}
         {sharia && <div className="banner small">📖 {tr("المواد الشرعية بنشرحها من كتابك المقرر بس، بالحرف ومن غير فتاوى. ارفع الكتاب من «لخّص كتابك».", "Religious subjects are taught from your own book only.")} <button className="link-btn" onClick={onUpload}>{tr("ارفع الكتاب", "Upload")}</button></div>}
       </section>
 
