@@ -484,14 +484,14 @@ export function generalLabel(lang: Mode) {
     ? "📚 شرح عام — مش من ملفاتك ومش متراجع على الكتاب أو المقرر الرسمي. ارفع كتابك أو امتحاناتك عشان أخصّصه ليك."
     : "📚 General explanation — not from your files and not checked against your official book/syllabus.";
 }
-export async function generalLearn(a: { action: "explain" | "concepts" | "ask"; stage: string; subject: string; lesson: string; question: string; history: { role: "user" | "assistant"; content: string }[]; lang: Mode }): Promise<string> {
+export async function generalLearn(a: { action: "explain" | "concepts" | "ask"; stage: string; subject: string; lesson: string; question: string; history: { role: "user" | "assistant"; content: string }[]; lang: Mode; learningContext?: string }): Promise<string> {
   const ar = baseLang(a.lang) === "ar";
   const ask =
     a.action === "explain" ? (ar ? `اشرحلي درس «${a.lesson}» من الأول بالترتيب، بأمثلة.` : `Explain the lesson "${a.lesson}" from scratch with examples.`)
     : a.action === "concepts" ? (ar ? `لخّصلي أهم المفاهيم والتعريفات والقوانين في «${a.lesson || a.subject}» في نقط، مع أكتر غلطة بيقع فيها الطلبة.` : `List the key concepts, definitions and formulas of "${a.lesson || a.subject}" with the most common student mistake.`)
     : a.question;
   if (isMockMode()) return ar ? `(عرض تجريبي) شرح عام لـ«${a.lesson || a.subject}»: ${ask.slice(0, 80)}…\nسؤال سريع: إيه أهم فكرة فهمتها؟` : `(demo) General explanation of "${a.lesson || a.subject}".`;
-  const system = `${GENERAL_SYSTEM}\n\nStudent stage: ${a.stage}\nSubject: ${a.subject}${a.lesson ? `\nLesson the student named: ${a.lesson}` : ""}\n${langDirective(a.lang, "chat")}`;
+  const system = `${GENERAL_SYSTEM}\n\nStudent stage: ${a.stage}\nSubject: ${a.subject}${a.lesson ? `\nLesson the student named: ${a.lesson}` : ""}${a.learningContext ? `\n\nVerified learning evidence (use gently; do not assume beyond these results):\\n${a.learningContext}` : ""}\n${langDirective(a.lang, "chat")}`;
   if (geminiConfigured()) {
     try {
       const r = await geminiChat({ system, history: a.history, question: ask });
