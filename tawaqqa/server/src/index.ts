@@ -720,16 +720,17 @@ app.post("/api/learn", json, async (req, res, next) => {
         let sourceMeta: { id: string; label: string; year: string; kind: string; official: boolean } | undefined;
         if (d.sourceId) {
           const approved = await bank.fetchApprovedSource(d.sourceId);
-          if (!approved) return res.status(404).json({ error: "source_not_found" });
+          if (!approved) { await refundKind(who, kind); return res.status(404).json({ error: "source_not_found" }); }
           const expectedLevel = d.system === "university" ? "university" : "thanaweya";
           if (approved.item.level !== expectedLevel || bank.subjectKey(approved.item.subject) !== bank.subjectKey(d.subject) ||
               (d.system === "university" && approved.item.faculty_id !== d.track)) {
+            await refundKind(who, kind);
             return res.status(422).json({ error: "source_mismatch" });
           }
-          if (approved.item.mimetype !== "application/pdf") return res.status(422).json({ error: "source_pdf_only" });
-          if (approved.buffer.length > 15 * 1024 * 1024) return res.status(413).json({ error: "source_too_large" });
+          if (approved.item.mimetype !== "application/pdf") { await refundKind(who, kind); return res.status(422).json({ error: "source_pdf_only" }); }
+          if (approved.buffer.length > 15 * 1024 * 1024) { await refundKind(who, kind); return res.status(413).json({ error: "source_too_large" }); }
           const pages = await pdfPageCount(approved.buffer);
-          if (pages > 50) return res.status(413).json({ error: "source_too_large" });
+          if (pages > 50) { await refundKind(who, kind); return res.status(413).json({ error: "source_too_large" }); }
           const label = [approved.item.subject, approved.item.track, approved.item.professor].filter(Boolean).join(" · ");
           const kind = approved.item.kind ?? "exam";
           source = { file: { buffer: approved.buffer, mimetype: approved.item.mimetype, originalname: label + "-" + approved.item.year + ".pdf" }, label, year: approved.item.year, kind, official: approved.item.official };
