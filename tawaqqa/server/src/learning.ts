@@ -1,9 +1,10 @@
 import { randomUUID } from "node:crypto";
 import * as cloud from "./cloud.js";
 
-type Question = { stem: string; concept?: string; options: string[]; explanation: string; correct_option: number };
-type Meta = { system: "thanaweya" | "azhar" | "bac" | "university"; track: string; subject: string; lesson: string };
-type Result = { score: number; total: number; results: { chosen: number; correct_option: number; correct: boolean; explanation: string; concept?: string }[] };
+type SourceMeta = { id: string; label: string; year: string; kind: string; official: boolean };
+type Question = { stem: string; concept?: string; options: string[]; explanation: string; correct_option: number; source?: SourceMeta };
+type Meta = { system: "thanaweya" | "azhar" | "bac" | "university"; track: string; subject: string; lesson: string; source?: SourceMeta };
+type Result = { score: number; total: number; results: { chosen: number; correct_option: number; correct: boolean; explanation: string; concept?: string; source?: SourceMeta }[] };
 type Attempt = {
   id: string; user_id: string; system: Meta["system"]; track: string; subject: string; lesson: string;
   questions: Question[]; answers: (number | null)[]; score: number | null; results: Result["results"] | null; submitted_at: string | null;
@@ -16,16 +17,18 @@ export function publicQuestions(questions: Question[]) {
 function grade(attempt: Attempt): Result {
   const results = attempt.questions.map((q, i) => ({
     chosen: attempt.answers[i] as number, correct_option: q.correct_option,
-    correct: attempt.answers[i] === q.correct_option, explanation: q.explanation, concept: q.concept,
+    correct: attempt.answers[i] === q.correct_option, explanation: q.explanation, concept: q.concept, source: q.source,
   }));
   return { score: results.filter((r) => r.correct).length, total: results.length, results };
 }
 export async function createAttempt(uid: string, meta: Meta, questions: Question[]): Promise<string> {
   const id = randomUUID();
-  const row: Attempt = { id, user_id: uid, ...meta, questions, answers: Array(questions.length).fill(null), score: null, results: null, submitted_at: null };
+  const { source, ...courseMeta } = meta;
+  const storedQuestions = source ? questions.map((question) => ({ ...question, source })) : questions;
+  const row: Attempt = { id, user_id: uid, ...courseMeta, questions: storedQuestions, answers: Array(questions.length).fill(null), score: null, results: null, submitted_at: null };
   if (!cloud.cloudMode) { memory.set(id, row); return id; }
   const { error } = await cloud.admin!.from("learning_attempts").insert({
-    id, user_id: uid, system: meta.system, track: meta.track, subject: meta.subject, lesson: meta.lesson, questions, answers: row.answers,
+    id, user_id: uid, system: meta.system, track: meta.track, subject: meta.subject, lesson: meta.lesson, questions: storedQuestions, answers: row.answers,
   });
   if (error) throw new Error(`learning_attempts insert: ${error.message}`);
   return id;
@@ -40,7 +43,7 @@ export async function getActiveAttempt(uid: string) {
     if (!data) return null;
     const row = data as unknown as Attempt & { created_at: string };
     return {
-      quiz: { id: row.id, coverage_note: "استكمال اختبار سابق", questions: publicQuestions(row.questions) },
+      quiz: { id: row.id, coverage_note: row.questions[0]?.source ? `استكمال تدريب من الملف «${row.questions[0].source.label}» (${row.questions[0].source.year})` : "استكمال اختبار سابق", questions: publicQuestions(row.questions) },
       answers: row.answers,
       meta: { system: row.system, track: row.track, subject: row.subject, lesson: row.lesson },
     };
