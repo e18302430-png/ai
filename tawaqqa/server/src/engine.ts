@@ -503,18 +503,18 @@ export async function generalLearn(a: { action: "explain" | "concepts" | "ask"; 
   }
   throw new AnalysisError("upstream", "no AI provider");
 }
-export async function generalQuiz(a: { stage: string; subject: string; lesson: string; count: number; lang: Mode }): Promise<PracticeSet> {
+export async function generalQuiz(a: { stage: string; subject: string; lesson: string; count: number; lang: Mode; focusConcept?: string }): Promise<PracticeSet> {
   const ar = baseLang(a.lang) === "ar";
   if (isMockMode())
     return {
       coverage_note: ar ? "(عرض تجريبي) تدريب عام — مش امتحان رسمي." : "(demo) General practice.",
-      questions: Array.from({ length: Math.min(a.count, 5) }, (_, i) => ({ stem: ar ? `سؤال تجريبي ${i + 1} عن «${a.lesson || a.subject}»؟` : `Demo question ${i + 1}?`, concept: `Demo concept ${i + 1}`, options: ["أ", "ب", "ج", "د"], explanation: ar ? "شرح تجريبي." : "Demo explanation.", correct_option: i % 4 })),
+      questions: Array.from({ length: Math.min(a.count, 5) }, (_, i) => ({ stem: ar ? `سؤال تجريبي ${i + 1} عن «${a.lesson || a.subject}»؟` : `Demo question ${i + 1}?`, concept: a.focusConcept || `Demo concept ${i + 1}`, options: ["أ", "ب", "ج", "د"], explanation: ar ? "شرح تجريبي." : "Demo explanation.", correct_option: i % 4 })),
     };
   const res = await callStructured({
     model: MODEL_GENERATE,
     task: "fast",
-    system: `${GENERAL_SYSTEM}\nWrite a short DIAGNOSTIC multiple-choice quiz (4 options, exactly one correct, plausible distractors, no "all of the above"). Mix easy→hard. For EVERY question include concept: a short reusable canonical label for the exact concept or skill being tested (2–6 words; avoid generic labels). Reuse the same label for the same concept across questions. Write the explanation before choosing the key.`,
-    content: [{ type: "text", text: `${langDirective(a.lang, "notes")}\nStage: ${a.stage}\nSubject: ${a.subject}\n${a.lesson ? `Lesson: ${a.lesson}\n` : ""}Questions: ${a.count}` }],
+    system: `${GENERAL_SYSTEM}\nWrite a short DIAGNOSTIC multiple-choice quiz (4 options, exactly one correct, plausible distractors, no "all of the above"). Mix easy→hard. For EVERY question include concept: a short reusable canonical label for the exact concept or skill being tested (2–6 words; avoid generic labels). Reuse the same label for the same concept across questions. ${a.focusConcept ? `This is a REMEDIAL set focused specifically on "${a.focusConcept}". Every question must test this concept directly, explain the underlying idea step by step, and vary the question style. Do not drift into unrelated concepts. If it cannot be grounded in the given subject/lesson, say so in coverage_note and do not fabricate syllabus details.` : ""} Write the explanation before choosing the key.`,
+    content: [{ type: "text", text: `${langDirective(a.lang, "notes")}\nStage: ${a.stage}\nSubject: ${a.subject}\n${a.lesson ? `Lesson: ${a.lesson}\n` : ""}${a.focusConcept ? `Target concept: ${a.focusConcept}\n` : ""}Questions: ${a.count}` }],
     schema: PracticeSet,
     jsonSchema: toOutputSchema(PracticeSet),
     effort: "low",
