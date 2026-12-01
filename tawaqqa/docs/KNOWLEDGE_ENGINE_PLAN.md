@@ -54,7 +54,8 @@ Retrieval order 1 → 2 → 3; the answer label states which layer was used. Per
 |---|---|---|
 | 1 | Audit, this document | DONE |
 | 2a | Zero-upload Learn screen + general mode in orchestrator + WhatsApp no-material path + tests | IMPLEMENTED · TESTED (unit + browser, demo AI) |
-| 2b-identity | Stable curriculum/subject/lesson keys on learning attempts; scoped profile aggregation and tutor evidence | IMPLEMENTED IN CODE · MIGRATION 0019 APPLIED · SERVER CI PASSING |\n| 2b | Full lesson-level curriculum hierarchy and reusable knowledge items | PROPOSED — requires verified syllabus sources and academic-year decisions |
+| 2b-identity | Stable curriculum/subject/lesson keys on learning attempts; scoped profile aggregation and tutor evidence | IMPLEMENTED IN CODE · MIGRATION 0019 APPLIED · SERVER CI PASSING |
+| 2b | Full lesson-level curriculum hierarchy and reusable knowledge items | PROPOSED — requires verified syllabus sources and academic-year decisions |
 | 2b-slice | Generate diagnostic/remedial quizzes from a student-selected, admin-approved PDF in the existing exam bank; enforce subject/faculty match, 15 MB / 50-page limits, prompt-injection isolation, and preserve source provenance with each saved question | IMPLEMENTED IN CODE · SERVER CI PASSING |
 | 2b-registry | Source provenance/rights registry + admin create/review controls, verification and official-origin audit | IMPLEMENTED IN CODE · DB MIGRATIONS 0017–0018 APPLIED · CI PASSING |
 | 3 | Permitted-source ingestion (PDF pages → chunks → pgvector), page citations | NOT YET IMPLEMENTED |
