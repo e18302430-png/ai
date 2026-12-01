@@ -1291,3 +1291,11 @@ textarea.input { min-height: 96px; resize: vertical; }
 .recall-score { display: flex; align-items: baseline; gap: 8px; }
 .recall-score b { font: 700 32px var(--f-display, inherit); color: var(--brand); }
 .story-btn { min-height: 40px; padding: 6px 14px; font-weight: 700; border-color: var(--hl); background: color-mix(in srgb, var(--hl) 25%, var(--card)); }
+
+/* WhatsApp connect */
+.wa-card { border-color: #25D366; }
+.wa-pill { font-size: 12px; font-weight: 700; padding: 3px 10px; border-radius: 999px; border: 1px solid var(--line-strong); }
+.wa-pill.connected { border-color: #25D366; color: #128C7E; background: color-mix(in srgb, #25D366 12%, transparent); }
+.wa-pill.pending { border-color: var(--warn); color: var(--warn); }
+.wa-code { font: 700 34px var(--f-display, inherit); letter-spacing: 3px; text-align: center; background: var(--bg-2); border: 2px dashed #25D366; border-radius: 14px; padding: 10px; }
+.bubble .ch { font-size: 11px; opacity: .7; display: block; margin-bottom: 2px; }

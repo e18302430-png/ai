@@ -159,13 +159,19 @@ async function once(model: string, contents: Content[], config: GenerateContentC
     return ai().models.generateContent({ model: FALLBACK(), contents, config });
   }
 }
+/** Outcome of the last real AI call on this instance (shown in /api/health; costs nothing to read). */
+export let lastAi: { at: string; model: string; served: string | null; ok: boolean; status: number | null; error: string | null } | null = null;
+
 /** Busy/overloaded (429/5xx) → back off and retry twice (free tier hits per-minute caps often). */
 async function generate(model: string, contents: Content[], config: GenerateContentConfig) {
   const waits = [3000, 9000];
   for (let i = 0; ; i++) {
     try {
-      return await once(model, contents, config);
+      const r = await once(model, contents, config);
+      lastAi = { at: new Date().toISOString(), model, served: r.modelVersion ?? null, ok: true, status: 200, error: null };
+      return r;
     } catch (e) {
+      lastAi = { at: new Date().toISOString(), model, served: null, ok: false, status: e instanceof ApiError ? e.status : null, error: String((e as Error)?.message ?? e).slice(0, 160) };
       if (!transient(e) || i >= waits.length || config.abortSignal?.aborted) throw e;
       console.error(`Gemini ${(e as ApiError).status}; retry in ${waits[i]}ms`);
       await sleep(waits[i] + Math.random() * 1000, config.abortSignal);

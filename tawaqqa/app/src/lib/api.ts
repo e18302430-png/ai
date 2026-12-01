@@ -339,6 +339,28 @@ export async function recallCheck(a: AnalysisResult, topic: { id: string; name: 
   return (await call<{ check: RecallCheck }>("/api/recall", { method: "POST", headers: { ...(await headers()), "content-type": "application/json" }, body: JSON.stringify(body) })).check;
 }
 
+/* ---------- one conversation, two channels (website + WhatsApp) ---------- */
+export interface ConvMsg { role: "user" | "assistant"; channel: "website" | "whatsapp"; content: string; created_at: string }
+export async function conversation(analysisId: string): Promise<ConvMsg[] | null> {
+  if (!cloud) return null;
+  try {
+    const r = await call<{ messages: ConvMsg[]; unavailable?: boolean }>(`/api/conversation?analysisId=${encodeURIComponent(analysisId)}`, { headers: await headers() });
+    return r.unavailable ? null : r.messages;
+  } catch {
+    return null;
+  }
+}
+export async function clearConversation(analysisId: string) {
+  if (!cloud) return;
+  await call(`/api/conversation?analysisId=${encodeURIComponent(analysisId)}`, { method: "DELETE", headers: await headers() }).catch(() => {});
+}
+export interface WaStatus { configured: boolean; number: string | null; linked: boolean; phone?: string | null; since?: string | null; optedOut?: boolean; unavailable?: boolean }
+export const whatsapp = {
+  status: async () => call<WaStatus>("/api/whatsapp/status", { headers: await headers() }),
+  code: async () => call<{ code: string; expiresInMin: number; number: string | null; link: string | null; configured: boolean }>("/api/whatsapp/link-code", { method: "POST", headers: await headers() }),
+  unlink: async () => call<{ ok: boolean }>("/api/whatsapp/unlink", { method: "POST", headers: await headers() }),
+};
+
 /* ---------- first-login sample subject (no AI, no quota) ---------- */
 export async function fetchSample(level: "thanaweya" | "university", lang: "ar" | "en"): Promise<AnalysisResult | null> {
   try {
@@ -517,6 +539,8 @@ export const adminApi = {
     call<{ ok: boolean }>("/api/admin/notify", { method: "POST", headers: { ...(await headers()), "content-type": "application/json" }, body: JSON.stringify({ userId, kind, note }) }).catch(() => ({ ok: false })),
   broadcast: async (b: { subject: string; text: string; audience: "all" | "paid" | "free"; test: boolean }) =>
     call<{ ok: boolean; sent: number; total: number; configured: boolean }>("/api/admin/broadcast", { method: "POST", headers: { ...(await headers()), "content-type": "application/json" }, body: JSON.stringify(b) }),
+  whatsapp: async () =>
+    call<{ configured: boolean; env: Record<string, string | boolean | null>; webhook: string; tables: boolean; linked: number; last24h: { in: number; out: number; failed: number }; errors: { direction: string; status: string; error: string; created_at: string }[] }>("/api/admin/whatsapp", { headers: await headers() }),
   aiSelfTest: async () =>
     call<{ configured: boolean; tier?: string; tiers?: { task: string; configured: string; served: string | null; ms: number; error: string | null }[]; voice?: { ok: boolean; ms: number; error: string | null; provider: string | null } }>("/api/admin/ai-selftest", { method: "POST", headers: await headers() }),
   trace: async (prefix: string) => (await call<{ items: { id: string; email: string | null; full_name: string | null; whatsapp: string | null; track: string | null; created_at: string }[] }>("/api/admin/trace", { method: "POST", headers: { ...(await headers()), "content-type": "application/json" }, body: JSON.stringify({ prefix }) })).items,

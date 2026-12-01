@@ -9,7 +9,7 @@ import { useT } from "../ui/context";
  * Lightweight admin: payments (approve/reject), support tickets (reply/close),
  * and student feedback (approve as testimonials). Access is enforced by RLS (role = 'admin').
  */
-type Tab = "students" | "broadcast" | "trace" | "payments" | "tickets" | "bank" | "suggestions" | "feedback" | "admins";
+type Tab = "students" | "whatsapp" | "broadcast" | "trace" | "payments" | "tickets" | "bank" | "suggestions" | "feedback" | "admins";
 
 export function Admin() {
   const { lang } = useT();
@@ -24,6 +24,7 @@ export function Admin() {
       <SetupStatus />
       <div className="seg block" role="tablist" style={{ maxWidth: 760, flexWrap: "wrap" }}>
         <button role="tab" aria-selected={tab === "students"} onClick={() => setTab("students")}>{tr("الطلاب", "Students")}</button>
+        <button role="tab" aria-selected={tab === "whatsapp"} onClick={() => setTab("whatsapp")}>💬 {tr("واتساب", "WhatsApp")}</button>
         <button role="tab" aria-selected={tab === "broadcast"} onClick={() => setTab("broadcast")}>{tr("📣 إعلان للطلاب", "📣 Announce")}</button>
         <button role="tab" aria-selected={tab === "trace"} onClick={() => setTab("trace")}>{tr("تتبّع تسريب", "Leak trace")}</button>
         <button role="tab" aria-selected={tab === "payments"} onClick={() => setTab("payments")}>{tr("المدفوعات", "Payments")}</button>
@@ -34,6 +35,7 @@ export function Admin() {
         <button role="tab" aria-selected={tab === "admins"} onClick={() => setTab("admins")}>{tr("المشرفين", "Admins")}</button>
       </div>
       {tab === "students" && <AdminStudents />}
+      {tab === "whatsapp" && <WhatsAppAdmin />}
       {tab === "broadcast" && <Broadcast />}
       {tab === "trace" && <LeakTrace />}
       {tab === "payments" && <Payments />}
@@ -470,5 +472,39 @@ function AiSelfTest() {
         </div>
       )}
     </span>
+  );
+}
+
+/** WhatsApp integration health — booleans and last 4 digits only, never tokens. */
+function WhatsAppAdmin() {
+  const [d, setD] = useState<Awaited<ReturnType<typeof adminApi.whatsapp>> | null>(null);
+  const [err, setErr] = useState(false);
+  useEffect(() => {
+    adminApi.whatsapp().then(setD).catch(() => setErr(true));
+  }, []);
+  if (err) return <div className="error small">مقدرناش نجيب حالة واتساب (اتأكد إن migration 0014 اتشغّل).</div>;
+  if (!d) return <p className="muted">…</p>;
+  const row = (k: string, v: unknown) => <div key={k} className="row between small" style={{ gap: 8 }}><span className="muted">{k}</span><b dir="ltr">{v === true ? "✓" : v === false || v === null ? "✗" : String(v)}</b></div>;
+  return (
+    <div className="stack">
+      <section className="card stack" style={{ gap: 6 }}>
+        <b>{d.configured ? "✅ واتساب متوصّل" : "⚠️ واتساب لسه مش متوصّل"}</b>
+        {Object.entries(d.env).map(([k, v]) => row(k, v))}
+        {row("webhook URL", d.webhook)}
+        {row("tables (0014)", d.tables)}
+      </section>
+      <div className="adm-kpis">
+        <div><b>{d.linked}</b><span>طالب ربط واتساب</span></div>
+        <div><b>{d.last24h.in}</b><span>رسايل واردة (24 س)</span></div>
+        <div><b>{d.last24h.out}</b><span>ردود (24 س)</span></div>
+        <div><b>{d.last24h.failed}</b><span>فشل إرسال</span></div>
+      </div>
+      {d.errors.length > 0 && (
+        <section className="card stack" style={{ gap: 4 }}>
+          <b>آخر الأخطاء</b>
+          {d.errors.map((e, i) => <div key={i} className="small" dir="ltr">{new Date(e.created_at).toLocaleString()} · {e.direction} · {e.error}</div>)}
+        </section>
+      )}
+    </div>
   );
 }

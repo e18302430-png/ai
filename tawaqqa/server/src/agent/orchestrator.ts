@@ -1,0 +1,89 @@
+/**
+ * «عقل واحد، بابين» — the ONE academic brain behind the website tutor and WhatsApp.
+ * Every channel goes through academicTurn(): same guards (blackout, rate limit, quota), same course
+ * resolution, same grounded tutor, same conversation history in Postgres.
+ */
+import * as cloud from "../cloud.js";
+import { allow } from "../guard.js";
+import { inExamBlackout } from "../limits.js";
+import * as quota from "../quota.js";
+import { tutorContext } from "../tutor.js";
+import { tutorAnswer, AnalysisError } from "../engine.js";
+import type { TutorStyle } from "../prompts.js";
+import type { AnalysisResult } from "../schemas.js";
+import { append, conversationFor, history, type Channel } from "./store.js";
+
+export type TurnError = "exam_blackout" | "rate_limited" | "quota_exceeded" | "no_material" | "choose_course" | "not_found" | "ai_error";
+export interface Course { id: string; subject: string }
+export interface TurnInput {
+  uid: string;
+  channel: Channel;
+  text: string;
+  analysisId?: string | null;
+  /** Local mode only: the device-stored analysis context. */
+  localContext?: string;
+  lang?: "ar" | "en" | "mixed";
+  style?: TutorStyle;
+  providerId?: string | null;
+}
+export type TurnResult =
+  | { ok: true; reply: string; conversationId: string; analysisId: string | null; course?: Course }
+  | { ok: false; error: TurnError; courses?: Course[]; message?: string };
+
+export async function listCourses(uid: string): Promise<Course[]> {
+  if (!cloud.cloudMode) return [];
+  const { data } = await cloud.admin!.from("analyses").select("id,subject").eq("user_id", uid).order("created_at", { ascending: false }).limit(30);
+  return ((data as Course[]) ?? []).filter((c) => !c.id.startsWith("sample-"));
+}
+
+/** Pick the course a message is about: explicit id → only course → subject named in the text → ask. */
+export function resolveCourse(courses: Course[], text: string, explicit?: string | null): { course?: Course; ambiguous?: boolean } {
+  if (explicit) return { course: courses.find((c) => c.id === explicit) };
+  if (courses.length === 1) return { course: courses[0] };
+  const t = text.toLowerCase();
+  const named = courses.filter((c) => c.subject && c.subject.split(/[\s—\-–(),]+/).some((w) => w.length >= 3 && t.includes(w.toLowerCase())));
+  if (named.length === 1) return { course: named[0] };
+  return { ambiguous: courses.length > 1 };
+}
+
+const charge = async (uid: string, kind: "tutor" | "tutor_daily") => (cloud.cloudMode ? cloud.consume(uid, kind) : quota.consume(uid, kind));
+const refund = async (uid: string, kind: "tutor" | "tutor_daily") => (cloud.cloudMode ? cloud.refund(uid, kind) : quota.refund(uid, kind));
+
+export async function academicTurn(input: TurnInput): Promise<TurnResult> {
+  if (inExamBlackout()) return { ok: false, error: "exam_blackout" };
+  if (!allow(`tutor:${input.uid}`, 60)) return { ok: false, error: "rate_limited" };
+
+  // Course context
+  let context = input.localContext ?? "";
+  let course: Course | undefined;
+  if (cloud.cloudMode) {
+    const courses = await listCourses(input.uid);
+    const r = resolveCourse(courses, input.text, input.analysisId);
+    if (input.analysisId && !r.course) return { ok: false, error: "not_found" };
+    if (!r.course) return { ok: false, error: r.ambiguous ? "choose_course" : "no_material", courses };
+    course = r.course;
+    const a = (await cloud.loadAnalysis(input.uid, course.id)) as AnalysisResult | null;
+    if (!a) return { ok: false, error: "not_found" };
+    context = tutorContext(a);
+  }
+  if (!context) return { ok: false, error: "no_material" };
+
+  // Quota (shared by every channel)
+  let kind: "tutor" | "tutor_daily" = "tutor";
+  if (!(await charge(input.uid, "tutor"))) {
+    kind = "tutor_daily";
+    if (!(await charge(input.uid, "tutor_daily"))) return { ok: false, error: "quota_exceeded" };
+  }
+
+  const conv = await conversationFor(input.uid, course?.id ?? input.analysisId ?? null, course?.subject ?? "");
+  const past = await history(conv, 10);
+  try {
+    const reply = await tutorAnswer(context, past.map((m) => ({ role: m.role, content: m.content })), input.text, input.lang ?? "ar", input.style ?? "explain");
+    await append(conv, { role: "user", channel: input.channel, content: input.text, provider_id: input.providerId ?? null });
+    await append(conv, { role: "assistant", channel: input.channel, content: reply });
+    return { ok: true, reply, conversationId: conv.id, analysisId: conv.analysis_id, course };
+  } catch (e) {
+    await refund(input.uid, kind);
+    return { ok: false, error: "ai_error", message: e instanceof AnalysisError ? e.code : String((e as Error).message).slice(0, 120) };
+  }
+}

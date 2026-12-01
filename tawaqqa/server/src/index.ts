@@ -8,7 +8,7 @@ import { z } from "zod";
 import { AnalyzeMeta, Generation, type BookMerge, type BookSummary } from "./schemas.js";
 import { aiProvider, analyze, checkRecall, mergeBook, gradeAnswer, generateQBank, lectureNotes, scanNotes, summarizeBook, tutorAnswer, AnalysisError, isMockMode, type UploadedFile } from "./engine.js";
 import { extractPages, pdfPageCount, planParts } from "./books.js";
-import { geminiAudioMime, geminiConfigured, geminiModel, geminiPing } from "./ai-gemini.js";
+import { geminiAudioMime, geminiConfigured, geminiModel, geminiPing, lastAi } from "./ai-gemini.js";
 import { mockTranscript, sttConfigured, transcribe, SttError, type Transcript } from "./stt.js";
 import type { Mode } from "./langmode.js";
 import { podcastChars, podcastKey, synthesize, ttsConfigured, ttsProvider } from "./tts.js";
@@ -19,6 +19,10 @@ import * as cloud from "./cloud.js";
 import * as challenges from "./challenges.js";
 import * as suggestions from "./suggestions.js";
 import { tutorContext } from "./tutor.js";
+import { academicTurn } from "./agent/orchestrator.js";
+import { conversationFor, history as convHistory } from "./agent/store.js";
+import { hashCode, newLinkCode, parseWebhook, verifySignature, waConfigured, waPublicNumber } from "./agent/whatsapp.js";
+import { handleInbound, waDeps } from "./agent/waHandler.js";
 import { inExamBlackout, type Kind } from "./limits.js";
 import { announcementEmail, computeDue, lastEmailError, noticeEmail, sendBatch, sendEmail, testEmail, unsubscribeUrl, verifyUnsubscribe, welcomeEmail, type NoticeKind, type ProfileRow } from "./reminders.js";
 
@@ -105,11 +109,22 @@ async function identify(req: express.Request, res: express.Response, opts: { nee
   return { id: device, kind: "device" as const };
 }
 
-app.get("/api/health", (_req, res) => {
+let schemaCache: { v: string | null; at: number } = { v: null, at: 0 };
+/** Highest migration applied (app_meta marker set by each SQL snippet from 0014 on). */
+async function schemaVersion(): Promise<string | null> {
+  if (!cloud.cloudMode) return null;
+  if (Date.now() - schemaCache.at < 60_000) return schemaCache.v;
+  const { data, error } = await cloud.admin!.from("app_meta").select("value").eq("key", "schema_version").maybeSingle();
+  schemaCache = { v: error ? "<14" : ((data as { value: string } | null)?.value ?? "<14"), at: Date.now() };
+  return schemaCache.v;
+}
+app.get("/api/health", async (_req, res) => {
   // Which services are connected — shown on the admin «حالة الربط» checklist. Booleans only, never values.
   res.json({
     ok: true,
     version: (process.env.VERCEL_GIT_COMMIT_SHA || process.env.BUILD_SHA || "dev").slice(0, 7),
+    schema: await schemaVersion(),
+    last_ai: lastAi,
     mock: isMockMode(),
     cloud: cloud.cloudMode,
     services: {
@@ -342,12 +357,16 @@ app.post("/api/tutor", json, async (req, res, next) => {
     if (!guard.allow(`tutor:${who.id}`, 60)) return res.status(429).json({ error: "rate_limited" });
     const body = TutorBody.safeParse(req.body);
     if (!body.success) return res.status(400).json({ error: "bad_meta" });
-    let context = body.data.context ?? "";
     if (cloud.cloudMode) {
-      const a = await cloud.loadAnalysis(who.id, body.data.analysisId);
-      if (!a) return res.status(404).json({ error: "not_found" });
-      context = tutorContext(a);
+      // «عقل واحد»: the same orchestrator WhatsApp uses — shared guards, quota and conversation history.
+      const r = await academicTurn({ uid: who.id, channel: "website", text: body.data.question, analysisId: body.data.analysisId, lang: body.data.lang, style: body.data.style });
+      if (!r.ok) {
+        const st: Record<string, number> = { exam_blackout: 423, rate_limited: 429, quota_exceeded: 402, no_material: 400, choose_course: 400, not_found: 404, ai_error: 502 };
+        return res.status(st[r.error] ?? 500).json({ error: r.error === "ai_error" ? (r.message ?? "upstream") : r.error });
+      }
+      return res.json({ answer: r.reply, conversationId: r.conversationId, quota: await cloud.quotaStatus(who.id) });
     }
+    const context = body.data.context ?? "";
     if (!context) return res.status(400).json({ error: "no_material" });
     let kind: "tutor" | "tutor_daily" = "tutor";
     charged = cloud.cloudMode ? await cloud.consume(who.id, "tutor") : quota.consume(who.id, "tutor");
@@ -365,6 +384,143 @@ app.post("/api/tutor", json, async (req, res, next) => {
     if (charged && who) await (cloud.cloudMode ? cloud.refund(who.id, k) : quota.refund(who.id, k));
     if (err instanceof AnalysisError) return res.status(errorStatus(err)).json({ error: err.code });
     next(err);
+  }
+});
+
+/* ───────────────────────── one conversation, two channels (website + WhatsApp) ───────────────────────── */
+
+/** The student's conversation for a course, from every channel (website + WhatsApp). */
+app.get("/api/conversation", async (req, res, next) => {
+  try {
+    const who = await identify(req, res, { needProfile: true });
+    if (!who) return;
+    if (!cloud.cloudMode) return res.json({ messages: [] });
+    const analysisId = String(req.query.analysisId || "").slice(0, 80) || null;
+    try {
+      const conv = await conversationFor(who.id, analysisId);
+      res.json({ conversationId: conv.id, messages: await convHistory(conv, 60) });
+    } catch {
+      res.json({ messages: [], unavailable: true }); // migration 0014 not run yet → web falls back to its local history
+    }
+  } catch (e) {
+    next(e);
+  }
+});
+app.delete("/api/conversation", async (req, res, next) => {
+  try {
+    const who = await identify(req, res, { needProfile: true });
+    if (!who || !cloud.cloudMode) return res.json({ ok: true });
+    const analysisId = String(req.query.analysisId || "").slice(0, 80);
+    let q = cloud.admin!.from("academic_conversations").delete().eq("user_id", who.id);
+    q = analysisId ? q.eq("analysis_id", analysisId) : q;
+    await q;
+    res.json({ ok: true });
+  } catch (e) {
+    next(e);
+  }
+});
+
+const siteUrlOf = (req: express.Request) => (process.env.APP_URL || `https://${req.header("host")}`).replace(/\/$/, "");
+
+/** Meta webhook handshake (GET) — echoes hub.challenge only for our verify token. */
+app.get("/api/whatsapp/webhook", (req, res) => {
+  const ok = req.query["hub.mode"] === "subscribe" && !!process.env.WHATSAPP_VERIFY_TOKEN && req.query["hub.verify_token"] === process.env.WHATSAPP_VERIFY_TOKEN;
+  if (!ok) return res.sendStatus(403);
+  res.type("text/plain").send(String(req.query["hub.challenge"] ?? ""));
+});
+
+/** Meta webhook events (POST): raw body for the signature check; dedup by message id; ack after a short budget. */
+app.post("/api/whatsapp/webhook", express.raw({ type: "*/*", limit: "2mb" }), async (req, res) => {
+  const raw = Buffer.isBuffer(req.body) ? req.body : Buffer.from("");
+  if (!verifySignature(raw, req.header("x-hub-signature-256"))) return res.sendStatus(401);
+  if (!cloud.cloudMode || !waConfigured()) return res.sendStatus(200);
+  let body: unknown;
+  try {
+    body = JSON.parse(raw.toString("utf8"));
+  } catch {
+    return res.sendStatus(400);
+  }
+  const { messages, statuses } = parseWebhook(body);
+  const d = waDeps(siteUrlOf(req));
+  for (const st of statuses) {
+    await cloud.admin!.from("whatsapp_events").insert({ id: `st:${st.id}:${st.status}`, direction: "status", phone: st.recipient, kind: "status", status: st.status, error: st.error ?? null }).then(() => {}, () => {});
+  }
+  for (const m of messages) {
+    try {
+      await withBudget(handleInbound(d, m), 25_000);
+    } catch (e) {
+      console.error("whatsapp inbound failed", (e as Error).message);
+    }
+  }
+  res.sendStatus(200); // Meta retries non-200s; duplicates are dropped by the event id.
+});
+
+/** Website: one-time code the student sends FROM their WhatsApp to link it (no template / no OTP SMS needed). */
+app.post("/api/whatsapp/link-code", async (req, res, next) => {
+  try {
+    const who = await identify(req, res, { needProfile: true });
+    if (!who) return;
+    if (!cloud.cloudMode) return res.status(400).json({ error: "local_mode" });
+    if (!guard.allow(`walink:${who.id}`, 6)) return res.status(429).json({ error: "rate_limited" });
+    const code = newLinkCode();
+    const { error } = await cloud.admin!.from("whatsapp_link_codes").insert({ code_hash: hashCode(code), user_id: who.id, expires_at: new Date(Date.now() + 10 * 60_000).toISOString() });
+    if (error) return res.status(503).json({ error: "whatsapp_unavailable" });
+    const num = waPublicNumber();
+    res.json({ code, expiresInMin: 10, number: num || null, link: num ? `https://wa.me/${num}?text=${encodeURIComponent(code)}` : null, configured: waConfigured() });
+  } catch (e) {
+    next(e);
+  }
+});
+app.get("/api/whatsapp/status", async (req, res, next) => {
+  try {
+    const who = await identify(req, res, { needProfile: true });
+    if (!who) return;
+    const base = { configured: waConfigured(), number: waPublicNumber() || null };
+    if (!cloud.cloudMode) return res.json({ ...base, linked: false });
+    const { data, error } = await cloud.admin!.from("whatsapp_links").select("phone, verified_at, opted_out_at").eq("user_id", who.id).maybeSingle();
+    if (error) return res.json({ ...base, linked: false, unavailable: true });
+    const l = data as { phone: string; verified_at: string; opted_out_at: string | null } | null;
+    res.json({ ...base, linked: !!l, phone: l ? `…${l.phone.slice(-4)}` : null, since: l?.verified_at ?? null, optedOut: !!l?.opted_out_at });
+  } catch (e) {
+    next(e);
+  }
+});
+app.post("/api/whatsapp/unlink", async (req, res, next) => {
+  try {
+    const who = await identify(req, res, { needProfile: true });
+    if (!who || !cloud.cloudMode) return res.json({ ok: true });
+    await cloud.admin!.from("whatsapp_links").delete().eq("user_id", who.id);
+    cloud.logActivity(who.id, "whatsapp_unlinked");
+    res.json({ ok: true });
+  } catch (e) {
+    next(e);
+  }
+});
+/** Admin: integration health (never returns secrets). */
+app.get("/api/admin/whatsapp", async (req, res, next) => {
+  try {
+    if (!(await requireAdmin(req, res))) return;
+    const env = {
+      access_token: !!process.env.WHATSAPP_ACCESS_TOKEN,
+      phone_number_id: process.env.WHATSAPP_PHONE_NUMBER_ID ? `…${process.env.WHATSAPP_PHONE_NUMBER_ID.slice(-4)}` : null,
+      business_account_id: process.env.WHATSAPP_BUSINESS_ACCOUNT_ID ? `…${process.env.WHATSAPP_BUSINESS_ACCOUNT_ID.slice(-4)}` : null,
+      app_secret: !!process.env.WHATSAPP_APP_SECRET,
+      verify_token: !!process.env.WHATSAPP_VERIFY_TOKEN,
+      public_number: waPublicNumber() ? `…${waPublicNumber().slice(-4)}` : null,
+      api_version: process.env.WHATSAPP_API_VERSION || "v23.0",
+    };
+    const since = new Date(Date.now() - 86_400_000).toISOString();
+    const db = cloud.admin!;
+    const [links, ins, outs, fails, recent] = await Promise.all([
+      db.from("whatsapp_links").select("user_id", { count: "exact", head: true }),
+      db.from("whatsapp_events").select("id", { count: "exact", head: true }).eq("direction", "in").gte("created_at", since),
+      db.from("whatsapp_events").select("id", { count: "exact", head: true }).eq("direction", "out").gte("created_at", since),
+      db.from("whatsapp_events").select("id", { count: "exact", head: true }).in("status", ["failed"]).gte("created_at", since),
+      db.from("whatsapp_events").select("direction,status,error,created_at").not("error", "is", null).order("created_at", { ascending: false }).limit(10),
+    ]);
+    res.json({ configured: waConfigured(), env, webhook: `${siteUrlOf(req)}/api/whatsapp/webhook`, tables: !links.error, linked: links.count ?? 0, last24h: { in: ins.count ?? 0, out: outs.count ?? 0, failed: fails.count ?? 0 }, errors: recent.data ?? [] });
+  } catch (e) {
+    next(e);
   }
 });
 

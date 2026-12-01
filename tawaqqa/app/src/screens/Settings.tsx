@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { getDeviceId } from "../lib/store";
 import type { Settings as S } from "../lib/store";
 import { useT } from "../ui/context";
+import { WhatsAppConnect } from "../ui/WhatsAppConnect";
 
 export function Settings(props: {
   settings: S;
@@ -27,6 +28,8 @@ export function Settings(props: {
       <header className="topbar">
         <h2 style={{ fontSize: 24 }}>{t.nav_profile}</h2>
       </header>
+
+      <WhatsAppConnect />
 
       <section className="card stack">
         <label className="field">
