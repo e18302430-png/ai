@@ -4,6 +4,28 @@ import { parseWahaWebhook } from "./waha.js";
 import type { OutMsg } from "./whatsapp.js";
 
 describe("WAHA → shared student agent", () => {
+  it("accepts numbered text replies to select a course", async () => {
+    const patchLink = vi.fn(async () => {});
+    const send = vi.fn(async () => "sent-course");
+    const deps: Deps = {
+      siteUrl: "https://tawaqo.example",
+      claimEvent: vi.fn(async () => true),
+      linkByPhone: vi.fn(async () => ({ user_id: "student-123", phone: "201000000000", opted_out_at: null, active_analysis: null })),
+      redeemCode: vi.fn(async () => null),
+      phoneTakenByOther: vi.fn(async () => false),
+      saveLink: vi.fn(async () => {}),
+      patchLink,
+      courses: vi.fn(async () => [{ id: "analysis-physics", subject: "فيزياء" }, { id: "analysis-chemistry", subject: "كيمياء" }]),
+      turn: vi.fn(async () => ({ ok: true as const, reply: "unused" })),
+      send,
+      logOut: vi.fn(async () => {}),
+    };
+    const result = await handleInbound(deps, { id: "choice-1", from: "201000000000", type: "text", text: "1", timestamp: 1 });
+    expect(result).toBe("course_set");
+    expect(patchLink).toHaveBeenCalledWith("student-123", { active_analysis: "analysis-physics" });
+    expect(send).toHaveBeenCalledOnce();
+  });
+
   it("routes a received message with the linked student and active course context", async () => {
     const sent: string[] = [];
     const turn = vi.fn(async (uid: string, text: string, analysisId: string | null, providerId: string) => {
