@@ -7,6 +7,16 @@ Baseline before this work: commit `8eb7f24` on `main` (live). Roll back = redepl
 - **Final (phase 1):** one orchestrator `server/src/agent/orchestrator.ts → academicTurn()` used by **both** the website tutor (`POST /api/tutor`, cloud mode) and WhatsApp. It owns: exam-blackout guard, per-student rate limit, shared quota (tutor → tutor_daily), course resolution (explicit → only course → subject named in the text → ask), grounded answer (`tutorAnswer` over the analysis), and conversation history in Postgres.
 - Channel adapters: website (`/api/tutor`, `/api/conversation`), WhatsApp (`/api/whatsapp/webhook` + `agent/whatsapp.ts` + `agent/waHandler.ts`).
 
+## WAHA adapter (no Meta)
+- The active student-facing transport is now WAHA; Meta Cloud API is not required for this path.
+- Inbound route: `POST /api/whatsapp/waha/webhook`. It accepts WAHA `message` events, verifies `X-Webhook-Hmac` using HMAC-SHA512 over the exact raw request body, ignores self-sent and group messages, and deduplicates through the existing `whatsapp_events` table.
+- Outbound: WAHA `POST /api/sendText` with `X-Api-Key`; interactive course choices are rendered as numbered text so they work across WAHA engines.
+- Both directions use the existing `handleInbound → academicTurn()` pipeline. Student linking, active analysis, shared conversation history, quotas, exam blackout, and opt-out remain the same.
+- Server-only environment variables: `WAHA_BASE_URL` (e.g. `https://waha.example.com`), `WAHA_API_KEY`, `WAHA_WEBHOOK_SECRET` (same HMAC key configured in the WAHA webhook), optional `WAHA_SESSION=default`, optional `WAHA_PUBLIC_NUMBER`.
+- Configure the WAHA session webhook for event `message` at `https://YOUR_APP/api/whatsapp/waha/webhook` with webhook HMAC key = `WAHA_WEBHOOK_SECRET`. Keep the WAHA API private, require its API key, and use HTTPS between WAHA and the app.
+- Website linking still uses the one-time `TQ-xxxxxx` code; the displayed WhatsApp link uses `WAHA_PUBLIC_NUMBER`.
+- WAHA is an unofficial WhatsApp Web automation bridge, not an official Meta API. It may disconnect or trigger WhatsApp account restrictions; use a dedicated number, not the user's primary number. A real live delivery test requires a running WAHA instance, a paired WhatsApp session, and the environment variables above.
+
 ## Status
 | Item | Status |
 |---|---|
@@ -17,7 +27,7 @@ Baseline before this work: commit `8eb7f24` on `main` (live). Roll back = redepl
 | Course choice on WhatsApp (buttons ≤3, list ≤10), «مواد», «مساعدة», opt-out «إيقاف» / opt-in «ابدأ» | IMPLEMENTED · TESTED (unit) |
 | Admin «💬 واتساب» tab: env flags (no secrets), linked count, 24h in/out/failed, recent errors | IMPLEMENTED |
 | Health: `schema` (app_meta marker) + `last_ai` (last real Gemini call outcome) | IMPLEMENTED |
-| Real Meta delivery end-to-end | WAITING FOR EXTERNAL AUTHORIZATION (Meta app + number + secrets in Vercel) |
+| WAHA live delivery end-to-end | CODED · WAITING FOR WAHA HOST, PAIRED SESSION, AND SECRETS |
 | Coexistence with the existing WhatsApp Business app number | NOT VERIFIED — Meta offers it through Embedded Signup run by a Tech Provider / Solution Partner; see below |
 | Media on WhatsApp (images, PDFs, voice notes) | NOT YET IMPLEMENTED (bot answers honestly and points to the website) |
 | Proactive WhatsApp messages (outside the 24h window) | NOT YET IMPLEMENTED — needs approved templates; proactive reminders stay on email |
