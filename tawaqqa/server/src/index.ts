@@ -1209,7 +1209,7 @@ app.patch("/api/admin/knowledge/sources/:id", json, async (req, res, next) => {
     if (parsed.data.verification_status === "verified") {
       update.verified_by = me.id;
       update.verified_at = new Date().toISOString();
-    } else if (parsed.data.verification_status && parsed.data.verification_status !== "verified") {
+    } else if (parsed.data.verification_status) {
       update.verified_by = null;
       update.verified_at = null;
       update.official = false;
