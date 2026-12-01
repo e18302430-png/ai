@@ -6,7 +6,7 @@
 - **Data**: Supabase Postgres with RLS + Auth (email OTP, Google) + Storage (`uploads`, `bank`, `receipts`). Migrations `supabase/migrations/0001…0014`; live schema reported by `/api/health → schema`.
 - **AI**: Gemini via `ai-gemini.ts` (structured JSON with zod schemas, retries, model fallback), Claude kept as code path. Shared academic brain `agent/orchestrator.ts` (website tutor + WhatsApp).
 - **Course identity today** = one `analyses` row (result JSON with ranked topics, mock exam, flashcards) — plan, mistakes notebook, tutor, conversations and WhatsApp all key on it.
-- **Shared, consented content already exists**: the exam/lecture **bank** (`bank_items`, moderated by admins, contributor declaration).
+- **Shared, consented content already exists**: the exam/lecture **bank** (`exam_bank`, moderated by admins, contributor declaration).
 - **Curriculum catalog** exists as static JSON (`app/src/lib/catalog-data.json`, `subjects.ts`): Thanaweya grades/tracks incl. Baccalaureate, Azhar tracks, 118 universities, faculties, faculty subject lists. It is **not** a lesson-level curriculum and has no source/verification metadata.
 - **There is NO RAG today**: no text chunks, no embeddings, no vector index. Uploaded files are deleted after analysis (stated in the privacy policy). Analytics use the `activity` table.
 
@@ -72,7 +72,7 @@ Retrieval order 1 → 2 → 3; the answer label states which layer was used. Per
 - Source label, year, kind, and admin-set official flag are stored in each question's JSON and flow into saved answer evidence and resumed attempts. Cloud results are enriched from the stored question JSON so the existing atomic-answer RPC does not discard concept/source metadata.
 - This is direct, student-selected source use — not RAG, not an automated crawl, and not official textbook indexing. Page citations, chunk retrieval, source registry, and ministry/Azhar permission review remain future work.
 
-## 10. Learning memory — phase 1 implementation
+## 11. Learning memory — phase 1 implementation
 - Additive migration `0015_learning_attempts.sql`: stores quiz attempts, per-question answers, final score and feedback; existing student data is untouched.
 - Answer keys and explanations are withheld from the browser until the server records the answers. Each choice is persisted; the final answer triggers server-side scoring.
 - Cloud mode stores attempts in Supabase under the authenticated user; local/demo mode uses an in-memory adapter for tests only.
