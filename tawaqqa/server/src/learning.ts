@@ -51,7 +51,7 @@ export async function getActiveAttempt(uid: string) {
   const row = [...memory.values()].reverse().find((item) => item.user_id === uid && !item.submitted_at);
   if (!row) return null;
   return {
-    quiz: { id: row.id, coverage_note: "استكمال اختبار سابق", questions: publicQuestions(row.questions) },
+    quiz: { id: row.id, coverage_note: row.questions[0]?.source ? `استكمال تدريب من الملف «${row.questions[0].source.label}» (${row.questions[0].source.year})` : "استكمال اختبار سابق", questions: publicQuestions(row.questions) },
     answers: row.answers,
     meta: { system: row.system, track: row.track, subject: row.subject, lesson: row.lesson },
   };
