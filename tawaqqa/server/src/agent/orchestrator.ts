@@ -72,7 +72,7 @@ async function learningEvidence(uid: string, subject: string): Promise<string> {
     if (!rows.length) return "";
     return rows.slice(0, 5).map((item) =>
       `- ${item.lesson || item.subject}: ${item.accuracy}% accuracy across ${item.attempts} completed diagnostic quiz(zes); ${item.status === "focus" ? "repeated low performance; revisit gently" : item.status === "strong" ? "strong recent evidence" : item.status === "practice" ? "moderate performance; offer practice" : "early signal only; gather more evidence"}.`
-    ).join("\\n");
+    ).join("\n");
   } catch (e) {
     console.error("learning profile unavailable", (e as Error).message);
     return "";
