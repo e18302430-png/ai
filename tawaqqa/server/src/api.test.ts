@@ -245,6 +245,11 @@ describe("/api/learn (zero-upload, demo AI)", () => {
     expect(body.quiz.questions.length).toBeGreaterThanOrEqual(2);
     expect(body.quiz.id).toBeTruthy();
     expect(JSON.stringify(body.quiz)).not.toMatch(/correct_option|explanation/);
+    const activeBefore = await fetch(`${base}/api/learn/quiz/active`, { headers: { "x-device-id": "dev-learn-1" } });
+    expect(activeBefore.status).toBe(200);
+    const activeBody = await activeBefore.json();
+    expect(activeBody.attempt.quiz.id).toBe(body.quiz.id);
+    expect(activeBody.attempt.answers).toEqual(Array(body.quiz.questions.length).fill(null));
     let last: any;
     for (let i = 0; i < body.quiz.questions.length; i++) {
       const answer = await fetch(`${base}/api/learn/quiz/${body.quiz.id}/answer`, {
@@ -253,6 +258,11 @@ describe("/api/learn (zero-upload, demo AI)", () => {
       });
       expect(answer.status).toBe(200);
       last = await answer.json();
+      if (i === 0) {
+        const resumed = await fetch(`${base}/api/learn/quiz/active`, { headers: { "x-device-id": "dev-learn-1" } });
+        const resumedBody = await resumed.json();
+        expect(resumedBody.attempt.answers[0]).toBe(0);
+      }
       if (i < body.quiz.questions.length - 1) expect(last.status).toBe("saved");
     }
     expect(last.status).toBe("completed");
