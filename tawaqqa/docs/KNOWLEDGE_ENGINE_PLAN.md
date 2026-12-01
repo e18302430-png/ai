@@ -84,6 +84,13 @@ Retrieval order 1 → 2 → 3; the answer label states which layer was used. Per
 - The registry does not grant reuse rights: an official-origin flag is separate from the rights status. Until permission is verified, the safe mode is link + metadata only. The table is RLS-enabled and granted only to the server `service_role`; normal browser roles cannot query it directly.
 - Still missing: normalized curriculum node IDs and lesson-level curriculum structure, lesson-level citations/coverage, pagination beyond the current bounded samples, and student answer feedback.
 
+## 13. Curriculum catalog hierarchy — initial implementation
+
+- `app/src/lib/curriculumCatalog.ts` builds a typed parent-child navigation tree from the existing school catalog: system → grade → track → subject, including the existing Azhar track list.
+- It also builds the selected university → faculty → year → generic subject-suggestion path from the student's saved choice. The general university directory deliberately keeps university and faculty directories separate because the source catalog does not prove which faculty belongs to every university.
+- Every node is marked `catalog_only`; no lesson/chapter nodes are fabricated. University faculty subjects carry explicit scope notes because they are generic suggestions, not verified university/year-specific syllabi.
+- Unit tests verify stable identity keys, parent integrity, and these scope boundaries. This is a navigation layer only; source-backed official curriculum ingestion and lesson-level verification remain future work.
+
 ## 12. Learning memory — phase 1 implementation
 - Additive migration `0015_learning_attempts.sql`: stores quiz attempts, per-question answers, final score and feedback; existing student data is untouched.
 - Answer keys and explanations are withheld from the browser until the server records the answers. Each choice is persisted; the final answer triggers server-side scoring.
