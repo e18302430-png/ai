@@ -24,6 +24,7 @@ import { academicTurn } from "./agent/orchestrator.js";
 import { conversationFor, history as convHistory } from "./agent/store.js";
 import { hashCode, newLinkCode, parseWebhook, verifySignature, waConfigured, waPublicNumber } from "./agent/whatsapp.js";
 import { handleInbound, waDeps } from "./agent/waHandler.js";
+import { parseWahaWebhook, sendWahaWhatsApp, verifyWahaSignature, wahaConfigured, wahaPublicNumber } from "./agent/waha.js";
 import { inExamBlackout, type Kind } from "./limits.js";
 import { announcementEmail, computeDue, lastEmailError, noticeEmail, sendBatch, sendEmail, testEmail, unsubscribeUrl, verifyUnsubscribe, welcomeEmail, type NoticeKind, type ProfileRow } from "./reminders.js";
 
@@ -482,6 +483,22 @@ app.post("/api/whatsapp/webhook", express.raw({ type: "*/*", limit: "2mb" }), as
   res.sendStatus(200); // Meta retries non-200s; duplicates are dropped by the event id.
 });
 
+/** WAHA webhook: HMAC-SHA512 verification, ignore self/group events, deduplicate and reuse the shared academic handler. */
+app.post("/api/whatsapp/waha/webhook", express.raw({ type: "*/*", limit: "2mb" }), async (req, res) => {
+  const raw = Buffer.isBuffer(req.body) ? req.body : Buffer.from("");
+  if (!verifyWahaSignature(raw, req.header("x-webhook-hmac"))) return res.sendStatus(401);
+  if (!cloud.cloudMode || !wahaConfigured()) return res.sendStatus(503);
+  let body: unknown;
+  try { body = JSON.parse(raw.toString("utf8")); } catch { return res.sendStatus(400); }
+  const messages = parseWahaWebhook(body);
+  const d = waDeps(siteUrlOf(req), sendWahaWhatsApp);
+  for (const message of messages) {
+    try { await withBudget(handleInbound(d, message), 25_000); }
+    catch (e) { console.error("waha inbound failed", (e as Error).message); }
+  }
+  return res.sendStatus(200);
+});
+
 /** Website: one-time code the student sends FROM their WhatsApp to link it (no template / no OTP SMS needed). */
 app.post("/api/whatsapp/link-code", async (req, res, next) => {
   try {
@@ -502,7 +519,7 @@ app.get("/api/whatsapp/status", async (req, res, next) => {
   try {
     const who = await identify(req, res, { needProfile: true });
     if (!who) return;
-    const base = { configured: waConfigured(), number: waPublicNumber() || null };
+    const base = { configured: wahaConfigured(), number: wahaPublicNumber() || null, provider: "waha" };
     if (!cloud.cloudMode) return res.json({ ...base, linked: false });
     const { data, error } = await cloud.admin!.from("whatsapp_links").select("phone, verified_at, opted_out_at").eq("user_id", who.id).maybeSingle();
     if (error) return res.json({ ...base, linked: false, unavailable: true });
@@ -545,7 +562,7 @@ app.get("/api/admin/whatsapp", async (req, res, next) => {
       db.from("whatsapp_events").select("id", { count: "exact", head: true }).in("status", ["failed"]).gte("created_at", since),
       db.from("whatsapp_events").select("direction,status,error,created_at").not("error", "is", null).order("created_at", { ascending: false }).limit(10),
     ]);
-    res.json({ configured: waConfigured(), env, webhook: `${siteUrlOf(req)}/api/whatsapp/webhook`, tables: !links.error, linked: links.count ?? 0, last24h: { in: ins.count ?? 0, out: outs.count ?? 0, failed: fails.count ?? 0 }, errors: recent.data ?? [] });
+    res.json({ configured: wahaConfigured(), provider: "waha", env, webhook: `${siteUrlOf(req)}/api/whatsapp/waha/webhook`, tables: !links.error, linked: links.count ?? 0, last24h: { in: ins.count ?? 0, out: outs.count ?? 0, failed: fails.count ?? 0 }, errors: recent.data ?? [] });
   } catch (e) {
     next(e);
   }
