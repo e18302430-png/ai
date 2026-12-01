@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { _resetLearningMemory, createAttempt, listAttemptHistory, publicQuestions, recordAnswer } from "./learning.js";
+import { _resetLearningMemory, createAttempt, getLearningProfile, listAttemptHistory, publicQuestions, recordAnswer } from "./learning.js";
 afterEach(() => _resetLearningMemory());
 describe("durable learning quiz flow", () => {
  const questions = [
@@ -25,6 +25,24 @@ describe("durable learning quiz flow", () => {
   expect(history).toHaveLength(1);
   expect(history[0]).toMatchObject({ id:own, subject:"Physics", total:2, answered:2, score:2, result:{score:2,total:2} });
   expect(await listAttemptHistory("student-456")).toHaveLength(1);
+ });
+ it("marks a lesson as a focus area only after repeated low scores", async () => {
+  const meta = { system:"university" as const, track:"Engineering", subject:"Physics", lesson:"Ohm" };
+  for (let n = 0; n < 2; n++) {
+    const id = await createAttempt("student-123", meta, questions);
+    await recordAnswer("student-123", id, 0, 3);
+    await recordAnswer("student-123", id, 1, 3);
+  }
+  const profile = await getLearningProfile("student-123");
+  expect(profile).toMatchObject({ completedAttempts:2, totalQuestions:4 });
+  expect(profile.lessons[0]).toMatchObject({ subject:"Physics", lesson:"Ohm", attempts:2, accuracy:0, status:"focus" });
+ });
+ it("does not infer a confirmed weakness from one quiz", async () => {
+  const id = await createAttempt("student-123", {system:"thanaweya",track:"science",subject:"Biology",lesson:"Cell"}, questions);
+  await recordAnswer("student-123", id, 0, 3);
+  await recordAnswer("student-123", id, 1, 3);
+  const profile = await getLearningProfile("student-123");
+  expect(profile.lessons[0].status).toBe("needs_more_data");
  });
  it("does not allow another student to answer an attempt", async () => {
   const id = await createAttempt("student-123", {system:"thanaweya",track:"",subject:"Math",lesson:""}, questions);
