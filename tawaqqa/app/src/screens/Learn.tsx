@@ -69,12 +69,14 @@ export function Learn({ place, onUpload }: { place: StudyPlace | null; onUpload:
   }, []);
 
 
-  async function run(action: "explain" | "concepts" | "quiz") {
-    if (!subj) return setErr(tr("اختار المادة الأول.", "Pick a subject first."));
-    if (action === "explain" && !lesson.trim()) return setErr(tr("اكتب اسم الدرس اللي عايز تفهمه.", "Type the lesson name."));
+  async function run(action: "explain" | "concepts" | "quiz", focusConcept?: string, target?: { subject: string; lesson: string }) {
+    const targetSubject = target?.subject ?? subj;
+    const targetLesson = target?.lesson ?? lesson.trim();
+    if (!targetSubject) return setErr(tr("اختار المادة الأول.", "Pick a subject first."));
+    if (action === "explain" && !targetLesson) return setErr(tr("اكتب اسم الدرس اللي عايز تفهمه.", "Type the lesson name."));
     setBusy(action); setErr(null); setText(null); setQuiz(null); setQuizResult(null); setPicked({});
     try {
-      const r = await learn({ action, system: initial.sys, track: initial.track, subject: subj, lesson: lesson.trim(), lang });
+      const r = await learn({ action, system: initial.sys, track: initial.track, subject: targetSubject, lesson: targetLesson, focusConcept, lang });
       if (r.quiz) setQuiz(r.quiz);
       else setText(r.text ?? "");
     } catch (e) {
@@ -89,7 +91,11 @@ export function Learn({ place, onUpload }: { place: StudyPlace | null; onUpload:
     try {
       const saved = await answerLearnQuiz(quiz.id, index, choice);
       setPicked((current) => ({ ...current, [index]: choice }));
-      if (saved.result) setQuizResult(saved.result);
+      if (saved.result) {
+        setQuizResult(saved.result);
+        void fetchLearnQuizHistory().then(({ history: items }) => setHistory(items)).catch(() => {});
+        void fetchLearningProfile().then(({ profile }) => setLearningProfile(profile)).catch(() => {});
+      }
     } catch (e) {
       setErr(errText(e instanceof ApiError ? e.code : ""));
     } finally { setAnswerBusy(false); }
@@ -173,8 +179,15 @@ export function Learn({ place, onUpload }: { place: StudyPlace | null; onUpload:
               <b>{tr("تحليل المفاهيم", "Concept-level signals")}</b>
               {learningProfile.concepts.slice(0, 8).map((item) => (
                 <div key={[item.system,item.track,item.subject,item.lesson,item.concept].join("|")} className="row-between small" style={{ gap: 12 }}>
+                  <div className="stack" style={{ gap: 2 }}>
                   <span>{item.concept} · {item.accuracy}% · {item.attempts} {tr("اختبار", "attempts")}</span>
                   <b>{item.status === "focus" ? tr("راجعها", "Review") : item.status === "strong" ? tr("متقن", "Strong") : item.status === "practice" ? tr("تدريب", "Practice") : tr("بيانات أولية", "Early data")}</b>
+                </div>
+                {item.status === "focus" && item.system === initial.sys && item.track === initial.track && (
+                  <button className="btn secondary" disabled={!!busy || !!quiz} onClick={() => run("quiz", item.concept, { subject: item.subject, lesson: item.lesson })}>
+                    {tr("درّبني عليها", "Practice this")}
+                  </button>
+                )}
                 </div>
               ))}
             </div>
