@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { _resetLearningMemory, createAttempt, getLearningProfile, listAttemptHistory, publicQuestions, recordAnswer } from "./learning.js";
+import { _resetLearningMemory, createAttempt, getActiveAttempt, getLearningProfile, listAttemptHistory, publicQuestions, recordAnswer } from "./learning.js";
 afterEach(() => _resetLearningMemory());
 describe("durable learning quiz flow", () => {
  const questions = [
