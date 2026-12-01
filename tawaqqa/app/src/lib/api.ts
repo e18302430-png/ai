@@ -570,7 +570,32 @@ export interface AdminStudentDetail {
   activity: { action: string; detail: Record<string, unknown>; ip: string | null; created_at: string }[];
   tickets: { category: string; message: string; status: string; created_at: string }[];
 }
+
+export type KnowledgeSourceRow = {
+  id: string; title: string; source_url: string | null; publisher: string | null; owner_name: string | null;
+  source_type: string; system: string; track: string | null; university_id: string | null; faculty_id: string | null;
+  subject: string | null; lesson: string | null; source_year: string | null; rights_status: string;
+  license_name: string | null; permission_evidence: string | null; verification_status: string; official: boolean;
+  admin_notes: string | null; created_at: string;
+};
+export type KnowledgeSourceCreate = {
+  title: string; source_url?: string | null; publisher?: string | null; owner_name?: string | null;
+  source_type: string; system: string; track?: string | null; university_id?: string | null; faculty_id?: string | null;
+  subject?: string | null; lesson?: string | null; source_year?: string | null; rights_status: string;
+  license_name?: string | null; permission_evidence?: string | null;
+};
+export type KnowledgeSourceReview = {
+  verification_status?: "pending" | "verified" | "rejected";
+  rights_status?: string; official?: boolean; permission_evidence?: string | null; admin_notes?: string | null;
+};
+
 export const adminApi = {
+  knowledgeSources: async (status = "") =>
+    (await call<{ items: KnowledgeSourceRow[] }>(\`/api/admin/knowledge/sources?\${new URLSearchParams(status ? { status } : {})}\`, { headers: await headers() })).items,
+  createKnowledgeSource: async (body: KnowledgeSourceCreate) =>
+    call<{ item: KnowledgeSourceRow }>("/api/admin/knowledge/sources", { method: "POST", headers: { ...(await headers()), "content-type": "application/json" }, body: JSON.stringify(body) }),
+  reviewKnowledgeSource: async (id: string, body: KnowledgeSourceReview) =>
+    call<{ item: KnowledgeSourceRow }>(\`/api/admin/knowledge/sources/\${id}\`, { method: "PATCH", headers: { ...(await headers()), "content-type": "application/json" }, body: JSON.stringify(body) }),
   students: async (q: string, status: string) => (await call<{ items: AdminStudentRow[] }>(`/api/admin/students?${new URLSearchParams({ q, status })}`, { headers: await headers() })).items,
   student: async (id: string) => call<AdminStudentDetail>(`/api/admin/students/${id}`, { headers: await headers() }),
   act: async (id: string, body: { action: string; reason?: string; days?: number; n?: number; confirm?: string }) =>
