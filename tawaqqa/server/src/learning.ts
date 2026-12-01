@@ -41,7 +41,7 @@ export async function recordAnswer(uid: string, id: string, index: number, choic
     const response = data as { status: string; answered?: number; total?: number; result?: Result };
     if (response.status === "completed") return { status: "completed" as const, answered: response.answered!, total: response.total!, result: response.result! };
     if (response.status === "saved") return { status: "saved" as const, answered: response.answered!, total: response.total! };
-    if (response.status === "already_submitted") return { status: "already_submitted" as const, result: response.result! };
+    if (response.status === "already_submitted") return { status: "completed" as const, answered: response.result!.total, total: response.result!.total, result: response.result! };
     if (response.status === "already_answered") return { status: "already_answered" as const };
     if (response.status === "invalid_index") return { status: "invalid_index" as const };
     return { status: "not_found" as const };
@@ -49,9 +49,9 @@ export async function recordAnswer(uid: string, id: string, index: number, choic
 
   const row = memory.get(id) ?? null;
   if (!row || row.user_id !== uid) return { status: "not_found" as const };
-  if (row.submitted_at) return { status: "already_submitted" as const, result: { score: row.score ?? 0, total: row.questions.length, results: row.results ?? [] } };
+  if (row.submitted_at) { const result = { score: row.score ?? 0, total: row.questions.length, results: row.results ?? [] }; return { status: "completed" as const, answered: result.total, total: result.total, result }; }
   if (index < 0 || index >= row.questions.length) return { status: "invalid_index" as const };
-  if (row.answers[index] !== null && row.answers[index] !== undefined) return { status: "already_answered" as const };
+  if (row.answers[index] !== null && row.answers[index] !== undefined) return row.answers[index] === choice ? { status: "saved" as const, answered: row.answers.filter((v) => v !== null).length, total: row.answers.length } : { status: "already_answered" as const };
   const answers = [...row.answers]; answers[index] = choice;
   const complete = answers.every((v) => v !== null && v !== undefined);
   const result = complete ? grade({ ...row, answers }) : null;
