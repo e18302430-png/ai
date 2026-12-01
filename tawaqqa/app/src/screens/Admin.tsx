@@ -9,7 +9,7 @@ import { useT } from "../ui/context";
  * Lightweight admin: payments (approve/reject), support tickets (reply/close),
  * and student feedback (approve as testimonials). Access is enforced by RLS (role = 'admin').
  */
-type Tab = "students" | "whatsapp" | "broadcast" | "trace" | "payments" | "tickets" | "bank" | "suggestions" | "feedback" | "admins";
+type Tab = "students" | "whatsapp" | "broadcast" | "trace" | "payments" | "tickets" | "bank" | "knowledge" | "suggestions" | "feedback" | "admins";
 
 export function Admin() {
   const { lang } = useT();
@@ -30,6 +30,7 @@ export function Admin() {
         <button role="tab" aria-selected={tab === "payments"} onClick={() => setTab("payments")}>{tr("المدفوعات", "Payments")}</button>
         <button role="tab" aria-selected={tab === "tickets"} onClick={() => setTab("tickets")}>{tr("الدعم", "Support")}</button>
         <button role="tab" aria-selected={tab === "bank"} onClick={() => setTab("bank")}>{tr("بنك الامتحانات", "Exam bank")}</button>
+        <button role="tab" aria-selected={tab === "knowledge"} onClick={() => setTab("knowledge")}>{tr("مركز المعرفة", "Knowledge center")}</button>
         <button role="tab" aria-selected={tab === "suggestions"} onClick={() => setTab("suggestions")}>{tr("الاقتراحات", "Suggestions")}</button>
         <button role="tab" aria-selected={tab === "feedback"} onClick={() => setTab("feedback")}>{tr("آراء الطلاب", "Feedback")}</button>
         <button role="tab" aria-selected={tab === "admins"} onClick={() => setTab("admins")}>{tr("المشرفين", "Admins")}</button>
@@ -41,6 +42,7 @@ export function Admin() {
       {tab === "payments" && <Payments />}
       {tab === "tickets" && <Tickets />}
       {tab === "bank" && <BankAdmin />}
+      {tab === "knowledge" && <KnowledgeCenter />}
       {tab === "suggestions" && <SuggestionsAdmin />}
       {tab === "feedback" && <FeedbackTab />}
       {tab === "admins" && <AdminsTab />}
@@ -308,6 +310,90 @@ function TestEmailButton() {
       }}>📧 {tr("ابعت إيميل تجربة لنفسي", "Send me a test email")}</button>
       {msg && <span className="muted small">{msg}</span>}
     </span>
+  );
+}
+
+
+/** Data-driven view of learner demand versus approved bank material. */
+function KnowledgeCenter() {
+  const { lang } = useT();
+  const tr = (ar: string, en: string) => (lang === "ar" ? ar : en);
+  const [activity, setActivity] = useState<Awaited<ReturnType<typeof admin.knowledgeActivity>>>([]);
+  const [approved, setApproved] = useState<Awaited<ReturnType<typeof admin.bank>>>([]);
+  const [pending, setPending] = useState<Awaited<ReturnType<typeof admin.bank>>>([]);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const load = useCallback(async () => {
+    setBusy(true); setError("");
+    try {
+      const [events, sources, waiting] = await Promise.all([admin.knowledgeActivity(), admin.bank("approved"), admin.bank("pending")]);
+      setActivity(events); setApproved(sources); setPending(waiting);
+    } catch (e) { setError((e as Error).message || "load_failed"); }
+    finally { setBusy(false); }
+  }, []);
+  useEffect(() => { void load(); }, [load]);
+  const normalize = (value: unknown) => String(value ?? "").toLocaleLowerCase()
+    .replace(/[ً-ٰٟ]/g, "").replace(/[أإآ]/g, "ا").replace(/ة/g, "ه")
+    .replace(/ى/g, "ي").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+  const demand = new Map<string, { level: string; subject: string; track: string; system: string; count: number; lessons: Set<string>; last: string }>();
+  for (const event of activity) {
+    const d = event.detail ?? {};
+    const system = String(d.system ?? "unknown");
+    const level = system === "university" ? "university" : "thanaweya";
+    const subject = String(d.subject ?? "").trim();
+    if (!subject) continue;
+    const track = String(d.track ?? "").trim();
+    const key = [level, normalize(subject), normalize(track)].join("|");
+    const row = demand.get(key) ?? { level, subject, track, system, count: 0, lessons: new Set<string>(), last: event.created_at };
+    row.count++;
+    if (d.lesson) row.lessons.add(String(d.lesson));
+    if (event.created_at > row.last) row.last = event.created_at;
+    demand.set(key, row);
+  }
+  const rows = [...demand.entries()].map(([key, row]) => {
+    const matching = approved.filter((source) => source.level === row.level &&
+      normalize(source.subject) === normalize(row.subject) &&
+      (!row.track || !source.track || normalize(source.track) === normalize(row.track)));
+    return { key, ...row, sources: matching.length, official: matching.filter((x) => x.official).length };
+  }).sort((a, b) => (a.sources === 0 ? -1 : b.count - a.count) || b.count - a.count).slice(0, 20);
+  const covered = rows.filter((r) => r.sources > 0).length;
+  const last30 = activity.filter((x) => Date.now() - new Date(x.created_at).getTime() <= 30 * 86400000).length;
+  return (
+    <div className="stack-lg">
+      <div className="row between wrap">
+        <div><h3>{tr("تغطية المعرفة حسب طلب الطلاب", "Knowledge coverage from student demand")}</h3>
+          <p className="muted small">{tr("نقارن المواد التي يطلبها الطلاب بالمصادر المعتمدة في بنك الامتحانات.", "Compares subjects students actually study with approved exam-bank sources.")}</p></div>
+        <button className="btn" disabled={busy} onClick={() => void load()}>{busy ? tr("بيحدّث…", "Refreshing…") : tr("تحديث", "Refresh")}</button>
+      </div>
+      {error && <div className="error small" role="alert">{tr("تعذر تحميل البيانات: ", "Could not load data: ")}{error}</div>}
+      <div className="stat-row">
+        <div className="stat a"><span className="val">{activity.length}</span><span className="lbl">{tr("طلبات تعلّم مسجلة", "Learning actions recorded")}</span></div>
+        <div className="stat b"><span className="val">{last30}</span><span className="lbl">{tr("آخر 30 يومًا", "Last 30 days")}</span></div>
+        <div className="stat c"><span className="val">{approved.length}</span><span className="lbl">{tr("مصادر معتمدة", "Approved sources")}</span></div>
+        <div className="stat d"><span className="val">{pending.length}</span><span className="lbl">{tr("مصادر تنتظر المراجعة", "Sources awaiting review")}</span></div>
+      </div>
+      <section className="card stack">
+        <div className="row between wrap"><b>{tr("أعلى المواد طلبًا ومواطن النقص", "Most requested subjects and source gaps")}</b>
+          <span className="muted small">{tr("تطابق وصفي: ", "Metadata match: ")}{covered}/{rows.length}</span></div>
+        {rows.length === 0 ? <p className="muted small">{tr("لسه مفيش نشاط تعلّم مسجل.", "No learning activity has been recorded yet.")}</p> : (
+          <div className="stack" style={{ gap: 0 }}>
+            {rows.map((r) => (
+              <div key={r.key} className="row between wrap" style={{ gap: 10, borderTop: "1px solid var(--line)", padding: "10px 0" }}>
+                <div style={{ minWidth: 180, flex: "1 1 220px" }}><b>{r.subject}</b>
+                  <div className="tiny muted">{r.system}{r.track ? " · " + r.track : ""} · {r.lessons.size} {tr("درس/موضوع فرعي", "lessons/topics")}</div></div>
+                <div className="row wrap" style={{ gap: 12 }}>
+                  <span className="small">{tr("طلب", "Demand")}: <b>{r.count}</b></span>
+                  <span className="small">{tr("مصادر", "Sources")}: <b>{r.sources}</b></span>
+                  <span className="small">{tr("رسمي", "Official")}: <b>{r.official}</b></span>
+                  {r.sources === 0 ? <span className="tiny" style={{ color: "var(--danger)" }}>{tr("يحتاج مصدرًا", "Needs source")}</span> : <span className="tiny" style={{ color: "var(--success)" }}>{tr("يوجد تطابق", "Metadata match")}</span>}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+      <p className="muted tiny">{tr("هذا مؤشر تقريبي مبني على سجل الاستخدام وبيانات المادة/المسار؛ لا يثبت اكتمال المنهج أو تغطية كل درس. لا تعتبر أي مادة رسمية إلا بعد تحقق الإدارة من أصلها.", "This is an approximate signal from usage logs and subject/track metadata; it does not prove syllabus or lesson completeness. Mark sources official only after admin verification.")}</p>
+    </div>
   );
 }
 
