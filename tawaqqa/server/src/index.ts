@@ -684,6 +684,7 @@ const LearnBody = z.object({
   track: z.string().max(200).default(""),
   subject: z.string().min(1).max(160),
   lesson: z.string().max(200).default(""),
+  focusConcept: z.string().max(120).optional(),
   question: z.string().max(2000).default(""),
   lang: z.enum(["ar", "en", "mixed"]).default("ar"),
 });
@@ -713,7 +714,7 @@ app.post("/api/learn", json, async (req, res, next) => {
     }
     try {
       if (d.action === "quiz") {
-        const set = await withBudget(generalQuiz({ stage, subject: d.subject, lesson: d.lesson, count: 6, lang: d.lang }), 120_000);
+        const set = await withBudget(generalQuiz({ stage, subject: d.subject, lesson: d.lesson, count: 6, lang: d.lang, focusConcept: d.focusConcept }), 120_000);
         if (set.questions.length < 2) throw new AnalysisError("bad_output", "too few verified questions");
         const attemptId = await learning.createAttempt(who.id, { system: d.system, track: d.track, subject: d.subject, lesson: d.lesson }, set.questions);
         return res.json({ quiz: { id: attemptId, coverage_note: set.coverage_note, questions: learning.publicQuestions(set.questions) }, label: generalLabel(d.lang), quota: cloud.cloudMode ? await cloud.quotaStatus(who.id) : quota.status(who.id) });
