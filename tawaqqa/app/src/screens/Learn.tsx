@@ -139,6 +139,10 @@ export function Learn({ place, onUpload }: { place: StudyPlace | null; onUpload:
     code === "quota_exceeded" ? tr("خلص رصيد الأسئلة النهارده (كل أداة هنا = سؤال). المشتركين بياخدوا 15 في اليوم.", "Out of questions for today.")
     : code === "sharia_needs_book" ? tr("المواد الشرعية بنشرحها من كتابك المقرر بس — ارفعه وهنشرح منه بالحرف.", "Religious subjects are explained from your own book only — upload it.")
     : code === "exam_blackout" ? tr("الأدوات واقفة وقت الامتحانات الرسمية. بالتوفيق 💙", "Paused during official exams.")
+    : code === "source_not_found" ? tr("الملف لم يعد متاحًا في بنك المادة أو لم تتم مراجعته بعد.", "This source is no longer available or has not been approved.")
+    : code === "source_mismatch" ? tr("الملف لا يطابق المادة أو الكلية المختارة.", "The source does not match the selected subject or faculty.")
+    : code === "source_pdf_only" ? tr("التدريب من البنك يدعم ملفات PDF حاليًا فقط.", "Bank-based practice currently supports PDF files only.")
+    : code === "source_too_large" ? tr("الملف كبير للتدريب المباشر. اختر ملف PDF أقصر من 50 صفحة و15 ميجابايت.", "Choose a PDF under 50 pages and 15 MB.")
     : tr("حصلت مشكلة، جرّب تاني.", "Something went wrong.");
 
   // «خطة من دروسك»: no AI — the student's own lesson list → day-by-day plan with spaced reviews.
