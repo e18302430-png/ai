@@ -767,6 +767,15 @@ app.get("/api/learn/quiz/history", async (req, res, next) => {
   } catch (e) { next(e); }
 });
 
+/* ───────── Evidence-based learning profile ───────── */
+app.get("/api/learn/profile", async (req, res, next) => {
+  try {
+    const who = await identify(req, res, { needProfile: true });
+    if (!who) return;
+    return res.json({ profile: await learning.getLearningProfile(who.id) });
+  } catch (e) { next(e); }
+});
+
 /* ───────── «فرّغ دماغك» — free recall checked against the student's own material ───────── */
 app.post("/api/recall", json, async (req, res, next) => {
   try {
