@@ -220,7 +220,7 @@ export function Learn({ place, onUpload }: { place: StudyPlace | null; onUpload:
                   <b>{item.status === "focus" ? tr("راجعها", "Review") : item.status === "strong" ? tr("متقن", "Strong") : item.status === "practice" ? tr("تدريب", "Practice") : tr("بيانات أولية", "Early data")}</b>
                 </div>
                 {item.status === "focus" && item.system === initial.sys && item.track === initial.track && (
-                  <button className="btn secondary" disabled={!!busy || !!quiz} onClick={() => run("quiz", item.concept, { subject: item.subject, lesson: item.lesson })}>
+                  <button className="btn secondary" disabled={!!busy || !!quiz} onClick={() => run("quiz", item.concept, { subject: item.subject, lesson: item.lesson }, "")}>
                     {tr("درّبني عليها", "Practice this")}
                   </button>
                 )}
