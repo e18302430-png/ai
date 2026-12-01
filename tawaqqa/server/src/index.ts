@@ -509,8 +509,8 @@ app.post("/api/whatsapp/link-code", async (req, res, next) => {
     const code = newLinkCode();
     const { error } = await cloud.admin!.from("whatsapp_link_codes").insert({ code_hash: hashCode(code), user_id: who.id, expires_at: new Date(Date.now() + 10 * 60_000).toISOString() });
     if (error) return res.status(503).json({ error: "whatsapp_unavailable" });
-    const num = waPublicNumber();
-    res.json({ code, expiresInMin: 10, number: num || null, link: num ? `https://wa.me/${num}?text=${encodeURIComponent(code)}` : null, configured: waConfigured() });
+    const num = wahaPublicNumber();
+    res.json({ code, expiresInMin: 10, number: num || null, link: num ? `https://wa.me/${num}?text=${encodeURIComponent(code)}` : null, configured: wahaConfigured(), provider: "waha" });
   } catch (e) {
     next(e);
   }
@@ -545,6 +545,12 @@ app.get("/api/admin/whatsapp", async (req, res, next) => {
   try {
     if (!(await requireAdmin(req, res))) return;
     const env = {
+      active_provider: "waha",
+      waha_base_url: !!process.env.WAHA_BASE_URL,
+      waha_api_key: !!process.env.WAHA_API_KEY,
+      waha_webhook_secret: !!process.env.WAHA_WEBHOOK_SECRET,
+      waha_session: process.env.WAHA_SESSION || "default",
+      waha_public_number: wahaPublicNumber() ? `…${wahaPublicNumber().slice(-4)}` : null,
       access_token: !!process.env.WHATSAPP_ACCESS_TOKEN,
       phone_number_id: process.env.WHATSAPP_PHONE_NUMBER_ID ? `…${process.env.WHATSAPP_PHONE_NUMBER_ID.slice(-4)}` : null,
       business_account_id: process.env.WHATSAPP_BUSINESS_ACCOUNT_ID ? `…${process.env.WHATSAPP_BUSINESS_ACCOUNT_ID.slice(-4)}` : null,
