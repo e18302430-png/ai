@@ -355,7 +355,7 @@ function KnowledgeCenter() {
       normalize(source.subject) === normalize(row.subject) &&
       (!row.track || !source.track || normalize(source.track) === normalize(row.track)));
     return { key, ...row, sources: matching.length, official: matching.filter((x) => x.official).length };
-  }).sort((a, b) => (a.sources === 0 ? -1 : b.count - a.count) || b.count - a.count).slice(0, 20);
+  }).sort((a, b) => Number(b.sources === 0) - Number(a.sources === 0) || b.count - a.count).slice(0, 20);
   const covered = rows.filter((r) => r.sources > 0).length;
   const last30 = activity.filter((x) => Date.now() - new Date(x.created_at).getTime() <= 30 * 86400000).length;
   return (
@@ -367,10 +367,10 @@ function KnowledgeCenter() {
       </div>
       {error && <div className="error small" role="alert">{tr("تعذر تحميل البيانات: ", "Could not load data: ")}{error}</div>}
       <div className="stat-row">
-        <div className="stat a"><span className="val">{activity.length}</span><span className="lbl">{tr("طلبات تعلّم مسجلة", "Learning actions recorded")}</span></div>
+        <div className="stat a"><span className="val">{activity.length}</span><span className="lbl">{tr("أنشطة تعلّم (حتى 1000)", "Learning actions (up to 1,000)")}</span></div>
         <div className="stat b"><span className="val">{last30}</span><span className="lbl">{tr("آخر 30 يومًا", "Last 30 days")}</span></div>
-        <div className="stat c"><span className="val">{approved.length}</span><span className="lbl">{tr("مصادر معتمدة", "Approved sources")}</span></div>
-        <div className="stat d"><span className="val">{pending.length}</span><span className="lbl">{tr("مصادر تنتظر المراجعة", "Sources awaiting review")}</span></div>
+        <div className="stat c"><span className="val">{approved.length}</span><span className="lbl">{tr("مصادر معتمدة (أحدث 200)", "Approved sources (latest 200)")}</span></div>
+        <div className="stat d"><span className="val">{pending.length}</span><span className="lbl">{tr("بانتظار المراجعة (حتى 200)", "Pending review (up to 200)")}</span></div>
       </div>
       <section className="card stack">
         <div className="row between wrap"><b>{tr("أعلى المواد طلبًا ومواطن النقص", "Most requested subjects and source gaps")}</b>
