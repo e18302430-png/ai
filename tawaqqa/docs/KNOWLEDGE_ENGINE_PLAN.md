@@ -54,12 +54,12 @@ Retrieval order 1 → 2 → 3; the answer label states which layer was used. Per
 |---|---|---|
 | 1 | Audit, this document | DONE |
 | 2a | Zero-upload Learn screen + general mode in orchestrator + WhatsApp no-material path + tests | IMPLEMENTED · TESTED (unit + browser, demo AI) |
-| 2b | Curriculum hierarchy, normalized curriculum nodes, and reusable knowledge items | PROPOSED — requires curriculum/source-owner decisions |
-| 2b-slice | Generate diagnostic/remedial quizzes from a student-selected, admin-approved PDF in the existing exam bank; enforce subject/faculty match, 15 MB / 50-page limits, prompt-injection isolation, and preserve source provenance with each saved question | IMPLEMENTED IN CODE · CI PENDING |
+| 2b-identity | Stable curriculum/subject/lesson keys on learning attempts; scoped profile aggregation and tutor evidence | IMPLEMENTED IN CODE · MIGRATION 0019 APPLIED · SERVER CI PASSING |\n| 2b | Full lesson-level curriculum hierarchy and reusable knowledge items | PROPOSED — requires verified syllabus sources and academic-year decisions |
+| 2b-slice | Generate diagnostic/remedial quizzes from a student-selected, admin-approved PDF in the existing exam bank; enforce subject/faculty match, 15 MB / 50-page limits, prompt-injection isolation, and preserve source provenance with each saved question | IMPLEMENTED IN CODE · SERVER CI PASSING |
 | 2b-registry | Source provenance/rights registry + admin create/review controls, verification and official-origin audit | IMPLEMENTED IN CODE · DB MIGRATIONS 0017–0018 APPLIED · CI PASSING |
 | 3 | Permitted-source ingestion (PDF pages → chunks → pgvector), page citations | NOT YET IMPLEMENTED |
-| 4a | Admin knowledge coverage view from real learn activity + approved/pending bank metadata; existing bank moderation remains the review workflow | IMPLEMENTED IN CODE · CI PENDING |
-| 4b | Curriculum hierarchy, source registry with permission/licence fields, lesson-level gap reports, answer feedback workflow | NOT YET IMPLEMENTED |
+| 4a | Admin knowledge coverage view from real learn activity + approved/pending bank metadata; existing bank moderation remains the review workflow | IMPLEMENTED IN CODE · SERVER CI PASSING |
+| 4b | Lesson-level gap reports, answer feedback workflow, and source-to-curriculum mapping | NOT YET IMPLEMENTED |
 | 5 | Accuracy/permission/OCR tests per system, incremental deploy | NOT YET IMPLEMENTED |
 
 ## 9. Decisions needed from the owner
@@ -79,7 +79,7 @@ Retrieval order 1 → 2 → 3; the answer label states which layer was used. Per
 - It surfaces the most-requested subject/track combinations, number of approved metadata matches, and official-flagged source count. It explicitly labels this as an approximate signal, not proof that a curriculum or individual lesson is fully covered.
 - Existing Bank Admin moderation remains the approval gate; the dashboard does not automatically approve uploads or mark sources official.
 - The activity query is protected by the existing `activity` admin-only RLS policy; bank reads/writes continue through the existing admin-only `exam_bank` RLS policy.
-- Migrations `0017_knowledge_source_registry.sql` and `0018_knowledge_sources_admin_policy.sql` are applied to the connected Supabase project (`schema_version = 18`). The source registry is implemented as `knowledge_sources` with HTTPS URLs, publisher/owner, academic scope, separate rights and verification states, official-origin verification, reviewer identity/timestamp, and optional linkage to an exam-bank item. Admin-only server routes create, list, verify, reject, and flag verified official origins. Claims of open licence, permission, or public-domain status require a recorded evidence reference.
+- Migrations `0017_knowledge_source_registry.sql` and `0018_knowledge_sources_admin_policy.sql` are applied to the connected Supabase project. The source registry is implemented as `knowledge_sources` with HTTPS URLs, publisher/owner, academic scope, separate rights and verification states, official-origin verification, reviewer identity/timestamp, and optional linkage to an exam-bank item. Admin-only server routes create, list, verify, reject, and flag verified official origins. Claims of open licence, permission, or public-domain status require a recorded evidence reference.
 - The registry does not grant reuse rights: an official-origin flag is separate from the rights status. Until permission is verified, the safe mode is link + metadata only. The table is RLS-enabled and granted only to the server `service_role`; normal browser roles cannot query it directly.
 - Still missing: normalized curriculum node IDs and lesson-level curriculum structure, lesson-level citations/coverage, pagination beyond the current bounded samples, and student answer feedback.
 
@@ -87,5 +87,9 @@ Retrieval order 1 → 2 → 3; the answer label states which layer was used. Per
 - Additive migration `0015_learning_attempts.sql`: stores quiz attempts, per-question answers, final score and feedback; existing student data is untouched.
 - Answer keys and explanations are withheld from the browser until the server records the answers. Each choice is persisted; the final answer triggers server-side scoring.
 - Cloud mode stores attempts in Supabase under the authenticated user; local/demo mode uses an in-memory adapter for tests only.
-- Migration `0016_atomic_learning_answers.sql` serializes answer writes with a row lock and grades inside one Postgres transaction, preventing concurrent requests from overwriting one another. Apply migrations 0015 then 0016 in order after merge.
-- Repeated-mistake aggregation and confidence-aware mastery recommendations are a later phase; one wrong answer alone is not treated as a lasting weakness.
+- Migration `0016_atomic_learning_answers.sql` serializes answer writes with a row lock and grades inside one Postgres transaction, preventing concurrent requests from overwriting one another. Migrations 0015–0016 are already applied to the connected Supabase project.
+- Migration `0019_learning_attempt_curriculum_keys.sql` adds nullable `curriculum_key`, `subject_key`, and `lesson_key` columns plus a per-student lookup index. It is applied (`schema_version = 19`); it does not rewrite or delete legacy attempts.
+- New zero-upload Learn attempts receive stable track/faculty/year keys and normalized subject/lesson keys. The learning profile groups by these identities, so same-named subjects in different tracks do not merge. Legacy rows receive deterministic fallback keys at read time.
+- Website tutor learning evidence now matches normalized subject identity and, when available, the student’s selected curriculum. WhatsApp can infer the same curriculum from the saved profile place.
+- These are stable comparison keys, not a verified lesson-level syllabus catalogue. Full curriculum nodes still require verified academic-year sources.
+- Repeated-mistake aggregation and confidence-aware mastery recommendations remain evidence-based; one wrong answer alone is not treated as a lasting weakness.
