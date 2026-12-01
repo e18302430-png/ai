@@ -16,7 +16,7 @@ describe("catalog curriculum hierarchy", () => {
     });
     expect(nodes.some((item) => item.key === "thanaweya:g3:sci:biology" && item.kind === "subject")).toBe(true);
     expect(nodes.every((item) => item.parentId === null || ids.has(item.parentId))).toBe(true);
-    expect(nodes.some((item) => item.kind === "lesson")).toBe(false);
+    expect(nodes.some((item) => String(item.kind) === "lesson")).toBe(false);
   });
 
   it("creates a university path from the student's selected place and labels generic subjects honestly", () => {
