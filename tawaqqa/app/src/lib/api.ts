@@ -375,6 +375,14 @@ export interface ActiveLearnAttempt {
 export async function fetchActiveLearnQuiz() {
   return call<{ attempt: ActiveLearnAttempt | null }>("/api/learn/quiz/active", { headers: await headers() });
 }
+export interface LearnQuizHistoryItem {
+  id: string; system: "thanaweya" | "azhar" | "bac" | "university"; track: string; subject: string; lesson: string;
+  total: number; answered: number; score: number | null; submitted_at: string | null; created_at: string | null;
+  result: LearnQuizResult | null;
+}
+export async function fetchLearnQuizHistory() {
+  return call<{ history: LearnQuizHistoryItem[] }>("/api/learn/quiz/history", { headers: await headers() });
+}
 export async function answerLearnQuiz(id: string, index: number, choice: number) {
   return call<{ status: "saved" | "completed"; answered: number; total: number; result?: LearnQuizResult }>(`/api/learn/quiz/${encodeURIComponent(id)}/answer`, {
     method: "POST", headers: { ...(await headers()), "content-type": "application/json" }, body: JSON.stringify({ index, choice }),
