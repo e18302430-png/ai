@@ -6,3 +6,5 @@ create policy "admin manage knowledge sources"
   to authenticated
   using (public.is_admin())
   with check (public.is_admin());
+
+insert into public.app_meta(key, value) values ('schema_version', '18') on conflict (key) do update set value = excluded.value, updated_at = now();
