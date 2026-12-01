@@ -3,8 +3,8 @@ import { _resetLearningMemory, createAttempt, getLearningProfile, listAttemptHis
 afterEach(() => _resetLearningMemory());
 describe("durable learning quiz flow", () => {
  const questions = [
-  { stem: "Q1", options: ["a","b","c","d"], explanation: "because a", correct_option: 0 },
-  { stem: "Q2", options: ["a","b","c","d"], explanation: "because b", correct_option: 1 },
+  { stem: "Q1", concept: "Ohm law", options: ["a","b","c","d"], explanation: "because a", correct_option: 0 },
+  { stem: "Q2", concept: "Resistance", options: ["a","b","c","d"], explanation: "because b", correct_option: 1 },
  ];
  it("hides keys and stores answers before final grading", async () => {
   const id = await createAttempt("student-123", { system:"university", track:"Engineering", subject:"Physics", lesson:"Ohm" }, questions);
@@ -36,6 +36,18 @@ describe("durable learning quiz flow", () => {
   const profile = await getLearningProfile("student-123");
   expect(profile).toMatchObject({ completedAttempts:2, totalQuestions:4 });
   expect(profile.lessons[0]).toMatchObject({ subject:"Physics", lesson:"Ohm", attempts:2, accuracy:0, status:"focus" });
+ });
+ it("tracks repeated concept-level performance without inventing labels for legacy questions", async () => {
+  const meta = { system:"university" as const, track:"Engineering", subject:"Physics", lesson:"Circuits" };
+  for (let n = 0; n < 2; n++) {
+    const id = await createAttempt("student-123", meta, questions);
+    await recordAnswer("student-123", id, 0, 3);
+    await recordAnswer("student-123", id, 1, 1);
+  }
+  const profile = await getLearningProfile("student-123");
+  expect(profile.concepts).toHaveLength(2);
+  expect(profile.concepts.find((item) => item.concept === "Ohm law")).toMatchObject({ attempts:2, accuracy:0, status:"focus" });
+  expect(profile.concepts.find((item) => item.concept === "Resistance")).toMatchObject({ attempts:2, accuracy:100, status:"strong" });
  });
  it("does not infer a confirmed weakness from one quiz", async () => {
   const id = await createAttempt("student-123", {system:"thanaweya",track:"science",subject:"Biology",lesson:"Cell"}, questions);
