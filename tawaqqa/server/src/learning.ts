@@ -94,7 +94,7 @@ export async function listAttemptHistory(uid: string, limit = 20) {
   const safeLimit = Math.max(1, Math.min(50, Math.floor(limit)));
   if (cloud.cloudMode) {
     const { data, error } = await cloud.admin!.from("learning_attempts")
-      .select("id,system,track,subject,lesson,questions,answers,score,results,submitted_at,created_at")
+      .select("id,system,track,subject,lesson,curriculum_key,subject_key,lesson_key,questions,answers,score,results,submitted_at,created_at")
       .eq("user_id", uid).order("created_at", { ascending: false }).limit(safeLimit);
     if (error) throw new Error(`learning_attempts history lookup: ${error.message}`);
     return (data ?? []).map((raw) => {
