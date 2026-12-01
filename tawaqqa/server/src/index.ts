@@ -1133,6 +1133,94 @@ async function requireAdmin(req: express.Request, res: express.Response) {
 }
 const uuidOk = (s: string) => /^[0-9a-f-]{36}$/i.test(s);
 
+const KnowledgeSourceCreate = z.object({
+  bank_item_id: z.string().uuid().nullable().optional(),
+  title: z.string().trim().min(2).max(240),
+  source_url: z.string().url().refine((v) => v.startsWith("https://"), "https_required").nullable().optional(),
+  publisher: z.string().trim().max(160).nullable().optional(),
+  owner_name: z.string().trim().max(160).nullable().optional(),
+  source_type: z.enum(["ministry", "azhar", "university", "teacher", "student_contributed", "publisher", "other"]).default("other"),
+  system: z.enum(["thanaweya", "azhar", "bac", "university", "general"]).default("general"),
+  track: z.string().trim().max(160).nullable().optional(),
+  university_id: z.string().max(80).nullable().optional(),
+  faculty_id: z.string().max(80).nullable().optional(),
+  subject: z.string().trim().max(160).nullable().optional(),
+  subject_key: z.string().trim().max(180).nullable().optional(),
+  lesson: z.string().trim().max(200).nullable().optional(),
+  source_year: z.string().trim().max(30).nullable().optional(),
+  rights_status: z.enum(["unknown", "link_only", "open_license_verified", "permission_granted", "public_domain_verified", "restricted"]).default("unknown"),
+  license_name: z.string().trim().max(160).nullable().optional(),
+  license_url: z.string().url().refine((v) => v.startsWith("https://"), "https_required").nullable().optional(),
+  permission_evidence: z.string().trim().max(3000).nullable().optional(),
+});
+const KnowledgeSourceReview = z.object({
+  verification_status: z.enum(["pending", "verified", "rejected"]).optional(),
+  rights_status: z.enum(["unknown", "link_only", "open_license_verified", "permission_granted", "public_domain_verified", "restricted"]).optional(),
+  official: z.boolean().optional(),
+  permission_evidence: z.string().trim().max(3000).nullable().optional(),
+  admin_notes: z.string().trim().max(2000).nullable().optional(),
+});
+app.get("/api/admin/knowledge/sources", async (req, res, next) => {
+  try {
+    if (!(await requireAdmin(req, res))) return;
+    const status = typeof req.query.status === "string" ? req.query.status : "";
+    if (status && !["pending", "verified", "rejected"].includes(status)) return res.status(400).json({ error: "bad_status" });
+    let query = cloud.admin!.from("knowledge_sources").select("*").order("created_at", { ascending: false }).limit(100);
+    if (status) query = query.eq("verification_status", status);
+    const { data, error } = await query;
+    if (error) throw error;
+    res.json({ items: data ?? [] });
+  } catch (e) { next(e); }
+});
+app.post("/api/admin/knowledge/sources", json, async (req, res, next) => {
+  try {
+    const me = await requireAdmin(req, res);
+    if (!me) return;
+    const parsed = KnowledgeSourceCreate.safeParse(req.body);
+    if (!parsed.success) return res.status(400).json({ error: "bad_source", details: parsed.error.flatten() });
+    const { data, error } = await cloud.admin!.from("knowledge_sources").insert({
+      ...parsed.data,
+      verification_status: "pending",
+      official: false,
+      verified_by: null,
+      verified_at: null,
+      created_by: me.id,
+    }).select("*").single();
+    if (error) throw error;
+    cloud.logActivity(me.id, "knowledge_source_created", { source_id: data.id, source_type: data.source_type });
+    res.status(201).json({ item: data });
+  } catch (e) { next(e); }
+});
+app.patch("/api/admin/knowledge/sources/:id", json, async (req, res, next) => {
+  try {
+    const me = await requireAdmin(req, res);
+    if (!me) return;
+    if (!uuidOk(req.params.id)) return res.status(400).json({ error: "bad_id" });
+    const parsed = KnowledgeSourceReview.safeParse(req.body);
+    if (!parsed.success || Object.keys(parsed.data ?? {}).length === 0) return res.status(400).json({ error: "bad_review" });
+    const db = cloud.admin!;
+    const { data: current, error: readError } = await db.from("knowledge_sources").select("id,verification_status,official").eq("id", req.params.id).maybeSingle();
+    if (readError) throw readError;
+    if (!current) return res.status(404).json({ error: "not_found" });
+    const status = parsed.data.verification_status ?? current.verification_status;
+    const official = parsed.data.official ?? current.official;
+    if (official && status !== "verified") return res.status(422).json({ error: "official_requires_verification" });
+    const update: Record<string, unknown> = { ...parsed.data, updated_at: new Date().toISOString() };
+    if (parsed.data.verification_status === "verified") {
+      update.verified_by = me.id;
+      update.verified_at = new Date().toISOString();
+    } else if (parsed.data.verification_status && parsed.data.verification_status !== "verified") {
+      update.verified_by = null;
+      update.verified_at = null;
+      update.official = false;
+    }
+    const { data, error } = await db.from("knowledge_sources").update(update).eq("id", req.params.id).select("*").single();
+    if (error) throw error;
+    cloud.logActivity(me.id, "knowledge_source_reviewed", { source_id: data.id, verification_status: data.verification_status, official: data.official, rights_status: data.rights_status });
+    res.json({ item: data });
+  } catch (e) { next(e); }
+});
+
 app.get("/api/admin/students", async (req, res, next) => {
   try {
     if (!(await requireAdmin(req, res))) return;
