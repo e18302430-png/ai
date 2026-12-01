@@ -53,6 +53,30 @@ export async function getActiveAttempt(uid: string) {
     meta: { system: row.system, track: row.track, subject: row.subject, lesson: row.lesson },
   };
 }
+export async function listAttemptHistory(uid: string, limit = 20) {
+  const safeLimit = Math.max(1, Math.min(50, Math.floor(limit)));
+  if (cloud.cloudMode) {
+    const { data, error } = await cloud.admin!.from("learning_attempts")
+      .select("id,system,track,subject,lesson,questions,answers,score,results,submitted_at,created_at")
+      .eq("user_id", uid).order("created_at", { ascending: false }).limit(safeLimit);
+    if (error) throw new Error(`learning_attempts history lookup: ${error.message}`);
+    return (data ?? []).map((raw) => {
+      const row = raw as unknown as Attempt & { created_at: string };
+      return {
+        id: row.id, system: row.system, track: row.track, subject: row.subject, lesson: row.lesson,
+        total: row.questions.length, answered: row.answers.filter((v) => v !== null && v !== undefined).length,
+        score: row.score, submitted_at: row.submitted_at, created_at: row.created_at,
+        result: row.submitted_at && row.results ? { score: row.score ?? 0, total: row.questions.length, results: row.results } : null,
+      };
+    });
+  }
+  return [...memory.values()].filter((row) => row.user_id === uid).reverse().slice(0, safeLimit).map((row) => ({
+    id: row.id, system: row.system, track: row.track, subject: row.subject, lesson: row.lesson,
+    total: row.questions.length, answered: row.answers.filter((v) => v !== null && v !== undefined).length,
+    score: row.score, submitted_at: row.submitted_at, created_at: row.submitted_at,
+    result: row.submitted_at && row.results ? { score: row.score ?? 0, total: row.questions.length, results: row.results } : null,
+  }));
+}
 export async function recordAnswer(uid: string, id: string, index: number, choice: number) {
   if (cloud.cloudMode) {
     // A single Postgres transaction locks the attempt row, validates the answer slot,
