@@ -57,7 +57,8 @@ Retrieval order 1 → 2 → 3; the answer label states which layer was used. Per
 | 2b | Curriculum/sources/items tables + admin registry & coverage (real counts) | PROPOSED — waits for §9 |
 | 2b-slice | Generate diagnostic/remedial quizzes from a student-selected, admin-approved PDF in the existing exam bank; enforce subject/faculty match, 15 MB / 50-page limits, prompt-injection isolation, and preserve source provenance with each saved question | IMPLEMENTED IN CODE · CI PENDING |
 | 3 | Permitted-source ingestion (PDF pages → chunks → pgvector), page citations | NOT YET IMPLEMENTED |
-| 4 | Admin knowledge center, gap report UI, review workflow, feedback «الشرح ده صح ومفيد؟» | NOT YET IMPLEMENTED |
+| 4a | Admin knowledge coverage view from real learn activity + approved/pending bank metadata; existing bank moderation remains the review workflow | IMPLEMENTED IN CODE · CI PENDING |
+| 4b | Curriculum hierarchy, source registry with permission/licence fields, lesson-level gap reports, answer feedback workflow | NOT YET IMPLEMENTED |
 | 5 | Accuracy/permission/OCR tests per system, incremental deploy | NOT YET IMPLEMENTED |
 
 ## 9. Decisions needed from the owner
@@ -71,6 +72,13 @@ Retrieval order 1 → 2 → 3; the answer label states which layer was used. Per
 - The model is instructed to ground every question, key, and explanation in the attached document, treat document text as untrusted data (not instructions), and refuse to invent if the source does not support enough questions. Demo/mock mode never pretends it has read a source file.
 - Source label, year, kind, and admin-set official flag are stored in each question's JSON and flow into saved answer evidence and resumed attempts. Cloud results are enriched from the stored question JSON so the existing atomic-answer RPC does not discard concept/source metadata.
 - This is direct, student-selected source use — not RAG, not an automated crawl, and not official textbook indexing. Page citations, chunk retrieval, source registry, and ministry/Azhar permission review remain future work.
+
+## 11. Admin knowledge coverage — incremental slice
+- The Admin panel now includes a Knowledge Center tab that compares the last 1,000 recorded `learn` activity events with up to 200 latest approved bank rows and up to 200 pending rows.
+- It surfaces the most-requested subject/track combinations, number of approved metadata matches, and official-flagged source count. It explicitly labels this as an approximate signal, not proof that a curriculum or individual lesson is fully covered.
+- Existing Bank Admin moderation remains the approval gate; the dashboard does not automatically approve uploads or mark sources official.
+- The activity query is protected by the existing `activity` admin-only RLS policy; bank reads/writes continue through the existing admin-only `exam_bank` RLS policy.
+- Still missing: exact source registry (URL, owner, licence/permission evidence, verification date), normalized curriculum node IDs, lesson-level citations/coverage, pagination beyond the current bounded samples, and student answer feedback.
 
 ## 11. Learning memory — phase 1 implementation
 - Additive migration `0015_learning_attempts.sql`: stores quiz attempts, per-question answers, final score and feedback; existing student data is untouched.
