@@ -513,7 +513,7 @@ export async function generalQuiz(a: { stage: string; subject: string; lesson: s
   const res = await callStructured({
     model: MODEL_GENERATE,
     task: "fast",
-    system: `${GENERAL_SYSTEM}\nWrite a short DIAGNOSTIC multiple-choice quiz (4 options, exactly one correct, plausible distractors, no "all of the above"). Mix easy→hard. Write the explanation before choosing the key.`,
+    system: `${GENERAL_SYSTEM}\nWrite a short DIAGNOSTIC multiple-choice quiz (4 options, exactly one correct, plausible distractors, no "all of the above"). Mix easy→hard. For EVERY question include concept: a short reusable canonical label for the exact concept or skill being tested (2–6 words; avoid generic labels). Reuse the same label for the same concept across questions. Write the explanation before choosing the key.`,
     content: [{ type: "text", text: `${langDirective(a.lang, "notes")}\nStage: ${a.stage}\nSubject: ${a.subject}\n${a.lesson ? `Lesson: ${a.lesson}\n` : ""}Questions: ${a.count}` }],
     schema: PracticeSet,
     jsonSchema: toOutputSchema(PracticeSet),
