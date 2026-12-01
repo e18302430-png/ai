@@ -393,7 +393,109 @@ function KnowledgeCenter() {
         )}
       </section>
       <p className="muted tiny">{tr("هذا مؤشر تقريبي مبني على سجل الاستخدام وبيانات المادة/المسار؛ لا يثبت اكتمال المنهج أو تغطية كل درس. لا تعتبر أي مادة رسمية إلا بعد تحقق الإدارة من أصلها.", "This is an approximate signal from usage logs and subject/track metadata; it does not prove syllabus or lesson completeness. Mark sources official only after admin verification.")}</p>
+      <KnowledgeSources />
     </div>
+  );
+}
+
+
+function KnowledgeSources() {
+  const { lang } = useT();
+  const tr = (ar: string, en: string) => lang === "ar" ? ar : en;
+  const [rows, setRows] = useState<Awaited<ReturnType<typeof adminApi.knowledgeSources>>>([]);
+  const [title, setTitle] = useState("");
+  const [url, setUrl] = useState("");
+  const [subject, setSubject] = useState("");
+  const [system, setSystem] = useState("thanaweya");
+  const [sourceType, setSourceType] = useState("ministry");
+  const [rights, setRights] = useState("unknown");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const load = useCallback(async () => {
+    setError("");
+    try { setRows(await adminApi.knowledgeSources()); }
+    catch (e) { setError((e as Error).message || "load_failed"); }
+  }, []);
+  useEffect(() => { void load(); }, [load]);
+  const create = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setBusy(true); setError("");
+    try {
+      await adminApi.createKnowledgeSource({
+        title, source_url: url.trim() || null, subject: subject.trim() || null,
+        system, source_type: sourceType, rights_status: rights,
+      });
+      setTitle(""); setUrl(""); setSubject("");
+      await load();
+    } catch (e) { setError((e as Error).message || "save_failed"); }
+    finally { setBusy(false); }
+  };
+  const review = async (id: string, patch: Parameters<typeof adminApi.reviewKnowledgeSource>[1]) => {
+    setBusy(true); setError("");
+    try { await adminApi.reviewKnowledgeSource(id, patch); await load(); }
+    catch (e) { setError((e as Error).message || "review_failed"); }
+    finally { setBusy(false); }
+  };
+  return (
+    <section className="card stack-lg">
+      <div>
+        <h3>{tr("سجل المصادر وحقوق الاستخدام", "Source registry & usage rights")}</h3>
+        <p className="muted small">{tr("سجّل رابط المصدر وبياناته أولًا. لا ترفع أو تنسخ كتابًا رسميًا قبل التأكد من حقوق استخدامه.", "Register source metadata first. Do not upload or copy official textbooks until usage rights are confirmed.")}</p>
+      </div>
+      <form className="stack" onSubmit={create}>
+        <div className="row wrap">
+          <input aria-label={tr("اسم المصدر", "Source title")} placeholder={tr("اسم المصدر", "Source title")} value={title} onChange={(e) => setTitle(e.target.value)} required maxLength={240} />
+          <input aria-label="HTTPS URL" placeholder="https://..." value={url} onChange={(e) => setUrl(e.target.value)} type="url" />
+          <input aria-label={tr("المادة", "Subject")} placeholder={tr("المادة", "Subject")} value={subject} onChange={(e) => setSubject(e.target.value)} maxLength={160} />
+        </div>
+        <div className="row wrap">
+          <select aria-label={tr("النظام", "System")} value={system} onChange={(e) => setSystem(e.target.value)}>
+            <option value="thanaweya">{tr("الثانوية العامة", "Thanaweya")}</option>
+            <option value="azhar">{tr("الأزهر", "Azhar")}</option>
+            <option value="bac">{tr("البكالوريا", "Baccalaureate")}</option>
+            <option value="university">{tr("الجامعة", "University")}</option>
+            <option value="general">{tr("عام", "General")}</option>
+          </select>
+          <select aria-label={tr("نوع المصدر", "Source type")} value={sourceType} onChange={(e) => setSourceType(e.target.value)}>
+            <option value="ministry">{tr("وزارة", "Ministry")}</option>
+            <option value="azhar">{tr("الأزهر", "Al-Azhar")}</option>
+            <option value="university">{tr("جامعة", "University")}</option>
+            <option value="teacher">{tr("معلم", "Teacher")}</option>
+            <option value="publisher">{tr("ناشر", "Publisher")}</option>
+            <option value="other">{tr("أخرى", "Other")}</option>
+          </select>
+          <select aria-label={tr("حالة الحقوق", "Rights status")} value={rights} onChange={(e) => setRights(e.target.value)}>
+            <option value="unknown">{tr("غير معروفة", "Unknown")}</option>
+            <option value="link_only">{tr("رابط وبيانات فقط", "Link & metadata only")}</option>
+            <option value="open_license_verified">{tr("رخصة مفتوحة متحققة", "Open license verified")}</option>
+            <option value="permission_granted">{tr("إذن استخدام موثق", "Permission documented")}</option>
+            <option value="public_domain_verified">{tr("ملك عام متحقق", "Public domain verified")}</option>
+            <option value="restricted">{tr("مقيّد — لا يُنسخ", "Restricted — do not copy")}</option>
+          </select>
+          <button className="btn primary" type="submit" disabled={busy || !title.trim()}>{busy ? tr("جارٍ الحفظ…", "Saving…") : tr("إضافة للمراجعة", "Add for review")}</button>
+        </div>
+      </form>
+      {error && <p className="error small" role="alert">{error}</p>}
+      <div className="stack">
+        <div className="row between wrap"><b>{tr("المصادر المسجلة", "Registered sources")}</b><button className="btn" disabled={busy} onClick={() => void load()}>{tr("تحديث", "Refresh")}</button></div>
+        {rows.length === 0 ? <p className="muted small">{tr("لا توجد مصادر مسجلة بعد.", "No sources registered yet.")}</p> : rows.map((source) => (
+          <article key={source.id} className="row between wrap" style={{ borderTop: "1px solid var(--line)", padding: "12px 0", gap: 12 }}>
+            <div style={{ minWidth: 220, flex: "1 1 260px" }}>
+              <b>{source.title}</b>
+              <div className="tiny muted">{source.system} · {source.source_type}{source.subject ? " · " + source.subject : ""} · {tr("الحقوق", "Rights")}: {source.rights_status}</div>
+              {source.source_url && <a href={source.source_url} target="_blank" rel="noopener noreferrer" className="tiny">{source.source_url}</a>}
+              <div className="tiny">{tr("حالة التحقق", "Verification")}: {source.verification_status} · {source.official ? tr("مصدر رسمي متحقق", "Verified official source") : tr("غير موسوم رسميًا", "Not marked official")}</div>
+            </div>
+            <div className="row wrap" style={{ gap: 6 }}>
+              {source.verification_status !== "verified" && <button className="btn" disabled={busy} onClick={() => void review(source.id, { verification_status: "verified" })}>{tr("تحقق", "Verify")}</button>}
+              {source.verification_status !== "rejected" && <button className="btn danger" disabled={busy} onClick={() => void review(source.id, { verification_status: "rejected" })}>{tr("رفض", "Reject")}</button>}
+              {source.verification_status === "verified" && <button className="btn" disabled={busy} onClick={() => void review(source.id, { official: !source.official })}>{source.official ? tr("إلغاء رسمي", "Unmark official") : tr("تأكيد أنه رسمي", "Mark official")}</button>}
+            </div>
+          </article>
+        ))}
+      </div>
+      <p className="muted tiny">{tr("اعتماد المصدر الرسمي يثبت هوية الجهة فقط، ولا يمنح تلقائيًا حق نسخ محتوى المصدر أو فهرسته. حالة الحقوق منفصلة ويجب مراجعتها بشكل مستقل.", "Verifying an official source confirms its origin only; it does not grant permission to copy or index its content. Rights status is separate and must be reviewed independently.")}</p>
+    </section>
   );
 }
 
