@@ -685,6 +685,7 @@ const LearnBody = z.object({
   subject: z.string().min(1).max(160),
   lesson: z.string().max(200).default(""),
   focusConcept: z.string().max(120).optional(),
+  sourceId: z.string().uuid().optional(),
   question: z.string().max(2000).default(""),
   lang: z.enum(["ar", "en", "mixed"]).default("ar"),
 });
@@ -696,6 +697,7 @@ app.post("/api/learn", json, async (req, res, next) => {
     if (!b.success) return res.status(400).json({ error: "bad_meta" });
     const d = b.data;
     if ((d.action === "explain" && !d.lesson.trim()) || (d.action === "ask" && d.question.trim().length < 2)) return res.status(400).json({ error: "bad_meta" });
+    if (d.sourceId && d.action !== "quiz") return res.status(400).json({ error: "source_only_for_quiz" });
     if (d.system === "azhar" && SHARIA_RE.test(d.subject)) return res.status(422).json({ error: "sharia_needs_book" });
     if (inExamBlackout()) return res.status(423).json({ error: "exam_blackout" });
     const stage = { thanaweya: "Egyptian Thanaweya Amma", azhar: "Al-Azhar secondary", bac: "Egyptian Baccalaureate", university: "Egyptian university" }[d.system] + (d.track ? ` — ${d.track}` : "");
@@ -714,9 +716,28 @@ app.post("/api/learn", json, async (req, res, next) => {
     }
     try {
       if (d.action === "quiz") {
-        const set = await withBudget(generalQuiz({ stage, subject: d.subject, lesson: d.lesson, count: 6, lang: d.lang, focusConcept: d.focusConcept }), 120_000);
+        let source: { file: UploadedFile; label: string; year: string; kind: string; official: boolean } | undefined;
+        let sourceMeta: { id: string; label: string; year: string; kind: string; official: boolean } | undefined;
+        if (d.sourceId) {
+          const approved = await bank.fetchApprovedSource(d.sourceId);
+          if (!approved) return res.status(404).json({ error: "source_not_found" });
+          const expectedLevel = d.system === "university" ? "university" : "thanaweya";
+          if (approved.item.level !== expectedLevel || bank.subjectKey(approved.item.subject) !== bank.subjectKey(d.subject) ||
+              (d.system === "university" && approved.item.faculty_id !== d.track)) {
+            return res.status(422).json({ error: "source_mismatch" });
+          }
+          if (approved.item.mimetype !== "application/pdf") return res.status(422).json({ error: "source_pdf_only" });
+          if (approved.buffer.length > 15 * 1024 * 1024) return res.status(413).json({ error: "source_too_large" });
+          const pages = await pdfPageCount(approved.buffer);
+          if (pages > 50) return res.status(413).json({ error: "source_too_large" });
+          const label = [approved.item.subject, approved.item.track, approved.item.professor].filter(Boolean).join(" · ");
+          const kind = approved.item.kind ?? "exam";
+          source = { file: { buffer: approved.buffer, mimetype: approved.item.mimetype, originalname: label + "-" + approved.item.year + ".pdf" }, label, year: approved.item.year, kind, official: approved.item.official };
+          sourceMeta = { id: approved.item.id, label, year: approved.item.year, kind, official: approved.item.official };
+        }
+        const set = await withBudget(generalQuiz({ stage, subject: d.subject, lesson: d.lesson, count: 6, lang: d.lang, focusConcept: d.focusConcept, source }), 120_000);
         if (set.questions.length < 2) throw new AnalysisError("bad_output", "too few verified questions");
-        const attemptId = await learning.createAttempt(who.id, { system: d.system, track: d.track, subject: d.subject, lesson: d.lesson }, set.questions);
+        const attemptId = await learning.createAttempt(who.id, { system: d.system, track: d.track, subject: d.subject, lesson: d.lesson, source: sourceMeta }, set.questions);
         return res.json({ quiz: { id: attemptId, coverage_note: set.coverage_note, questions: learning.publicQuestions(set.questions) }, label: generalLabel(d.lang), quota: cloud.cloudMode ? await cloud.quotaStatus(who.id) : quota.status(who.id) });
       }
       const text = await withBudget(generalLearn({ action: d.action, stage, subject: d.subject, lesson: d.lesson, question: "", history: [], lang: d.lang }), 90_000);
