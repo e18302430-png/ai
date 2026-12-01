@@ -4,6 +4,7 @@ import { THANAWEYA_TRACKS, type Subject, type Track } from "../lib/catalog";
 import { AZHAR_TRACKS, subjectsFor } from "../lib/subjects";
 import type { StudyPlace } from "../lib/studentProfile";
 import { buildPlan, toISODate } from "../lib/plan";
+import { curriculumSlug } from "../lib/curriculumCatalog";
 import type { RankedTopic } from "../lib/types";
 import { useT } from "../ui/context";
 
@@ -49,9 +50,7 @@ export function Learn({ place, onUpload }: { place: StudyPlace | null; onUpload:
   const subj = (custom.trim() || subject).trim();
   const stableSubjectKey = (name: string) => {
     const known = initial.subjects.find((item) => item.ar === name || item.en === name);
-    return (known?.en ?? name).normalize("NFKC").toLocaleLowerCase()
-      .replace(/[\u064B-\u065F\u0670\u0640]/g, "").replace(/[أإآ]/g, "ا").replace(/ى/g, "ي")
-      .replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "").slice(0, 180);
+    return curriculumSlug(known?.en ?? name);
   };
   const sharia = initial.sys === "azhar" && SHARIA.test(subj);
   const currentLessons = learningProfile?.lessons.filter((item) => item.curriculumKey === initial.curriculumKey) ?? [];
