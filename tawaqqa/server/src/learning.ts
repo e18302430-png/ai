@@ -30,6 +30,29 @@ export async function createAttempt(uid: string, meta: Meta, questions: Question
   if (error) throw new Error(`learning_attempts insert: ${error.message}`);
   return id;
 }
+export async function getActiveAttempt(uid: string) {
+  if (cloud.cloudMode) {
+    const { data, error } = await cloud.admin!.from("learning_attempts")
+      .select("id,system,track,subject,lesson,questions,answers,score,results,submitted_at,created_at")
+      .eq("user_id", uid).is("submitted_at", null)
+      .order("created_at", { ascending: false }).limit(1).maybeSingle();
+    if (error) throw new Error(`learning_attempts active lookup: ${error.message}`);
+    if (!data) return null;
+    const row = data as unknown as Attempt & { created_at: string };
+    return {
+      quiz: { id: row.id, coverage_note: "استكمال اختبار سابق", questions: publicQuestions(row.questions) },
+      answers: row.answers,
+      meta: { system: row.system, track: row.track, subject: row.subject, lesson: row.lesson },
+    };
+  }
+  const row = [...memory.values()].reverse().find((item) => item.user_id === uid && !item.submitted_at);
+  if (!row) return null;
+  return {
+    quiz: { id: row.id, coverage_note: "استكمال اختبار سابق", questions: publicQuestions(row.questions) },
+    answers: row.answers,
+    meta: { system: row.system, track: row.track, subject: row.subject, lesson: row.lesson },
+  };
+}
 export async function recordAnswer(uid: string, id: string, index: number, choice: number) {
   if (cloud.cloudMode) {
     // A single Postgres transaction locks the attempt row, validates the answer slot,
