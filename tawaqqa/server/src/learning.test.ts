@@ -66,7 +66,7 @@ describe("durable learning quiz flow", () => {
   expect(profile.lessons[0].status).toBe("needs_more_data");
  });
  it("keeps identical subject names separate across curriculum tracks", async () => {
-  const base = { system:"thanaweya" as const, subject:"الرياضيات", subjectKey:"mathematics", lesson:"الجبر", lessonKey:"algebra" };
+  const base = { system:"thanaweya" as const, subject:"الرياضيات", subjectKey:"mathematics", lesson:"الجبر" };
   const science = await createAttempt("student-123", { ...base, track:"الصف الثالث — علمي علوم", curriculumKey:"thanaweya:g3:sci" }, questions);
   const math = await createAttempt("student-123", { ...base, track:"الصف الثالث — علمي رياضة", curriculumKey:"thanaweya:g3:math" }, questions);
   for (const id of [science, math]) {
