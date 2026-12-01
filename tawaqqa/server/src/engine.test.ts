@@ -1,6 +1,8 @@
-import { describe, expect, it } from "vitest";
-import { sanitizeExtraction, sanitizeGeneration } from "./engine.js";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { generalQuiz, sanitizeExtraction, sanitizeGeneration } from "./engine.js";
 import type { Extraction, Generation } from "./schemas.js";
+
+afterEach(() => vi.unstubAllEnvs());
 
 describe("sanitize model output", () => {
   it("makes duplicate topic ids unique", () => {
@@ -18,5 +20,25 @@ describe("sanitize model output", () => {
     expect(out[0].correct_option).toBeNull();
     expect(out[1].correct_option).toBe(1);
     expect(out[1].topic_id).toBe("");
+  });
+});
+
+describe("source-grounded quiz safety", () => {
+  it("never claims to have read a selected source in demo mode", async () => {
+    vi.stubEnv("MOCK_AI", "1");
+    await expect(generalQuiz({
+      stage: "Egyptian Thanaweya Amma",
+      subject: "Physics",
+      lesson: "Circuits",
+      count: 6,
+      lang: "ar",
+      source: {
+        file: { buffer: Buffer.from("%PDF-demo"), mimetype: "application/pdf", originalname: "past-exam.pdf" },
+        label: "Physics past exam",
+        year: "2025",
+        kind: "exam",
+        official: false,
+      },
+    })).rejects.toMatchObject({ code: "upstream" });
   });
 });
