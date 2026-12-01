@@ -732,9 +732,9 @@ app.post("/api/learn", json, async (req, res, next) => {
           const pages = await pdfPageCount(approved.buffer);
           if (pages > 50) { await refundKind(who, kind); return res.status(413).json({ error: "source_too_large" }); }
           const label = [approved.item.subject, approved.item.track, approved.item.professor].filter(Boolean).join(" · ");
-          const kind = approved.item.kind ?? "exam";
-          source = { file: { buffer: approved.buffer, mimetype: approved.item.mimetype, originalname: label + "-" + approved.item.year + ".pdf" }, label, year: approved.item.year, kind, official: approved.item.official };
-          sourceMeta = { id: approved.item.id, label, year: approved.item.year, kind, official: approved.item.official };
+          const sourceKind = approved.item.kind ?? "exam";
+          source = { file: { buffer: approved.buffer, mimetype: approved.item.mimetype, originalname: label + "-" + approved.item.year + ".pdf" }, label, year: approved.item.year, kind: sourceKind, official: approved.item.official };
+          sourceMeta = { id: approved.item.id, label, year: approved.item.year, kind: sourceKind, official: approved.item.official };
         }
         const set = await withBudget(generalQuiz({ stage, subject: d.subject, lesson: d.lesson, count: 6, lang: d.lang, focusConcept: d.focusConcept, source }), 120_000);
         if (set.questions.length < 2) throw new AnalysisError("bad_output", "too few verified questions");
