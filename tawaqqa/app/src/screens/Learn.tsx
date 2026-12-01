@@ -19,13 +19,13 @@ export function Learn({ place, onUpload }: { place: StudyPlace | null; onUpload:
   const { lang } = useT();
   const tr = (a: string, e: string) => (lang === "ar" ? a : e);
   const initial = useMemo(() => {
-    if (place?.kind === "uni") return { sys: "university" as Sys, track: place.facultyId, subjects: subjectsFor(place.facultyId) };
+    if (place?.kind === "uni") return { sys: "university" as Sys, track: place.facultyId, curriculumKey: `university:${place.universityId}:${place.facultyId}:year-${place.year}`, subjects: subjectsFor(place.facultyId) };
     if (place?.kind === "school") {
       const t = (place.system === "azhar" ? AZHAR_TRACKS : THANAWEYA_TRACKS).find((x: Track) => x.id === place.trackId);
-      return { sys: (place.system === "azhar" ? "azhar" : /^bac/.test(place.trackId) ? "bac" : "thanaweya") as Sys, track: t?.ar ?? place.trackId, subjects: t?.subjects ?? [] };
+      return { sys: (place.system === "azhar" ? "azhar" : /^bac/.test(place.trackId) ? "bac" : "thanaweya") as Sys, track: t?.ar ?? place.trackId, curriculumKey: `${place.system}:${place.trackId}`, subjects: t?.subjects ?? [] };
     }
     const t = THANAWEYA_TRACKS[0];
-    return { sys: "thanaweya" as Sys, track: t.ar, subjects: t.subjects };
+    return { sys: "thanaweya" as Sys, track: t.ar, curriculumKey: `thanaweya:${t.id}`, subjects: t.subjects };
   }, [place]);
   const [subject, setSubject] = useState<string>(initial.subjects[0]?.ar ?? "");
   const [custom, setCustom] = useState("");
@@ -47,6 +47,12 @@ export function Learn({ place, onUpload }: { place: StudyPlace | null; onUpload:
   const [lessons, setLessons] = useState("");
   const [examDate, setExamDate] = useState("");
   const subj = (custom.trim() || subject).trim();
+  const stableSubjectKey = (name: string) => {
+    const known = initial.subjects.find((item) => item.ar === name || item.en === name);
+    return (known?.en ?? name).normalize("NFKC").toLocaleLowerCase()
+      .replace(/[\u064B-\u065F\u0670\u0640]/g, "").replace(/[أإآ]/g, "ا").replace(/ى/g, "ي")
+      .replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "").slice(0, 180);
+  };
   const sharia = initial.sys === "azhar" && SHARIA.test(subj);
   useEffect(() => {
     let alive = true;
@@ -95,7 +101,7 @@ export function Learn({ place, onUpload }: { place: StudyPlace | null; onUpload:
     if (action === "explain" && !targetLesson) return setErr(tr("اكتب اسم الدرس اللي عايز تفهمه.", "Type the lesson name."));
     setBusy(action); setErr(null); setText(null); setQuiz(null); setQuizResult(null); setPicked({});
     try {
-      const r = await learn({ action, system: initial.sys, track: initial.track, subject: targetSubject, lesson: targetLesson, focusConcept, sourceId: action === "quiz" ? (sourceId ?? selectedSourceId) || undefined : undefined, lang });
+      const r = await learn({ action, system: initial.sys, track: initial.track, curriculumKey: initial.curriculumKey, subjectKey: stableSubjectKey(targetSubject), subject: targetSubject, lesson: targetLesson, focusConcept, sourceId: action === "quiz" ? (sourceId ?? selectedSourceId) || undefined : undefined, lang });
       if (r.quiz) setQuiz(r.quiz);
       else setText(r.text ?? "");
     } catch (e) {
@@ -126,7 +132,7 @@ export function Learn({ place, onUpload }: { place: StudyPlace | null; onUpload:
     setBusy("ask"); setErr(null);
     setChat((c) => [...c, { role: "user", content: question }]); setQ("");
     try {
-      const r = await learn({ action: "ask", system: initial.sys, track: initial.track, subject: subj, lesson: lesson.trim(), question, lang });
+      const r = await learn({ action: "ask", system: initial.sys, track: initial.track, curriculumKey: initial.curriculumKey, subjectKey: stableSubjectKey(subj), subject: subj, lesson: lesson.trim(), question, lang });
       setChat((c) => [...c, { role: "assistant", content: r.text ?? "" }]);
     } catch (e) {
       setChat((c) => c.slice(0, -1)); setQ(question);
