@@ -14,6 +14,19 @@ Baseline before this work: commit `8eb7f24` on `main` (live). Roll back = redepl
 - Both directions use the existing `handleInbound → academicTurn()` pipeline. Student linking, active analysis, shared conversation history, quotas, exam blackout, and opt-out remain the same.
 - Server-only environment variables: `WAHA_BASE_URL` (e.g. `https://waha.example.com`), `WAHA_API_KEY`, `WAHA_WEBHOOK_SECRET` (same HMAC key configured in the WAHA webhook), optional `WAHA_SESSION=default`, optional `WAHA_PUBLIC_NUMBER`.
 - Configure the WAHA session webhook for event `message` at `https://YOUR_APP/api/whatsapp/waha/webhook` with webhook HMAC key = `WAHA_WEBHOOK_SECRET`. Keep the WAHA API private, require its API key, and use HTTPS between WAHA and the app.
+- Example WAHA session webhook configuration (send to WAHA `POST /api/sessions/`; use the same key value as the app secret):
+  ```json
+  {
+    "name": "default",
+    "config": {
+      "webhooks": [{
+        "url": "https://YOUR_APP/api/whatsapp/waha/webhook",
+        "events": ["message"],
+        "hmac": { "key": "YOUR_WAHA_WEBHOOK_SECRET" }
+      }]
+    }
+  }
+  ```
 - Website linking still uses the one-time `TQ-xxxxxx` code; the displayed WhatsApp link uses `WAHA_PUBLIC_NUMBER`.
 - WAHA is an unofficial WhatsApp Web automation bridge, not an official Meta API. It may disconnect or trigger WhatsApp account restrictions; use a dedicated number, not the user's primary number. A real live delivery test requires a running WAHA instance, a paired WhatsApp session, and the environment variables above.
 
