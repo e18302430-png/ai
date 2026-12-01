@@ -12,6 +12,7 @@ describe("durable learning quiz flow", () => {
   expect(await recordAnswer("student-123",id,0,0)).toMatchObject({status:"saved",answered:1,total:2});
   const final = await recordAnswer("student-123",id,1,3);
   expect(final).toMatchObject({status:"completed",result:{score:1,total:2}});
+  expect(await recordAnswer("student-123",id,1,3)).toMatchObject({status:"already_submitted",result:{score:1,total:2}});
   if(final.status==="completed") expect(final.result.results[1]).toMatchObject({chosen:3,correct_option:1,correct:false,explanation:"because b"});
  });
  it("does not allow another student to answer an attempt", async () => {
