@@ -22,7 +22,7 @@ import * as learning from "./learning.js";
 import { tutorContext } from "./tutor.js";
 import { academicTurn } from "./agent/orchestrator.js";
 import { conversationFor, history as convHistory } from "./agent/store.js";
-import { hashCode, newLinkCode, parseWebhook, verifySignature, waConfigured, waPublicNumber } from "./agent/whatsapp.js";
+import { hashCode, newLinkCode, parseWebhook, verifySignature, waConfigured } from "./agent/whatsapp.js";
 import { handleInbound, waDeps } from "./agent/waHandler.js";
 import { parseWahaWebhook, sendWahaWhatsApp, verifyWahaSignature, wahaConfigured, wahaPublicNumber } from "./agent/waha.js";
 import { inExamBlackout, type Kind } from "./limits.js";
@@ -551,13 +551,6 @@ app.get("/api/admin/whatsapp", async (req, res, next) => {
       waha_webhook_secret: !!process.env.WAHA_WEBHOOK_SECRET,
       waha_session: process.env.WAHA_SESSION || "default",
       waha_public_number: wahaPublicNumber() ? `…${wahaPublicNumber().slice(-4)}` : null,
-      access_token: !!process.env.WHATSAPP_ACCESS_TOKEN,
-      phone_number_id: process.env.WHATSAPP_PHONE_NUMBER_ID ? `…${process.env.WHATSAPP_PHONE_NUMBER_ID.slice(-4)}` : null,
-      business_account_id: process.env.WHATSAPP_BUSINESS_ACCOUNT_ID ? `…${process.env.WHATSAPP_BUSINESS_ACCOUNT_ID.slice(-4)}` : null,
-      app_secret: !!process.env.WHATSAPP_APP_SECRET,
-      verify_token: !!process.env.WHATSAPP_VERIFY_TOKEN,
-      public_number: waPublicNumber() ? `…${waPublicNumber().slice(-4)}` : null,
-      api_version: process.env.WHATSAPP_API_VERSION || "v23.0",
     };
     const since = new Date(Date.now() - 86_400_000).toISOString();
     const db = cloud.admin!;
