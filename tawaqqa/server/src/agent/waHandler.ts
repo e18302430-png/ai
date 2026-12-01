@@ -99,7 +99,7 @@ export async function handleInbound(d: Deps, m: Inbound): Promise<string> {
     return "course_set";
   }
   // WAHA uses numbered text choices so course selection works on every WAHA engine.
-  if (/^\\s*\\d{1,2}\\s*$/.test(m.text)) {
+  if (/^\s*\d{1,2}\s*$/.test(m.text)) {
     const courses = await d.courses(link.user_id);
     const selected = courses[Number(m.text.trim()) - 1];
     if (selected) {
