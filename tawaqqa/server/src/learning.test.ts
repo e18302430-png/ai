@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { _resetLearningMemory, createAttempt, publicQuestions, recordAnswer } from "./learning.js";
+import { _resetLearningMemory, createAttempt, listAttemptHistory, publicQuestions, recordAnswer } from "./learning.js";
 afterEach(() => _resetLearningMemory());
 describe("durable learning quiz flow", () => {
  const questions = [
@@ -14,6 +14,17 @@ describe("durable learning quiz flow", () => {
   expect(final).toMatchObject({status:"completed",result:{score:1,total:2}});
   expect(await recordAnswer("student-123",id,1,3)).toMatchObject({status:"completed",result:{score:1,total:2}});
   if(final.status==="completed") expect(final.result.results[1]).toMatchObject({chosen:3,correct_option:1,correct:false,explanation:"because b"});
+ });
+ it("lists only the student's own attempts and includes completed scores", async () => {
+  const meta = { system:"university" as const, track:"Engineering", subject:"Physics", lesson:"Ohm" };
+  const own = await createAttempt("student-123", meta, questions);
+  await createAttempt("student-456", { ...meta, subject:"Chemistry" }, questions);
+  await recordAnswer("student-123", own, 0, 0);
+  await recordAnswer("student-123", own, 1, 1);
+  const history = await listAttemptHistory("student-123");
+  expect(history).toHaveLength(1);
+  expect(history[0]).toMatchObject({ id:own, subject:"Physics", total:2, answered:2, score:2, result:{score:2,total:2} });
+  expect(await listAttemptHistory("student-456")).toHaveLength(1);
  });
  it("does not allow another student to answer an attempt", async () => {
   const id = await createAttempt("student-123", {system:"thanaweya",track:"",subject:"Math",lesson:""}, questions);
