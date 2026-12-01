@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { _resetLearningMemory, createAttempt, getActiveAttempt, getLearningProfile, listAttemptHistory, publicQuestions, recordAnswer } from "./learning.js";
+import { _resetLearningMemory, createAttempt, getActiveAttempt, getLearningProfile, listAttemptHistory, normalizeLearningKey, publicQuestions, recordAnswer } from "./learning.js";
 afterEach(() => _resetLearningMemory());
 describe("durable learning quiz flow", () => {
  const questions = [
@@ -64,6 +64,21 @@ describe("durable learning quiz flow", () => {
   await recordAnswer("student-123", id, 1, 3);
   const profile = await getLearningProfile("student-123");
   expect(profile.lessons[0].status).toBe("needs_more_data");
+ });
+ it("keeps identical subject names separate across curriculum tracks", async () => {
+  const base = { system:"thanaweya" as const, subject:"الرياضيات", subjectKey:"mathematics", lesson:"الجبر", lessonKey:"algebra" };
+  const science = await createAttempt("student-123", { ...base, track:"الصف الثالث — علمي علوم", curriculumKey:"thanaweya:g3:sci" }, questions);
+  const math = await createAttempt("student-123", { ...base, track:"الصف الثالث — علمي رياضة", curriculumKey:"thanaweya:g3:math" }, questions);
+  for (const id of [science, math]) {
+    await recordAnswer("student-123", id, 0, 0);
+    await recordAnswer("student-123", id, 1, 1);
+  }
+  const profile = await getLearningProfile("student-123");
+  expect(profile.lessons).toHaveLength(2);
+  expect(profile.lessons.map((item) => item.curriculumKey).sort()).toEqual(["thanaweya:g3:math", "thanaweya:g3:sci"]);
+ });
+ it("normalizes Arabic spelling and punctuation for fallback identities", () => {
+  expect(normalizeLearningKey("الـمُعَادَلاتُ — أ/إ/آ")).toBe(normalizeLearningKey("المعادلات ا ا ا"));
  });
  it("does not allow another student to answer an attempt", async () => {
   const id = await createAttempt("student-123", {system:"thanaweya",track:"",subject:"Math",lesson:""}, questions);
