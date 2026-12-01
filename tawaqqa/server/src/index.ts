@@ -747,6 +747,16 @@ app.post("/api/learn/quiz/:id/answer", json, async (req, res, next) => {
   } catch (e) { next(e); }
 });
 
+/* ───────── Resume the student's latest unfinished diagnostic quiz ───────── */
+app.get("/api/learn/quiz/active", async (req, res, next) => {
+  try {
+    const who = await identify(req, res, { needProfile: true });
+    if (!who) return;
+    const attempt = await learning.getActiveAttempt(who.id);
+    return res.json({ attempt });
+  } catch (e) { next(e); }
+});
+
 /* ───────── «فرّغ دماغك» — free recall checked against the student's own material ───────── */
 app.post("/api/recall", json, async (req, res, next) => {
   try {
