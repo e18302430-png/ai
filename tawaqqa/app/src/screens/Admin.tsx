@@ -409,6 +409,8 @@ function KnowledgeSources() {
   const [system, setSystem] = useState("thanaweya");
   const [sourceType, setSourceType] = useState("ministry");
   const [rights, setRights] = useState("unknown");
+  const [rightsChoice, setRightsChoice] = useState<Record<string, string>>({});
+  const [evidence, setEvidence] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const load = useCallback(async () => {
@@ -467,9 +469,6 @@ function KnowledgeSources() {
           <select aria-label={tr("حالة الحقوق", "Rights status")} value={rights} onChange={(e) => setRights(e.target.value)}>
             <option value="unknown">{tr("غير معروفة", "Unknown")}</option>
             <option value="link_only">{tr("رابط وبيانات فقط", "Link & metadata only")}</option>
-            <option value="open_license_verified">{tr("رخصة مفتوحة متحققة", "Open license verified")}</option>
-            <option value="permission_granted">{tr("إذن استخدام موثق", "Permission documented")}</option>
-            <option value="public_domain_verified">{tr("ملك عام متحقق", "Public domain verified")}</option>
             <option value="restricted">{tr("مقيّد — لا يُنسخ", "Restricted — do not copy")}</option>
           </select>
           <button className="btn primary" type="submit" disabled={busy || !title.trim()}>{busy ? tr("جارٍ الحفظ…", "Saving…") : tr("إضافة للمراجعة", "Add for review")}</button>
@@ -487,6 +486,16 @@ function KnowledgeSources() {
               <div className="tiny">{tr("حالة التحقق", "Verification")}: {source.verification_status} · {source.official ? tr("مصدر رسمي متحقق", "Verified official source") : tr("غير موسوم رسميًا", "Not marked official")}</div>
             </div>
             <div className="row wrap" style={{ gap: 6 }}>
+              <select aria-label={tr("حالة الحقوق", "Rights status")} value={rightsChoice[source.id] ?? source.rights_status} onChange={(e) => setRightsChoice((old) => ({ ...old, [source.id]: e.target.value }))}>
+                <option value="unknown">{tr("حقوق غير معروفة", "Rights unknown")}</option>
+                <option value="link_only">{tr("رابط وبيانات فقط", "Link & metadata only")}</option>
+                <option value="open_license_verified">{tr("رخصة مفتوحة متحققة", "Open license verified")}</option>
+                <option value="permission_granted">{tr("إذن استخدام موثق", "Permission documented")}</option>
+                <option value="public_domain_verified">{tr("ملك عام متحقق", "Public domain verified")}</option>
+                <option value="restricted">{tr("مقيّد — لا يُنسخ", "Restricted — do not copy")}</option>
+              </select>
+              <input aria-label={tr("دليل الحقوق أو رابط الترخيص", "Rights evidence or license reference")} placeholder={tr("دليل الحقوق / رابط الترخيص", "Rights evidence / license URL")} value={evidence[source.id] ?? source.permission_evidence ?? ""} onChange={(e) => setEvidence((old) => ({ ...old, [source.id]: e.target.value }))} maxLength={3000} />
+              <button className="btn" disabled={busy} onClick={() => void review(source.id, { rights_status: rightsChoice[source.id] ?? source.rights_status, permission_evidence: evidence[source.id] ?? source.permission_evidence })}>{tr("حفظ الحقوق", "Save rights")}</button>
               {source.verification_status !== "verified" && <button className="btn" disabled={busy} onClick={() => void review(source.id, { verification_status: "verified" })}>{tr("تحقق", "Verify")}</button>}
               {source.verification_status !== "rejected" && <button className="btn danger" disabled={busy} onClick={() => void review(source.id, { verification_status: "rejected" })}>{tr("رفض", "Reject")}</button>}
               {source.verification_status === "verified" && <button className="btn" disabled={busy} onClick={() => void review(source.id, { official: !source.official })}>{source.official ? tr("إلغاء رسمي", "Unmark official") : tr("تأكيد أنه رسمي", "Mark official")}</button>}
