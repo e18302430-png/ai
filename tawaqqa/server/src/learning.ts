@@ -39,7 +39,7 @@ export async function recordAnswer(uid: string, id: string, index: number, choic
     row = data as Attempt | null;
   }
   if (!row || row.user_id !== uid) return { status: "not_found" as const };
-  if (row.submitted_at) return { status: "completed" as const, result: { score: row.score ?? 0, total: row.questions.length, results: row.results ?? [] } };
+  if (row.submitted_at) return { status: "already_submitted" as const, result: { score: row.score ?? 0, total: row.questions.length, results: row.results ?? [] } };
   if (index < 0 || index >= row.questions.length) return { status: "invalid_index" as const };
   if (row.answers[index] !== null && row.answers[index] !== undefined) return { status: "already_answered" as const };
   const answers = [...row.answers]; answers[index] = choice;
@@ -54,7 +54,7 @@ export async function recordAnswer(uid: string, id: string, index: number, choic
     if (error) throw new Error(`learning_attempts update: ${error.message}`);
     if (!data) {
       const { data: current } = await cloud.admin!.from("learning_attempts").select("score,questions,results,submitted_at").eq("id", id).eq("user_id", uid).maybeSingle();
-      if (current?.submitted_at) return { status: "completed" as const, result: { score: current.score ?? 0, total: (current.questions as Question[]).length, results: current.results ?? [] } };
+      if (current?.submitted_at) return { status: "already_submitted" as const, result: { score: current.score ?? 0, total: (current.questions as Question[]).length, results: current.results ?? [] } };
       return { status: "already_answered" as const };
     }
   }
