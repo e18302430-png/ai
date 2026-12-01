@@ -18,6 +18,7 @@ import * as guard from "./guard.js";
 import * as cloud from "./cloud.js";
 import * as challenges from "./challenges.js";
 import * as suggestions from "./suggestions.js";
+import * as learning from "./learning.js";
 import { tutorContext } from "./tutor.js";
 import { academicTurn } from "./agent/orchestrator.js";
 import { conversationFor, history as convHistory } from "./agent/store.js";
@@ -714,7 +715,8 @@ app.post("/api/learn", json, async (req, res, next) => {
       if (d.action === "quiz") {
         const set = await withBudget(generalQuiz({ stage, subject: d.subject, lesson: d.lesson, count: 6, lang: d.lang }), 120_000);
         if (set.questions.length < 2) throw new AnalysisError("bad_output", "too few verified questions");
-        return res.json({ quiz: set, label: generalLabel(d.lang), quota: cloud.cloudMode ? await cloud.quotaStatus(who.id) : quota.status(who.id) });
+        const attemptId = await learning.createAttempt(who.id, { system: d.system, track: d.track, subject: d.subject, lesson: d.lesson }, set.questions);
+        return res.json({ quiz: { id: attemptId, coverage_note: set.coverage_note, questions: learning.publicQuestions(set.questions) }, label: generalLabel(d.lang), quota: cloud.cloudMode ? await cloud.quotaStatus(who.id) : quota.status(who.id) });
       }
       const text = await withBudget(generalLearn({ action: d.action, stage, subject: d.subject, lesson: d.lesson, question: "", history: [], lang: d.lang }), 90_000);
       res.json({ text: `${generalLabel(d.lang)}\n\n${text}`, general: true, quota: cloud.cloudMode ? await cloud.quotaStatus(who.id) : quota.status(who.id) });
@@ -726,6 +728,24 @@ app.post("/api/learn", json, async (req, res, next) => {
   } catch (e) {
     next(e);
   }
+});
+
+/* ───────── Durable diagnostic quiz answers ───────── */
+const LearnQuizAnswer = z.object({ index: z.number().int().min(0).max(9), choice: z.number().int().min(0).max(3) });
+app.post("/api/learn/quiz/:id/answer", json, async (req, res, next) => {
+  try {
+    const who = await identify(req, res, { needProfile: true });
+    if (!who) return;
+    if (!guard.allow(`learnquiz:${who.id}`, 60)) return res.status(429).json({ error: "rate_limited" });
+    const body = LearnQuizAnswer.safeParse(req.body);
+    if (!body.success) return res.status(400).json({ error: "bad_meta" });
+    const result = await learning.recordAnswer(who.id, req.params.id, body.data.index, body.data.choice);
+    if (result.status === "not_found") return res.status(404).json({ error: "not_found" });
+    if (result.status === "invalid_index") return res.status(400).json({ error: "bad_meta" });
+    if (result.status === "already_answered") return res.status(409).json({ error: "answer_exists" });
+    if (result.status === "completed") return res.status(409).json({ error: "already_submitted", result: result.result });
+    return res.json(result);
+  } catch (e) { next(e); }
 });
 
 /* ───────── «فرّغ دماغك» — free recall checked against the student's own material ───────── */
