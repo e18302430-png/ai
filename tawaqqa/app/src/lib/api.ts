@@ -364,19 +364,19 @@ export const whatsapp = {
 /* ---------- «ذاكر من غير ما ترفع حاجة» zero-upload learning ---------- */
 export interface LearnQuiz { id: string; questions: { stem: string; options: string[] }[]; coverage_note: string }
 export interface LearnQuizResult { score: number; total: number; results: { chosen: number; correct_option: number; correct: boolean; explanation: string; concept?: string }[] }
-export async function learn(body: { action: "explain" | "concepts" | "quiz" | "ask"; system: "thanaweya" | "azhar" | "bac" | "university"; track: string; subject: string; lesson?: string; focusConcept?: string; sourceId?: string; question?: string; lang: Mode }) {
+export async function learn(body: { action: "explain" | "concepts" | "quiz" | "ask"; system: "thanaweya" | "azhar" | "bac" | "university"; track: string; curriculumKey?: string; subjectKey?: string; subject: string; lesson?: string; focusConcept?: string; sourceId?: string; question?: string; lang: Mode }) {
   return call<{ text?: string; quiz?: LearnQuiz; label?: string; quota?: QuotaStatus }>("/api/learn", { method: "POST", headers: { ...(await headers()), "content-type": "application/json" }, body: JSON.stringify(body) });
 }
 export interface ActiveLearnAttempt {
   quiz: LearnQuiz;
   answers: (number | null)[];
-  meta: { system: "thanaweya" | "azhar" | "bac" | "university"; track: string; subject: string; lesson: string };
+  meta: { system: "thanaweya" | "azhar" | "bac" | "university"; track: string; subject: string; lesson: string; curriculumKey?: string; subjectKey?: string };
 }
 export async function fetchActiveLearnQuiz() {
   return call<{ attempt: ActiveLearnAttempt | null }>("/api/learn/quiz/active", { headers: await headers() });
 }
 export interface LearnQuizHistoryItem {
-  id: string; system: "thanaweya" | "azhar" | "bac" | "university"; track: string; subject: string; lesson: string;
+  id: string; system: "thanaweya" | "azhar" | "bac" | "university"; track: string; subject: string; lesson: string; curriculumKey?: string; subjectKey?: string; lessonKey?: string;
   total: number; answered: number; score: number | null; submitted_at: string | null; created_at: string | null;
   result: LearnQuizResult | null;
 }
@@ -385,10 +385,10 @@ export async function fetchLearnQuizHistory() {
 }
 export interface LearningProfile {
   completedAttempts: number; totalQuestions: number; note: string;
-  lessons: { system: "thanaweya" | "azhar" | "bac" | "university"; track: string; subject: string; lesson: string;
+  lessons: { system: "thanaweya" | "azhar" | "bac" | "university"; track: string; subject: string; lesson: string; curriculumKey: string; subjectKey: string; lessonKey: string;
     attempts: number; questions: number; correct: number; latest: string | null; accuracy: number;
     status: "needs_more_data" | "focus" | "strong" | "practice" }[];
-  concepts: { system: "thanaweya" | "azhar" | "bac" | "university"; track: string; subject: string; lesson: string; concept: string;
+  concepts: { system: "thanaweya" | "azhar" | "bac" | "university"; track: string; subject: string; lesson: string; curriculumKey: string; subjectKey: string; lessonKey: string; concept: string;
     attempts: number; questions: number; correct: number; latest: string | null; accuracy: number;
     status: "needs_more_data" | "focus" | "strong" | "practice" }[];
 }
