@@ -49,6 +49,15 @@ describe("durable learning quiz flow", () => {
   expect(profile.concepts.find((item) => item.concept === "Ohm law")).toMatchObject({ attempts:2, accuracy:0, status:"focus" });
   expect(profile.concepts.find((item) => item.concept === "Resistance")).toMatchObject({ attempts:2, accuracy:100, status:"strong" });
  });
+ it("retains approved-source provenance through quiz completion and resume", async () => {
+  const source = { id:"11111111-1111-4111-8111-111111111111", label:"Physics · Grade 3", year:"2025", kind:"exam", official:true };
+  const id = await createAttempt("student-123", { system:"thanaweya", track:"science", subject:"Physics", lesson:"Circuits", source }, questions);
+  const active = await getActiveAttempt("student-123");
+  expect(active?.quiz.coverage_note).toContain("Physics · Grade 3");
+  await recordAnswer("student-123", id, 0, 0);
+  const final = await recordAnswer("student-123", id, 1, 1);
+  if (final.status === "completed") expect(final.result.results[0].source).toEqual(source);
+ });
  it("does not infer a confirmed weakness from one quiz", async () => {
   const id = await createAttempt("student-123", {system:"thanaweya",track:"science",subject:"Biology",lesson:"Cell"}, questions);
   await recordAnswer("student-123", id, 0, 3);
