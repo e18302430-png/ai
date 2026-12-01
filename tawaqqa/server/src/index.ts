@@ -1152,6 +1152,10 @@ const KnowledgeSourceCreate = z.object({
   license_name: z.string().trim().max(160).nullable().optional(),
   license_url: z.string().url().refine((v) => v.startsWith("https://"), "https_required").nullable().optional(),
   permission_evidence: z.string().trim().max(3000).nullable().optional(),
+}).superRefine((value, ctx) => {
+  if (["open_license_verified", "permission_granted", "public_domain_verified"].includes(value.rights_status) && !value.permission_evidence?.trim()) {
+    ctx.addIssue({ code: "custom", path: ["permission_evidence"], message: "rights_evidence_required" });
+  }
 });
 const KnowledgeSourceReview = z.object({
   verification_status: z.enum(["pending", "verified", "rejected"]).optional(),
@@ -1199,11 +1203,16 @@ app.patch("/api/admin/knowledge/sources/:id", json, async (req, res, next) => {
     const parsed = KnowledgeSourceReview.safeParse(req.body);
     if (!parsed.success || Object.keys(parsed.data ?? {}).length === 0) return res.status(400).json({ error: "bad_review" });
     const db = cloud.admin!;
-    const { data: current, error: readError } = await db.from("knowledge_sources").select("id,verification_status,official").eq("id", req.params.id).maybeSingle();
+    const { data: current, error: readError } = await db.from("knowledge_sources").select("id,verification_status,official,rights_status,permission_evidence").eq("id", req.params.id).maybeSingle();
     if (readError) throw readError;
     if (!current) return res.status(404).json({ error: "not_found" });
     const status = parsed.data.verification_status ?? current.verification_status;
     const official = parsed.data.official ?? current.official;
+    const rights = parsed.data.rights_status ?? current.rights_status;
+    const evidence = parsed.data.permission_evidence ?? current.permission_evidence;
+    if (["open_license_verified", "permission_granted", "public_domain_verified"].includes(rights) && !evidence?.trim()) {
+      return res.status(422).json({ error: "rights_evidence_required" });
+    }
     if (official && status !== "verified") return res.status(422).json({ error: "official_requires_verification" });
     const update: Record<string, unknown> = { ...parsed.data, updated_at: new Date().toISOString() };
     if (parsed.data.verification_status === "verified") {
