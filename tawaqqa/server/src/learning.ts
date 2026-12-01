@@ -31,13 +31,23 @@ export async function createAttempt(uid: string, meta: Meta, questions: Question
   return id;
 }
 export async function recordAnswer(uid: string, id: string, index: number, choice: number) {
-  let row: Attempt | null;
-  if (!cloud.cloudMode) row = memory.get(id) ?? null;
-  else {
-    const { data, error } = await cloud.admin!.from("learning_attempts").select("id,user_id,system,track,subject,lesson,questions,answers,score,results,submitted_at").eq("id", id).eq("user_id", uid).maybeSingle();
-    if (error) throw new Error(`learning_attempts read: ${error.message}`);
-    row = data as Attempt | null;
+  if (cloud.cloudMode) {
+    // A single Postgres transaction locks the attempt row, validates the answer slot,
+    // stores the choice and grades the completed attempt. Concurrent clicks cannot overwrite each other.
+    const { data, error } = await cloud.admin!.rpc("record_learning_answer", {
+      p_user: uid, p_attempt: id, p_index: index, p_choice: choice,
+    });
+    if (error) throw new Error(`record_learning_answer: ${error.message}`);
+    const response = data as { status: string; answered?: number; total?: number; result?: Result };
+    if (response.status === "completed") return { status: "completed" as const, answered: response.answered!, total: response.total!, result: response.result! };
+    if (response.status === "saved") return { status: "saved" as const, answered: response.answered!, total: response.total! };
+    if (response.status === "already_submitted") return { status: "already_submitted" as const, result: response.result! };
+    if (response.status === "already_answered") return { status: "already_answered" as const };
+    if (response.status === "invalid_index") return { status: "invalid_index" as const };
+    return { status: "not_found" as const };
   }
+
+  const row = memory.get(id) ?? null;
   if (!row || row.user_id !== uid) return { status: "not_found" as const };
   if (row.submitted_at) return { status: "already_submitted" as const, result: { score: row.score ?? 0, total: row.questions.length, results: row.results ?? [] } };
   if (index < 0 || index >= row.questions.length) return { status: "invalid_index" as const };
@@ -45,19 +55,7 @@ export async function recordAnswer(uid: string, id: string, index: number, choic
   const answers = [...row.answers]; answers[index] = choice;
   const complete = answers.every((v) => v !== null && v !== undefined);
   const result = complete ? grade({ ...row, answers }) : null;
-  if (!cloud.cloudMode) {
-    memory.set(id, { ...row, answers, score: result?.score ?? null, results: result?.results ?? null, submitted_at: complete ? new Date().toISOString() : null });
-  } else {
-    const patch: Record<string, unknown> = { answers };
-    if (result) Object.assign(patch, { score: result.score, results: result.results, submitted_at: new Date().toISOString() });
-    const { data, error } = await cloud.admin!.from("learning_attempts").update(patch).eq("id", id).eq("user_id", uid).is("submitted_at", null).select("id").maybeSingle();
-    if (error) throw new Error(`learning_attempts update: ${error.message}`);
-    if (!data) {
-      const { data: current } = await cloud.admin!.from("learning_attempts").select("score,questions,results,submitted_at").eq("id", id).eq("user_id", uid).maybeSingle();
-      if (current?.submitted_at) return { status: "already_submitted" as const, result: { score: current.score ?? 0, total: (current.questions as Question[]).length, results: current.results ?? [] } };
-      return { status: "already_answered" as const };
-    }
-  }
+  memory.set(id, { ...row, answers, score: result?.score ?? null, results: result?.results ?? null, submitted_at: complete ? new Date().toISOString() : null });
   return complete ? { status: "completed" as const, answered: answers.length, total: answers.length, result: result! }
     : { status: "saved" as const, answered: answers.filter((v) => v !== null).length, total: answers.length };
 }
