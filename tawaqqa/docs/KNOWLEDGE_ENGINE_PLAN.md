@@ -78,9 +78,11 @@ Retrieval order 1 → 2 → 3; the answer label states which layer was used. Per
 - It surfaces the most-requested subject/track combinations, number of approved metadata matches, and official-flagged source count. It explicitly labels this as an approximate signal, not proof that a curriculum or individual lesson is fully covered.
 - Existing Bank Admin moderation remains the approval gate; the dashboard does not automatically approve uploads or mark sources official.
 - The activity query is protected by the existing `activity` admin-only RLS policy; bank reads/writes continue through the existing admin-only `exam_bank` RLS policy.
-- Still missing: exact source registry (URL, owner, licence/permission evidence, verification date), normalized curriculum node IDs, lesson-level citations/coverage, pagination beyond the current bounded samples, and student answer feedback.
+- The initial source registry is now implemented as `knowledge_sources` with HTTPS URLs, publisher/owner, academic scope, separate rights and verification states, official-origin verification, reviewer identity/timestamp, and optional linkage to an exam-bank item. Admin-only server routes create, list, verify, reject, and flag verified official origins.
+- The registry does not grant reuse rights: an official-origin flag is separate from the rights status. Until permission is verified, the safe mode is link + metadata only. The table is RLS-enabled and granted only to the server `service_role`; normal browser roles cannot query it directly.
+- Still missing: normalized curriculum node IDs, lesson-level citations/coverage, pagination beyond the current bounded samples, and student answer feedback.
 
-## 11. Learning memory — phase 1 implementation
+## 12. Learning memory — phase 1 implementation
 - Additive migration `0015_learning_attempts.sql`: stores quiz attempts, per-question answers, final score and feedback; existing student data is untouched.
 - Answer keys and explanations are withheld from the browser until the server records the answers. Each choice is persisted; the final answer triggers server-side scoring.
 - Cloud mode stores attempts in Supabase under the authenticated user; local/demo mode uses an in-memory adapter for tests only.
