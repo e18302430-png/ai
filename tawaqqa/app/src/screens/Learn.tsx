@@ -208,7 +208,7 @@ export function Learn({ place, onUpload }: { place: StudyPlace | null; onUpload:
           <b>{tr("ملف تعلّمك من إجاباتك", "Your learning profile")}</b>
           <span className="muted small">{tr(`حلّيت ${learningProfile.completedAttempts} اختبارًا — ${learningProfile.totalQuestions} سؤالًا محفوظًا`, `${learningProfile.completedAttempts} completed quizzes — ${learningProfile.totalQuestions} saved questions`)}</span>
           {learningProfile.lessons.slice(0, 6).map((item) => (
-            <div key={[item.system,item.track,item.subject,item.lesson].join("|")} className="row-between small" style={{ gap: 12, borderTop: "1px solid var(--line)", paddingTop: 8 }}>
+            <div key={[item.curriculumKey,item.subjectKey,item.lessonKey].join("|")} className="row-between small" style={{ gap: 12, borderTop: "1px solid var(--line)", paddingTop: 8 }}>
               <div className="stack" style={{ gap: 2 }}>
                 <b>{item.subject}{item.lesson ? " — " + item.lesson : ""}</b>
                 <span className="muted">{item.attempts} {tr("اختبار", "attempts")} · {item.questions} {tr("سؤال", "questions")} · {item.accuracy}%</span>
@@ -220,12 +220,12 @@ export function Learn({ place, onUpload }: { place: StudyPlace | null; onUpload:
             <div className="stack" style={{ gap: 6, paddingTop: 8 }}>
               <b>{tr("تحليل المفاهيم", "Concept-level signals")}</b>
               {learningProfile.concepts.slice(0, 8).map((item) => (
-                <div key={[item.system,item.track,item.subject,item.lesson,item.concept].join("|")} className="row-between small" style={{ gap: 12 }}>
+                <div key={[item.curriculumKey,item.subjectKey,item.lessonKey,item.concept].join("|")} className="row-between small" style={{ gap: 12 }}>
                   <div className="stack" style={{ gap: 2 }}>
                   <span>{item.concept} · {item.accuracy}% · {item.attempts} {tr("اختبار", "attempts")}</span>
                   <b>{item.status === "focus" ? tr("راجعها", "Review") : item.status === "strong" ? tr("متقن", "Strong") : item.status === "practice" ? tr("تدريب", "Practice") : tr("بيانات أولية", "Early data")}</b>
                 </div>
-                {item.status === "focus" && item.system === initial.sys && item.track === initial.track && (
+                {item.status === "focus" && item.curriculumKey === initial.curriculumKey && (
                   <button className="btn secondary" disabled={!!busy || !!quiz} onClick={() => run("quiz", item.concept, { subject: item.subject, lesson: item.lesson }, "")}>
                     {tr("درّبني عليها", "Practice this")}
                   </button>
