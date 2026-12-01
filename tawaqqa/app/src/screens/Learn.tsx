@@ -168,6 +168,17 @@ export function Learn({ place, onUpload }: { place: StudyPlace | null; onUpload:
               <b>{item.status === "focus" ? tr("يحتاج تركيز", "Focus") : item.status === "strong" ? tr("قوي", "Strong") : item.status === "practice" ? tr("محتاج تدريب", "Practice") : tr("بيانات أولية", "Early signal")}</b>
             </div>
           ))}
+          {learningProfile.concepts.length > 0 && (
+            <div className="stack" style={{ gap: 6, paddingTop: 8 }}>
+              <b>{tr("تحليل المفاهيم", "Concept-level signals")}</b>
+              {learningProfile.concepts.slice(0, 8).map((item) => (
+                <div key={[item.system,item.track,item.subject,item.lesson,item.concept].join("|")} className="row-between small" style={{ gap: 12 }}>
+                  <span>{item.concept} · {item.accuracy}% · {item.attempts} {tr("اختبار", "attempts")}</span>
+                  <b>{item.status === "focus" ? tr("راجعها", "Review") : item.status === "strong" ? tr("متقن", "Strong") : item.status === "practice" ? tr("تدريب", "Practice") : tr("بيانات أولية", "Early data")}</b>
+                </div>
+              ))}
+            </div>
+          )}
           <span className="muted small">{tr(learningProfile.note, "Based only on saved quiz answers. At least two attempts are needed to confirm a weak lesson.")}</span>
         </section>
       )}
