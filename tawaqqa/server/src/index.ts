@@ -359,7 +359,7 @@ app.post("/api/tutor", json, async (req, res, next) => {
     if (!body.success) return res.status(400).json({ error: "bad_meta" });
     if (cloud.cloudMode) {
       // «عقل واحد»: the same orchestrator WhatsApp uses — shared guards, quota and conversation history.
-      const r = await academicTurn({ uid: who.id, channel: "website", text: body.data.question, analysisId: body.data.analysisId, lang: body.data.lang, style: body.data.style });
+      const r = await academicTurn({ uid: who.id, channel: "website", text: body.data.question, analysisId: body.data.analysisId, lang: body.data.lang, style: body.data.style, history: body.data.history });
       if (!r.ok) {
         const st: Record<string, number> = { exam_blackout: 423, rate_limited: 429, quota_exceeded: 402, no_material: 400, choose_course: 400, not_found: 404, ai_error: 502 };
         return res.status(st[r.error] ?? 500).json({ error: r.error === "ai_error" ? (r.message ?? "upstream") : r.error });

@@ -25,6 +25,8 @@ export interface TurnInput {
   lang?: "ar" | "en" | "mixed";
   style?: TutorStyle;
   providerId?: string | null;
+  /** Client-held history (used only when the server store is unavailable). */
+  history?: { role: "user" | "assistant"; content: string }[];
 }
 export type TurnResult =
   | { ok: true; reply: string; conversationId: string; analysisId: string | null; course?: Course }
@@ -75,13 +77,27 @@ export async function academicTurn(input: TurnInput): Promise<TurnResult> {
     if (!(await charge(input.uid, "tutor_daily"))) return { ok: false, error: "quota_exceeded" };
   }
 
-  const conv = await conversationFor(input.uid, course?.id ?? input.analysisId ?? null, course?.subject ?? "");
-  const past = await history(conv, 10);
+  // History is best-effort: if the conversation tables are missing (migration 0014 not run), still answer.
+  let conv: Awaited<ReturnType<typeof conversationFor>> | null = null;
+  let past: { role: "user" | "assistant"; content: string }[] = input.history ?? [];
   try {
-    const reply = await tutorAnswer(context, past.map((m) => ({ role: m.role, content: m.content })), input.text, input.lang ?? "ar", input.style ?? "explain");
-    await append(conv, { role: "user", channel: input.channel, content: input.text, provider_id: input.providerId ?? null });
-    await append(conv, { role: "assistant", channel: input.channel, content: reply });
-    return { ok: true, reply, conversationId: conv.id, analysisId: conv.analysis_id, course };
+    conv = await conversationFor(input.uid, course?.id ?? input.analysisId ?? null, course?.subject ?? "");
+    const h = await history(conv, 10);
+    if (h.length) past = h.map((m) => ({ role: m.role, content: m.content }));
+  } catch (e) {
+    console.error("conversation store unavailable", (e as Error).message);
+  }
+  try {
+    const reply = await tutorAnswer(context, past, input.text, input.lang ?? "ar", input.style ?? "explain");
+    if (conv) {
+      try {
+        await append(conv, { role: "user", channel: input.channel, content: input.text, provider_id: input.providerId ?? null });
+        await append(conv, { role: "assistant", channel: input.channel, content: reply });
+      } catch (e) {
+        console.error("conversation append failed", (e as Error).message);
+      }
+    }
+    return { ok: true, reply, conversationId: conv?.id ?? "", analysisId: conv?.analysis_id ?? course?.id ?? input.analysisId ?? null, course };
   } catch (e) {
     await refund(input.uid, kind);
     return { ok: false, error: "ai_error", message: e instanceof AnalysisError ? e.code : String((e as Error).message).slice(0, 120) };
