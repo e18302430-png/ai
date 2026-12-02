@@ -147,22 +147,29 @@ export async function contribute(uid: string, meta: NewBankItem, file: { path?: 
   return { item: toPublic(item), status: "approved" as const };
 }
 
-/** Fetch an APPROVED paper's bytes (to add it to the student's analysis). */
-export async function fetchFile(id: string): Promise<{ buffer: Buffer; mimetype: string; name: string } | null> {
-  if (!/^[0-9a-f-]{36}$/.test(id)) return null;
+/** Fetch an approved, contributor-declared bank source with its public provenance. */
+export async function fetchApprovedSource(id: string): Promise<{ item: PublicBankItem; buffer: Buffer } | null> {
+  if (!/^[0-9a-f-]{36}$/i.test(id)) return null;
   if (cloudMode) {
-    const { data: b } = await admin!.from("exam_bank").select("*").eq("id", id).eq("status", "approved").maybeSingle();
-    if (!b) return null;
-    const item = b as BankItem;
-    const { data } = await admin!.storage.from("bank").download(item.storage_path);
-    if (!data) return null;
-    await admin!.from("exam_bank").update({ uses: item.uses + 1 }).eq("id", id);
-    return { buffer: Buffer.from(await data.arrayBuffer()), mimetype: item.mimetype, name: `${item.subject}-${item.year}` };
+    const { data: raw, error } = await admin!.from("exam_bank").select("*").eq("id", id).eq("status", "approved").maybeSingle();
+    if (error || !raw) return null;
+    const item = raw as BankItem;
+    const { data, error: downloadError } = await admin!.storage.from("bank").download(item.storage_path);
+    if (downloadError || !data) return null;
+    await admin!.from("exam_bank").update({ uses: item.uses + 1 }).eq("id", id).eq("status", "approved");
+    return { item: toPublic(item), buffer: Buffer.from(await data.arrayBuffer()) };
   }
   const items = readLocal();
   const item = items.find((x) => x.id === id && x.status === "approved");
   if (!item) return null;
   item.uses++;
   writeLocal(items);
-  return { buffer: fs.readFileSync(path.join(DIR, item.storage_path)), mimetype: item.mimetype, name: `${item.subject}-${item.year}` };
+  return { item: toPublic(item), buffer: fs.readFileSync(path.join(DIR, item.storage_path)) };
+}
+
+/** Fetch an APPROVED paper's bytes (to add it to the student's analysis). */
+export async function fetchFile(id: string): Promise<{ buffer: Buffer; mimetype: string; name: string } | null> {
+  const source = await fetchApprovedSource(id);
+  if (!source) return null;
+  return { buffer: source.buffer, mimetype: source.item.mimetype, name: source.item.subject + "-" + source.item.year };
 }

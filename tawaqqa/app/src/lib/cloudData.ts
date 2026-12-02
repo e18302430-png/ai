@@ -162,9 +162,19 @@ export const admin = {
     const { error } = await supabase!.from("suggestions").update(patch).eq("id", id);
     if (error) throw error;
   },
+  async knowledgeActivity() {
+    const { data, error } = await supabase!.from("activity")
+      .select("action,detail,created_at")
+      .eq("action", "learn")
+      .order("created_at", { ascending: false })
+      .limit(1000);
+    if (error) throw error;
+    return (data as { action: string; detail: Record<string, unknown>; created_at: string }[]) ?? [];
+  },
   async bank(status: "pending" | "approved" | "rejected") {
-    const { data } = await supabase!.from("exam_bank").select("*").eq("status", status).order("created_at", { ascending: false }).limit(200);
-    return (data as { id: string; level: string; university_id: string | null; faculty_id: string | null; track: string | null; subject: string; professor: string | null; year: string; term: string | null; storage_path: string; official: boolean; status: string; uses: number; created_at: string; uploader_id: string | null }[]) ?? [];
+    const { data, error } = await supabase!.from("exam_bank").select("*").eq("status", status).order("created_at", { ascending: false }).limit(200);
+    if (error) throw error;
+    return (data as { id: string; kind?: string; level: string; university_id: string | null; faculty_id: string | null; track: string | null; subject: string; professor: string | null; year: string; term: string | null; storage_path: string; mimetype?: string; bytes?: number; official: boolean; status: string; uses: number; created_at: string; uploader_id: string | null }[]) ?? [];
   },
   async bankFileUrl(path: string) {
     const { data } = await supabase!.storage.from("bank").createSignedUrl(path, 300);

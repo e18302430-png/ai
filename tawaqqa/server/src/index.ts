@@ -18,11 +18,13 @@ import * as guard from "./guard.js";
 import * as cloud from "./cloud.js";
 import * as challenges from "./challenges.js";
 import * as suggestions from "./suggestions.js";
+import * as learning from "./learning.js";
 import { tutorContext } from "./tutor.js";
 import { academicTurn } from "./agent/orchestrator.js";
 import { conversationFor, history as convHistory } from "./agent/store.js";
-import { hashCode, newLinkCode, parseWebhook, verifySignature, waConfigured, waPublicNumber } from "./agent/whatsapp.js";
+import { hashCode, newLinkCode, parseWebhook, verifySignature, waConfigured } from "./agent/whatsapp.js";
 import { handleInbound, waDeps } from "./agent/waHandler.js";
+import { parseWahaWebhook, sendWahaWhatsApp, verifyWahaSignature, wahaConfigured, wahaPublicNumber } from "./agent/waha.js";
 import { inExamBlackout, type Kind } from "./limits.js";
 import { announcementEmail, computeDue, lastEmailError, noticeEmail, sendBatch, sendEmail, testEmail, unsubscribeUrl, verifyUnsubscribe, welcomeEmail, type NoticeKind, type ProfileRow } from "./reminders.js";
 
@@ -481,6 +483,22 @@ app.post("/api/whatsapp/webhook", express.raw({ type: "*/*", limit: "2mb" }), as
   res.sendStatus(200); // Meta retries non-200s; duplicates are dropped by the event id.
 });
 
+/** WAHA webhook: HMAC-SHA512 verification, ignore self/group events, deduplicate and reuse the shared academic handler. */
+app.post("/api/whatsapp/waha/webhook", express.raw({ type: "*/*", limit: "2mb" }), async (req, res) => {
+  const raw = Buffer.isBuffer(req.body) ? req.body : Buffer.from("");
+  if (!verifyWahaSignature(raw, req.header("x-webhook-hmac"))) return res.sendStatus(401);
+  if (!cloud.cloudMode || !wahaConfigured()) return res.sendStatus(503);
+  let body: unknown;
+  try { body = JSON.parse(raw.toString("utf8")); } catch { return res.sendStatus(400); }
+  const messages = parseWahaWebhook(body);
+  const d = waDeps(siteUrlOf(req), sendWahaWhatsApp);
+  for (const message of messages) {
+    try { await withBudget(handleInbound(d, message), 25_000); }
+    catch (e) { console.error("waha inbound failed", (e as Error).message); }
+  }
+  return res.sendStatus(200);
+});
+
 /** Website: one-time code the student sends FROM their WhatsApp to link it (no template / no OTP SMS needed). */
 app.post("/api/whatsapp/link-code", async (req, res, next) => {
   try {
@@ -491,8 +509,8 @@ app.post("/api/whatsapp/link-code", async (req, res, next) => {
     const code = newLinkCode();
     const { error } = await cloud.admin!.from("whatsapp_link_codes").insert({ code_hash: hashCode(code), user_id: who.id, expires_at: new Date(Date.now() + 10 * 60_000).toISOString() });
     if (error) return res.status(503).json({ error: "whatsapp_unavailable" });
-    const num = waPublicNumber();
-    res.json({ code, expiresInMin: 10, number: num || null, link: num ? `https://wa.me/${num}?text=${encodeURIComponent(code)}` : null, configured: waConfigured() });
+    const num = wahaPublicNumber();
+    res.json({ code, expiresInMin: 10, number: num || null, link: num ? `https://wa.me/${num}?text=${encodeURIComponent(code)}` : null, configured: wahaConfigured(), provider: "waha" });
   } catch (e) {
     next(e);
   }
@@ -501,7 +519,7 @@ app.get("/api/whatsapp/status", async (req, res, next) => {
   try {
     const who = await identify(req, res, { needProfile: true });
     if (!who) return;
-    const base = { configured: waConfigured(), number: waPublicNumber() || null };
+    const base = { configured: wahaConfigured(), number: wahaPublicNumber() || null, provider: "waha" };
     if (!cloud.cloudMode) return res.json({ ...base, linked: false });
     const { data, error } = await cloud.admin!.from("whatsapp_links").select("phone, verified_at, opted_out_at").eq("user_id", who.id).maybeSingle();
     if (error) return res.json({ ...base, linked: false, unavailable: true });
@@ -527,13 +545,12 @@ app.get("/api/admin/whatsapp", async (req, res, next) => {
   try {
     if (!(await requireAdmin(req, res))) return;
     const env = {
-      access_token: !!process.env.WHATSAPP_ACCESS_TOKEN,
-      phone_number_id: process.env.WHATSAPP_PHONE_NUMBER_ID ? `…${process.env.WHATSAPP_PHONE_NUMBER_ID.slice(-4)}` : null,
-      business_account_id: process.env.WHATSAPP_BUSINESS_ACCOUNT_ID ? `…${process.env.WHATSAPP_BUSINESS_ACCOUNT_ID.slice(-4)}` : null,
-      app_secret: !!process.env.WHATSAPP_APP_SECRET,
-      verify_token: !!process.env.WHATSAPP_VERIFY_TOKEN,
-      public_number: waPublicNumber() ? `…${waPublicNumber().slice(-4)}` : null,
-      api_version: process.env.WHATSAPP_API_VERSION || "v23.0",
+      active_provider: "waha",
+      waha_base_url: !!process.env.WAHA_BASE_URL,
+      waha_api_key: !!process.env.WAHA_API_KEY,
+      waha_webhook_secret: !!process.env.WAHA_WEBHOOK_SECRET,
+      waha_session: process.env.WAHA_SESSION || "default",
+      waha_public_number: wahaPublicNumber() ? `…${wahaPublicNumber().slice(-4)}` : null,
     };
     const since = new Date(Date.now() - 86_400_000).toISOString();
     const db = cloud.admin!;
@@ -544,7 +561,7 @@ app.get("/api/admin/whatsapp", async (req, res, next) => {
       db.from("whatsapp_events").select("id", { count: "exact", head: true }).in("status", ["failed"]).gte("created_at", since),
       db.from("whatsapp_events").select("direction,status,error,created_at").not("error", "is", null).order("created_at", { ascending: false }).limit(10),
     ]);
-    res.json({ configured: waConfigured(), env, webhook: `${siteUrlOf(req)}/api/whatsapp/webhook`, tables: !links.error, linked: links.count ?? 0, last24h: { in: ins.count ?? 0, out: outs.count ?? 0, failed: fails.count ?? 0 }, errors: recent.data ?? [] });
+    res.json({ configured: wahaConfigured(), provider: "waha", env, webhook: `${siteUrlOf(req)}/api/whatsapp/waha/webhook`, tables: !links.error, linked: links.count ?? 0, last24h: { in: ins.count ?? 0, out: outs.count ?? 0, failed: fails.count ?? 0 }, errors: recent.data ?? [] });
   } catch (e) {
     next(e);
   }
@@ -681,8 +698,12 @@ const LearnBody = z.object({
   action: z.enum(["explain", "concepts", "quiz", "ask"]),
   system: z.enum(["thanaweya", "azhar", "bac", "university"]),
   track: z.string().max(200).default(""),
+  curriculumKey: z.string().trim().max(240).optional(),
+  subjectKey: z.string().trim().max(180).optional(),
   subject: z.string().min(1).max(160),
   lesson: z.string().max(200).default(""),
+  focusConcept: z.string().max(120).optional(),
+  sourceId: z.string().uuid().optional(),
   question: z.string().max(2000).default(""),
   lang: z.enum(["ar", "en", "mixed"]).default("ar"),
 });
@@ -694,13 +715,14 @@ app.post("/api/learn", json, async (req, res, next) => {
     if (!b.success) return res.status(400).json({ error: "bad_meta" });
     const d = b.data;
     if ((d.action === "explain" && !d.lesson.trim()) || (d.action === "ask" && d.question.trim().length < 2)) return res.status(400).json({ error: "bad_meta" });
+    if (d.sourceId && d.action !== "quiz") return res.status(400).json({ error: "source_only_for_quiz" });
     if (d.system === "azhar" && SHARIA_RE.test(d.subject)) return res.status(422).json({ error: "sharia_needs_book" });
     if (inExamBlackout()) return res.status(423).json({ error: "exam_blackout" });
     const stage = { thanaweya: "Egyptian Thanaweya Amma", azhar: "Al-Azhar secondary", bac: "Egyptian Baccalaureate", university: "Egyptian university" }[d.system] + (d.track ? ` — ${d.track}` : "");
     // Analytics + knowledge-gap signal: which subjects/lessons students study without files.
     if (cloud.cloudMode) cloud.logActivity(who.id, "learn", { action: d.action, system: d.system, track: d.track.slice(0, 80), subject: d.subject.slice(0, 80), lesson: d.lesson.slice(0, 120) });
     if (d.action === "ask") {
-      const r = await academicTurn({ uid: who.id, channel: "website", text: d.question, subject: d.subject, lesson: d.lesson, lang: d.lang, analysisId: null });
+      const r = await academicTurn({ uid: who.id, channel: "website", text: d.question, subject: d.subject, lesson: d.lesson, curriculumKey: d.curriculumKey, subjectKey: d.subjectKey, lang: d.lang, analysisId: null });
       if (!r.ok) return res.status(r.error === "quota_exceeded" ? 402 : r.error === "rate_limited" ? 429 : r.error === "ai_error" ? 502 : 400).json({ error: r.message === "sharia_needs_book" ? "sharia_needs_book" : r.error });
       return res.json({ text: r.reply, general: true, quota: cloud.cloudMode ? await cloud.quotaStatus(who.id) : quota.status(who.id) });
     }
@@ -712,9 +734,30 @@ app.post("/api/learn", json, async (req, res, next) => {
     }
     try {
       if (d.action === "quiz") {
-        const set = await withBudget(generalQuiz({ stage, subject: d.subject, lesson: d.lesson, count: 6, lang: d.lang }), 120_000);
+        let source: { file: UploadedFile; label: string; year: string; kind: string; official: boolean } | undefined;
+        let sourceMeta: { id: string; label: string; year: string; kind: string; official: boolean } | undefined;
+        if (d.sourceId) {
+          const approved = await bank.fetchApprovedSource(d.sourceId);
+          if (!approved) { await refundKind(who, kind); return res.status(404).json({ error: "source_not_found" }); }
+          const expectedLevel = d.system === "university" ? "university" : "thanaweya";
+          if (approved.item.level !== expectedLevel || bank.subjectKey(approved.item.subject) !== bank.subjectKey(d.subject) ||
+              (d.system === "university" && approved.item.faculty_id !== d.track)) {
+            await refundKind(who, kind);
+            return res.status(422).json({ error: "source_mismatch" });
+          }
+          if (approved.item.mimetype !== "application/pdf") { await refundKind(who, kind); return res.status(422).json({ error: "source_pdf_only" }); }
+          if (approved.buffer.length > 15 * 1024 * 1024) { await refundKind(who, kind); return res.status(413).json({ error: "source_too_large" }); }
+          const pages = await pdfPageCount(approved.buffer);
+          if (pages > 50) { await refundKind(who, kind); return res.status(413).json({ error: "source_too_large" }); }
+          const label = [approved.item.subject, approved.item.track, approved.item.professor].filter(Boolean).join(" · ");
+          const sourceKind = approved.item.kind ?? "exam";
+          source = { file: { buffer: approved.buffer, mimetype: approved.item.mimetype, originalname: label + "-" + approved.item.year + ".pdf" }, label, year: approved.item.year, kind: sourceKind, official: approved.item.official };
+          sourceMeta = { id: approved.item.id, label, year: approved.item.year, kind: sourceKind, official: approved.item.official };
+        }
+        const set = await withBudget(generalQuiz({ stage, subject: d.subject, lesson: d.lesson, count: 6, lang: d.lang, focusConcept: d.focusConcept, source }), 120_000);
         if (set.questions.length < 2) throw new AnalysisError("bad_output", "too few verified questions");
-        return res.json({ quiz: set, label: generalLabel(d.lang), quota: cloud.cloudMode ? await cloud.quotaStatus(who.id) : quota.status(who.id) });
+        const attemptId = await learning.createAttempt(who.id, { system: d.system, track: d.track, curriculumKey: d.curriculumKey, subjectKey: d.subjectKey, subject: d.subject, lesson: d.lesson, source: sourceMeta }, set.questions);
+        return res.json({ quiz: { id: attemptId, coverage_note: set.coverage_note, questions: learning.publicQuestions(set.questions) }, label: generalLabel(d.lang), quota: cloud.cloudMode ? await cloud.quotaStatus(who.id) : quota.status(who.id) });
       }
       const text = await withBudget(generalLearn({ action: d.action, stage, subject: d.subject, lesson: d.lesson, question: "", history: [], lang: d.lang }), 90_000);
       res.json({ text: `${generalLabel(d.lang)}\n\n${text}`, general: true, quota: cloud.cloudMode ? await cloud.quotaStatus(who.id) : quota.status(who.id) });
@@ -726,6 +769,52 @@ app.post("/api/learn", json, async (req, res, next) => {
   } catch (e) {
     next(e);
   }
+});
+
+/* ───────── Durable diagnostic quiz answers ───────── */
+const LearnQuizAnswer = z.object({ index: z.number().int().min(0).max(9), choice: z.number().int().min(0).max(3) });
+app.post("/api/learn/quiz/:id/answer", json, async (req, res, next) => {
+  try {
+    const who = await identify(req, res, { needProfile: true });
+    if (!who) return;
+    if (!guard.allow(`learnquiz:${who.id}`, 60)) return res.status(429).json({ error: "rate_limited" });
+    const body = LearnQuizAnswer.safeParse(req.body);
+    if (!body.success) return res.status(400).json({ error: "bad_meta" });
+    const result = await learning.recordAnswer(who.id, req.params.id, body.data.index, body.data.choice);
+    if (result.status === "not_found") return res.status(404).json({ error: "not_found" });
+    if (result.status === "invalid_index") return res.status(400).json({ error: "bad_meta" });
+    if (result.status === "already_answered") return res.status(409).json({ error: "answer_exists" });
+    return res.json(result);
+  } catch (e) { next(e); }
+});
+
+/* ───────── Resume the student's latest unfinished diagnostic quiz ───────── */
+app.get("/api/learn/quiz/active", async (req, res, next) => {
+  try {
+    const who = await identify(req, res, { needProfile: true });
+    if (!who) return;
+    const attempt = await learning.getActiveAttempt(who.id);
+    return res.json({ attempt });
+  } catch (e) { next(e); }
+});
+
+/* ───────── Owner-only history of saved diagnostic quizzes ───────── */
+app.get("/api/learn/quiz/history", async (req, res, next) => {
+  try {
+    const who = await identify(req, res, { needProfile: true });
+    if (!who) return;
+    const history = await learning.listAttemptHistory(who.id, 20);
+    return res.json({ history });
+  } catch (e) { next(e); }
+});
+
+/* ───────── Evidence-based learning profile ───────── */
+app.get("/api/learn/profile", async (req, res, next) => {
+  try {
+    const who = await identify(req, res, { needProfile: true });
+    if (!who) return;
+    return res.json({ profile: await learning.getLearningProfile(who.id) });
+  } catch (e) { next(e); }
 });
 
 /* ───────── «فرّغ دماغك» — free recall checked against the student's own material ───────── */
@@ -1061,6 +1150,103 @@ async function requireAdmin(req: express.Request, res: express.Response) {
   return user;
 }
 const uuidOk = (s: string) => /^[0-9a-f-]{36}$/i.test(s);
+
+const KnowledgeSourceCreate = z.object({
+  bank_item_id: z.string().uuid().nullable().optional(),
+  title: z.string().trim().min(2).max(240),
+  source_url: z.string().url().refine((v) => v.startsWith("https://"), "https_required").nullable().optional(),
+  publisher: z.string().trim().max(160).nullable().optional(),
+  owner_name: z.string().trim().max(160).nullable().optional(),
+  source_type: z.enum(["ministry", "azhar", "university", "teacher", "student_contributed", "publisher", "other"]).default("other"),
+  system: z.enum(["thanaweya", "azhar", "bac", "university", "general"]).default("general"),
+  track: z.string().trim().max(160).nullable().optional(),
+  university_id: z.string().max(80).nullable().optional(),
+  faculty_id: z.string().max(80).nullable().optional(),
+  subject: z.string().trim().max(160).nullable().optional(),
+  subject_key: z.string().trim().max(180).nullable().optional(),
+  lesson: z.string().trim().max(200).nullable().optional(),
+  source_year: z.string().trim().max(30).nullable().optional(),
+  rights_status: z.enum(["unknown", "link_only", "open_license_verified", "permission_granted", "public_domain_verified", "restricted"]).default("unknown"),
+  license_name: z.string().trim().max(160).nullable().optional(),
+  license_url: z.string().url().refine((v) => v.startsWith("https://"), "https_required").nullable().optional(),
+  permission_evidence: z.string().trim().max(3000).nullable().optional(),
+}).superRefine((value, ctx) => {
+  if (["open_license_verified", "permission_granted", "public_domain_verified"].includes(value.rights_status) && !value.permission_evidence?.trim()) {
+    ctx.addIssue({ code: "custom", path: ["permission_evidence"], message: "rights_evidence_required" });
+  }
+});
+const KnowledgeSourceReview = z.object({
+  verification_status: z.enum(["pending", "verified", "rejected"]).optional(),
+  rights_status: z.enum(["unknown", "link_only", "open_license_verified", "permission_granted", "public_domain_verified", "restricted"]).optional(),
+  official: z.boolean().optional(),
+  permission_evidence: z.string().trim().max(3000).nullable().optional(),
+  admin_notes: z.string().trim().max(2000).nullable().optional(),
+});
+app.get("/api/admin/knowledge/sources", async (req, res, next) => {
+  try {
+    if (!(await requireAdmin(req, res))) return;
+    const status = typeof req.query.status === "string" ? req.query.status : "";
+    if (status && !["pending", "verified", "rejected"].includes(status)) return res.status(400).json({ error: "bad_status" });
+    let query = cloud.admin!.from("knowledge_sources").select("*").order("created_at", { ascending: false }).limit(100);
+    if (status) query = query.eq("verification_status", status);
+    const { data, error } = await query;
+    if (error) throw error;
+    res.json({ items: data ?? [] });
+  } catch (e) { next(e); }
+});
+app.post("/api/admin/knowledge/sources", json, async (req, res, next) => {
+  try {
+    const me = await requireAdmin(req, res);
+    if (!me) return;
+    const parsed = KnowledgeSourceCreate.safeParse(req.body);
+    if (!parsed.success) return res.status(400).json({ error: "bad_source", details: parsed.error.flatten() });
+    const { data, error } = await cloud.admin!.from("knowledge_sources").insert({
+      ...parsed.data,
+      verification_status: "pending",
+      official: false,
+      verified_by: null,
+      verified_at: null,
+      created_by: me.id,
+    }).select("*").single();
+    if (error) throw error;
+    cloud.logActivity(me.id, "knowledge_source_created", { source_id: data.id, source_type: data.source_type });
+    res.status(201).json({ item: data });
+  } catch (e) { next(e); }
+});
+app.patch("/api/admin/knowledge/sources/:id", json, async (req, res, next) => {
+  try {
+    const me = await requireAdmin(req, res);
+    if (!me) return;
+    if (!uuidOk(req.params.id)) return res.status(400).json({ error: "bad_id" });
+    const parsed = KnowledgeSourceReview.safeParse(req.body);
+    if (!parsed.success || Object.keys(parsed.data ?? {}).length === 0) return res.status(400).json({ error: "bad_review" });
+    const db = cloud.admin!;
+    const { data: current, error: readError } = await db.from("knowledge_sources").select("id,verification_status,official,rights_status,permission_evidence").eq("id", req.params.id).maybeSingle();
+    if (readError) throw readError;
+    if (!current) return res.status(404).json({ error: "not_found" });
+    const status = parsed.data.verification_status ?? current.verification_status;
+    const official = parsed.data.official ?? current.official;
+    const rights = parsed.data.rights_status ?? current.rights_status;
+    const evidence = parsed.data.permission_evidence ?? current.permission_evidence;
+    if (["open_license_verified", "permission_granted", "public_domain_verified"].includes(rights) && !evidence?.trim()) {
+      return res.status(422).json({ error: "rights_evidence_required" });
+    }
+    if (official && status !== "verified") return res.status(422).json({ error: "official_requires_verification" });
+    const update: Record<string, unknown> = { ...parsed.data, updated_at: new Date().toISOString() };
+    if (parsed.data.verification_status === "verified") {
+      update.verified_by = me.id;
+      update.verified_at = new Date().toISOString();
+    } else if (parsed.data.verification_status) {
+      update.verified_by = null;
+      update.verified_at = null;
+      update.official = false;
+    }
+    const { data, error } = await db.from("knowledge_sources").update(update).eq("id", req.params.id).select("*").single();
+    if (error) throw error;
+    cloud.logActivity(me.id, "knowledge_source_reviewed", { source_id: data.id, verification_status: data.verification_status, official: data.official, rights_status: data.rights_status });
+    res.json({ item: data });
+  } catch (e) { next(e); }
+});
 
 app.get("/api/admin/students", async (req, res, next) => {
   try {

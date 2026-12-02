@@ -1,0 +1,29 @@
+name: Server checks
+on:
+  pull_request:
+    paths:
+      - "tawaqqa/server/**"
+      - ".github/workflows/server.yml"
+  push:
+    branches:
+      - main
+      - feature/learning-memory-phase-1
+    paths:
+      - "tawaqqa/server/**"
+      - ".github/workflows/server.yml"
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: tawaqqa/server
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: tawaqqa/server/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test

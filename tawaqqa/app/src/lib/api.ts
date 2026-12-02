@@ -362,9 +362,43 @@ export const whatsapp = {
 };
 
 /* ---------- «ذاكر من غير ما ترفع حاجة» zero-upload learning ---------- */
-export interface LearnQuiz { questions: { stem: string; options: string[]; explanation: string; correct_option: number }[]; coverage_note: string }
-export async function learn(body: { action: "explain" | "concepts" | "quiz" | "ask"; system: "thanaweya" | "azhar" | "bac" | "university"; track: string; subject: string; lesson?: string; question?: string; lang: Mode }) {
+export interface LearnQuiz { id: string; questions: { stem: string; options: string[] }[]; coverage_note: string }
+export interface LearnQuizResult { score: number; total: number; results: { chosen: number; correct_option: number; correct: boolean; explanation: string; concept?: string }[] }
+export async function learn(body: { action: "explain" | "concepts" | "quiz" | "ask"; system: "thanaweya" | "azhar" | "bac" | "university"; track: string; curriculumKey?: string; subjectKey?: string; subject: string; lesson?: string; focusConcept?: string; sourceId?: string; question?: string; lang: Mode }) {
   return call<{ text?: string; quiz?: LearnQuiz; label?: string; quota?: QuotaStatus }>("/api/learn", { method: "POST", headers: { ...(await headers()), "content-type": "application/json" }, body: JSON.stringify(body) });
+}
+export interface ActiveLearnAttempt {
+  quiz: LearnQuiz;
+  answers: (number | null)[];
+  meta: { system: "thanaweya" | "azhar" | "bac" | "university"; track: string; subject: string; lesson: string; curriculumKey?: string; subjectKey?: string };
+}
+export async function fetchActiveLearnQuiz() {
+  return call<{ attempt: ActiveLearnAttempt | null }>("/api/learn/quiz/active", { headers: await headers() });
+}
+export interface LearnQuizHistoryItem {
+  id: string; system: "thanaweya" | "azhar" | "bac" | "university"; track: string; subject: string; lesson: string; curriculumKey?: string; subjectKey?: string; lessonKey?: string;
+  total: number; answered: number; score: number | null; submitted_at: string | null; created_at: string | null;
+  result: LearnQuizResult | null;
+}
+export async function fetchLearnQuizHistory() {
+  return call<{ history: LearnQuizHistoryItem[] }>("/api/learn/quiz/history", { headers: await headers() });
+}
+export interface LearningProfile {
+  completedAttempts: number; totalQuestions: number; note: string;
+  lessons: { system: "thanaweya" | "azhar" | "bac" | "university"; track: string; subject: string; lesson: string; curriculumKey: string; subjectKey: string; lessonKey: string;
+    attempts: number; questions: number; correct: number; latest: string | null; accuracy: number;
+    status: "needs_more_data" | "focus" | "strong" | "practice" }[];
+  concepts: { system: "thanaweya" | "azhar" | "bac" | "university"; track: string; subject: string; lesson: string; curriculumKey: string; subjectKey: string; lessonKey: string; concept: string;
+    attempts: number; questions: number; correct: number; latest: string | null; accuracy: number;
+    status: "needs_more_data" | "focus" | "strong" | "practice" }[];
+}
+export async function fetchLearningProfile() {
+  return call<{ profile: LearningProfile }>("/api/learn/profile", { headers: await headers() });
+}
+export async function answerLearnQuiz(id: string, index: number, choice: number) {
+  return call<{ status: "saved" | "completed"; answered: number; total: number; result?: LearnQuizResult }>(`/api/learn/quiz/${encodeURIComponent(id)}/answer`, {
+    method: "POST", headers: { ...(await headers()), "content-type": "application/json" }, body: JSON.stringify({ index, choice }),
+  });
 }
 
 /* ---------- first-login sample subject (no AI, no quota) ---------- */
@@ -536,7 +570,32 @@ export interface AdminStudentDetail {
   activity: { action: string; detail: Record<string, unknown>; ip: string | null; created_at: string }[];
   tickets: { category: string; message: string; status: string; created_at: string }[];
 }
+
+export type KnowledgeSourceRow = {
+  id: string; title: string; source_url: string | null; publisher: string | null; owner_name: string | null;
+  source_type: string; system: string; track: string | null; university_id: string | null; faculty_id: string | null;
+  subject: string | null; lesson: string | null; source_year: string | null; rights_status: string;
+  license_name: string | null; permission_evidence: string | null; verification_status: string; official: boolean;
+  admin_notes: string | null; created_at: string;
+};
+export type KnowledgeSourceCreate = {
+  title: string; source_url?: string | null; publisher?: string | null; owner_name?: string | null;
+  source_type: string; system: string; track?: string | null; university_id?: string | null; faculty_id?: string | null;
+  subject?: string | null; lesson?: string | null; source_year?: string | null; rights_status: string;
+  license_name?: string | null; permission_evidence?: string | null;
+};
+export type KnowledgeSourceReview = {
+  verification_status?: "pending" | "verified" | "rejected";
+  rights_status?: string; official?: boolean; permission_evidence?: string | null; admin_notes?: string | null;
+};
+
 export const adminApi = {
+  knowledgeSources: async (status = "") =>
+    (await call<{ items: KnowledgeSourceRow[] }>(`/api/admin/knowledge/sources?${new URLSearchParams(status ? { status } : {})}`, { headers: await headers() })).items,
+  createKnowledgeSource: async (body: KnowledgeSourceCreate) =>
+    call<{ item: KnowledgeSourceRow }>("/api/admin/knowledge/sources", { method: "POST", headers: { ...(await headers()), "content-type": "application/json" }, body: JSON.stringify(body) }),
+  reviewKnowledgeSource: async (id: string, body: KnowledgeSourceReview) =>
+    call<{ item: KnowledgeSourceRow }>(`/api/admin/knowledge/sources/${id}`, { method: "PATCH", headers: { ...(await headers()), "content-type": "application/json" }, body: JSON.stringify(body) }),
   students: async (q: string, status: string) => (await call<{ items: AdminStudentRow[] }>(`/api/admin/students?${new URLSearchParams({ q, status })}`, { headers: await headers() })).items,
   student: async (id: string) => call<AdminStudentDetail>(`/api/admin/students/${id}`, { headers: await headers() }),
   act: async (id: string, body: { action: string; reason?: string; days?: number; n?: number; confirm?: string }) =>

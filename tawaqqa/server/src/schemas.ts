@@ -312,6 +312,7 @@ export type RecallCheck = z.infer<typeof RecallCheck>;
 export const PracticeSet = z.object({
   questions: z.array(z.object({
     stem: z.string(),
+    concept: z.string().describe("short canonical concept or skill label tested by this question; use a concise reusable label, not a sentence"),
     options: z.array(z.string()).describe("exactly 4 options"),
     explanation: z.string().describe("why the right option is right (written BEFORE choosing the key)"),
     correct_option: z.number().int().describe("0-based index of the correct option"),

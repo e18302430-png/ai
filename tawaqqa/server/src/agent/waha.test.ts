@@ -1,0 +1,58 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { parseWahaWebhook, sendWahaWhatsApp, verifyWahaSignature } from "./waha.js";
+import { createHmac } from "node:crypto";
+
+describe("WAHA adapter", () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it("normalizes incoming direct student messages", () => {
+    const messages = parseWahaWebhook({
+      event: "message", session: "default",
+      payload: { id: "false_201000000000@c.us_ABC", from: "201000000000@c.us", fromMe: false, body: "اشرح قانون نيوتن", timestamp: 1700000000 }
+    });
+    expect(messages).toEqual([{
+      id: "false_201000000000@c.us_ABC", from: "201000000000", type: "text",
+      text: "اشرح قانون نيوتن", replyId: undefined, timestamp: 1700000000
+    }]);
+  });
+
+  it("ignores outgoing messages and group chats", () => {
+    expect(parseWahaWebhook({ event: "message", payload: { id: "1", from: "201000000000@c.us", fromMe: true, body: "reply" } })).toEqual([]);
+    expect(parseWahaWebhook({ event: "message", payload: { id: "2", from: "120363000@g.us", body: "group" } })).toEqual([]);
+  });
+
+  it("verifies WAHA HMAC-SHA512 against the exact raw body", () => {
+    const raw = Buffer.from('{"event":"message","payload":{"id":"x"}}');
+    const secret = "waha-test-secret";
+    const signature = createHmac("sha512", secret).update(raw).digest("hex");
+    expect(verifyWahaSignature(raw, signature, secret)).toBe(true);
+    expect(verifyWahaSignature(Buffer.from(raw.toString() + " "), signature, secret)).toBe(false);
+    expect(verifyWahaSignature(raw, undefined, secret)).toBe(false);
+  });
+
+  it("sends text through WAHA sendText with API-key auth", async () => {
+    vi.stubEnv("WAHA_BASE_URL", "https://waha.example.test/");
+    vi.stubEnv("WAHA_API_KEY", "secret-key");
+    vi.stubEnv("WAHA_WEBHOOK_SECRET", "webhook-secret");
+    vi.stubEnv("WAHA_SESSION", "tawaqo");
+    const fetcher = vi.fn(async (_url: string | URL | Request, init?: RequestInit) => {
+      expect(String(_url)).toBe("https://waha.example.test/api/sendText");
+      expect((init?.headers as Record<string, string>)["X-Api-Key"]).toBe("secret-key");
+      expect(JSON.parse(String(init?.body))).toMatchObject({ session: "tawaqo", chatId: "201000000000@c.us", text: "أهلًا" });
+      return new Response(JSON.stringify({ id: "outgoing-1" }), { status: 200 });
+    });
+    const id = await sendWahaWhatsApp("201000000000", { kind: "text", body: "أهلًا" }, fetcher as typeof fetch);
+    expect(id).toBe("outgoing-1");
+  });
+
+  it("converts interactive course choices into numbered text for WAHA engines", async () => {
+    vi.stubEnv("WAHA_BASE_URL", "https://waha.example.test");
+    vi.stubEnv("WAHA_API_KEY", "secret-key");
+    vi.stubEnv("WAHA_WEBHOOK_SECRET", "webhook-secret");
+    const fetcher = vi.fn(async (_url: string | URL | Request, init?: RequestInit) => {
+      expect(JSON.parse(String(init?.body)).text).toContain("1. فيزياء");
+      return new Response(JSON.stringify({ id: "outgoing-2" }), { status: 200 });
+    });
+    await sendWahaWhatsApp("201000000000", { kind: "buttons", body: "اختار المادة", buttons: [{ id: "course:1", title: "فيزياء" }] }, fetcher as typeof fetch);
+  });
+});

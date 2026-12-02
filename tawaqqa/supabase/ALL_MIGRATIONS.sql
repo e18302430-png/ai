@@ -697,3 +697,196 @@ create index if not exists wa_events_time_idx on public.whatsapp_events(created_
 alter table public.whatsapp_events enable row level security;
 drop policy if exists "admin wa events" on public.whatsapp_events;
 create policy "admin wa events" on public.whatsapp_events for select using (public.is_admin());
+
+
+-- 0015 — durable student learning attempts (additive only).
+create table if not exists public.learning_attempts (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users(id) on delete cascade,
+  system text not null check (system in ('thanaweya','azhar','bac','university')),
+  track text not null default '', subject text not null, lesson text not null default '',
+  questions jsonb not null check (jsonb_typeof(questions) = 'array'),
+  answers jsonb not null default '[]'::jsonb check (jsonb_typeof(answers) = 'array'),
+  score int check (score is null or score >= 0),
+  results jsonb check (results is null or jsonb_typeof(results) = 'array'),
+  submitted_at timestamptz, created_at timestamptz not null default now(),
+  check (score is null or score <= jsonb_array_length(questions)),
+  check (jsonb_array_length(answers) = jsonb_array_length(questions))
+);
+create index if not exists learning_attempts_user_idx on public.learning_attempts(user_id, created_at desc);
+alter table public.learning_attempts enable row level security;
+drop policy if exists "own learning attempts" on public.learning_attempts;
+create policy "own learning attempts" on public.learning_attempts for select using (user_id = auth.uid() or public.is_admin());
+insert into public.app_meta(key, value) values ('schema_version', '15') on conflict (key) do update set value = excluded.value, updated_at = now();
+
+-- 0016 — serialize answer writes so concurrent requests cannot lose student answers.
+create or replace function public.record_learning_answer(
+  p_user uuid,
+  p_attempt uuid,
+  p_index integer,
+  p_choice integer
+) returns jsonb
+language plpgsql
+security invoker
+set search_path = public
+as $$
+declare
+  v_attempt public.learning_attempts%rowtype;
+  v_answers jsonb;
+  v_result jsonb;
+  v_score integer;
+  v_total integer;
+  v_answered integer;
+begin
+  select * into v_attempt
+  from public.learning_attempts
+  where id = p_attempt and user_id = p_user
+  for update;
+
+  if not found then
+    return jsonb_build_object('status', 'not_found');
+  end if;
+
+  v_total := jsonb_array_length(v_attempt.questions);
+  if p_index < 0 or p_index >= v_total or p_choice < 0 or p_choice > 3 then
+    return jsonb_build_object('status', 'invalid_index');
+  end if;
+
+  if v_attempt.submitted_at is not null then
+    return jsonb_build_object(
+      'status', 'already_submitted',
+      'result', jsonb_build_object('score', coalesce(v_attempt.score, 0), 'total', v_total, 'results', coalesce(v_attempt.results, '[]'::jsonb))
+    );
+  end if;
+
+  if v_attempt.answers -> p_index <> 'null'::jsonb then
+    if v_attempt.answers -> p_index = to_jsonb(p_choice) then
+      select count(*) into v_answered
+      from jsonb_array_elements(v_attempt.answers) as a(value)
+      where a.value <> 'null'::jsonb;
+      return jsonb_build_object('status', 'saved', 'answered', v_answered, 'total', v_total);
+    end if;
+    return jsonb_build_object('status', 'already_answered');
+  end if;
+
+  v_answers := jsonb_set(v_attempt.answers, array[p_index::text], to_jsonb(p_choice), false);
+  select count(*) into v_answered
+  from jsonb_array_elements(v_answers) as a(value)
+  where a.value <> 'null'::jsonb;
+
+  if v_answered < v_total then
+    update public.learning_attempts set answers = v_answers where id = p_attempt;
+    return jsonb_build_object('status', 'saved', 'answered', v_answered, 'total', v_total);
+  end if;
+
+  select
+    count(*) filter (where (v_answers -> (q.ordinality - 1)::integer) = (q.item -> 'correct_option')),
+    jsonb_agg(jsonb_build_object(
+      'chosen', (v_answers -> (q.ordinality - 1)::integer),
+      'correct_option', q.item -> 'correct_option',
+      'correct', (v_answers -> (q.ordinality - 1)::integer) = (q.item -> 'correct_option'),
+      'explanation', q.item -> 'explanation'
+    ) order by q.ordinality)
+  into v_score, v_result
+  from jsonb_array_elements(v_attempt.questions) with ordinality as q(item, ordinality);
+
+  update public.learning_attempts
+  set answers = v_answers, score = v_score, results = v_result, submitted_at = now()
+  where id = p_attempt;
+
+  return jsonb_build_object(
+    'status', 'completed', 'answered', v_total, 'total', v_total,
+    'result', jsonb_build_object('score', v_score, 'total', v_total, 'results', v_result)
+  );
+end;
+$$;
+
+revoke all on function public.record_learning_answer(uuid, uuid, integer, integer) from public, anon, authenticated;
+grant execute on function public.record_learning_answer(uuid, uuid, integer, integer) to service_role;
+
+insert into public.app_meta(key, value) values ('schema_version', '16')
+on conflict (key) do update set value = excluded.value, updated_at = now();
+
+
+-- 0017 — source registry with independent provenance, rights, and verification states.
+create table if not exists public.knowledge_sources (
+  id uuid primary key default gen_random_uuid(),
+  bank_item_id uuid unique references public.exam_bank(id) on delete set null,
+  title text not null check (char_length(title) between 2 and 240),
+  source_url text,
+  publisher text,
+  owner_name text,
+  source_type text not null default 'other' check (source_type in ('ministry','azhar','university','teacher','student_contributed','publisher','other')),
+  system text not null default 'general' check (system in ('thanaweya','azhar','bac','university','general')),
+  track text, university_id text, faculty_id text, subject text, subject_key text, lesson text, source_year text,
+  rights_status text not null default 'unknown' check (rights_status in ('unknown','link_only','open_license_verified','permission_granted','public_domain_verified','restricted')),
+  license_name text, license_url text, permission_evidence text,
+  verification_status text not null default 'pending' check (verification_status in ('pending','verified','rejected')),
+  official boolean not null default false,
+  verified_by uuid references auth.users(id) on delete set null,
+  verified_at timestamptz,
+  admin_notes text,
+  created_by uuid references auth.users(id) on delete set null,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  constraint knowledge_sources_https_url check (source_url is null or source_url ~ '^https://[^[:space:]]+$'),
+  constraint knowledge_sources_license_https check (license_url is null or license_url ~ '^https://[^[:space:]]+$'),
+  constraint knowledge_sources_official_verified check (official = false or (verification_status = 'verified' and verified_at is not null))
+);
+create index if not exists knowledge_sources_status_idx on public.knowledge_sources(verification_status, created_at desc);
+create index if not exists knowledge_sources_subject_idx on public.knowledge_sources(system, subject_key, track);
+create index if not exists knowledge_sources_bank_item_idx on public.knowledge_sources(bank_item_id) where bank_item_id is not null;
+alter table public.knowledge_sources enable row level security;
+revoke all on table public.knowledge_sources from public, anon, authenticated;
+grant select, insert, update, delete on table public.knowledge_sources to service_role;
+insert into public.app_meta(key, value) values ('schema_version', '17')
+on conflict (key) do update set value = excluded.value, updated_at = now();
+
+
+-- 0017 — source registry with independent provenance, rights, and verification states.
+create table if not exists public.knowledge_sources (
+  id uuid primary key default gen_random_uuid(),
+  bank_item_id uuid unique references public.exam_bank(id) on delete set null,
+  title text not null check (char_length(title) between 2 and 240),
+  source_url text, publisher text, owner_name text,
+  source_type text not null default 'other' check (source_type in ('ministry','azhar','university','teacher','student_contributed','publisher','other')),
+  system text not null default 'general' check (system in ('thanaweya','azhar','bac','university','general')),
+  track text, university_id text, faculty_id text, subject text, subject_key text, lesson text, source_year text,
+  rights_status text not null default 'unknown' check (rights_status in ('unknown','link_only','open_license_verified','permission_granted','public_domain_verified','restricted')),
+  license_name text, license_url text, permission_evidence text,
+  verification_status text not null default 'pending' check (verification_status in ('pending','verified','rejected')),
+  official boolean not null default false,
+  verified_by uuid references auth.users(id) on delete set null,
+  verified_at timestamptz, admin_notes text,
+  created_by uuid references auth.users(id) on delete set null,
+  created_at timestamptz not null default now(), updated_at timestamptz not null default now(),
+  constraint knowledge_sources_https_url check (source_url is null or source_url ~ '^https://[^[:space:]]+$'),
+  constraint knowledge_sources_license_https check (license_url is null or license_url ~ '^https://[^[:space:]]+$'),
+  constraint knowledge_sources_official_verified check (official = false or (verification_status = 'verified' and verified_at is not null))
+);
+create index if not exists knowledge_sources_status_idx on public.knowledge_sources(verification_status, created_at desc);
+create index if not exists knowledge_sources_subject_idx on public.knowledge_sources(system, subject_key, track);
+create index if not exists knowledge_sources_bank_item_idx on public.knowledge_sources(bank_item_id) where bank_item_id is not null;
+alter table public.knowledge_sources enable row level security;
+revoke all on table public.knowledge_sources from public, anon, authenticated;
+grant select, insert, update, delete on table public.knowledge_sources to service_role;
+insert into public.app_meta(key, value) values ('schema_version', '17') on conflict (key) do update set value = excluded.value, updated_at = now();
+
+-- 0018 — explicit admin-only policy; no browser-role table grants are given.
+create policy "admin manage knowledge sources" on public.knowledge_sources for all to authenticated
+  using (public.is_admin()) with check (public.is_admin());
+insert into public.app_meta(key, value) values ('schema_version', '18') on conflict (key) do update set value = excluded.value, updated_at = now();
+
+
+-- 0019 — persist stable curriculum, subject, and lesson identities on attempts.
+-- Existing rows stay intact; application readers derive fallback keys for legacy attempts.
+alter table public.learning_attempts
+  add column if not exists curriculum_key text,
+  add column if not exists subject_key text,
+  add column if not exists lesson_key text;
+
+create index if not exists learning_attempts_identity_idx
+  on public.learning_attempts(user_id, curriculum_key, subject_key, lesson_key, created_at desc);
+
+insert into public.app_meta(key, value) values ('schema_version', '19')
+on conflict (key) do update set value = excluded.value, updated_at = now();

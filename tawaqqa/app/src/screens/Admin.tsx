@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { AdminStudents, Broadcast, LeakTrace } from "./AdminStudents";
 import { adminApi, adminTestEmail, serviceStatus, type Services } from "../lib/api";
 import { admin, type Feedback, type Payment, type ProfileLite, type Ticket } from "../lib/cloudData";
@@ -9,7 +9,7 @@ import { useT } from "../ui/context";
  * Lightweight admin: payments (approve/reject), support tickets (reply/close),
  * and student feedback (approve as testimonials). Access is enforced by RLS (role = 'admin').
  */
-type Tab = "students" | "whatsapp" | "broadcast" | "trace" | "payments" | "tickets" | "bank" | "suggestions" | "feedback" | "admins";
+type Tab = "students" | "whatsapp" | "broadcast" | "trace" | "payments" | "tickets" | "bank" | "knowledge" | "suggestions" | "feedback" | "admins";
 
 export function Admin() {
   const { lang } = useT();
@@ -30,6 +30,7 @@ export function Admin() {
         <button role="tab" aria-selected={tab === "payments"} onClick={() => setTab("payments")}>{tr("المدفوعات", "Payments")}</button>
         <button role="tab" aria-selected={tab === "tickets"} onClick={() => setTab("tickets")}>{tr("الدعم", "Support")}</button>
         <button role="tab" aria-selected={tab === "bank"} onClick={() => setTab("bank")}>{tr("بنك الامتحانات", "Exam bank")}</button>
+        <button role="tab" aria-selected={tab === "knowledge"} onClick={() => setTab("knowledge")}>{tr("مركز المعرفة", "Knowledge center")}</button>
         <button role="tab" aria-selected={tab === "suggestions"} onClick={() => setTab("suggestions")}>{tr("الاقتراحات", "Suggestions")}</button>
         <button role="tab" aria-selected={tab === "feedback"} onClick={() => setTab("feedback")}>{tr("آراء الطلاب", "Feedback")}</button>
         <button role="tab" aria-selected={tab === "admins"} onClick={() => setTab("admins")}>{tr("المشرفين", "Admins")}</button>
@@ -41,6 +42,7 @@ export function Admin() {
       {tab === "payments" && <Payments />}
       {tab === "tickets" && <Tickets />}
       {tab === "bank" && <BankAdmin />}
+      {tab === "knowledge" && <KnowledgeCenter />}
       {tab === "suggestions" && <SuggestionsAdmin />}
       {tab === "feedback" && <FeedbackTab />}
       {tab === "admins" && <AdminsTab />}
@@ -308,6 +310,201 @@ function TestEmailButton() {
       }}>📧 {tr("ابعت إيميل تجربة لنفسي", "Send me a test email")}</button>
       {msg && <span className="muted small">{msg}</span>}
     </span>
+  );
+}
+
+
+/** Data-driven view of learner demand versus approved bank material. */
+function KnowledgeCenter() {
+  const { lang } = useT();
+  const tr = (ar: string, en: string) => (lang === "ar" ? ar : en);
+  const [activity, setActivity] = useState<Awaited<ReturnType<typeof admin.knowledgeActivity>>>([]);
+  const [approved, setApproved] = useState<Awaited<ReturnType<typeof admin.bank>>>([]);
+  const [pending, setPending] = useState<Awaited<ReturnType<typeof admin.bank>>>([]);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const load = useCallback(async () => {
+    setBusy(true); setError("");
+    try {
+      const [events, sources, waiting] = await Promise.all([admin.knowledgeActivity(), admin.bank("approved"), admin.bank("pending")]);
+      setActivity(events); setApproved(sources); setPending(waiting);
+    } catch (e) { setError((e as Error).message || "load_failed"); }
+    finally { setBusy(false); }
+  }, []);
+  useEffect(() => { void load(); }, [load]);
+  const normalize = (value: unknown) => String(value ?? "").toLocaleLowerCase()
+    .replace(/[ً-ٰٟ]/g, "").replace(/[أإآ]/g, "ا").replace(/ة/g, "ه")
+    .replace(/ى/g, "ي").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+  const demand = new Map<string, { level: string; subject: string; track: string; system: string; count: number; lessons: Set<string>; last: string }>();
+  for (const event of activity) {
+    const d = event.detail ?? {};
+    const system = String(d.system ?? "unknown");
+    const level = system === "university" ? "university" : "thanaweya";
+    const subject = String(d.subject ?? "").trim();
+    if (!subject) continue;
+    const track = String(d.track ?? "").trim();
+    const key = [level, normalize(subject), normalize(track)].join("|");
+    const row = demand.get(key) ?? { level, subject, track, system, count: 0, lessons: new Set<string>(), last: event.created_at };
+    row.count++;
+    if (d.lesson) row.lessons.add(String(d.lesson));
+    if (event.created_at > row.last) row.last = event.created_at;
+    demand.set(key, row);
+  }
+  const rows = [...demand.entries()].map(([key, row]) => {
+    const matching = approved.filter((source) => source.level === row.level &&
+      normalize(source.subject) === normalize(row.subject) &&
+      (!row.track || !source.track || normalize(source.track) === normalize(row.track)));
+    return { key, ...row, sources: matching.length, official: matching.filter((x) => x.official).length };
+  }).sort((a, b) => Number(b.sources === 0) - Number(a.sources === 0) || b.count - a.count).slice(0, 20);
+  const covered = rows.filter((r) => r.sources > 0).length;
+  const last30 = activity.filter((x) => Date.now() - new Date(x.created_at).getTime() <= 30 * 86400000).length;
+  return (
+    <div className="stack-lg">
+      <div className="row between wrap">
+        <div><h3>{tr("تغطية المعرفة حسب طلب الطلاب", "Knowledge coverage from student demand")}</h3>
+          <p className="muted small">{tr("نقارن المواد التي يطلبها الطلاب بالمصادر المعتمدة في بنك الامتحانات.", "Compares subjects students actually study with approved exam-bank sources.")}</p></div>
+        <button className="btn" disabled={busy} onClick={() => void load()}>{busy ? tr("بيحدّث…", "Refreshing…") : tr("تحديث", "Refresh")}</button>
+      </div>
+      {error && <div className="error small" role="alert">{tr("تعذر تحميل البيانات: ", "Could not load data: ")}{error}</div>}
+      <div className="stat-row">
+        <div className="stat a"><span className="val">{activity.length}</span><span className="lbl">{tr("أنشطة تعلّم (حتى 1000)", "Learning actions (up to 1,000)")}</span></div>
+        <div className="stat b"><span className="val">{last30}</span><span className="lbl">{tr("آخر 30 يومًا", "Last 30 days")}</span></div>
+        <div className="stat c"><span className="val">{approved.length}</span><span className="lbl">{tr("مصادر معتمدة (أحدث 200)", "Approved sources (latest 200)")}</span></div>
+        <div className="stat d"><span className="val">{pending.length}</span><span className="lbl">{tr("بانتظار المراجعة (حتى 200)", "Pending review (up to 200)")}</span></div>
+      </div>
+      <section className="card stack">
+        <div className="row between wrap"><b>{tr("أعلى المواد طلبًا ومواطن النقص", "Most requested subjects and source gaps")}</b>
+          <span className="muted small">{tr("تطابق وصفي: ", "Metadata match: ")}{covered}/{rows.length}</span></div>
+        {rows.length === 0 ? <p className="muted small">{tr("لسه مفيش نشاط تعلّم مسجل.", "No learning activity has been recorded yet.")}</p> : (
+          <div className="stack" style={{ gap: 0 }}>
+            {rows.map((r) => (
+              <div key={r.key} className="row between wrap" style={{ gap: 10, borderTop: "1px solid var(--line)", padding: "10px 0" }}>
+                <div style={{ minWidth: 180, flex: "1 1 220px" }}><b>{r.subject}</b>
+                  <div className="tiny muted">{r.system}{r.track ? " · " + r.track : ""} · {r.lessons.size} {tr("درس/موضوع فرعي", "lessons/topics")}</div></div>
+                <div className="row wrap" style={{ gap: 12 }}>
+                  <span className="small">{tr("طلب", "Demand")}: <b>{r.count}</b></span>
+                  <span className="small">{tr("مصادر", "Sources")}: <b>{r.sources}</b></span>
+                  <span className="small">{tr("رسمي", "Official")}: <b>{r.official}</b></span>
+                  {r.sources === 0 ? <span className="tiny" style={{ color: "var(--danger)" }}>{tr("يحتاج مصدرًا", "Needs source")}</span> : <span className="tiny" style={{ color: "var(--success)" }}>{tr("يوجد تطابق", "Metadata match")}</span>}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+      <p className="muted tiny">{tr("هذا مؤشر تقريبي مبني على سجل الاستخدام وبيانات المادة/المسار؛ لا يثبت اكتمال المنهج أو تغطية كل درس. لا تعتبر أي مادة رسمية إلا بعد تحقق الإدارة من أصلها.", "This is an approximate signal from usage logs and subject/track metadata; it does not prove syllabus or lesson completeness. Mark sources official only after admin verification.")}</p>
+      <KnowledgeSources />
+    </div>
+  );
+}
+
+
+function KnowledgeSources() {
+  const { lang } = useT();
+  const tr = (ar: string, en: string) => lang === "ar" ? ar : en;
+  const [rows, setRows] = useState<Awaited<ReturnType<typeof adminApi.knowledgeSources>>>([]);
+  const [title, setTitle] = useState("");
+  const [url, setUrl] = useState("");
+  const [subject, setSubject] = useState("");
+  const [system, setSystem] = useState("thanaweya");
+  const [sourceType, setSourceType] = useState("ministry");
+  const [rights, setRights] = useState("unknown");
+  const [rightsChoice, setRightsChoice] = useState<Record<string, string>>({});
+  const [evidence, setEvidence] = useState<Record<string, string>>({});
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const load = useCallback(async () => {
+    setError("");
+    try { setRows(await adminApi.knowledgeSources()); }
+    catch (e) { setError((e as Error).message || "load_failed"); }
+  }, []);
+  useEffect(() => { void load(); }, [load]);
+  const create = async (e: FormEvent) => {
+    e.preventDefault();
+    setBusy(true); setError("");
+    try {
+      await adminApi.createKnowledgeSource({
+        title, source_url: url.trim() || null, subject: subject.trim() || null,
+        system, source_type: sourceType, rights_status: rights,
+      });
+      setTitle(""); setUrl(""); setSubject("");
+      await load();
+    } catch (e) { setError((e as Error).message || "save_failed"); }
+    finally { setBusy(false); }
+  };
+  const review = async (id: string, patch: Parameters<typeof adminApi.reviewKnowledgeSource>[1]) => {
+    setBusy(true); setError("");
+    try { await adminApi.reviewKnowledgeSource(id, patch); await load(); }
+    catch (e) { setError((e as Error).message || "review_failed"); }
+    finally { setBusy(false); }
+  };
+  return (
+    <section className="card stack-lg">
+      <div>
+        <h3>{tr("سجل المصادر وحقوق الاستخدام", "Source registry & usage rights")}</h3>
+        <p className="muted small">{tr("سجّل رابط المصدر وبياناته أولًا. لا ترفع أو تنسخ كتابًا رسميًا قبل التأكد من حقوق استخدامه.", "Register source metadata first. Do not upload or copy official textbooks until usage rights are confirmed.")}</p>
+      </div>
+      <form className="stack" onSubmit={create}>
+        <div className="row wrap">
+          <input aria-label={tr("اسم المصدر", "Source title")} placeholder={tr("اسم المصدر", "Source title")} value={title} onChange={(e) => setTitle(e.target.value)} required maxLength={240} />
+          <input aria-label="HTTPS URL" placeholder="https://..." value={url} onChange={(e) => setUrl(e.target.value)} type="url" />
+          <input aria-label={tr("المادة", "Subject")} placeholder={tr("المادة", "Subject")} value={subject} onChange={(e) => setSubject(e.target.value)} maxLength={160} />
+        </div>
+        <div className="row wrap">
+          <select aria-label={tr("النظام", "System")} value={system} onChange={(e) => setSystem(e.target.value)}>
+            <option value="thanaweya">{tr("الثانوية العامة", "Thanaweya")}</option>
+            <option value="azhar">{tr("الأزهر", "Azhar")}</option>
+            <option value="bac">{tr("البكالوريا", "Baccalaureate")}</option>
+            <option value="university">{tr("الجامعة", "University")}</option>
+            <option value="general">{tr("عام", "General")}</option>
+          </select>
+          <select aria-label={tr("نوع المصدر", "Source type")} value={sourceType} onChange={(e) => setSourceType(e.target.value)}>
+            <option value="ministry">{tr("وزارة", "Ministry")}</option>
+            <option value="azhar">{tr("الأزهر", "Al-Azhar")}</option>
+            <option value="university">{tr("جامعة", "University")}</option>
+            <option value="teacher">{tr("معلم", "Teacher")}</option>
+            <option value="publisher">{tr("ناشر", "Publisher")}</option>
+            <option value="other">{tr("أخرى", "Other")}</option>
+          </select>
+          <select aria-label={tr("حالة الحقوق", "Rights status")} value={rights} onChange={(e) => setRights(e.target.value)}>
+            <option value="unknown">{tr("غير معروفة", "Unknown")}</option>
+            <option value="link_only">{tr("رابط وبيانات فقط", "Link & metadata only")}</option>
+            <option value="restricted">{tr("مقيّد — لا يُنسخ", "Restricted — do not copy")}</option>
+          </select>
+          <button className="btn primary" type="submit" disabled={busy || !title.trim()}>{busy ? tr("جارٍ الحفظ…", "Saving…") : tr("إضافة للمراجعة", "Add for review")}</button>
+        </div>
+      </form>
+      {error && <p className="error small" role="alert">{error}</p>}
+      <div className="stack">
+        <div className="row between wrap"><b>{tr("المصادر المسجلة", "Registered sources")}</b><button className="btn" disabled={busy} onClick={() => void load()}>{tr("تحديث", "Refresh")}</button></div>
+        {rows.length === 0 ? <p className="muted small">{tr("لا توجد مصادر مسجلة بعد.", "No sources registered yet.")}</p> : rows.map((source) => (
+          <article key={source.id} className="row between wrap" style={{ borderTop: "1px solid var(--line)", padding: "12px 0", gap: 12 }}>
+            <div style={{ minWidth: 220, flex: "1 1 260px" }}>
+              <b>{source.title}</b>
+              <div className="tiny muted">{source.system} · {source.source_type}{source.subject ? " · " + source.subject : ""} · {tr("الحقوق", "Rights")}: {source.rights_status}</div>
+              {source.source_url && <a href={source.source_url} target="_blank" rel="noopener noreferrer" className="tiny">{source.source_url}</a>}
+              <div className="tiny">{tr("حالة التحقق", "Verification")}: {source.verification_status} · {source.official ? tr("مصدر رسمي متحقق", "Verified official source") : tr("غير موسوم رسميًا", "Not marked official")}</div>
+            </div>
+            <div className="row wrap" style={{ gap: 6 }}>
+              <select aria-label={tr("حالة الحقوق", "Rights status")} value={rightsChoice[source.id] ?? source.rights_status} onChange={(e) => setRightsChoice((old) => ({ ...old, [source.id]: e.target.value }))}>
+                <option value="unknown">{tr("حقوق غير معروفة", "Rights unknown")}</option>
+                <option value="link_only">{tr("رابط وبيانات فقط", "Link & metadata only")}</option>
+                <option value="open_license_verified">{tr("رخصة مفتوحة متحققة", "Open license verified")}</option>
+                <option value="permission_granted">{tr("إذن استخدام موثق", "Permission documented")}</option>
+                <option value="public_domain_verified">{tr("ملك عام متحقق", "Public domain verified")}</option>
+                <option value="restricted">{tr("مقيّد — لا يُنسخ", "Restricted — do not copy")}</option>
+              </select>
+              <input aria-label={tr("دليل الحقوق أو رابط الترخيص", "Rights evidence or license reference")} placeholder={tr("دليل الحقوق / رابط الترخيص", "Rights evidence / license URL")} value={evidence[source.id] ?? source.permission_evidence ?? ""} onChange={(e) => setEvidence((old) => ({ ...old, [source.id]: e.target.value }))} maxLength={3000} />
+              <button className="btn" disabled={busy} onClick={() => void review(source.id, { rights_status: rightsChoice[source.id] ?? source.rights_status, permission_evidence: evidence[source.id] ?? source.permission_evidence })}>{tr("حفظ الحقوق", "Save rights")}</button>
+              {source.verification_status !== "verified" && <button className="btn" disabled={busy} onClick={() => void review(source.id, { verification_status: "verified" })}>{tr("تحقق", "Verify")}</button>}
+              {source.verification_status !== "rejected" && <button className="btn danger" disabled={busy} onClick={() => void review(source.id, { verification_status: "rejected" })}>{tr("رفض", "Reject")}</button>}
+              {source.verification_status === "verified" && <button className="btn" disabled={busy} onClick={() => void review(source.id, { official: !source.official })}>{source.official ? tr("إلغاء رسمي", "Unmark official") : tr("تأكيد أنه رسمي", "Mark official")}</button>}
+            </div>
+          </article>
+        ))}
+      </div>
+      <p className="muted tiny">{tr("اعتماد المصدر الرسمي يثبت هوية الجهة فقط، ولا يمنح تلقائيًا حق نسخ محتوى المصدر أو فهرسته. حالة الحقوق منفصلة ويجب مراجعتها بشكل مستقل.", "Verifying an official source confirms its origin only; it does not grant permission to copy or index its content. Rights status is separate and must be reviewed independently.")}</p>
+    </section>
   );
 }
 

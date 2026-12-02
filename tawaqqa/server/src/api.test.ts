@@ -235,13 +235,39 @@ describe("api", () => {
 
 describe("/api/learn (zero-upload, demo AI)", () => {
   const learn = (device: string, body: unknown) => fetch(`${base}/api/learn`, { method: "POST", headers: { "content-type": "application/json", "x-device-id": device }, body: JSON.stringify(body) });
-  it("explains a named lesson and builds a quiz without any upload", async () => {
+  it("saves each diagnostic answer and reveals the grade only after completion", async () => {
     const exp = await learn("dev-learn-1", { action: "explain", system: "thanaweya", subject: "فيزياء", lesson: "قانون أوم" });
     expect(exp.status).toBe(200);
     expect((await exp.json()).text).toContain("شرح عام");
     const quiz = await learn("dev-learn-1", { action: "quiz", system: "university", subject: "Anatomy" });
     expect(quiz.status).toBe(200);
-    expect((await quiz.json()).quiz.questions.length).toBeGreaterThanOrEqual(2);
+    const body = await quiz.json();
+    expect(body.quiz.questions.length).toBeGreaterThanOrEqual(2);
+    expect(body.quiz.id).toBeTruthy();
+    expect(JSON.stringify(body.quiz)).not.toMatch(/correct_option|explanation/);
+    const activeBefore = await fetch(`${base}/api/learn/quiz/active`, { headers: { "x-device-id": "dev-learn-1" } });
+    expect(activeBefore.status).toBe(200);
+    const activeBody = await activeBefore.json();
+    expect(activeBody.attempt.quiz.id).toBe(body.quiz.id);
+    expect(activeBody.attempt.answers).toEqual(Array(body.quiz.questions.length).fill(null));
+    let last: any;
+    for (let i = 0; i < body.quiz.questions.length; i++) {
+      const answer = await fetch(`${base}/api/learn/quiz/${body.quiz.id}/answer`, {
+        method: "POST", headers: { "content-type": "application/json", "x-device-id": "dev-learn-1" },
+        body: JSON.stringify({ index: i, choice: i % 4 }),
+      });
+      expect(answer.status).toBe(200);
+      last = await answer.json();
+      if (i === 0) {
+        const resumed = await fetch(`${base}/api/learn/quiz/active`, { headers: { "x-device-id": "dev-learn-1" } });
+        const resumedBody = await resumed.json();
+        expect(resumedBody.attempt.answers[0]).toBe(0);
+      }
+      if (i < body.quiz.questions.length - 1) expect(last.status).toBe("saved");
+    }
+    expect(last.status).toBe("completed");
+    expect(last.result.total).toBe(body.quiz.questions.length);
+    expect(last.result.results).toHaveLength(body.quiz.questions.length);
   });
   it("blocks Azhar sharia subjects in general mode", async () => {
     const r = await learn("dev-learn-2", { action: "concepts", system: "azhar", subject: "الفقه" });
