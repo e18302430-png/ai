@@ -1314,3 +1314,14 @@ textarea.input { min-height: 96px; resize: vertical; }
 .subj-pick { border: 1.5px solid var(--line) !important; cursor: pointer; }
 .subj-pick.on { border-color: var(--brand) !important; background: var(--brand-soft); color: var(--brand); }
 .learn-plan { margin: 0; padding-inline-start: 20px; display: grid; gap: 4px; font-size: 14px; }
+
+.tutor-start {
+  gap: 14px;
+  min-width: 0;
+  padding: clamp(16px, 4vw, 26px);
+  box-shadow: var(--shadow-2);
+}
+.tutor-start header { gap: 12px; }
+.tutor-start h2 { margin: 0; font-family: var(--f-display); font-size: var(--fs-lg); }
+.tutor-start label { gap: 6px; font-weight: 600; }
+.tutor-start .input { width: 100%; min-width: 0; }

@@ -1,3 +1,4 @@
+import { TutorStart, type StudyDraft } from "./TutorStart";
 import { useEffect, useState } from "react";
 import { perDay } from "../lib/paywall";
 import { cloud } from "../lib/supabase";
@@ -31,73 +32,7 @@ const Ico = ({ d, size = 22 }: { d: React.ReactNode; size?: number }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>{d}</svg>
 );
 
-/**
- * Hero animation — the product in 6 seconds: files fly into the card, the AI "reads" them
- * (scan line + status), then the topics re-order themselves from most to least likely,
- * the bars fill, the percentages count up and the top topic gets the highlighter.
- * Loops; replays on stage change; reduced-motion shows the final state.
- */
-function HeroDemo({ rows, ar }: { rows: [string, number][]; ar: boolean }) {
-  const tr = (a: string, e: string) => (ar ? a : e);
-  const reduce = typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-  const [phase, setPhase] = useState<"files" | "scan" | "ranked">(reduce ? "ranked" : "files");
-  const [cycle, setCycle] = useState(0);
-  useEffect(() => {
-    if (reduce) return;
-    setPhase("files");
-    const t1 = setTimeout(() => setPhase("scan"), 1300);
-    const t2 = setTimeout(() => setPhase("ranked"), 3000);
-    const t3 = setTimeout(() => setCycle((c) => c + 1), 11000);
-    return () => [t1, t2, t3].forEach(clearTimeout);
-  }, [cycle, reduce]);
-  // Unranked order first (as the files come in), ranked order after the analysis.
-  const shuffled = [2, 0, 3, 1];
-  const order = rows.map((_, i) => (phase === "ranked" ? i : shuffled.indexOf(i)));
-  const tone = (p: number) => (p >= 75 ? "var(--t-very)" : p >= 50 ? "var(--t-likely)" : "var(--t-possible)");
-  const files = [tr("امتحان 2023", "Exam 2023"), tr("محاضرة 4", "Lecture 4"), tr("الملزمة", "Handout"), tr("امتحان 2021", "Exam 2021")];
-  return (
-    <div className={`lp-preview demo-${phase}`} aria-live="polite">
-      <div className="lp-flying" aria-hidden>
-        {files.map((f, i) => <span key={f} className="lp-file" style={{ ["--i" as string]: i }}>📄 {f}</span>)}
-      </div>
-      <div className="lp-preview-head">
-        <b>{tr("خريطة الأهم", "What matters most")}</b>
-        <span className={`lp-chip ${phase === "ranked" ? "done" : ""}`}>
-          {phase === "files" ? tr("بنستلم ملفاتك…", "Receiving files…") : phase === "scan" ? tr("بنحلل امتحانات السنين…", "Analysing past exams…") : tr("✓ اترتبت من الأهم للأقل", "✓ Ranked by likelihood")}
-        </span>
-      </div>
-      <div className="lp-rows" style={{ height: rows.length * 60 }}>
-        {rows.map(([n, p], i) => (
-          <div key={n} className={`lp-row ${phase === "ranked" && i === 0 ? "top" : ""}`} style={{ transform: `translateY(${order[i] * 60}px)` }}>
-            <span className="lp-pct" style={{ color: tone(p) }} dir="ltr"><Counter to={phase === "ranked" ? p : 0} /></span>
-            <span className="lp-name"><span className="lp-name-t">{n}</span><span className="lp-bar"><i style={{ width: phase === "ranked" ? `${p}%` : "0%", background: tone(p), transitionDelay: `${order[i] * 120}ms` }} /></span></span>
-          </div>
-        ))}
-        {phase === "scan" && <span className="lp-scan" aria-hidden />}
-      </div>
-      <p className="lp-foot">{tr("مثال توضيحي — التوقع الحقيقي بيطلع من امتحانات مدرسك أو دكتورك أنت.", "Illustrative — real predictions come from your own teacher's exams.")}</p>
-    </div>
-  );
-}
-
-function Counter({ to }: { to: number }) {
-  const [v, setV] = useState(to);
-  useEffect(() => {
-    if (to === 0) return setV(0);
-    let raf = 0;
-    const t0 = performance.now();
-    const step = (t: number) => {
-      const k = Math.min(1, (t - t0) / 900);
-      setV(Math.round(to * (1 - Math.pow(1 - k, 3))));
-      if (k < 1) raf = requestAnimationFrame(step);
-    };
-    raf = requestAnimationFrame(step);
-    return () => cancelAnimationFrame(raf);
-  }, [to]);
-  return <>{v}%</>;
-}
-
-export function Landing({ onLang, onLocalStart }: { onLang: (l: Lang) => void; onLocalStart: (name: string) => void }) {
+export function Landing({ onLang, onLocalStart, onStudy }: { onLang: (l: Lang) => void; onLocalStart: (name: string) => void; onStudy: (draft: StudyDraft | null) => void }) {
   const { lang } = useT();
   const ar = lang === "ar";
   const tr = (a: string, e: string) => (ar ? a : e);
@@ -121,21 +56,22 @@ export function Landing({ onLang, onLocalStart }: { onLang: (l: Lang) => void; o
       /* private mode */
     }
   }, [stage]);
+  const closeSheet = () => { onStudy(null); setSheet(false); };
   useEffect(() => {
     if (!sheet) return;
-    const esc = (e: KeyboardEvent) => e.key === "Escape" && setSheet(false);
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") { onStudy(null); setSheet(false); } };
     window.addEventListener("keydown", esc);
     return () => window.removeEventListener("keydown", esc);
-  }, [sheet]);
+  }, [sheet, onStudy]);
 
   useReveal();
   const heroRef = useSpotlight<HTMLElement>();
-  const start = () => setSheet(true);
+  const start = () => { onStudy(null); setSheet(true); };
 
-  const stages: { id: Stage; title: string; sub: string; rows: [string, number][] }[] = [
-    { id: "school", title: tr("ثانوي عام", "Secondary"), sub: tr("أولى · تانية · تالتة · بكالوريا", "Grades 1–3 · Baccalaureate"), rows: [[tr("الباب الأول — أسئلة المقال", "Unit 1 — essay questions"), 88], [tr("المسائل على القوانين", "Problems on the laws"), 74], [tr("النصوص والقراءة", "Texts & reading"), 61], [tr("التعريفات", "Definitions"), 40]] },
-    { id: "azhar", title: tr("أزهري", "Azhar"), sub: tr("علمي · أدبي", "Science · Literary"), rows: [[tr("الفقه — أحكام العبادات", "Fiqh — worship rulings"), 86], [tr("النحو — الإعراب", "Grammar — i'rab"), 72], [tr("التفسير — الحفظ والمعنى", "Tafsir — memorise & meaning"), 58], [tr("المنطق", "Logic"), 37]] },
-    { id: "uni", title: tr("جامعة", "University"), sub: tr(`${UNIVERSITIES.length} جامعة · كل الكليات`, `${UNIVERSITIES.length} universities · every faculty`), rows: [[tr("مواضيع الميدترم المتكررة", "Recurring midterm topics"), 90], [tr("أسئلة الدكتور المفضلة", "The professor's favourite questions"), 76], [tr("Chapter 4–6", "Chapters 4–6"), 55], [tr("المقدمة والتعريفات", "Intro & definitions"), 35]] },
+  const stages: { id: Stage; title: string; sub: string }[] = [
+    { id: "school", title: tr("ثانوي عام", "Secondary"), sub: tr("أولى · تانية · تالتة · بكالوريا", "Grades 1–3 · Baccalaureate") },
+    { id: "azhar", title: tr("أزهري", "Azhar"), sub: tr("علمي · أدبي", "Science · Literary") },
+    { id: "uni", title: tr("جامعة", "University"), sub: tr(`${UNIVERSITIES.length} جامعة · كل الكليات`, `${UNIVERSITIES.length} universities · every faculty`) },
   ];
   const cur = stages.find((s) => s.id === stage)!;
   const services: { icon: React.ReactNode; t: string; d: string; featured?: boolean }[] = [
@@ -188,8 +124,8 @@ export function Landing({ onLang, onLocalStart }: { onLang: (l: Lang) => void; o
         <div className="lp-wrap lp-hero-grid">
           <div className="lp-hero-copy">
             <span className="lp-eyebrow">{tr("لكل طالب في مصر — ثانوي، أزهري، بكالوريا، وكل الجامعات", "For every student in Egypt — secondary, Azhar, Baccalaureate & every university")}</span>
-            <h1>{ar ? <>ادخل الامتحان<br />وإنت <span className="mark">متوقّعه</span>.</> : <>Walk into the exam<br />already <span className="mark">expecting it</span>.</>}</h1>
-            <p className="lp-lede">{tr("ارفع ملازمك وامتحانات السنين اللي فاتت، وتوقّع يرتبلك المنهج من الأهم للأقل، ويديك خطة يوم بيوم ومدرّس يشرحلك بالعامية.", "Upload your handouts and past exams — Tawaqqa ranks the syllabus from most to least likely, gives you a daily plan and a tutor that explains in plain words.")}</p>
+            <h1>{ar ? <>قول لتوقّع إيه اللي واقف معاك. <span className="mark">وافهمه.</span></> : <>Tell Tawaqqa where you’re stuck. <span className="mark">Work through it.</span></>}</h1>
+            <p className="lp-lede">{tr("مساعدك الذكي يشرحلك الدرس بالمصري، وبعدها تختبر فهمك في نفس الدرس وتتابع تقدمك من إجاباتك.", "Your AI tutor explains the lesson, then lets you test your understanding and track progress from your answers.")}</p>
             <p className="lp-stage-line" aria-live="polite">{stage === "school" ? tr("الـ 30 يوم الأخيرة؟ اعرف تبدأ بإيه النهارده.", "Last 30 days? Know what to start with today.") : stage === "azhar" ? tr("المنهج تقيل؟ خده حتة حتة وبالترتيب.", "Heavy syllabus? Take it piece by piece, in order.") : tr("الميدترم بعد أسبوع؟ 3 ساعات على الأهم أحسن من ليلة على كله.", "Midterm next week? 3 hours on what matters beats a night on everything.")}</p>
 
             <div className="lp-stage" role="radiogroup" aria-label={tr("إنت في أنهي مرحلة؟", "Which stage are you in?")}>
@@ -212,7 +148,7 @@ export function Landing({ onLang, onLocalStart }: { onLang: (l: Lang) => void; o
             </ul>
           </div>
 
-          <HeroDemo key={stage} rows={cur.rows} ar={ar} />
+          <TutorStart signIn={cloud} onStart={(draft) => { onStudy(draft); setSheet(true); }} />
         </div>
       </section>
 
@@ -329,9 +265,9 @@ export function Landing({ onLang, onLocalStart }: { onLang: (l: Lang) => void; o
       </footer>
 
       {sheet && (
-        <div className="lp-sheet-back" onClick={() => setSheet(false)}>
+        <div className="lp-sheet-back" onClick={closeSheet}>
           <div className="lp-sheet" role="dialog" aria-modal="true" aria-label={tr("ابدأ مجانًا", "Start free")} onClick={(e) => e.stopPropagation()}>
-            <button className="lp-sheet-x" onClick={() => setSheet(false)} aria-label={tr("قفل", "Close")}>×</button>
+            <button className="lp-sheet-x" onClick={closeSheet} aria-label={tr("قفل", "Close")}>×</button>
             <span className="logo lp-sheet-logo"><IconLogo /></span>
             <h2>{tr("ابدأ مجانًا", "Start free")}</h2>
             <p className="lp-sub">{tr("ادخل في ثانية — من غير باسورد ومن غير فيزا.", "Sign in in seconds — no password, no card.")}</p>
