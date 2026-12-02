@@ -178,6 +178,7 @@ export function Learn({ place, onUpload }: { place: StudyPlace | null; onUpload:
           ))}
         </div>
         <input className="input" value={custom} onChange={(e) => setCustom(e.target.value)} maxLength={160} placeholder={tr("أو اكتب اسم المادة (مثلًا: محاسبة 1، Anatomy)", "Or type the subject")} />
+        <input className="input" value={lesson} onChange={(e) => setLesson(e.target.value)} maxLength={200} placeholder={tr("الدرس أو الفصل (مثلًا: قانون أوم، الباب التالت)", "Lesson or chapter")} />
         {bankSources.length > 0 && !sharia && (
           <div className="stack" style={{ gap: 6 }}>
             <label className="small" htmlFor="learn-bank-source">{tr("مصدر التدريب (اختياري)", "Practice source (optional)")}</label>

@@ -167,7 +167,13 @@ let onAi: ((o: AiOutcome) => void) | null = null;
 export const setAiListener = (fn: (o: AiOutcome) => void) => void (onAi = fn);
 
 /** Busy/overloaded (429/5xx) → back off and retry twice (free tier hits per-minute caps often). */
+/** Overload fallback chain: chat → fast → FALLBACK, each tried once per call. Env: GEMINI_OVERLOAD_CHAIN (comma list). */
+export function overloadChain(): string[] {
+  const env = process.env.GEMINI_OVERLOAD_CHAIN;
+  return env ? env.split(",").map((x) => x.trim()).filter(Boolean) : [geminiModel("chat"), geminiModel("fast"), FALLBACK()];
+}
 async function generate(model: string, contents: Content[], config: GenerateContentConfig) {
+  const used = new Set<string>();
   const waits = [3000, 9000];
   for (let i = 0; ; i++) {
     try {
@@ -178,7 +184,18 @@ async function generate(model: string, contents: Content[], config: GenerateCont
     } catch (e) {
       lastAi = { at: new Date().toISOString(), model, served: null, ok: false, status: e instanceof ApiError ? e.status : null, error: String((e as Error)?.message ?? e).slice(0, 160) };
       onAi?.(lastAi);
-      if (!transient(e) || i >= waits.length || config.abortSignal?.aborted) throw e;
+      if (!transient(e) || config.abortSignal?.aborted) throw e;
+      // Overloaded (503/5xx): don't make the student wait out retries on the same busy model —
+      // switch to the next model in the chain at once. Rate limits (429) back off as before.
+      const overloaded = (e as ApiError).status !== 429;
+      used.add(model);
+      const next = overloaded ? (overloadChain().find((m) => !used.has(m)) ?? null) : null;
+      if (next) {
+        console.error(`Gemini ${model} overloaded; switching to ${next}`);
+        model = next;
+        continue;
+      }
+      if (i >= waits.length) throw e;
       console.error(`Gemini ${(e as ApiError).status}; retry in ${waits[i]}ms`);
       await sleep(waits[i] + Math.random() * 1000, config.abortSignal);
     }

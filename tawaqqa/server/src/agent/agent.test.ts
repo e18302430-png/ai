@@ -1,3 +1,4 @@
+process.env.MOCK_AI = "1"; // demo AI for every test in this file (independent of run order)
 // Unit tests with FAKE deps / demo AI — they prove the logic, not a live Meta or Gemini integration.
 import { describe, expect, it, beforeEach } from "vitest";
 import { createHmac } from "node:crypto";
@@ -5,6 +6,7 @@ import { extractCode, hashCode, isOptOut, parseWebhook, toPayload, verifySignatu
 import { handleInbound, type Deps, type Link } from "./waHandler.js";
 import { academicTurn, resolveCourse } from "./orchestrator.js";
 import { _resetMemory } from "./store.js";
+const RUN = `local-${process.pid}-${Date.now()}-`; // fresh demo quota per run (the local quota store is a real file)
 
 const sign = (raw: string, secret: string) => "sha256=" + createHmac("sha256", secret).update(raw).digest("hex");
 
@@ -122,9 +124,9 @@ describe("course resolver", () => {
 describe("orchestrator (local mode, demo AI)", () => {
   beforeEach(() => _resetMemory());
   it("answers from the provided context and keeps one history per course", async () => {
-    const r = await academicTurn({ uid: "local-1", channel: "website", text: "اشرحلي قانون أوم", localContext: "Course: فيزياء\n- Ohm" });
+    const r = await academicTurn({ uid: RUN + "1", channel: "website", text: "اشرحلي قانون أوم", localContext: "Course: فيزياء\n- Ohm" });
     expect(r.ok).toBe(true);
-    const none = await academicTurn({ uid: "local-1", channel: "website", text: "سؤال" });
+    const none = await academicTurn({ uid: RUN + "1", channel: "website", text: "سؤال" });
     expect(none.ok).toBe(false);
   });
 });
@@ -132,7 +134,7 @@ describe("orchestrator (local mode, demo AI)", () => {
 describe("zero-upload general mode (local, demo AI)", () => {
   beforeEach(() => _resetMemory());
   it("answers without any material when a subject is picked, with an honest label", async () => {
-    const r = await academicTurn({ uid: "local-z", channel: "website", text: "يعني إيه المقاومة؟", subject: "فيزياء" });
+    const r = await academicTurn({ uid: RUN + "z", channel: "website", text: "يعني إيه المقاومة؟", subject: "فيزياء" });
     expect(r.ok).toBe(true);
     if (r.ok) {
       expect(r.reply).toContain("شرح عام");
@@ -140,7 +142,7 @@ describe("zero-upload general mode (local, demo AI)", () => {
     }
   });
   it("refuses general mode for Azhar sharia subjects (book-only)", async () => {
-    const r = await academicTurn({ uid: "local-z", channel: "website", text: "حكم المسح على الخفين", subject: "الفقه" });
+    const r = await academicTurn({ uid: RUN + "z", channel: "website", text: "حكم المسح على الخفين", subject: "الفقه" });
     expect(r.ok).toBe(false);
     if (!r.ok) expect(r.message).toBe("sharia_needs_book");
   });
