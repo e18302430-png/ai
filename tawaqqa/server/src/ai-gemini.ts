@@ -248,12 +248,12 @@ export async function geminiStructured<T>(a: {
 }
 
 /* ---------- tutor chat ---------- */
-export async function geminiChat(a: { system: string; history: { role: "user" | "assistant"; content: string }[]; question: string }): Promise<{ text: string; usage: GUsage }> {
+export async function geminiChat(a: { system: string; history: { role: "user" | "assistant"; content: string }[]; question: string }): Promise<{ text: string; usage: GUsage; model: string | null }> {
   const turns = a.history.filter((h, i) => !(i === 0 && h.role === "assistant")).slice(-10);
   const contents: Content[] = [...turns.map((t) => ({ role: t.role === "assistant" ? "model" : "user", parts: [{ text: t.content }] })), { role: "user", parts: [{ text: a.question }] }];
   try {
     const res = await generate(geminiModel("chat"), contents, { systemInstruction: a.system, thinkingConfig: { thinkingLevel: ThinkingLevel.LOW }, maxOutputTokens: 6000, httpOptions: { timeout: 60_000 } });
-    return { text: textOf(res).trim(), usage: usageOf(res) };
+    return { text: textOf(res).trim(), usage: usageOf(res), model: res.modelVersion ?? null };
   } catch (err) {
     return mapError(err);
   }

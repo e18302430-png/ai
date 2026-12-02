@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { parseWahaWebhook, sendWahaWhatsApp, verifyWahaSignature } from "./waha.js";
+import { classifyWahaWebhook, resolveWahaWebhook, parseWahaWebhook, sendWahaWhatsApp, verifyWahaSignature } from "./waha.js";
 import { createHmac } from "node:crypto";
 
 describe("WAHA adapter", () => {
@@ -19,6 +19,28 @@ describe("WAHA adapter", () => {
   it("ignores outgoing messages and group chats", () => {
     expect(parseWahaWebhook({ event: "message", payload: { id: "1", from: "201000000000@c.us", fromMe: true, body: "reply" } })).toEqual([]);
     expect(parseWahaWebhook({ event: "message", payload: { id: "2", from: "120363000@g.us", body: "group" } })).toEqual([]);
+  });
+
+  it("reports unresolved LIDs without treating them as phone numbers", () => {
+    const event = { event: "message", payload: { id: "3", from: "123456789@lid", body: "help" } };
+    expect(classifyWahaWebhook(event)).toEqual({ messages: [], ignored: "unresolved_lid" });
+    expect(classifyWahaWebhook({ ...event, payload: { ...event.payload, from: "abc123@c.us" } })).toEqual({ messages: [], ignored: "invalid_message" });
+  });
+
+  it("uses only the authenticated session's matching LID mapping", async () => {
+    vi.stubEnv("WAHA_BASE_URL", "https://waha.example.test");
+    vi.stubEnv("WAHA_API_KEY", "test-key");
+    vi.stubEnv("WAHA_WEBHOOK_SECRET", "test-secret");
+    vi.stubEnv("WAHA_SESSION", "default");
+    const event = { event: "message", session: "default", payload: { id: "1", from: "123456789@lid", body: "سؤال" } };
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValueOnce(Response.json({ lid: "123456789@lid", pn: "201234567890@c.us" }))
+      .mockResolvedValueOnce(Response.json({ lid: "999@lid", pn: "201234567890@c.us" }));
+    expect((await resolveWahaWebhook(event, fetcher)).messages[0]?.from).toBe("201234567890");
+    expect(fetcher).toHaveBeenCalledWith("https://waha.example.test/api/default/lids/123456789%40lid",
+      expect.objectContaining({ headers: expect.objectContaining({ "X-Api-Key": "test-key" }) }));
+    expect((await resolveWahaWebhook(event, fetcher)).ignored).toBe("unresolved_lid");
+    expect((await resolveWahaWebhook({ ...event, session: "other" }, fetcher)).ignored).toBe("unresolved_lid");
+    expect(fetcher).toHaveBeenCalledTimes(2);
   });
 
   it("verifies WAHA HMAC-SHA512 against the exact raw body", () => {

@@ -45,3 +45,31 @@ Illustrative text-only model. Assume 2,000 input and 800 billable output tokens 
 Estimate = request count × (input tokens × input rate + output tokens × output rate) × exchange rate ÷ 1,000,000. These scenarios exclude retrieval, PDF and audio work, retries, infrastructure, tax, refunds and payment fees. Use observed billed tokens and current exchange rates before changing quotas. At EGP 250 per term, even the heavy scenario can consume most of the subscription price. A higher-cost model should earn its place on specific cases before receiving live traffic.
 
 Pricing references as checked on 2026-12-03. [Google](https://aistudio.google.com/docs/pricing#gemini-4-neon) · [Anthropic](https://platform.claude.com/docs/en/about-claude/pricing) · [OpenAI](https://developers.openai.com/api/docs/pricing)
+
+## Implementation ledger
+
+### TII, provider routing, WAHA diagnosis, and the first interactive lesson
+
+- TII runs the existing prompt and provider paths for general teaching and grounded teaching. The catalog includes fourteen synthetic tasks with reference answers and human rubrics. The scorer checks selected final arithmetic results and distinguishes a missing answer format from an incorrect result. A live run reports the configured provider and model, served model when supplied, latency, and recorded token usage. Costs remain unknown until pricing for the measured model and usage is supplied.
+- The grounded and general tutor share a teaching-provider route. Existing Gemini configurations remain primary. Claude-only configurations can now answer general teaching requests. Cross-provider fallback for a transient Gemini failure requires an existing Claude credential and explicit `TUTOR_CLAUDE_FALLBACK=1`. The default is off. Refusals do not trigger fallback.
+- The signed WAHA webhook distinguishes ignored messages and traces processing and outbound API acceptance without phone numbers, user identifiers, content, or secrets in the new trace. A direct LID event can continue only if the configured WAHA session returns a matching phone JID. The normal link-code and account checks still apply. WAHA acceptance means the API returned success. Device receipt and follow-up continuity require a live check. The webhook still processes inline, with no durable job worker or delivery retry in this increment. [WAHA LID API](https://waha.devlike.pro/docs/how-to/contacts/#get-phone-number-by-lid)
+- The public physics lab guides prediction, manipulation, feedback, and transfer to a new problem. Its current is calculated deterministically from voltage and resistance. It is an anonymous example with session-local answers and makes no AI requests.
+
+| Existing area | Current implementation | Main gap to address |
+| --- | --- | --- |
+| Teaching and assessment | General and grounded tutor, recall, verified multiple-choice generation, answer submission and history | Measure Egyptian Arabic teaching and evidence transfer with real student tasks |
+| Book and documents | Start, part, finish and resume endpoints, scan tool, source bank | Check extraction and page provenance on large and imperfect documents |
+| Analysis and exams | Historic exam analysis, question bank, bubble sheet, challenges | Calibrate confidence and assess question quality on held-out exams |
+| Lectures and media | Lecture processing, notes, podcast audio, speech/transcript provider configuration | Measure real transcript quality and time to first usable output |
+| Revision and planning | Cards, schedules, reminders, study plans, progress, focus | Connect recurring concepts to spaced practice and verified prerequisites |
+| Account and subscription | Supabase profile, quota, checkout, administrative operations | Review billing and account flows with test identities and trustworthy metrics |
+| WhatsApp | Link code, shared orchestrator, WAHA and Meta adapters | Verify a real signed inbound → model → outbound → device receipt and continuity |
+| Operations | Health, quota, AI self-test, traces, admin and scheduled operations | Benchmark deployed services without logging sensitive data or consuming unauthorized spend |
+
+TII commands from `tawaqqa/server`, after `npm run build`:
+
+- `node scripts/tii.mjs --catalog` lists prompts and references.
+- `node scripts/tii.mjs --score ./sample-responses.json` scores an array of `{ "id": "...", "answer": "..." }` without making AI requests.
+- `node scripts/tii.mjs --live ohm-transfer` runs one real case only in an environment with authorized existing credentials. Run each provider in an isolated process configured for that provider. This command sends synthetic evaluation material through the teaching engine and does not exercise account, retrieval, or WhatsApp integration. A blocked run produces no score.
+
+Validation scope: application and server builds, automated tests with synthetic provider responses, offline answer scoring and blocked live-run detection. No comparative live model scores, production timing, production deployment, billable activation, complete service audit, or live WhatsApp fix have been verified. Add image, handwriting, long-document retrieval and tool-execution fixtures before presenting TII as a complete benchmark.

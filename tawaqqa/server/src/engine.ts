@@ -344,6 +344,17 @@ export async function scanNotes(files: UploadedFile[], lang: Mode, signal?: Abor
   return res.data;
 }
 
+export type TeachingUsage = {
+  provider: "gemini" | "claude";
+  servedModel: string | null;
+  input: number;
+  output: number;
+  thinking?: number;
+  cacheRead?: number | null;
+  cacheWrite?: number | null;
+};
+type TeachingObserver = (usage: TeachingUsage) => void;
+
 const MODEL_TUTOR = process.env.MODEL_TUTOR || "claude-opus-5-5";
 
 /** «اسأل توقّع»: grounded tutor reply. History is the last few turns (client-held). */
@@ -353,6 +364,7 @@ export async function tutorAnswer(
   question: string,
   mode: Mode,
   style: TutorStyle = "explain",
+  observe?: TeachingObserver,
 ): Promise<string> {
   const lang = baseLang(mode);
   const styleNote = TUTOR_STYLES[style] ? `\n\n${TUTOR_STYLES[style]}` : "";
@@ -361,28 +373,34 @@ export async function tutorAnswer(
       ? `(عرض تجريبي) سؤال حلو! من ملزمتك: «${question.slice(0, 60)}» مرتبط بقانون أوم V = I × R. يعني لو المقاومة 10 أوم والتيار 2 أمبير، يبقى فرق الجهد 20 فولت. تحب أديك سؤال زي بتاع الامتحان؟`
       : `(demo) Great question! From your material: "${question.slice(0, 60)}" relates to Ohm's law V = I × R. With 10 Ω and 2 A, V = 20 V. Want an exam-style question?`;
   }
+  const system = `${TUTOR_SYSTEM}\n\n<course_material>\n${context}\n</course_material>\n${langDirective(mode, "chat")}${styleNote}`;
+  return teachingChat(system, history, question, observe);
+}
+
+async function teachingChat(system: string, history: Parameters<typeof tutorAnswer>[1], question: string, observe?: TeachingObserver): Promise<string> {
   if (geminiConfigured()) {
     try {
-      const r = await geminiChat({ system: `${TUTOR_SYSTEM}\n\n<course_material>\n${context}\n</course_material>\n${langDirective(mode, "chat")}${styleNote}`, history, question });
-      return r.text || (lang === "ar" ? "مقدرتش أجاوب دلوقتي، جرّب تسأل بطريقة تانية." : "I couldn't answer that — try rephrasing.");
-    } catch (e) {
-      if (e instanceof GeminiError) throw new AnalysisError(e.code, e.message);
-      throw e;
+      const result = await geminiChat({ system, history, question });
+      if (!result.text.trim()) throw new AnalysisError("bad_output", "AI returned an empty answer");
+      observe?.({ provider: "gemini", servedModel: result.model, ...result.usage });
+      return result.text;
+    } catch (error) {
+      if (!(error instanceof GeminiError)) throw error;
+      const canFallback = process.env.TUTOR_CLAUDE_FALLBACK === "1"
+        && (process.env.ANTHROPIC_API_KEY || process.env.ANTHROPIC_AUTH_TOKEN)
+        && (error.code === "upstream" || error.code === "rate_limited");
+      if (!canFallback) throw new AnalysisError(error.code, error.message);
     }
   }
   const withFallback = SUPPORTS_FALLBACKS.test(MODEL_TUTOR);
   // Mid-conversation turns must alternate; the first must be from the user.
-  const turns = history.filter((h, i) => !(i === 0 && h.role === "assistant")).slice(-10);
+  const turns = history.slice(-10).filter((h, i) => !(i === 0 && h.role === "assistant"));
   try {
     const message = await getClient().beta.messages.create({
       model: MODEL_TUTOR,
       max_tokens: 4000,
       ...(withFallback ? { betas: [FALLBACK_BETA], fallbacks: "default" as const } : {}),
-      system: [
-        { type: "text", text: TUTOR_SYSTEM, cache_control: { type: "ephemeral" } },
-        { type: "text", text: `<course_material>\n${context}\n</course_material>\n${langDirective(mode, "chat")}`, cache_control: { type: "ephemeral" } },
-        ...(styleNote ? [{ type: "text" as const, text: styleNote.trim() }] : []),
-      ],
+      system: [{ type: "text", text: system, cache_control: { type: "ephemeral" } }],
       output_config: { effort: "low" },
       messages: [...turns.map((t) => ({ role: t.role, content: t.content })), { role: "user" as const, content: question }],
     });
@@ -392,8 +410,15 @@ export async function tutorAnswer(
       .map((b) => b.text)
       .join("")
       .trim();
-    log("tutor", message.usage);
-    return text || (lang === "ar" ? "مقدرتش أجاوب دلوقتي، جرّب تسأل بطريقة تانية." : "I couldn't answer that — try rephrasing.");
+    if (observe) {
+      observe({
+        provider: "claude", servedModel: message.model,
+        input: message.usage.input_tokens, output: message.usage.output_tokens,
+        cacheRead: message.usage.cache_read_input_tokens, cacheWrite: message.usage.cache_creation_input_tokens,
+      });
+    } else log("tutor", message.usage);
+    if (!text) throw new AnalysisError("bad_output", "AI returned an empty answer");
+    return text;
   } catch (err) {
     if (err instanceof AnalysisError) throw err;
     if (err instanceof Anthropic.RateLimitError) throw new AnalysisError("rate_limited", "busy");
@@ -484,7 +509,7 @@ export function generalLabel(lang: Mode) {
     ? "📚 شرح عام — مش من ملفاتك ومش متراجع على الكتاب أو المقرر الرسمي. ارفع كتابك أو امتحاناتك عشان أخصّصه ليك."
     : "📚 General explanation — not from your files and not checked against your official book/syllabus.";
 }
-export async function generalLearn(a: { action: "explain" | "concepts" | "ask"; stage: string; subject: string; lesson: string; question: string; history: { role: "user" | "assistant"; content: string }[]; lang: Mode; learningContext?: string }): Promise<string> {
+export async function generalLearn(a: { action: "explain" | "concepts" | "ask"; stage: string; subject: string; lesson: string; question: string; history: { role: "user" | "assistant"; content: string }[]; lang: Mode; learningContext?: string; observe?: TeachingObserver }): Promise<string> {
   const ar = baseLang(a.lang) === "ar";
   const ask =
     a.action === "explain" ? (ar ? `اشرحلي درس «${a.lesson}» من الأول بالترتيب، بأمثلة.` : `Explain the lesson "${a.lesson}" from scratch with examples.`)
@@ -492,16 +517,7 @@ export async function generalLearn(a: { action: "explain" | "concepts" | "ask"; 
     : a.question;
   if (isMockMode()) return ar ? `(عرض تجريبي) شرح عام لـ«${a.lesson || a.subject}»: ${ask.slice(0, 80)}…\nسؤال سريع: إيه أهم فكرة فهمتها؟` : `(demo) General explanation of "${a.lesson || a.subject}".`;
   const system = `${GENERAL_SYSTEM}\n\nStudent stage: ${a.stage}\nSubject: ${a.subject}${a.lesson ? `\nLesson the student named: ${a.lesson}` : ""}${a.learningContext ? `\n\nVerified learning evidence (use gently; do not assume beyond these results):\n${a.learningContext}` : ""}\n${langDirective(a.lang, "chat")}`;
-  if (geminiConfigured()) {
-    try {
-      const r = await geminiChat({ system, history: a.history, question: ask });
-      return r.text;
-    } catch (e) {
-      if (e instanceof GeminiError) throw new AnalysisError(e.code, e.message);
-      throw e;
-    }
-  }
-  throw new AnalysisError("upstream", "no AI provider");
+  return teachingChat(system, a.history, ask, a.observe);
 }
 export async function generalQuiz(a: { stage: string; subject: string; lesson: string; count: number; lang: Mode; focusConcept?: string; source?: { file: UploadedFile; label: string; year: string; kind: string; official: boolean } }): Promise<PracticeSet> {
   const ar = baseLang(a.lang) === "ar";

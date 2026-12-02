@@ -24,7 +24,7 @@ import { academicTurn } from "./agent/orchestrator.js";
 import { conversationFor, history as convHistory } from "./agent/store.js";
 import { hashCode, newLinkCode, parseWebhook, verifySignature, waConfigured } from "./agent/whatsapp.js";
 import { handleInbound, waDeps } from "./agent/waHandler.js";
-import { parseWahaWebhook, sendWahaWhatsApp, verifyWahaSignature, wahaConfigured, wahaPublicNumber } from "./agent/waha.js";
+import { resolveWahaWebhook, sendWahaWhatsApp, verifyWahaSignature, wahaConfigured, wahaPublicNumber } from "./agent/waha.js";
 import { inExamBlackout, type Kind } from "./limits.js";
 import { announcementEmail, computeDue, lastEmailError, noticeEmail, sendBatch, sendEmail, testEmail, unsubscribeUrl, verifyUnsubscribe, welcomeEmail, type NoticeKind, type ProfileRow } from "./reminders.js";
 
@@ -490,11 +490,33 @@ app.post("/api/whatsapp/waha/webhook", express.raw({ type: "*/*", limit: "2mb" }
   if (!cloud.cloudMode || !wahaConfigured()) return res.sendStatus(503);
   let body: unknown;
   try { body = JSON.parse(raw.toString("utf8")); } catch { return res.sendStatus(400); }
-  const messages = parseWahaWebhook(body);
-  const d = waDeps(siteUrlOf(req), sendWahaWhatsApp);
+  const { messages, ignored } = await resolveWahaWebhook(body);
+  if (ignored && ignored !== "self_message" && ignored !== "unsupported_event") {
+    console.info("waha.message", { stage: "ignored", reason: ignored });
+  }
   for (const message of messages) {
-    try { await withBudget(handleInbound(d, message), 25_000); }
-    catch (e) { console.error("waha inbound failed", (e as Error).message); }
+    // Random per delivery, with no phone, message ID, user ID, or content.
+    const trace = globalThis.crypto.randomUUID();
+    const started = Date.now();
+    let accepted = 0;
+    let failed = 0;
+    const d = waDeps(siteUrlOf(req), async (to, reply) => {
+      try {
+        const id = await sendWahaWhatsApp(to, reply);
+        accepted += 1;
+        return id;
+      } catch (error) {
+        failed += 1;
+        throw error;
+      }
+    });
+    console.info("waha.message", { trace, stage: "received" });
+    try {
+      const outcome = await withBudget(handleInbound(d, message), 25_000);
+      console.info("waha.message", { trace, stage: "processed", outcome, accepted, failed, ms: Date.now() - started });
+    } catch {
+      console.error("waha.message", { trace, stage: "handler_failed_or_timed_out", accepted, failed, ms: Date.now() - started });
+    }
   }
   return res.sendStatus(200);
 });

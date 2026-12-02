@@ -1,3 +1,4 @@
+import { OhmLab } from "./OhmLab";
 import { TutorStart, type StudyDraft } from "./TutorStart";
 import { useEffect, useState } from "react";
 import { perDay } from "../lib/paywall";
@@ -139,7 +140,7 @@ export function Landing({ onLang, onLocalStart, onStudy }: { onLang: (l: Lang) =
 
             <div className="lp-cta-row">
               <button className="btn primary lp-cta" onClick={start}>{tr(`ابدأ توقّعك مجانًا — ${cur.title}`, `Start free — ${cur.title}`)}</button>
-              <a className="lp-link" href="#how">{tr("شوف إزاي بيشتغل ↓", "See how it works ↓")}</a>
+              <a className="lp-link" href="#live-lesson">{tr("جرّب درس تفاعلي ↓", "Try an interactive lesson ↓")}</a>
             </div>
             <ul className="lp-trust">
               <li><Ico d={I.check} size={16} /> {tr("من غير فيزا", "No card needed")}</li>
@@ -151,6 +152,8 @@ export function Landing({ onLang, onLocalStart, onStudy }: { onLang: (l: Lang) =
           <TutorStart signIn={cloud} onStart={(draft) => { onStudy(draft); setSheet(true); }} />
         </div>
       </section>
+
+      <div className="lp-wrap ohm-lab-wrap"><OhmLab /></div>
 
       <section className="lp-proof">
         <div className="lp-wrap lp-proof-grid lp-reveal">
