@@ -53,6 +53,7 @@ describe("durable learning quiz flow", () => {
   const source = { id:"11111111-1111-4111-8111-111111111111", label:"Physics · Grade 3", year:"2025", kind:"exam", official:true };
   const id = await createAttempt("student-123", { system:"thanaweya", track:"science", subject:"Physics", lesson:"Circuits", source }, questions);
   const active = await getActiveAttempt("student-123");
+  expect(active?.meta.sourceId).toBe(source.id);
   expect(active?.quiz.coverage_note).toContain("Physics · Grade 3");
   await recordAnswer("student-123", id, 0, 0);
   const final = await recordAnswer("student-123", id, 1, 1);

@@ -370,7 +370,7 @@ export async function learn(body: { action: "explain" | "concepts" | "quiz" | "a
 export interface ActiveLearnAttempt {
   quiz: LearnQuiz;
   answers: (number | null)[];
-  meta: { system: "thanaweya" | "azhar" | "bac" | "university"; track: string; subject: string; lesson: string; curriculumKey?: string; subjectKey?: string };
+  meta: { system: "thanaweya" | "azhar" | "bac" | "university"; track: string; subject: string; lesson: string; curriculumKey?: string | null; subjectKey?: string | null; sourceId?: string };
 }
 export async function fetchActiveLearnQuiz() {
   return call<{ attempt: ActiveLearnAttempt | null }>("/api/learn/quiz/active", { headers: await headers() });

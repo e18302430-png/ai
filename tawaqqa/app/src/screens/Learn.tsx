@@ -1,6 +1,6 @@
 import type { StudyDraft } from "./TutorStart";
 import { useEffect, useMemo, useState } from "react";
-import { learn, answerLearnQuiz, fetchActiveLearnQuiz, fetchLearnQuizHistory, fetchLearningProfile, bankSearch, ApiError, type LearnQuiz, type LearnQuizResult, type LearnQuizHistoryItem, type LearningProfile, type BankItem } from "../lib/api";
+import { learn, answerLearnQuiz, fetchActiveLearnQuiz, fetchLearnQuizHistory, fetchLearningProfile, bankSearch, ApiError, type LearnQuiz, type ActiveLearnAttempt, type LearnQuizResult, type LearnQuizHistoryItem, type LearningProfile, type BankItem } from "../lib/api";
 import { THANAWEYA_TRACKS, type Subject, type Track } from "../lib/catalog";
 import { AZHAR_TRACKS, subjectsFor } from "../lib/subjects";
 import type { StudyPlace } from "../lib/studentProfile";
@@ -10,6 +10,7 @@ import type { RankedTopic } from "../lib/types";
 import { useT } from "../ui/context";
 
 const SHARIA = /فقه|تفسير|حديث|توحيد|سيرة|قرآن|تجويد|عقيدة/;
+type QuizContext = ActiveLearnAttempt["meta"];
 type Sys = "thanaweya" | "azhar" | "bac" | "university";
 
 /**
@@ -37,6 +38,8 @@ export function Learn({ place, onUpload, draft }: { place: StudyPlace | null; on
   const [explained, setExplained] = useState<StudyDraft | null>(null);
   const [resumable, setResumable] = useState<Awaited<ReturnType<typeof fetchActiveLearnQuiz>>["attempt"]>(null);
   const [quiz, setQuiz] = useState<LearnQuiz | null>(null);
+  const [quizContext, setQuizContext] = useState<QuizContext | null>(null);
+  const [review, setReview] = useState<{ concept: string; correct: number; total: number } | null>(null);
   const [quizResult, setQuizResult] = useState<LearnQuizResult | null>(null);
   const [answerBusy, setAnswerBusy] = useState(false);
   const [picked, setPicked] = useState<Record<number, number>>({});
@@ -105,13 +108,15 @@ export function Learn({ place, onUpload, draft }: { place: StudyPlace | null; on
     setQuizResult(null);
     setResumable(null);
     setQuiz(attempt.quiz);
+    setQuizContext(attempt.meta);
+    setReview(null);
     setSubject(attempt.meta.subject);
     setCustom("");
     setLesson(attempt.meta.lesson);
     setPicked(Object.fromEntries(attempt.answers.flatMap((answer, index) => answer === null ? [] : [[index, answer]])));
   }
 
-  async function run(action: "explain" | "concepts" | "quiz", focusConcept?: string, target?: StudyDraft, sourceId?: string) {
+  async function run(action: "explain" | "concepts" | "quiz", focusConcept?: string, target?: StudyDraft, sourceId?: string, retest?: { context: QuizContext; baseline: NonNullable<typeof review> }) {
     if (busy || answerBusy) return;
     const targetSubject = target?.subject ?? subj;
     const targetLesson = target?.lesson ?? lesson.trim();
@@ -119,7 +124,18 @@ export function Learn({ place, onUpload, draft }: { place: StudyPlace | null; on
     if (action === "explain" && !targetLesson) return setErr(tr("اكتب اسم الدرس اللي عايز تفهمه.", "Type the lesson name."));
     setBusy(action); setErr(null);
     try {
-      const r = await learn({ action, system: initial.sys, track: initial.track, curriculumKey: initial.curriculumKey, subjectKey: stableSubjectKey(targetSubject), subject: targetSubject, lesson: targetLesson, focusConcept, sourceId: action === "quiz" ? (sourceId ?? selectedSourceId) || undefined : undefined, lang });
+      const context = retest?.context ?? {
+        system: initial.sys, track: initial.track, curriculumKey: initial.curriculumKey,
+        subjectKey: stableSubjectKey(targetSubject), subject: targetSubject, lesson: targetLesson,
+        sourceId: action === "quiz" ? (sourceId ?? selectedSourceId) || undefined : undefined,
+      };
+      const r = await learn({
+        ...context, action, focusConcept, lang,
+        curriculumKey: context.curriculumKey ?? undefined,
+        subjectKey: context.subjectKey ?? undefined,
+      });
+      setQuizContext(r.quiz ? context : null);
+      setReview(r.quiz ? retest?.baseline ?? null : null);
       setQuiz(r.quiz ?? null);
       setQuizResult(null);
       setPicked({});
@@ -172,6 +188,21 @@ export function Learn({ place, onUpload, draft }: { place: StudyPlace | null; on
     : code === "source_pdf_only" ? tr("التدريب من البنك يدعم ملفات PDF حاليًا فقط.", "Bank-based practice currently supports PDF files only.")
     : code === "source_too_large" ? tr("الملف كبير للتدريب المباشر. اختر ملف PDF أقصر من 50 صفحة و15 ميجابايت.", "Choose a PDF under 50 pages and 15 MB.")
     : tr("حصلت مشكلة، جرّب تاني.", "Something went wrong.");
+
+  const conceptScores = new Map<string, { concept: string; correct: number; total: number }>();
+  for (const result of quizResult?.results ?? []) {
+    const concept = result.concept?.trim();
+    const key = concept ? curriculumSlug(concept) : "";
+    if (!concept || !key) continue;
+    const score = conceptScores.get(key) ?? { concept, correct: 0, total: 0 };
+    score.total += 1;
+    if (result.correct) score.correct += 1;
+    conceptScores.set(key, score);
+  }
+  const reviewCandidates = [...conceptScores.values()]
+    .filter((score) => score.correct < score.total)
+    .sort((a, b) => (b.total - b.correct) - (a.total - a.correct));
+  const reviewed = review && conceptScores.get(curriculumSlug(review.concept));
 
   // «خطة من دروسك»: no AI — the student's own lesson list → day-by-day plan with spaced reviews.
   const plan = useMemo(() => {
@@ -293,6 +324,33 @@ export function Learn({ place, onUpload, draft }: { place: StudyPlace | null; on
       {quiz && (
         <section className="stack">
           <p className="muted small" style={{ margin: 0 }}>📚 {quiz.coverage_note}</p>
+          {quizResult && (
+            <div className="card stack" style={{ gap: 6 }}>
+              <b style={{ fontSize: 20 }}>{tr(`نتيجتك المحفوظة: ${quizResult.score} من ${quizResult.total}`, `Saved score: ${quizResult.score}/${quizResult.total}`)}</b>
+              <span className="small">{tr("إجاباتك وأخطاؤك اتحفظت في ملف تعلّمك.", "Your answers and mistakes are saved to your learning record.")}</span>
+              {review && (
+                <div className="stack small" aria-live="polite">
+                  <b dir="auto">{review.concept}</b>
+                  {reviewed
+                    ? <span>{tr(`الإجابات الصحيحة على المفهوم ده: قبل التدريب ${review.correct}/${review.total}، وبعده ${reviewed.correct}/${reviewed.total}.`, `Correct answers on this concept: ${review.correct}/${review.total} before practice and ${reviewed.correct}/${reviewed.total} after.`)}</span>
+                    : <span>{tr("الأسئلة الجديدة مفيهاش نفس تصنيف المفهوم، فنعرض الدرجة العامة بس.", "The new questions have no matching concept label. Use the overall score above.")}</span>}
+                </div>
+              )}
+              {quizContext && reviewCandidates.length > 0 && (
+                <div className="stack" style={{ gap: 6 }}>
+                  <b>{tr("اتدرّب على اللي غلطت فيه", "Practise what you missed")}</b>
+                  {reviewCandidates.map((baseline) => (
+                    <button key={curriculumSlug(baseline.concept)} className="btn secondary" disabled={!!busy} dir="auto"
+                      onClick={() => run("quiz", baseline.concept.slice(0, 120), quizContext, undefined, { context: quizContext, baseline })}>
+                      {tr(`درّبني على ${baseline.concept}`, `Practise ${baseline.concept}`)}
+                    </button>
+                  ))}
+                </div>
+              )}
+              <span className="small">{tr("عايز التدريب يبقى بأسلوب ممتحنك أنت؟ ارفع امتحانات السنين اللي فاتت وتوقّع هيرتبلك المنهج من الأهم للأقل.", "Want practice in YOUR examiner's style? Upload past exams.")}</span>
+              <button className="btn primary" onClick={onUpload}>{tr("حلّل امتحانات مدرسي", "Analyse my teacher's exams")}</button>
+            </div>
+          )}
           {quiz.questions.map((qq, i) => (
             <article key={i} className="card stack q" style={{ gap: 6 }}>
               <b dir="auto">{i + 1}. {qq.stem}</b>
@@ -306,14 +364,6 @@ export function Learn({ place, onUpload, draft }: { place: StudyPlace | null; on
             </article>
           ))}
           {answerBusy && <p className="muted small">{tr("بنحفظ إجابتك…", "Saving your answer…")}</p>}
-          {quizResult && (
-            <div className="card stack" style={{ gap: 6 }}>
-              <b style={{ fontSize: 20 }}>{tr(`نتيجتك المحفوظة: ${quizResult.score} من ${quizResult.total}`, `Saved score: ${quizResult.score}/${quizResult.total}`)}</b>
-              <span className="small">{tr("إجاباتك وأخطاؤك اتحفظت في ملف تعلمك. هنستخدمها لتحسين تدريباتك القادمة.", "Your answers and mistakes are saved to your learning record.")}</span>
-              <span className="small">{tr("عايز التدريب يبقى بأسلوب ممتحنك أنت؟ ارفع امتحانات السنين اللي فاتت وتوقّع هيرتبلك المنهج من الأهم للأقل.", "Want practice in YOUR examiner's style? Upload past exams.")}</span>
-              <button className="btn primary" onClick={onUpload}>{tr("حلّل امتحانات مدرسي", "Analyse my teacher's exams")}</button>
-            </div>
-          )}
         </section>
       )}
 
