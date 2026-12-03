@@ -113,6 +113,10 @@ export interface BookGuide {
   pages?: number;
 }
 export interface GradeResult {
+  criteria?: { criterion: string; evidence: string; earned: number; possible: number }[];
+  first_error?: string | null;
+  unit_check?: string | null;
+  follow_up?: { question: string; options: string[]; correct: number; explanation: string } | null;
   transcription: string;
   score: number;
   max: number;

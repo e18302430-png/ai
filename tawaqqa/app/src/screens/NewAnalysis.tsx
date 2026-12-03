@@ -1,3 +1,4 @@
+import { duplicateSources } from "../lib/sourceDuplicates";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { FACULTIES, GOVERNORATES, THANAWEYA_TRACKS, UNIVERSITIES, UNI_GROUPS, type Subject } from "../lib/catalog";
 import { AZHAR_TRACKS, materialLang, subjectsFor, type MaterialLang } from "../lib/subjects";
@@ -55,6 +56,18 @@ export function NewAnalysis(props: { onBack: () => void; onSubmit: (input: Analy
   const [out, setOut] = useState<OutMode>("auto");
   const [hints, setHints] = useState("");
   const [files, setFiles] = useState<PendingFile[]>([]);
+  const [duplicateCheck, setDuplicateCheck] = useState<{ files: PendingFile[]; groups: string[][]; error: boolean }>();
+  const [retryCheck, setRetryCheck] = useState(0);
+  useEffect(() => {
+    let live = true;
+    void duplicateSources(files).then((groups) => {
+      if (live) setDuplicateCheck({ files, groups, error: false });
+    }).catch(() => {
+      if (live) setDuplicateCheck({ files, groups: [], error: true });
+    });
+    return () => { live = false; };
+  }, [files, retryCheck]);
+  const sourcesReady = duplicateCheck?.files === files && !duplicateCheck.error && duplicateCheck.groups.length === 0;
   const [agreed, setAgreed] = useState(false);
   const [recOpen, setRecOpen] = useState(false);
   const [bankItems, setBankItems] = useState<BankItem[]>([]);
@@ -199,12 +212,12 @@ export function NewAnalysis(props: { onBack: () => void; onSubmit: (input: Analy
   };
 
   const placeReady = stage === "university" ? !!uni && !!faculty : true;
-  const ready = placeReady && subject.trim().length > 0 && files.length > 0 && agreed;
+  const ready = placeReady && subject.trim().length > 0 && files.length > 0 && sourcesReady && agreed;
   const trackText = stage === "university" ? (uni && faculty ? `${faculty[lang]} — ${uni[lang]}` : "") : track[lang];
   const [step, setStep] = useState(1);
   const stepTitle = useRef<HTMLHeadingElement>(null);
   useEffect(() => { stepTitle.current?.focus(); }, [step]);
-  const canAdvance = !preparing && !bankBusy && (step === 1 ? placeReady : step === 2 ? !!subject.trim() : files.length > 0);
+  const canAdvance = !preparing && !bankBusy && (step === 1 ? placeReady : step === 2 ? !!subject.trim() : files.length > 0 && sourcesReady);
 
   function submit() {
     if (!ready || step !== 4) return;
@@ -420,6 +433,18 @@ export function NewAnalysis(props: { onBack: () => void; onSubmit: (input: Analy
             <input ref={camRef} type="file" accept="image/*" capture="environment" hidden onChange={(e) => { addFiles(e.target.files, "lecture"); e.target.value = ""; }} />
             <input ref={pickRef} type="file" accept="image/*,application/pdf" multiple hidden onChange={(e) => { addFiles(e.target.files, "lecture"); e.target.value = ""; }} />
 
+            {duplicateCheck?.files === files && duplicateCheck.groups.map((group) => <div className="card stack" key={group[0]}>
+              <b>{tr("الملفات دي محتواها متطابق. اختار النسخة المرجعية.", "These files are identical. Choose the reference copy.")}</b>
+              {group.map((key) => {
+                const source = files.find((file) => file.key === key)!;
+                return <button className="btn" key={key} onClick={() => {
+                  const others = new Set(group.filter((id) => id !== key));
+                  files.filter((file) => others.has(file.key)).forEach((file) => releasePreview(file.preview));
+                  setFiles((current) => current.filter((file) => !others.has(file.key)));
+                }}>{source.file.name} · {source.kind === "past_exam" ? t.kind_past_exam : source.kind === "notes" ? t.kind_notes : t.kind_lecture}</button>;
+              })}
+            </div>)}
+            {duplicateCheck?.error && <p role="alert">{tr("تعذّرت مقارنة الملفات المتساوية في الحجم.", "Could not compare the equal-sized files.")} <button className="btn" onClick={() => setRetryCheck((value) => value + 1)}>{tr("أعد المقارنة", "Retry comparison")}</button></p>}
             {fileError && <p role="alert" className="error">{fileError}</p>}
             {preparing && <p role="status">{tr("بنجهّز الملف للمعاينة…", "Preparing your file…")}</p>}
             {files.map((f) => (

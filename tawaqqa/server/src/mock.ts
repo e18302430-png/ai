@@ -184,6 +184,11 @@ export function mockBook(lang: "ar" | "en", topicNames: string[]): BookSummary {
 export function mockGrade(lang: "ar" | "en", marks: number): Grade {
   const ar = lang === "ar";
   return {
+    criteria: [{ criterion: ar ? "القانون والتعويض" : "Law and substitution", evidence: "V = IR", earned: marks - 1, possible: marks - 1 },
+      { criterion: ar ? "وحدة الجهد" : "Voltage unit", evidence: "20", earned: 0, possible: 1 }],
+    first_error: ar ? "الناتج 20 ناقص وحدة الجهد." : "The result 20 omits the voltage unit.",
+    unit_check: "A × Ω = V",
+    follow_up: { question: "3 A × 4 Ω = ?", options: ["12 V", "12 A", "7 V", "7 Ω"], correct: 0, explanation: "V = I × R = 12 V" },
     transcription: ar ? "(عرض تجريبي) V = IR = 2 × 10 = 20" : "(demo) V = IR = 2 × 10 = 20",
     score: Math.max(0, marks - 1),
     max: marks,

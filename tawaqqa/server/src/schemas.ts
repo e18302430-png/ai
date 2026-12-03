@@ -248,6 +248,10 @@ export type BookMerge = z.infer<typeof BookMerge>;
 
 /* ---------- handwritten answer grading ---------- */
 export const Grade = z.object({
+  criteria: z.array(z.object({ criterion: z.string(), evidence: z.string(), earned: z.number(), possible: z.number() })),
+  first_error: z.string().nullable(),
+  unit_check: z.string().nullable(),
+  follow_up: z.object({ question: z.string(), options: z.array(z.string()), correct: z.number(), explanation: z.string() }).nullable(),
   transcription: z.string().describe("what the student wrote, transcribed faithfully"),
   score: z.number(),
   max: z.number(),

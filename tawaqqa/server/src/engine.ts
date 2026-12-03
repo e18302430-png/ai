@@ -584,7 +584,14 @@ export async function gradeAnswer(args: { files: UploadedFile[]; question: strin
   content.push({ type: "text", text: `Question: ${args.question}\nModel answer: ${args.modelAnswer || "(not provided — grade from the course standard)"}\nMarks: ${args.marks}\n${langDirective(args.lang, "feedback")}` });
   const res = await callStructured({ model: MODEL_EXTRACT, system: GRADE_SYSTEM, content, schema: Grade, jsonSchema: toOutputSchema(Grade), effort: "medium", maxTokens: 16000 });
   log("grade", res.usage);
-  return { ...res.data, score: Math.max(0, Math.min(res.data.max || args.marks, res.data.score)) };
+  const follow = res.data.follow_up;
+  const criteria = res.data.criteria.filter((part) => part.possible >= 0 && part.earned >= 0 && part.earned <= part.possible);
+  const total = criteria.reduce((sum, part) => sum + part.possible, 0);
+  const earned = criteria.reduce((sum, part) => sum + part.earned, 0);
+  const completeRubric = criteria.length === res.data.criteria.length && Math.abs(total - args.marks) < 0.01;
+  return { ...res.data, max: args.marks, score: Math.max(0, Math.min(args.marks, completeRubric ? earned : res.data.score)),
+    criteria: completeRubric ? criteria : [],
+    follow_up: follow && follow.options.length === 4 && Number.isInteger(follow.correct) && follow.correct >= 0 && follow.correct < 4 ? follow : null };
 }
 
 /** «استوديو المحاضرة»: a recording transcript and/or lecture files (PDF, photos) → full study pack. */
