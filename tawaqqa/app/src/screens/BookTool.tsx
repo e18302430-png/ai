@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { bookFinish, bookJob, bookPart, bookStart, compressImage, modeOf, summarizeBook, ApiError, BOOK_MAX_MB, type BookJob } from "../lib/api";
+import { bookFinish, bookJob, bookPart, bookStart, prepareDocument, modeOf, summarizeBook, ApiError, BOOK_MAX_MB, type BookJob } from "../lib/api";
 import { cloud } from "../lib/supabase";
 import type { BookGuide, SavedAnalysis } from "../lib/types";
 import { Paywall } from "../ui/Paywall";
@@ -34,8 +34,15 @@ export function BookTool({ item, onChange, onUpgrade, onBack }: { item?: SavedAn
 
   const add = async (list: FileList | null) => {
     if (!list || busy) return;
-    const ready = await Promise.all(Array.from(list).slice(0, 20 - files.length).map((f) => compressImage(f, 2000, 0.82)));
-    setFiles((x) => [...x, ...ready].slice(0, 20));
+    setErr(null);
+    try {
+      const ready = await Promise.all(Array.from(list).slice(0, 20 - files.length).map((file) => prepareDocument(file, 2000)));
+      setFiles((current) => [...current, ...ready].slice(0, 20));
+    } catch (error) {
+      setErr(error instanceof ApiError && error.code === "image_convert"
+        ? tr("المتصفح ما قدرش يحوّل الصورة. جرّب لقطة شاشة أو احفظها بصيغة JPG.", "Try a screenshot or save the photo as JPG.")
+        : tr("اختار كتاب PDF أو صورة JPG أو PNG أو WebP.", "Choose a PDF, JPG, PNG, or WebP file."));
+    }
   };
 
   const saveGuide = (g: BookGuide) => {
@@ -133,7 +140,9 @@ export function BookTool({ item, onChange, onUpgrade, onBack }: { item?: SavedAn
       saveGuide(await summarizeBook(files, modeOf(item?.result, lang), topicNames));
     } catch (e) {
       const code = e instanceof ApiError ? e.code : "";
-      setErr(code === "quota_exceeded" ? "__paywall" : code === "too_large" ? tr("الملفات كبيرة — ارفع الكتاب فصل فصل.", "Too large — upload chapter by chapter.") : tr("مقدرناش نقرأ الكتاب، جرّب صور أوضح أو PDF.", "Couldn't read the book."));
+      setErr(code === "quota_exceeded" ? "__paywall" : code === "too_large" ? tr("الملفات كبيرة — ارفع الكتاب فصل فصل.", "Too large — upload chapter by chapter.") : code === "rate_limited" || code === "upstream" ? tr("خدمة التحليل مش متاحة دلوقتي. جرّب نفس الملفات بعد شوية.", "Analysis is unavailable. Try the same files again shortly.")
+        : code === "unreadable" ? tr("مقدرناش نقرأ الكتاب. جرّب نسخة PDF سليمة أو صور أوضح.", "Couldn't read the book. Try a readable PDF or clearer photos.")
+        : tr("تحليل الكتاب ما كملش. جرّب مرة تانية.", "Book analysis didn't finish. Try again."));
     } finally {
       setBusy(false);
     }
