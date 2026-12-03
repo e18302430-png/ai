@@ -2,7 +2,6 @@ import { StudyJourney } from "./StudyJourney";
 import type { LearnQuizHistoryItem } from "../lib/api";
 import { TutorStart, type StudyDraft } from "./TutorStart";
 import type { QuotaStatus, SavedAnalysis } from "../lib/types";
-import { isSample } from "../lib/store";
 import { countdown, nextLecture, type Exam, type Lecture } from "../lib/schedule";
 import { Paywall } from "../ui/Paywall";
 import { lockedSummary } from "../lib/paywall";
@@ -106,16 +105,6 @@ export function Home(props: {
                 <p>{t.days_left(daysUntil(next.examDate))} · {t.hero_tasks(nextDone, nextToday.length)}</p>
                 <div className="progress"><span style={{ width: `${nextToday.length ? (nextDone / nextToday.length) * 100 : 0}%` }} /></div>
                 <button className="btn light" onClick={() => props.onOpen(next.result.id, "plan")}>{t.continue_btn}</button>
-              </>
-            ) : items.length > 0 && isSample(items[0].result.id) ? (
-              <>
-                <span className="pill" style={{ background: "var(--hl)", color: "#14161F", justifySelf: "start" }}>🎁 {lang === "ar" ? "هدية أول يوم" : "Day-one gift"}</span>
-                <h2>{lang === "ar" ? "شوف توقّع بيعمل إيه — على مادة جاهزة" : "See what Tawaqqa does — on a ready subject"}</h2>
-                <p>{lang === "ar" ? "خريطة الأهم، خطة يوم بيوم، امتحان تجريبي بالبابل شيت، وبطاقات — كله جاهز تلعب فيه دلوقتي من غير ما تصرف من رصيدك." : "Prediction map, day-by-day plan, timed mock exam and flashcards — all ready to explore, free."}</p>
-                <div className="row wrap" style={{ gap: 8 }}>
-                  <button className="btn light" onClick={() => props.onOpen(items[0].result.id, "map")}>{lang === "ar" ? "افتح المادة التجريبية" : "Open the sample"}</button>
-                  <button className="btn" style={{ background: "transparent", color: "#fff", borderColor: "rgba(255,255,255,.4)" }} onClick={props.onNew}>{lang === "ar" ? "حلّل مادتي" : "Analyse mine"}</button>
-                </div>
               </>
             ) : items.length > 0 ? (
               <>

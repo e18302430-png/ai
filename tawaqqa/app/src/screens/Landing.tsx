@@ -1,4 +1,3 @@
-import { DisciplineLab } from "./DisciplineLab";
 import { TutorStart, type StudyDraft } from "./TutorStart";
 import { useEffect, useState } from "react";
 import { perDay } from "../lib/paywall";
@@ -142,7 +141,7 @@ export function Landing({ onLang, onLocalStart, onStudy }: { onLang: (l: Lang) =
 
             <div className="lp-cta-row">
               <button className="btn primary lp-cta" onClick={start}>{tr(`ابدأ توقّعك مجانًا — ${cur.title}`, `Start free — ${cur.title}`)}</button>
-              <a className="lp-link" href="#live-lesson">{tr("جرّب في مجالك ↓", "Try an activity in your field ↓")}</a>
+              <a className="lp-link" href="#how">{tr("شوف ملفاتك هتتحوّل لإيه ↓", "See what you can do with your files ↓")}</a>
             </div>
             <ul className="lp-trust">
               <li><Ico d={I.check} size={16} /> {tr("من غير فيزا", "No card needed")}</li>
@@ -170,8 +169,6 @@ export function Landing({ onLang, onLocalStart, onStudy }: { onLang: (l: Lang) =
           </div>
         </div>
       </section>
-
-      <div className="lp-wrap discipline-lab-wrap"><DisciplineLab onStudy={(draft) => { onStudy(draft); setSheet(true); }} /></div>
 
       <section className="lp-proof">
         <div className="lp-wrap lp-proof-grid lp-reveal">

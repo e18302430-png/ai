@@ -401,16 +401,6 @@ export async function answerLearnQuiz(id: string, index: number, choice: number)
   });
 }
 
-/* ---------- first-login sample subject (no AI, no quota) ---------- */
-export async function fetchSample(level: "thanaweya" | "university", lang: "ar" | "en"): Promise<AnalysisResult | null> {
-  try {
-    const r = await fetch(`${API_URL}/api/sample?level=${level}&lang=${lang}`);
-    return r.ok ? ((await r.json()) as { result: AnalysisResult }).result : null;
-  } catch {
-    return null;
-  }
-}
-
 /* ---------- «ارفع المادة كاملة»: whole book in parts (cloud) ---------- */
 export interface BookJob { id: string; name?: string; pages: number; status?: string; book?: BookGuide; parts: { from: number; to: number; status: "todo" | "done" | "failed" }[] }
 export const BOOK_MAX_MB = 50;
