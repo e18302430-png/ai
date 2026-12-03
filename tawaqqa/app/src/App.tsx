@@ -1,3 +1,4 @@
+import { SharedReadingList } from "./ui/ReadingList";
 import { saveStudyDraft, takeStudyDraft, type StudyDraft } from "./screens/TutorStart";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Learn } from "./screens/Learn";
@@ -38,6 +39,7 @@ import { ensureExamFromAnalysis, listExams, listLectures, type Exam, type Lectur
 
 type Route =
   | { name: MainTab; draft?: StudyDraft; bookJobId?: string; attemptId?: string; tool?: "scan" | "nafas" | "parent" | "focus" | "book" }
+  | { name: "reading"; id: string }
   | { name: "new" }
   | { name: "processing" }
   | { name: "result"; id: string; tab?: Tab };
@@ -63,15 +65,18 @@ export default function App() {
   const [welcome, setWelcome] = useState(false);
   const [completedGuide, setCompletedGuide] = useState<string | null>(null);
   const guideKey = `tawaqqa.firstStudy.v1:${profile?.id ?? "local"}`;
-  const [linkedBook] = useState(() => {
-    const key = "tawaqqa.pendingBook";
-    const candidate = new URLSearchParams(location.search).get("book");
+  const [entryLink] = useState(() => {
+    const params = new URLSearchParams(location.search);
+    const valid = (kind: string | null, id: string | null) =>
+      (kind === "book" || kind === "reading") && id && /^[a-f0-9-]{36}$/i.test(id) ? { kind, id } : null;
+    const link = valid("reading", params.get("reading")) ?? valid("book", params.get("book"));
     try {
-      if (candidate && /^[a-f0-9-]{36}$/i.test(candidate)) { sessionStorage.setItem(key, candidate); return candidate; }
-      return sessionStorage.getItem(key);
-    } catch { return candidate && /^[a-f0-9-]{36}$/i.test(candidate) ? candidate : null; }
+      if (link) sessionStorage.setItem("tawaqqa.entryLink", JSON.stringify(link));
+      const stored = JSON.parse(sessionStorage.getItem("tawaqqa.entryLink") ?? "null");
+      return link ?? valid(stored?.kind, stored?.id) ?? valid("book", sessionStorage.getItem("tawaqqa.pendingBook"));
+    } catch { return link; }
   });
-  const openedBook = useRef(false);
+  const openedLink = useRef(false);
   const pendingStudy = useRef<StudyDraft | null>(null);
   const abortRef = useRef<AbortController | null>(null);
 
@@ -133,13 +138,13 @@ export default function App() {
 
   useEffect(() => {
     if (!loaded || auth !== "ready" || (!cloud && !settings.onboarded) || challengeId) return;
-    if (linkedBook && !openedBook.current) {
-      openedBook.current = true;
-      try { sessionStorage.removeItem("tawaqqa.pendingBook"); } catch { /* Session only. */ }
+    if (entryLink && !openedLink.current) {
+      openedLink.current = true;
+      try { sessionStorage.removeItem("tawaqqa.entryLink"); sessionStorage.removeItem("tawaqqa.pendingBook"); } catch { /* Session only. */ }
       const url = new URL(location.href);
-      url.searchParams.delete("book");
+      url.searchParams.delete(entryLink.kind);
       window.history.replaceState(window.history.state, "", url);
-      setRoute({ name: "tools", tool: "book", bookJobId: linkedBook });
+      setRoute(entryLink.kind === "book" ? { name: "tools", tool: "book", bookJobId: entryLink.id } : { name: "reading", id: entryLink.id });
       return;
     }
     const stored = takeStudyDraft();
@@ -156,7 +161,7 @@ export default function App() {
     try {
       if (localStorage.getItem(guideKey) === "done") return;
     } catch { /* The guide remains available for this session. */ }
-    if (completedGuide !== guideKey && !linkedBook) setWelcome(true);
+    if (completedGuide !== guideKey && !entryLink) setWelcome(true);
   }, [loaded, auth, profile, settings.onboarded, guideKey, completedGuide]);
 
   function startGuide(goal?: StudyGoal) {
@@ -333,6 +338,9 @@ export default function App() {
 
   let screen: React.ReactNode = null;
   switch (route.name) {
+    case "reading":
+      screen = <SharedReadingList id={route.id} back={goHome} />;
+      break;
     case "home":
       screen = (
         <Home

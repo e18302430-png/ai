@@ -1,3 +1,4 @@
+import { ReadingListEditor } from "../ui/ReadingList";
 import { BookCards, type BookCard } from "../ui/BookCards";
 import { chapterPassages, searchChapters } from "../lib/chapterSearch";
 import { useEffect, useRef, useState } from "react";
@@ -265,6 +266,7 @@ export function BookTool({ item, onChange, onUpgrade, onBack, jobId }: { jobId?:
               <ol style={{ margin: 0, paddingInlineStart: 20 }}>{guide.study_order.map((s, i) => <li key={i} className="small">{s}</li>)}</ol>
             </div>
           )}
+          {guide.id && <ReadingListEditor key={guide.id} guide={guide} bookId={guide.id} />}
           <ChapterReader key={guide.id ?? guide.title} guide={guide} storageId={guide.id} />
           {guide.unclear.length > 0 && <div className="banner small">{tr("أجزاء مش واضحة: ", "Unclear: ")}{guide.unclear.join(" · ")}</div>}
         </section>
