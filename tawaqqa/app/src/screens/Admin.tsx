@@ -679,21 +679,31 @@ function WhatsAppAdmin() {
   useEffect(() => {
     adminApi.whatsapp().then(setD).catch(() => setErr(true));
   }, []);
-  if (err) return <div className="error small">مقدرناش نجيب حالة واتساب (اتأكد إن migration 0014 اتشغّل).</div>;
+  if (err) return <div className="error small">مقدرناش نجيب حالة واتساب. جرّب تفتح تبويب واتساب مرة تانية.</div>;
   if (!d) return <p className="muted">…</p>;
   const row = (k: string, v: unknown) => <div key={k} className="row between small" style={{ gap: 8 }}><span className="muted">{k}</span><b dir="ltr">{v === true ? "✓" : v === false || v === null ? "✗" : String(v)}</b></div>;
   return (
     <div className="stack">
       <section className="card stack" style={{ gap: 6 }}>
-        <b>{d.configured ? "✅ واتساب متوصّل" : "⚠️ واتساب لسه مش متوصّل"}</b>
+        <b>{d.configured ? "إعدادات واتساب موجودة" : "إعدادات واتساب ناقصة"}</b>
         {Object.entries(d.env).map(([k, v]) => row(k, v))}
         {row("webhook URL", d.webhook)}
-        {row("tables (0014)", d.tables)}
+        {row("جداول الربط", d.tables)}
+        {d.connection && (
+          <>
+            {row("وصول خادم توقّع إلى WAHA", ({
+              reachable: "متاح", http_error: `HTTP ${d.connection.httpStatus}`,
+              unreachable: "تعذّر الاتصال", invalid_response: "استجابة غير متوقعة", not_configured: "الإعدادات ناقصة",
+            } as Record<string, string>)[d.connection.state] ?? d.connection.state)}
+            {d.connection.sessionStatus && row("حالة جلسة WAHA", d.connection.sessionStatus)}
+            {d.connection.state === "reachable" && row("استقبال رسائل على عنوان توقّع", d.connection.messageWebhook ?? "غير معروف")}
+          </>
+        )}
       </section>
       <div className="adm-kpis">
         <div><b>{d.linked}</b><span>طالب ربط واتساب</span></div>
         <div><b>{d.last24h.in}</b><span>رسايل واردة (24 س)</span></div>
-        <div><b>{d.last24h.out}</b><span>ردود (24 س)</span></div>
+        <div><b>{d.last24h.out}</b><span>محاولات إرسال (24 س)</span></div>
         <div><b>{d.last24h.failed}</b><span>فشل إرسال</span></div>
       </div>
       {d.errors.length > 0 && (

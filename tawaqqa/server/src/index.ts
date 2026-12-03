@@ -24,7 +24,7 @@ import { academicTurn } from "./agent/orchestrator.js";
 import { conversationFor, history as convHistory } from "./agent/store.js";
 import { hashCode, newLinkCode, parseWebhook, verifySignature, waConfigured } from "./agent/whatsapp.js";
 import { handleInbound, waDeps } from "./agent/waHandler.js";
-import { resolveWahaWebhook, sendWahaWhatsApp, verifyWahaSignature, wahaConfigured, wahaPublicNumber } from "./agent/waha.js";
+import { probeWahaSession, resolveWahaWebhook, sendWahaWhatsApp, verifyWahaSignature, wahaConfigured, wahaPublicNumber } from "./agent/waha.js";
 import { inExamBlackout, type Kind } from "./limits.js";
 import { announcementEmail, computeDue, lastEmailError, noticeEmail, sendBatch, sendEmail, testEmail, unsubscribeUrl, verifyUnsubscribe, welcomeEmail, type NoticeKind, type ProfileRow } from "./reminders.js";
 
@@ -576,14 +576,16 @@ app.get("/api/admin/whatsapp", async (req, res, next) => {
     };
     const since = new Date(Date.now() - 86_400_000).toISOString();
     const db = cloud.admin!;
-    const [links, ins, outs, fails, recent] = await Promise.all([
+    const webhook = `${siteUrlOf(req)}/api/whatsapp/waha/webhook`;
+    const [links, ins, outs, fails, recent, connection] = await Promise.all([
       db.from("whatsapp_links").select("user_id", { count: "exact", head: true }),
       db.from("whatsapp_events").select("id", { count: "exact", head: true }).eq("direction", "in").gte("created_at", since),
       db.from("whatsapp_events").select("id", { count: "exact", head: true }).eq("direction", "out").gte("created_at", since),
       db.from("whatsapp_events").select("id", { count: "exact", head: true }).in("status", ["failed"]).gte("created_at", since),
       db.from("whatsapp_events").select("direction,status,error,created_at").not("error", "is", null).order("created_at", { ascending: false }).limit(10),
+      probeWahaSession(webhook),
     ]);
-    res.json({ configured: wahaConfigured(), provider: "waha", env, webhook: `${siteUrlOf(req)}/api/whatsapp/waha/webhook`, tables: !links.error, linked: links.count ?? 0, last24h: { in: ins.count ?? 0, out: outs.count ?? 0, failed: fails.count ?? 0 }, errors: recent.data ?? [] });
+    res.json({ configured: wahaConfigured(), provider: "waha", env, webhook, connection, tables: !links.error, linked: links.count ?? 0, last24h: { in: ins.count ?? 0, out: outs.count ?? 0, failed: fails.count ?? 0 }, errors: recent.data ?? [] });
   } catch (e) {
     next(e);
   }

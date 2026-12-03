@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { classifyWahaWebhook, resolveWahaWebhook, parseWahaWebhook, sendWahaWhatsApp, verifyWahaSignature } from "./waha.js";
+import { classifyWahaWebhook, probeWahaSession, resolveWahaWebhook, parseWahaWebhook, sendWahaWhatsApp, verifyWahaSignature } from "./waha.js";
 import { createHmac } from "node:crypto";
 
 describe("WAHA adapter", () => {
@@ -41,6 +41,21 @@ describe("WAHA adapter", () => {
     expect((await resolveWahaWebhook(event, fetcher)).ignored).toBe("unresolved_lid");
     expect((await resolveWahaWebhook({ ...event, session: "other" }, fetcher)).ignored).toBe("unresolved_lid");
     expect(fetcher).toHaveBeenCalledTimes(2);
+  });
+
+  it("exposes session and webhook status without returning credentials or identity", async () => {
+    vi.stubEnv("WAHA_BASE_URL", "https://waha.example.test");
+    vi.stubEnv("WAHA_API_KEY", "test-key");
+    vi.stubEnv("WAHA_WEBHOOK_SECRET", "test-secret");
+    vi.stubEnv("WAHA_SESSION", "default");
+    const webhookUrl = "https://tawaqqa.example.test/api/whatsapp/waha/webhook";
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValueOnce(Response.json({
+      status: "WORKING", me: { id: "123456@c.us" },
+      config: { webhooks: [{ url: webhookUrl, events: ["message"], hmac: { key: "sensitive" } }] },
+    })).mockResolvedValueOnce(new Response(null, { status: 401 }));
+    expect(await probeWahaSession(webhookUrl, fetcher)).toEqual({ state: "reachable", sessionStatus: "WORKING", messageWebhook: true });
+    expect(fetcher).toHaveBeenCalledWith("https://waha.example.test/api/sessions/default", expect.objectContaining({ redirect: "error" }));
+    expect(await probeWahaSession(webhookUrl, fetcher)).toEqual({ state: "http_error", httpStatus: 401 });
   });
 
   it("verifies WAHA HMAC-SHA512 against the exact raw body", () => {

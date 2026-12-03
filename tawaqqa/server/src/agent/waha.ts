@@ -85,6 +85,29 @@ export async function resolveWahaWebhook(body: unknown, fetchImpl: typeof fetch 
   }
 }
 
+/** Read-only probe from the same server and credentials used to send replies. */
+export async function probeWahaSession(webhookUrl: string, fetchImpl: typeof fetch = fetch) {
+  if (!wahaConfigured()) return { state: "not_configured" };
+  try {
+    const response = await fetchImpl(`${baseUrl()}/api/sessions/${encodeURIComponent(session())}`, {
+      headers: { "X-Api-Key": process.env.WAHA_API_KEY!, accept: "application/json" },
+      signal: AbortSignal.timeout(4000),
+      redirect: "error",
+    });
+    if (!response.ok) return { state: "http_error", httpStatus: response.status };
+    const data = await response.json() as { status?: unknown; config?: { webhooks?: unknown } } | null;
+    const status = data?.status;
+    if (typeof status !== "string" || !/^[A-Z_]{2,32}$/.test(status)) return { state: "invalid_response" };
+    const hooks = data?.config?.webhooks;
+    const messageWebhook = Array.isArray(hooks) ? hooks.some((hook) =>
+      hook?.url === webhookUrl && Array.isArray(hook.events) && (hook.events.includes("message") || hook.events.includes("*"))
+    ) : null;
+    return { state: "reachable", sessionStatus: status, messageWebhook };
+  } catch {
+    return { state: "unreachable" };
+  }
+}
+
 function toText(message: OutMsg): string {
   if (message.kind === "text") return message.body;
   if (message.kind === "buttons") return message.body + "\n" + message.buttons.map((b, i) => `${i + 1}. ${b.title}`).join("\n");
@@ -96,9 +119,11 @@ export async function sendWahaWhatsApp(to: string, message: OutMsg, fetchImpl: t
   const chatId = to.includes("@") ? to : `${to}@c.us`;
   const response = await fetchImpl(`${baseUrl()}/api/sendText`, {
     method: "POST",
+    signal: AbortSignal.timeout(8000),
+    redirect: "error",
     headers: { "X-Api-Key": process.env.WAHA_API_KEY!, "content-type": "application/json", accept: "application/json" },
     body: JSON.stringify({ session: session(), chatId, text: toText(message), linkPreview: false }),
-  });
+  }).catch(() => { throw new Error("waha_send_unreachable"); });
   const result = await response.json().catch(() => ({})) as { id?: string; key?: { id?: string }; message?: { id?: string } };
   if (!response.ok) throw new Error(`waha_send_${response.status}`);
   return result.id || result.key?.id || result.message?.id || `waha:${randomUUID()}`;
