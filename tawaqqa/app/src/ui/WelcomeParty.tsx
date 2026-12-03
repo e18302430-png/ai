@@ -1,3 +1,4 @@
+import { interpretStudyGoal } from "../lib/studyIntent";
 import { useEffect, useReducer, useRef, useState } from "react";
 import { contextIsReady, needsCourse, studyFlow, type StudyContext, type StudyGoal, type StudyFlow } from "../lib/studyFlow";
 import type { StudyDraft } from "../screens/TutorStart";
@@ -19,6 +20,9 @@ export function WelcomeParty({ name, onChoice, whatsappAvailable, courses, seed,
   const dialog = useRef<HTMLDialogElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const [state, dispatch] = useReducer(studyFlow, initialGoal, (goal): StudyFlow => goal ? studyFlow({ step: "goal" }, { type: "select", goal }) : { step: "goal" });
+  const [request, setRequest] = useState("");
+  const [interpreted, setInterpreted] = useState(false);
+  const suggestion = interpretStudyGoal(request, courses);
   const [context, setContext] = useState<StudyContext>(initialGoal === "understand" && seed ? seed : {});
   const chosen = state.step === "goal" ? undefined : { ...studyServices[state.goal], id: state.goal };
   const courseIds = courses.map((course) => course.id);
@@ -44,20 +48,41 @@ export function WelcomeParty({ name, onChoice, whatsappAvailable, courses, seed,
           ? name.trim() ? tr(`إيه هدفك يا ${name.trim().split(/\s+/)[0]}؟`, `What’s your goal, ${name.trim().split(/\s+/)[0]}?`) : tr("عايز تعمل إيه النهارده؟", "What do you want to do today?")
           : state.step === "context" ? tr("جهّز خطوتك الجاية", "Prepare your next step") : tr("راجع البداية", "Review your start")}</h1>
         {state.step === "goal" ? (
+          <>
+          <form className="guided-fields stack" onSubmit={(event) => {
+            event.preventDefault(); setInterpreted(true);
+            const goal = suggestion.goal;
+            if (!goal || (goal === "whatsapp" && !whatsappAvailable)) return;
+            setContext({ subject: suggestion.course?.title, courseId: suggestion.course?.id,
+              lesson: goal === "understand" ? suggestion.lesson : undefined });
+            dispatch({ type: "select", goal });
+          }}>
+            <label className="field">{tr("اكتب اللي محتاجه بطريقتك", "Describe what you need")}
+              <input className="input" dir="auto" maxLength={500} value={request} placeholder={tr("عندي ميدترم بكرة ومش فاهم الباب التاني", "I have a midterm tomorrow and want to understand chapter two")}
+                onChange={(event) => { setRequest(event.target.value); setInterpreted(false); }} />
+            </label>
+            <button type="submit" className="btn" disabled={!request.trim()}>{tr("اقترح مسار", "Suggest a workflow")}</button>
+            {interpreted && <p role="status">{tr("اختار أقرب هدف من الاختيارات دي عشان نكمّل.", "Choose the closest goal below to continue.")}</p>}
+          </form>
           <div className="first-study-options">
             {studyGoals.filter((id) => id !== "whatsapp" || whatsappAvailable).map((id) => (
               <button type="button" key={id} onClick={() => {
+                setInterpreted(false);
                 setContext(id === "understand" && seed ? seed : {});
                 dispatch({ type: "select", goal: id });
               }}>
                 <strong>{studyServices[id].title[i]}</strong><span>{studyServices[id].outcome[i]}</span>
               </button>
             ))}
-          </div>
+          </div></>
         ) : chosen && state.step === "context" ? (
           <div className="stack guided-fields">
             <h2>{chosen.title[i]}</h2>
             <p>{chosen.prerequisite[i]}</p>
+            {interpreted && <div className="stack">
+              <small>{tr("طلبك", "Your request")}</small><blockquote dir="auto">{request}</blockquote>
+              {suggestion.deadline && <span>{tr("الموعد المذكور", "Time mentioned")} · {suggestion.deadline}</span>}
+            </div>}
             {needsCourse(chosen.id) ? courses.length ? (
               <label className="stack">{tr("المادة", "Course")}
                 <select className="input" value={context.courseId ?? ""} onChange={(event) => setContext({ courseId: event.target.value })}>
@@ -85,7 +110,7 @@ export function WelcomeParty({ name, onChoice, whatsappAvailable, courses, seed,
         ) : chosen && state.step === "review" ? (
           <div className="stack guided-fields">
             <h2>{chosen.title[i]}</h2>
-            {state.context.subject && <p dir="auto">{state.context.subject} · {state.context.lesson}</p>}
+            {chosen.id === "understand" && state.context.subject && <p dir="auto">{state.context.subject} · {state.context.lesson}</p>}
             {state.context.courseId && <p dir="auto">{courses.find((course) => course.id === state.context.courseId)?.title}</p>}
             <p>{chosen.outcome[i]}</p>
             <div className="guided-actions">
