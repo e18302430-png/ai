@@ -373,10 +373,12 @@ export async function downloadOwn(uid: string, path: string, maxBytes: number): 
   if (buf.length > maxBytes) throw new Error("too_large");
   return buf;
 }
-export async function createBookJob(j: Omit<BookJob, "id" | "status" | "result" | "created_at">): Promise<BookJob> {
-  const { data, error } = await admin!.from("book_jobs").insert(j).select("*").single();
+export async function createBookJob(id: string, j: Omit<BookJob, "id" | "status" | "result" | "created_at">): Promise<BookJob | null> {
+  const { data, error } = await admin!.rpc("start_book_job", {
+    p_user: j.user_id, p_job: id, p_payload: j, p_free: FREE.book, p_paid: PAID.book,
+  });
   if (error) throw error;
-  return data as BookJob;
+  return data as BookJob | null;
 }
 export async function getBookJob(uid: string, id: string): Promise<BookJob | null> {
   const { data } = await admin!.from("book_jobs").select("*").eq("id", id).eq("user_id", uid).maybeSingle();

@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import express from "express";
 import cors from "cors";
 import multer from "multer";
@@ -889,6 +889,7 @@ app.post("/api/book/start", json, async (req, res, next) => {
     if (!who) return;
     if (!cloud.cloudMode) return res.status(400).json({ error: "local_mode" });
     const b = z.object({
+      operationId: z.string().uuid().optional(),
       file: z.object({ path: z.string().max(300), mimetype: z.literal("application/pdf"), name: z.string().max(200) }),
       lang: z.enum(["ar", "en", "mixed"]).default("ar"),
       topicNames: z.array(z.string().max(200)).max(30).default([]),
@@ -909,21 +910,18 @@ app.post("/api/book/start", json, async (req, res, next) => {
       await cloud.removeUploads(who.id, [b.data.file]).catch(() => {});
       return res.status(400).json({ error: "unreadable" });
     }
-    if (!(await charge(who, "book"))) {
-      await cloud.removeUploads(who.id, [b.data.file]).catch(() => {});
-      return res.status(402).json({ error: "quota_exceeded" });
-    }
     let job: Awaited<ReturnType<typeof cloud.createBookJob>>;
     try {
-      job = await cloud.createBookJob({ user_id: who.id, path: b.data.file.path, name: b.data.file.name.replace(/\.pdf$/i, ""), pages, parts: planParts(pages, buf.length), lang: b.data.lang, topic_names: b.data.topicNames, analysis_id: b.data.analysisId ?? null });
+      job = await cloud.createBookJob(b.data.operationId ?? randomUUID(), { user_id: who.id, path: b.data.file.path,
+        name: b.data.file.name.replace(/\.pdf$/i, ""), pages, parts: planParts(pages, buf.length), lang: b.data.lang,
+        topic_names: b.data.topicNames, analysis_id: b.data.analysisId ?? null });
     } catch (e) {
-      // e.g. migration 0013 not run yet — never keep the charge.
       console.error("book job create failed", (e as Error).message);
-      await refundKind(who, "book");
-      await cloud.removeUploads(who.id, [b.data.file]).catch(() => {});
       return res.status(503).json({ error: "book_unavailable" });
     }
-    res.json({ job: { id: job.id, pages, parts: job.parts.map(({ from, to, status }) => ({ from, to, status })) } });
+    if (!job || job.path !== b.data.file.path) await cloud.removeUploads(who.id, [b.data.file]).catch(() => {});
+    if (!job) return res.status(402).json({ error: "quota_exceeded" });
+    res.json({ job: { id: job.id, pages: job.pages, status: job.status, parts: job.parts.map(({ from, to, status }) => ({ from, to, status })) } });
   } catch (e) {
     next(e);
   }
@@ -977,8 +975,9 @@ app.post("/api/book/finish", json, async (req, res, next) => {
     if (job.status !== "running") return res.status(409).json({ error: "book_closed" });
     const done = job.parts.filter((p) => p.status === "done").map((p) => p.result as { chapters: BookSummary["chapters"]; unclear: string[] });
     if (done.length === 0) {
-      await refundKind(who, "book");
-      await cloud.saveBookJob(job.id, { status: "failed" });
+      const { data: failed, error } = await cloud.admin!.rpc("fail_unreadable_book", { p_user: who.id, p_job: job.id });
+      if (error) throw error;
+      if (!failed) return res.status(409).json({ error: "book_changed" });
       await cloud.removeUploads(who.id, [{ path: job.path, mimetype: "application/pdf", name: job.name }]).catch(() => {});
       return res.status(422).json({ error: "unreadable" });
     }
