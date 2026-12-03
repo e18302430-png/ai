@@ -455,7 +455,7 @@ export async function answerLearnQuiz(id: string, index: number, choice: number)
 }
 
 /* ---------- «ارفع المادة كاملة»: whole book in parts (cloud) ---------- */
-export interface BookJob { id: string; name?: string; pages: number; status?: string; book?: BookGuide; parts: { from: number; to: number; status: "todo" | "done" | "failed" }[] }
+export interface BookJob { id: string; name?: string; pages: number; status?: string; book?: BookGuide; parts: { from: number; to: number; status: "todo" | "done" | "failed"; result?: { chapters: BookGuide["chapters"]; unclear: string[] } }[] }
 export const BOOK_MAX_MB = 50;
 export async function bookStart(file: File, lang: Mode, topicNames: string[], analysisId?: string): Promise<BookJob> {
   const [ref] = await uploadToStorage([file]);

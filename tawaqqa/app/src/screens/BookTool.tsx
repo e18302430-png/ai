@@ -18,6 +18,8 @@ const JOB_KEY = "tq-bookjob";
 export function BookTool({ item, onChange, onUpgrade, onBack, jobId }: { jobId?: string; item?: SavedAnalysis; onChange?: (a: SavedAnalysis) => void; onUpgrade?: () => void; onBack?: () => void }) {
   const { lang } = useT();
   const tr = (a: string, e: string) => (lang === "ar" ? a : e);
+  const [ranges, setRanges] = useState<BookJob["parts"]>([]);
+  const [firstRange, setFirstRange] = useState(0);
   const [files, setFiles] = useState<File[]>([]);
   const [busy, setBusy] = useState(!!jobId);
   const [err, setErr] = useState<string | null>(null);
@@ -41,6 +43,7 @@ export function BookTool({ item, onChange, onUpgrade, onBack, jobId }: { jobId?:
       if (!alive) return;
       if (job.status === "done" && job.book) setGuide({ ...job.book, id: job.id });
       else if (job.status === "running") {
+        setRanges(job.parts);
         setPending({ id: job.id, name: job.name ?? "" });
         setProg({ done: job.parts.filter((part) => part.status === "done").length, total: job.parts.length, pages: job.pages });
       } else {
@@ -76,18 +79,24 @@ export function BookTool({ item, onChange, onUpgrade, onBack, jobId }: { jobId?:
     const total = job.parts.length;
     let done = job.parts.filter((p) => p.status === "done").length;
     setProg({ done, total, pages: job.pages });
-    for (let i = 0; i < total; i++) {
+    setRanges(job.parts);
+    const order = job.parts.map((_, index) => index).sort((a, b) => Number(b === firstRange) - Number(a === firstRange));
+    for (const i of order) {
       if (job.parts[i].status === "done") continue;
       for (let attempt = 0; attempt < 2; attempt++) {
         try {
-          await bookPart(job.id, i);
+          const { result } = await bookPart(job.id, i);
+          setRanges((current) => current.map((part, index) => i === index ? { ...part, status: "done", result } : part));
           done++;
           setProg({ done, total, pages: job.pages });
           break;
         } catch (e) {
           const code = e instanceof ApiError ? e.code : "";
           if (code === "not_found") throw e;
-          if (attempt === 1) break; // skip this part; the merge lists it as unreadable
+          if (attempt === 1) {
+            setRanges((current) => current.map((part, index) => i === index ? { ...part, status: "failed" } : part));
+            throw e;
+          }
           await new Promise((r) => setTimeout(r, code === "rate_limited" ? 20000 : 4000));
         }
       }
@@ -99,6 +108,7 @@ export function BookTool({ item, onChange, onUpgrade, onBack, jobId }: { jobId?:
       /* ignore */
     }
     setPending(null);
+    setRanges([]);
     saveGuide(g, job.id);
   }
 
@@ -115,7 +125,11 @@ export function BookTool({ item, onChange, onUpgrade, onBack, jobId }: { jobId?:
         /* ignore */
       }
       setPending(p);
-      await drive(job);
+      setFiles([]);
+      setRanges(job.parts);
+      setFirstRange(0);
+      setGuide(null);
+      setProg({ done: 0, total: job.parts.length, pages: job.pages });
     } catch (e) {
       const code = e instanceof ApiError ? e.code : "";
       setErr(code === "quota_exceeded" ? "__paywall" : code === "unreadable" ? tr("مقدرناش نفتح الـ PDF ده. لو متقفل بباسورد، افتحه واحفظه نسخة جديدة.", "Couldn't open this PDF.") : tr("حصلت مشكلة — تقدر تكمّل من مكان ما وقفت.", "Something went wrong — you can resume."));
@@ -130,7 +144,11 @@ export function BookTool({ item, onChange, onUpgrade, onBack, jobId }: { jobId?:
     setBusy(true);
     setErr(null);
     try {
-      await drive(await bookJob(pending.id));
+      const job = await bookJob(pending.id);
+      if (job.status === "done" && job.book) {
+        saveGuide(job.book, job.id); setPending(null); setRanges([]);
+      } else if (job.status === "running") await drive(job);
+      else throw new ApiError("not_found");
     } catch (error) {
       if (!(error instanceof ApiError) || error.code !== "not_found") {
         setErr(tr("الاستكمال متاح. جرّب تاني لما الاتصال يرجع.", "Your job can still be resumed. Try again when the connection returns."));
@@ -187,7 +205,34 @@ export function BookTool({ item, onChange, onUpgrade, onBack, jobId }: { jobId?:
           {files.map((file, index) => <span key={index} dir="auto">{file.name} · {(file.size / 1024 / 1024).toFixed(1)} MB</span>)}
           <button className="link-btn muted-link" disabled={busy} onClick={() => setFiles([])}>{tr("امسح الاختيار", "Clear selection")}</button>
         </div>}
+        {pending && ranges.length > 0 && <section className="stack">
+          <h3>{tr("خريطة أجزاء الكتاب", "Book page ranges")}</h3>
+          {!busy && ranges.some((part) => part.status !== "done") && <label className="field">{tr("ابدأ بأنهي صفحات؟", "Which pages should go first?")}
+            <select className="input" value={ranges[firstRange]?.status === "done" ? ranges.findIndex((part) => part.status !== "done") : firstRange}
+              onChange={(event) => setFirstRange(Number(event.target.value))}>
+              {ranges.map((part, index) => part.status !== "done" && <option key={index} value={index}>{part.from}–{part.to}</option>)}
+            </select></label>}
+          {ranges.map((part, index) => <details key={index}>
+            <summary>{tr("صفحات الملف", "File pages")} {part.from}–{part.to} · {part.status === "done" ? tr("جاهزة للمذاكرة", "Ready to read") : part.status === "failed" ? tr("تحتاج إعادة محاولة", "Retry needed") : tr("بانتظار القراءة", "Awaiting analysis")}</summary>
+            {part.result?.chapters.map((chapter, position) => <article key={position}><h4>{chapter.title}</h4><p>{chapter.summary}</p><ul>{chapter.key_points.map((point, j) => <li key={j}>{point}</li>)}</ul></article>)}
+          </details>)}
+        </section>}
         {pending && !busy && <div className="banner small row between wrap" style={{ gap: 8 }}><span>📘 {tr(`كتاب «${pending.name}» لسه ما خلصش`, `“${pending.name}” isn't finished`)}</span><button className="btn" onClick={resume}>{tr("كمّل من مكان ما وقفت", "Resume")}</button></div>}
+        {pending && !busy && ranges.some((part) => part.status === "failed") &&
+          <button className="btn" onClick={async () => {
+            setBusy(true); setErr(null);
+            try {
+              const result = await bookFinish(pending.id);
+              saveGuide(result, pending.id); setRanges([]); setPending(null);
+              try { localStorage.removeItem(JOB_KEY); } catch { /* Session state is enough. */ }
+            } catch (error) {
+              if (error instanceof ApiError && error.code === "unreadable") {
+                setRanges([]); setPending(null);
+                try { localStorage.removeItem(JOB_KEY); } catch { /* Session state is enough. */ }
+                setErr(tr("ما اتقراش أي جزء. راجع وضوح الملف قبل إعادة الرفع.", "No range was readable. Check the file before uploading again."));
+              } else setErr(tr("تعذّر إنهاء المهمة. جرّب تاني.", "Could not finish the job. Please retry."));
+            } finally { setBusy(false); }
+          }}>{ranges.some((part) => part.status === "done") ? tr("أنهِ التحليل بالأجزاء المقروءة فقط", "Finish with the readable ranges only") : tr("أنهِ المحاولة غير المقروءة", "Close the unreadable attempt")}</button>}
         {prog && (
           <div className="stack" role="status" style={{ gap: 6 }}>
             <b className="small">{tr(`اتحلل ${prog.done} من ${prog.total} أجزاء · ${prog.pages} صفحة في الملف`, `${prog.done} of ${prog.total} parts analysed · ${prog.pages} pages in file`)}</b>

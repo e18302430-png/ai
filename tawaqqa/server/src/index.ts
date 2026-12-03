@@ -947,11 +947,13 @@ app.post("/api/book/part", json, async (req, res, next) => {
       const buf = await cloud.downloadOwn(who.id, job.path, BOOK_MAX_BYTES);
       const slice = await extractPages(buf, part.from, part.to);
       const out = await withBudget(summarizeBook([{ buffer: slice, mimetype: "application/pdf", originalname: `${job.name} p${part.from}-${part.to}.pdf` }], modeOf(job.lang), job.topic_names, { from: part.from, to: part.to, total: job.pages }));
-      const fresh = await cloud.getBookJob(who.id, job.id);
-      const parts = (fresh ?? job).parts.map((p, i) => (i === b.data.index ? { ...p, status: "done" as const, result: { chapters: out.chapters, unclear: out.unclear } } : p));
-      await cloud.saveBookJob(job.id, { parts });
+      const { data: saved, error } = await cloud.admin!.rpc("save_book_part", {
+        p_user: who.id, p_job: job.id, p_index: b.data.index, p_result: { chapters: out.chapters, unclear: out.unclear },
+      });
+      if (error) throw error;
+      if (!saved) return res.status(409).json({ error: "book_closed" });
       cloud.logActivity(who.id, "ai:book_part", { ms: Date.now() - t0, pages: part.to - part.from + 1, mb: Math.round(slice.length / 1e5) / 10 });
-      res.json({ index: b.data.index, result: { chapters: out.chapters, unclear: out.unclear } });
+      res.json({ index: b.data.index, result: saved });
     } catch (err) {
       cloud.logActivity(who.id, "ai:book_part_failed", { ms: Date.now() - t0, error: String((err as Error).message).slice(0, 200) });
       if (err instanceof AnalysisError) return res.status(errorStatus(err)).json({ error: err.code });
@@ -972,6 +974,7 @@ app.post("/api/book/finish", json, async (req, res, next) => {
     const job = await cloud.getBookJob(who.id, b.data.jobId);
     if (!job) return res.status(404).json({ error: "not_found" });
     if (job.status === "done") return res.json({ book: job.result });
+    if (job.status !== "running") return res.status(409).json({ error: "book_closed" });
     const done = job.parts.filter((p) => p.status === "done").map((p) => p.result as { chapters: BookSummary["chapters"]; unclear: string[] });
     if (done.length === 0) {
       await refundKind(who, "book");
@@ -1010,7 +1013,7 @@ app.get("/api/book/job/:id", async (req, res, next) => {
     if (!who) return;
     const job = /^[0-9a-f-]{36}$/i.test(req.params.id) ? await cloud.getBookJob(who.id, req.params.id) : null;
     if (!job) return res.status(404).json({ error: "not_found" });
-    res.json({ job: { id: job.id, name: job.name, pages: job.pages, status: job.status, parts: job.parts.map(({ from, to, status }) => ({ from, to, status })), book: job.status === "done" ? job.result : undefined } });
+    res.json({ job: { id: job.id, name: job.name, pages: job.pages, status: job.status, parts: job.parts.map(({ from, to, status, result }) => ({ from, to, status, result: job.status === "running" && status === "done" ? result : undefined })), book: job.status === "done" ? job.result : undefined } });
   } catch (e) {
     next(e);
   }
