@@ -102,21 +102,74 @@ export async function getQuota(): Promise<QuotaStatus | null> {
   }
 }
 
-/** Downscale photos to ≤1600px JPEG: ~10x smaller uploads, fewer tokens, same readability. */
-export async function compressImage(file: File, maxSide = 1600, quality = 0.82): Promise<File> {
-  if (!file.type.startsWith("image/") || file.size < 300_000) return file;
+const commonDocumentTypes: Readonly<Record<string, string>> = {
+  pdf: "application/pdf", jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", webp: "image/webp",
+  heic: "image/heic", heif: "image/heif", bmp: "image/bmp", gif: "image/gif", avif: "image/avif",
+};
+const acceptedDocument = /^(application\/pdf|image\/(jpeg|png|webp)|text\/plain)$/;
+const convertiblePhoto = /^image\/(heic|heif|bmp|gif|avif)$/;
+
+export function documentFileType(name: string, reportedType: string): string {
+  const type = reportedType.trim().toLowerCase().split(";")[0];
+  if (type === "image/jpg") return "image/jpeg";
+  if (type && type !== "application/octet-stream") return type;
+  return commonDocumentTypes[name.split(".").at(-1)?.toLowerCase() ?? ""] ?? type;
+}
+
+export async function prepareDocument(file: File, maxSide = 1600, quality = 0.82): Promise<File> {
+  const type = documentFileType(file.name, file.type);
+  const source = type === file.type ? file : new File([file], file.name, { type });
+  if (acceptedDocument.test(type)) return compressImage(source, maxSide, quality);
+  if (!convertiblePhoto.test(type)) throw new ApiError("unsupported_type");
+  const jpeg = await compressImage(source, maxSide, quality, true);
+  if (jpeg.type !== "image/jpeg") throw new ApiError("image_convert");
+  return jpeg;
+}
+
+async function imageSource(file: File): Promise<{ image: CanvasImageSource; width: number; height: number; release: () => void }> {
   try {
-    const bmp = await createImageBitmap(file);
-    const scale = Math.min(1, maxSide / Math.max(bmp.width, bmp.height));
+    const bitmap = await createImageBitmap(file);
+    return { image: bitmap, width: bitmap.width, height: bitmap.height, release: () => bitmap.close() };
+  } catch {
+    const url = URL.createObjectURL(file);
+    const image = new Image();
+    try {
+      // Some phone browsers can display camera formats that createImageBitmap cannot decode.
+      await new Promise<void>((resolve, reject) => {
+        image.onload = () => resolve();
+        image.onerror = () => reject(new Error("image_decode"));
+        image.src = url;
+      });
+      return { image, width: image.naturalWidth, height: image.naturalHeight, release: () => URL.revokeObjectURL(url) };
+    } catch (error) {
+      URL.revokeObjectURL(url);
+      throw error;
+    }
+  }
+}
+
+/** Downscale large photos before upload. Forced conversion also accepts small camera images. */
+export async function compressImage(file: File, maxSide = 1600, quality = 0.82, force = false): Promise<File> {
+  if (!file.type.startsWith("image/") || (!force && file.size < 300_000)) return file;
+  let source: Awaited<ReturnType<typeof imageSource>> | undefined;
+  try {
+    source = await imageSource(file);
+    const scale = Math.min(1, maxSide / Math.max(source.width, source.height));
     const canvas = document.createElement("canvas");
-    canvas.width = Math.round(bmp.width * scale);
-    canvas.height = Math.round(bmp.height * scale);
-    canvas.getContext("2d")!.drawImage(bmp, 0, 0, canvas.width, canvas.height);
-    const blob = await new Promise<Blob | null>((res) => canvas.toBlob(res, "image/jpeg", quality));
-    if (!blob || blob.size >= file.size) return file;
+    canvas.width = Math.max(1, Math.round(source.width * scale));
+    canvas.height = Math.max(1, Math.round(source.height * scale));
+    const context = canvas.getContext("2d");
+    if (!context) return file;
+    context.fillStyle = "#fff";
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    context.drawImage(source.image, 0, 0, canvas.width, canvas.height);
+    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", quality));
+    if (!blob || (!force && blob.size >= file.size)) return file;
     return new File([blob], file.name.replace(/\.\w+$/, "") + ".jpg", { type: "image/jpeg" });
   } catch {
     return file;
+  } finally {
+    source?.release();
   }
 }
 

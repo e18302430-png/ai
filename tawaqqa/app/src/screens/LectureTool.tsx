@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { compressImage, lectureFromAudio, lectureFromDocs, MAX_AUDIO_MB, ApiError } from "../lib/api";
+import { prepareDocument, lectureFromAudio, lectureFromDocs, MAX_AUDIO_MB, ApiError } from "../lib/api";
 import type { LectureResult, Mode } from "../lib/types";
 import { MindMapView, PodcastPlayer, QuizBlock, CardDeck } from "./LectureStudio";
 import { useT } from "../ui/context";
@@ -176,13 +176,21 @@ export function LectureRecorder(props: {
   async function fromDocs(list: FileList | null) {
     if (!list?.length) return;
     setErr(null);
-    setBusy(tr("بنقرا المحاضرة ونفهمها…", "Reading and understanding the lecture…"));
+    setBusy(tr("بنجهّز الملفات…", "Preparing files…"));
     try {
-      const files = await Promise.all(Array.from(list).slice(0, 20).map((f) => compressImage(f)));
+      const files = await Promise.all(Array.from(list).slice(0, 20).map((file) => prepareDocument(file)));
+      setBusy(tr("بنرفع الملفات ونحلّل المحاضرة…", "Uploading files and analysing the lecture…"));
       props.onDone(await lectureFromDocs(files, { subject: props.subject, level: props.level, track: props.track, lang: props.mode }));
     } catch (e) {
       const code = e instanceof ApiError ? e.code : "";
-      setErr(code === "quota_exceeded" ? tr("خلصت المحاولات المجانية. المشتركين بيلخّصوا 300 محاضرة في الترم.", "Free uses are over.") : tr("مقدرناش نقرا الملف. جرّب PDF أو صور أوضح.", "Couldn't read the file — try a clearer PDF or photos."));
+      setErr(code === "quota_exceeded" ? tr("خلص رصيد تحليل الملفات.", "Your file-analysis quota is used up.")
+        : code === "image_convert" ? tr("المتصفح ما قدرش يحوّل الصورة. جرّب لقطة شاشة للصورة وارفعها.", "Your browser couldn't convert this photo. Try uploading a screenshot of it.")
+        : code === "unsupported_type" ? tr("صيغة الملف غير مدعومة. اختار PDF أو صورة JPG أو PNG أو WebP.", "Choose a PDF, JPG, PNG, or WebP file.")
+        : code === "too_large" ? tr("الملفات أكبر من الحد المسموح. لو ده كتاب، استخدم «حلّل كتاب PDF» من الرئيسية.", "The files exceed the upload limit. For a textbook, use Analyse a textbook on Home.")
+        : code === "upload_failed" || code === "missing_file" || code === "network" ? tr("الملف ما وصلش للتحليل. اتأكد من الاتصال وجرّب رفعه تاني.", "The file didn't reach analysis. Check the connection and upload it again.")
+        : code === "rate_limited" || code === "upstream" ? tr("خدمة تحليل المحاضرات مشغولة أو مش متاحة دلوقتي. جرّب نفس الملف بعد شوية.", "Lecture analysis is busy or unavailable. Try the same file again shortly.")
+        : code === "unreadable" ? tr("تعذّرت قراءة الملف. لو صورة، جرّب قص الجزء المهم وخليه واضح.", "The file couldn't be read. For a photo, crop to the relevant section and check legibility.")
+        : tr("تحليل المحاضرة ما كملش. جرّب مرة تانية.", "Lecture analysis didn't finish. Try again."));
       if (code === "quota_exceeded") props.onUpgrade?.();
     } finally {
       setBusy(null);
