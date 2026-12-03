@@ -18,6 +18,9 @@ export function Home(props: {
   items: SavedAnalysis[];
   quota: QuotaStatus | null;
   onNew: () => void;
+  onBook: () => void;
+  onGuide: () => void;
+  onWhatsApp?: () => void;
   onOpen: (id: string, tab?: StepTab) => void;
   onSeeAll: () => void;
   onProfile: () => void;
@@ -79,7 +82,19 @@ export function Home(props: {
 
       <div className="home-grid">
         <div className="stack-lg">
-          {props.onLearn && <TutorStart onStart={props.onLearn} />}
+          <section className="study-workspace">
+            <div>
+              <h2>{lang === "ar" ? "تذاكر إيه النهارده؟" : "What are you studying today?"}</h2>
+              <p>{lang === "ar" ? "ابدأ من ملفاتك أو ادخل على طول على الدرس اللي واقف معاك." : "Start from your files or go straight to the lesson you’re stuck on."}</p>
+              <div className="study-workspace-actions">
+                <button className="btn primary" onClick={props.onNew}>{lang === "ar" ? "ارفع موادك" : "Upload course materials"}</button>
+                <button className="btn" onClick={props.onBook}>{lang === "ar" ? "حلّل كتاب PDF" : "Analyse a textbook"}</button>
+                {props.onWhatsApp && <button className="btn" onClick={props.onWhatsApp}>WhatsApp</button>}
+                <button className="btn" onClick={props.onGuide}>{lang === "ar" ? "دليل البداية" : "Getting started"}</button>
+              </div>
+            </div>
+            {props.onLearn && <TutorStart onStart={props.onLearn} />}
+          </section>
           <section className="hero">
             {next ? (
               <>

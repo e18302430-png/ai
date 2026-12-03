@@ -5,7 +5,7 @@ import { createHmac } from "node:crypto";
 import { extractCode, hashCode, isOptOut, parseWebhook, toPayload, verifySignature } from "./whatsapp.js";
 import { handleInbound, type Deps, type Link } from "./waHandler.js";
 import { academicTurn, resolveCourse } from "./orchestrator.js";
-import { _resetMemory } from "./store.js";
+import { _resetMemory, conversationFor, history } from "./store.js";
 const RUN = `local-${process.pid}-${Date.now()}-`; // fresh demo quota per run (the local quota store is a real file)
 
 const sign = (raw: string, secret: string) => "sha256=" + createHmac("sha256", secret).update(raw).digest("hex");
@@ -123,6 +123,22 @@ describe("course resolver", () => {
 
 describe("orchestrator (local mode, demo AI)", () => {
   beforeEach(() => _resetMemory());
+  it("reuses the general WhatsApp conversation across two messages", async () => {
+    const uid = RUN + "wa-general";
+    const key = "subj:general";
+    const { d, links } = fakeDeps({ turn: (user, text, analysisId, providerId) =>
+      academicTurn({ uid: user, channel: "whatsapp", text, analysisId, providerId }) });
+    links.set(uid, { user_id: uid, phone: "201001234567", opted_out_at: null, active_analysis: key });
+
+    expect(await handleInbound(d, msg("wa-1", "لو الجهد ١٢ فولت والمقاومة ٣ أوم، التيار كام؟"))).toBe("answered");
+    expect(await handleInbound(d, msg("wa-2", "طيب لو المقاومة بقت ٦؟"))).toBe("answered");
+
+    const turns = await history(await conversationFor(uid, key), 10);
+    expect(turns.filter((turn) => turn.role === "user").map((turn) => turn.content)).toEqual([
+      "لو الجهد ١٢ فولت والمقاومة ٣ أوم، التيار كام؟", "طيب لو المقاومة بقت ٦؟",
+    ]);
+  });
+
   it("answers from the provided context and keeps one history per course", async () => {
     const r = await academicTurn({ uid: RUN + "1", channel: "website", text: "اشرحلي قانون أوم", localContext: "Course: فيزياء\n- Ohm" });
     expect(r.ok).toBe(true);

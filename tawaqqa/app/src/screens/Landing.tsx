@@ -149,7 +149,14 @@ export function Landing({ onLang, onLocalStart, onStudy }: { onLang: (l: Lang) =
             </ul>
           </div>
 
-          <TutorStart signIn={cloud} onStart={(draft) => { onStudy(draft); setSheet(true); }} />
+          <div className="lp-study-preview">
+            <div className="lp-study-path" aria-label={tr("مسار المذاكرة", "Study workflow")}>
+              <div><b>{tr("ملفاتك", "Your material")}</b><span>{tr("كتاب · محاضرة · امتحان سابق", "Book · lecture · past exam")}</span></div>
+              <div><b>{tr("خريطة الدروس", "Lesson map")}</b><span>{tr("اعرف تبدأ منين", "Find where to start")}</span></div>
+              <div><b>{tr("اختبر فهمك", "Check understanding")}</b><span>{tr("درّب نفسك على غلطاتك", "Practise what you missed")}</span></div>
+            </div>
+            <TutorStart signIn={cloud} onStart={(draft) => { onStudy(draft); setSheet(true); }} />
+          </div>
         </div>
       </section>
 
