@@ -95,6 +95,13 @@ export async function academicTurn(input: TurnInput): Promise<TurnResult> {
   if (inExamBlackout()) return { ok: false, error: "exam_blackout" };
   if (!allow(`tutor:${input.uid}`, 60)) return { ok: false, error: "rate_limited" };
 
+  // WhatsApp stores the last conversation target in active_analysis. General
+  // conversations use a synthetic key, so they must never enter the course-ID lookup.
+  if (input.channel === "whatsapp" && input.analysisId?.startsWith("subj:")) {
+    const subject = input.analysisId === "subj:general" ? "" : input.analysisId.slice(5);
+    return generalTurn({ ...input, subject });
+  }
+
   // Course context
   let context = input.localContext ?? "";
   let course: Course | undefined;

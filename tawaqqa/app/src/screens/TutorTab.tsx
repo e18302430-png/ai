@@ -1,3 +1,4 @@
+import { VoiceQuestion } from "../ui/VoiceQuestion";
 import { useEffect, useRef, useState } from "react";
 import { askTutor, clearConversation, conversation, modeOf, report, ApiError, type ChatTurn, type TutorStyle } from "../lib/api";
 import type { SavedAnalysis } from "../lib/types";
@@ -138,6 +139,7 @@ export function TutorTab({ item, onUpgrade }: { item: SavedAnalysis; onUpgrade?:
         <div className="error">{err}</div>
       ) : null}
       {left === 1 && <div className="banner small">{tr("فاضل سؤال واحد ببلاش النهارده.", "One free question left today.")}</div>}
+      <VoiceQuestion disabled={!!busy} onTranscript={(text) => setQ((previous) => [previous.trim(), text].filter(Boolean).join(" ").slice(0, 2000))} />
       <form className="composer" onSubmit={(e) => { e.preventDefault(); send(q); }}>
         <textarea className="input" rows={2} maxLength={2000} value={q} onChange={(e) => setQ(e.target.value)} placeholder={style === "feynman" ? tr("اشرح بكلامك كأنك بتشرح لأخوك الصغير…", "Explain in your own words…") : style === "drill" || style === "socratic" ? tr("اكتب إجابتك…", "Type your answer…") : tr("اكتب سؤالك بالعامية عادي…", "Type your question…")} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(q); } }} />
         <button className="btn primary" disabled={!q.trim() || busy}>{tr("اسأل", "Ask")}</button>

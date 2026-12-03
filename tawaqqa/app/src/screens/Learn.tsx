@@ -1,3 +1,4 @@
+import { VoiceQuestion } from "../ui/VoiceQuestion";
 import type { StudyDraft } from "./TutorStart";
 import { useEffect, useMemo, useState } from "react";
 import { learn, answerLearnQuiz, fetchActiveLearnQuiz, fetchLearnQuizHistory, fetchLearningProfile, bankSearch, ApiError, type LearnQuiz, type ActiveLearnAttempt, type LearnQuizResult, type LearnQuizHistoryItem, type LearningProfile, type BankItem } from "../lib/api";
@@ -389,6 +390,7 @@ export function Learn({ place, onUpload, draft }: { place: StudyPlace | null; on
           {chat.map((m, i) => <div key={i} className={`bubble ${m.role}`}><div className="bubble-text" dir="auto">{m.content}</div></div>)}
           {busy === "ask" && <div className="bubble assistant typing"><span /><span /><span /></div>}
         </div>
+        <VoiceQuestion disabled={!!busy} onTranscript={(text) => setQ((previous) => [previous.trim(), text].filter(Boolean).join(" ").slice(0, 2000))} />
         <form className="composer" onSubmit={(e) => { e.preventDefault(); ask(); }}>
           <textarea className="input" rows={2} maxLength={2000} value={q} onChange={(e) => setQ(e.target.value)} placeholder={tr("اسأل أي حاجة في المادة…", "Ask anything…")} />
           <button className="btn primary" disabled={!q.trim() || !!busy || sharia}>{tr("اسأل", "Ask")}</button>

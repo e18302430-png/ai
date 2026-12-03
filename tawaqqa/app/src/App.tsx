@@ -32,11 +32,11 @@ import { ChallengePage } from "./screens/ChallengePage";
 import { Schedule } from "./screens/Schedule";
 import { Suggestions } from "./screens/Suggestions";
 import { Bank } from "./screens/Bank";
-import { WelcomeParty } from "./ui/WelcomeParty";
+import { WelcomeParty, type FirstStudyAction } from "./ui/WelcomeParty";
 import { ensureExamFromAnalysis, listExams, listLectures, type Exam, type Lecture } from "./lib/schedule";
 
 type Route =
-  | { name: MainTab; draft?: StudyDraft; tool?: "scan" | "nafas" | "parent" | "focus" }
+  | { name: MainTab; draft?: StudyDraft; tool?: "scan" | "nafas" | "parent" | "focus" | "book" }
   | { name: "new" }
   | { name: "processing" }
   | { name: "result"; id: string; tab?: Tab };
@@ -59,6 +59,8 @@ export default function App() {
   const [formKey, setFormKey] = useState(0);
   const [sched, setSched] = useState<{ lectures: Lecture[]; exams: Exam[] }>({ lectures: [], exams: [] });
   const [welcome, setWelcome] = useState(false);
+  const [completedGuide, setCompletedGuide] = useState<string | null>(null);
+  const guideKey = `tawaqqa.firstStudy.v1:${profile?.id ?? "local"}`;
   const pendingStudy = useRef<StudyDraft | null>(null);
   const abortRef = useRef<AbortController | null>(null);
 
@@ -139,6 +141,24 @@ export default function App() {
       window.scrollTo({ top: 0 });
     }
   }, [loaded, auth, settings.onboarded]);
+
+  useEffect(() => {
+    if (!loaded || auth !== "ready" || (cloud ? !profile || profile.role === "admin" : !settings.onboarded) || challengeId) return;
+    try {
+      if (localStorage.getItem(guideKey) === "done") return;
+    } catch { /* The guide remains available for this session. */ }
+    if (completedGuide !== guideKey) setWelcome(true);
+  }, [loaded, auth, profile, settings.onboarded, guideKey, completedGuide]);
+
+  function chooseFirstStudy(choice: FirstStudyAction) {
+    try { localStorage.setItem(guideKey, "done"); } catch { /* Session state is enough. */ }
+    setCompletedGuide(guideKey);
+    setWelcome(false);
+    if (choice === "upload") openNew();
+    if (choice === "book") go({ name: "tools", tool: "book" });
+    if (choice === "whatsapp") go({ name: "settings" });
+    if (choice === "learn" && route.name !== "learn") go({ name: "learn" });
+  }
 
   const goHome = () => go({ name: "home" });
   const openNew = () => {
@@ -266,7 +286,6 @@ export default function App() {
             setProfile(fresh);
             changeSettings({ ...settings, name: p.full_name, onboarded: true });
             sendWelcome();
-            setWelcome(true);
             setAuth("ready");
             refreshData();
             return null;
@@ -274,7 +293,7 @@ export default function App() {
         />,
       );
   } else if (!settings.onboarded) {
-    return wrap(<Landing onStudy={prepareStudy} onLang={(l: Lang) => changeSettings({ ...settings, lang: l })} onLocalStart={(name) => { changeSettings({ ...settings, name, onboarded: true }); setWelcome(true); }} />);
+    return wrap(<Landing onStudy={prepareStudy} onLang={(l: Lang) => changeSettings({ ...settings, lang: l })} onLocalStart={(name) => { changeSettings({ ...settings, name, onboarded: true }); }} />);
   }
 
   const displayName = profile?.full_name || settings.name;
@@ -294,6 +313,9 @@ export default function App() {
           items={items}
           quota={quota}
           onNew={openNew}
+          onBook={() => go({ name: "tools", tool: "book" })}
+          onGuide={() => setWelcome(true)}
+          onWhatsApp={cloud ? () => go({ name: "settings" }) : undefined}
           onOpen={(id, tab) => go({ name: "result", id, tab })}
           onSeeAll={() => go({ name: "plan" })}
           onProfile={() => go({ name: "settings" })}
@@ -409,13 +431,7 @@ export default function App() {
       )}
       {screen}
       {welcome && (
-        <WelcomeParty
-          name={displayName}
-          onAnalyze={() => { setWelcome(false); openNew(); }}
-          onSchedule={() => { setWelcome(false); go({ name: "schedule" }); }}
-          onFocus={() => { setWelcome(false); go({ name: "tools", tool: "focus" }); }}
-          onClose={() => setWelcome(false)}
-        />
+        <WelcomeParty name={displayName} onChoice={chooseFirstStudy} whatsappAvailable={cloud} />
       )}
     </Shell>,
   );
