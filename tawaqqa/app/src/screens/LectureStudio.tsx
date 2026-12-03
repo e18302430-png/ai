@@ -44,6 +44,15 @@ export function PodcastPlayer({ lines, title }: { lines: { speaker: "A" | "B"; l
   const [playing, setPlaying] = useState(false);
   const [rate, setRate] = useState(1);
   const playingRef = useRef(false);
+  const generation = useRef(0);
+  const guided = useRef(false);
+  const [guidedMode, setGuidedMode] = useState(false);
+  const [checkpoint, setCheckpoint] = useState<number | null>(null);
+  // Pause on a spoken question. Long stretches without questions get a recall break.
+  const stops: number[] = [];
+  lines.slice(0, -1).forEach(({ line }, i) => {
+    if (/[؟?]\s*$/.test(line) || i - (stops[stops.length - 1] ?? -1) >= 4) stops.push(i);
+  });
   // 🎙️ Human voices (server, Azure Egyptian neural) — falls back to the device voice.
   const [human, setHuman] = useState<{ url: string; rate: number } | null>(null);
   const [humanState, setHumanState] = useState<"idle" | "loading" | "off" | "quota">("idle");
@@ -70,6 +79,8 @@ export function PodcastPlayer({ lines, title }: { lines: { speaker: "A" | "B"; l
     load();
     synth.addEventListener?.("voiceschanged", load);
     return () => {
+      generation.current++;
+      playingRef.current = false;
       synth.removeEventListener?.("voiceschanged", load);
       synth.cancel();
     };
@@ -95,17 +106,30 @@ export function PodcastPlayer({ lines, title }: { lines: { speaker: "A" | "B"; l
     u.rate = rate;
     // One voice on the device? Make the second student sound different.
     u.pitch = lines[i].speaker === "B" && pool.length < 2 ? 1.35 : 1;
-    u.onend = () => playingRef.current && speak(i + 1);
+    const current = generation.current;
+    u.onend = () => {
+      if (!playingRef.current || generation.current !== current) return;
+      if (guided.current && stops.includes(i)) {
+        playingRef.current = false;
+        setPlaying(false);
+        setAt(i + 1);
+        setCheckpoint(i);
+      } else speak(i + 1);
+    };
     synth.speak(u);
   }
   function play(from = at < 0 ? 0 : at) {
     if (!synth) return;
+    generation.current++;
+    audio.current?.pause();
     synth.cancel();
+    setCheckpoint(null);
     playingRef.current = true;
     setPlaying(true);
     speak(from);
   }
   function pause() {
+    generation.current++;
     playingRef.current = false;
     setPlaying(false);
     synth?.cancel();
@@ -123,7 +147,7 @@ export function PodcastPlayer({ lines, title }: { lines: { speaker: "A" | "B"; l
       </div>
       <div className="human-voice stack" style={{ gap: 8 }}>
         {human ? (
-          <audio ref={audio} className="pod-audio" controls src={human.url} preload="auto" />
+          <audio ref={audio} className="pod-audio" controls onPlay={pause} src={human.url} preload="auto" />
         ) : (
           <button className="btn primary block" disabled={humanState === "loading"} onClick={makeHuman}>
             {humanState === "loading" ? tr("بنسجّل البودكاست بأصوات حقيقية…", "Recording with real voices…") : tr("🎙️ اسمعها بصوت بشري (منّة ويوسف)", "🎙️ Listen with human voices")}
@@ -139,6 +163,24 @@ export function PodcastPlayer({ lines, title }: { lines: { speaker: "A" | "B"; l
           {[0.85, 1, 1.25].map((r) => <button key={r} aria-pressed={rate === r} onClick={() => setRate(r)} dir="ltr">{r}×</button>)}
         </div>
       </div>
+      {synth && stops.length > 0 && <div className="card stack">
+        <label><input type="checkbox" checked={guidedMode} onChange={(event) => {
+          guided.current = event.target.checked;
+          setGuidedMode(event.target.checked);
+          if (!event.target.checked) setCheckpoint(null);
+        }} /> {tr("وقّف صوت الجهاز علشان أجاوب", "Pause the device voice so I can answer")}</label>
+        {checkpoint !== null && <div className="stack" role="status">
+          <b>{tr("جرّب تجاوب أو تلخّص الفكرة بصوتك", "Answer or recall the idea in your own words")}</b>
+          <p dir="auto">{lines[checkpoint].line}</p>
+          <button className="btn primary" onClick={() => play(checkpoint + 1)}>{tr("اسمع اللي بعدها", "Hear what comes next")}</button>
+        </div>}
+        <details><summary>{tr("راجع وقفات المحاضرة", "Review lecture checkpoints")}</summary>
+          {stops.map(i => <details key={i}><summary dir="auto">{lines[i].line}</summary>
+            <p dir="auto">{lines[i + 1].line}</p>
+            <button className="btn" onClick={() => play(i)}>{tr("اسمع من هنا", "Listen from here")}</button>
+          </details>)}
+        </details>
+      </div>}
       {synth && voices.length === 0 && <span className="tiny muted">{tr("جهازك مفيهوش صوت عربي — نزّل «Google Text-to-Speech» وفعّل العربي، أو اقرا الحوار تحت.", "No Arabic voice on this device — install one, or read the script below.")}</span>}
       {!synth && <span className="tiny muted">{tr("المتصفح ده مبيدعمش القراءة بالصوت — اقرا الحوار تحت.", "This browser can't read aloud — read the script below.")}</span>}
       <div className="pod-script">
