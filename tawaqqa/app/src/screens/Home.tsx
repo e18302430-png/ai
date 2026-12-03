@@ -1,3 +1,4 @@
+import { SessionBudget } from "../ui/SessionBudget";
 import { StudyJourney } from "./StudyJourney";
 import type { LearnQuizHistoryItem } from "../lib/api";
 import type { QuotaStatus, SavedAnalysis } from "../lib/types";
@@ -144,6 +145,7 @@ export function Home(props: {
             <span className="sc-go" aria-hidden>←</span>
           </button>
 
+          <SessionBudget tasks={today} open={(id) => props.onOpen(id, "plan")} />
           <UpNext lectures={props.lectures} exams={props.exams} onOpen={props.onSchedule} />
 
           <section className="stack">

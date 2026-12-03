@@ -1,3 +1,4 @@
+import { QuizFocus, type Confidence } from "../ui/QuizFocus";
 import { VoiceQuestion } from "../ui/VoiceQuestion";
 import type { StudyDraft } from "./TutorStart";
 import { useEffect, useMemo, useState } from "react";
@@ -19,7 +20,7 @@ type Sys = "thanaweya" | "azhar" | "bac" | "university";
  * get an explanation, a diagnostic quiz, key concepts, a plan from YOUR lesson list, or ask anything.
  * Everything here is general knowledge, clearly labelled — uploads stay optional and make it personal.
  */
-export function Learn({ place, onUpload, draft, attemptId }: { place: StudyPlace | null; onUpload: () => void; draft?: StudyDraft; attemptId?: string }) {
+export function Learn({ place, onUpload, onLeave, draft, attemptId }: { place: StudyPlace | null; onUpload: () => void; onLeave: () => void; draft?: StudyDraft; attemptId?: string }) {
   const { lang } = useT();
   const tr = (a: string, e: string) => (lang === "ar" ? a : e);
   const initial = useMemo(() => {
@@ -43,6 +44,8 @@ export function Learn({ place, onUpload, draft, attemptId }: { place: StudyPlace
   const [review, setReview] = useState<{ concept: string; correct: number; total: number } | null>(null);
   const [quizResult, setQuizResult] = useState<LearnQuizResult | null>(null);
   const [answerBusy, setAnswerBusy] = useState(false);
+  const [confidence, setConfidence] = useState<Record<string, Confidence>>({});
+  const [mistakeSearch, setMistakeSearch] = useState("");
   const [picked, setPicked] = useState<Record<number, number>>({});
   const [history, setHistory] = useState<LearnQuizHistoryItem[]>([]);
   const [learningProfile, setLearningProfile] = useState<LearningProfile | null>(null);
@@ -150,11 +153,12 @@ export function Learn({ place, onUpload, draft, attemptId }: { place: StudyPlace
       setBusy(null);
     }
   }
-  async function chooseAnswer(index: number, choice: number) {
+  async function chooseAnswer(index: number, choice: number, certainty?: Confidence) {
     if (!quiz || busy || picked[index] !== undefined || answerBusy || quizResult) return;
     setAnswerBusy(true); setErr(null);
     try {
       const saved = await answerLearnQuiz(quiz.id, index, choice);
+      if (certainty) setConfidence((current) => ({ ...current, [quiz.id + ":" + index]: certainty }));
       setPicked((current) => ({ ...current, [index]: choice }));
       if (saved.result) {
         setQuizResult(saved.result);
@@ -214,6 +218,12 @@ export function Learn({ place, onUpload, draft, attemptId }: { place: StudyPlace
     return { days: buildPlan(topics, {}, examDate), names: new Map(names.map((n, i) => [`l${i}`, n])) };
   }, [lessons, examDate, planOpen]);
 
+  if (quiz && !quizResult) return <QuizFocus key={quiz.id} quiz={quiz} picked={picked} saving={answerBusy} error={err} onSave={chooseAnswer} onLeave={onLeave} />;
+  const mistakes = history.flatMap((attempt) => (attempt.result?.results ?? []).flatMap((entry, index) =>
+    entry.correct ? [] : [{ attempt, entry, index }]));
+  const needle = mistakeSearch.trim().toLocaleLowerCase();
+  const filteredMistakes = mistakes.filter(({ attempt, entry }) =>
+    [attempt.subject, attempt.lesson, entry.concept, entry.explanation].join(" ").toLocaleLowerCase().includes(needle));
   return (
     <main className="screen stack-lg" style={{ maxWidth: 820 }}>
       <section className="learn-hero">
@@ -333,6 +343,23 @@ export function Learn({ place, onUpload, draft, attemptId }: { place: StudyPlace
         </section>
       )}
 
+      {mistakes.length > 0 && !quiz && <details className="card stack">
+        <summary>{tr("دفتر غلطاتي", "My mistake notebook")} · {mistakes.length}</summary>
+        <label className="field">{tr("ابحث بالمادة أو الدرس أو المفهوم", "Search by subject, lesson or concept")}
+          <input type="search" className="input" value={mistakeSearch} onChange={(event) => setMistakeSearch(event.target.value)} />
+        </label>
+        {filteredMistakes.length === 0 && <p>{tr("مفيش نتيجة بالكلمة دي. جرّب اسم الدرس.", "No match. Try the lesson name.")}</p>}
+        {filteredMistakes.map(({ attempt, entry, index }) => <article key={attempt.id + ":" + index} className="stack">
+          <h3 dir="auto">{attempt.subject} · {attempt.lesson} · {index + 1}</h3>
+          <b>{entry.concept}</b><p dir="auto">{entry.explanation}</p>
+          {entry.concept && <button className="btn" disabled={!!busy} onClick={() => {
+            const concept = entry.concept!;
+            const related = attempt.result!.results.filter((item) => item.concept === concept);
+            const context = { ...attempt, sourceId: entry.source?.id };
+            void run("quiz", concept.slice(0, 120), context, entry.source?.id ?? "", { context, baseline: { concept, correct: related.filter((item) => item.correct).length, total: related.length } });
+          }}>{tr("جرّب سؤال جديد على المفهوم", "Practise this concept again")}</button>}
+        </article>)}
+      </details>}
       {history.length > 0 && !quiz && (
         <section className="card stack">
           <b>{tr("سجل اختباراتك السابقة", "Your previous quizzes")}</b>
@@ -386,6 +413,7 @@ export function Learn({ place, onUpload, draft, attemptId }: { place: StudyPlace
                 const cls = graded ? (k === graded.correct_option ? "opt correct" : chosen === k ? "opt wrong" : "opt") : chosen === k ? "opt selected" : "opt";
                 return <button key={k} className={cls} disabled={chosen !== undefined || !!busy || answerBusy || !!quizResult} onClick={() => chooseAnswer(i, k)}><b>{["أ", "ب", "ج", "د"][k]}</b><span dir="auto">{o}</span></button>;
               })}
+              {confidence[quiz.id + ":" + i] && <p className="small">{confidence[quiz.id + ":" + i] === "certain" ? tr("قبل التصحيح اخترت «واثق».", "Before grading you chose confident.") : tr("قبل التصحيح اخترت «متردد».", "Before grading you chose unsure.")}</p>}
               {quizResult && <div className="answer small" dir="auto">{quizResult.results[i].explanation}</div>}
             </article>
           ))}

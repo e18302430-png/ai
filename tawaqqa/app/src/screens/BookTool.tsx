@@ -20,7 +20,6 @@ export function BookTool({ item, onChange, onUpgrade, onBack, jobId }: { jobId?:
   const [busy, setBusy] = useState(!!jobId);
   const [err, setErr] = useState<string | null>(null);
   const [guide, setGuide] = useState<(BookGuide & { id?: string }) | null>(item?.extras?.books?.[0] ?? null);
-  const [open, setOpen] = useState<number | null>(0);
   const [prog, setProg] = useState<{ done: number; total: number; pages: number } | null>(null);
   const [pending, setPending] = useState<{ id: string; name: string } | null>(() => {
     if (jobId) return null;
@@ -38,7 +37,7 @@ export function BookTool({ item, onChange, onUpgrade, onBack, jobId }: { jobId?:
     let alive = true;
     void bookJob(jobId).then((job) => {
       if (!alive) return;
-      if (job.status === "done" && job.book) setGuide(job.book);
+      if (job.status === "done" && job.book) setGuide({ ...job.book, id: job.id });
       else if (job.status === "running") {
         setPending({ id: job.id, name: job.name ?? "" });
         setProg({ done: job.parts.filter((part) => part.status === "done").length, total: job.parts.length, pages: job.pages });
@@ -64,11 +63,10 @@ export function BookTool({ item, onChange, onUpgrade, onBack, jobId }: { jobId?:
     }
   };
 
-  const saveGuide = (g: BookGuide) => {
-    setGuide(g);
+  const saveGuide = (g: BookGuide, id = crypto.randomUUID() as string) => {
+    setGuide({ ...g, id });
     setFiles([]);
-    setOpen(0);
-    if (item && onChange) onChange({ ...item, extras: { ...(item.extras ?? {}), books: [{ ...g, id: crypto.randomUUID(), created_at: new Date().toISOString() }, ...(item.extras?.books ?? [])].slice(0, 10) } });
+    if (item && onChange) onChange({ ...item, extras: { ...(item.extras ?? {}), books: [{ ...g, id, created_at: new Date().toISOString() }, ...(item.extras?.books ?? [])].slice(0, 10) } });
   };
 
   /** Runs (or resumes) a whole-book job part by part, then merges. */
@@ -99,7 +97,7 @@ export function BookTool({ item, onChange, onUpgrade, onBack, jobId }: { jobId?:
       /* ignore */
     }
     setPending(null);
-    saveGuide(g);
+    saveGuide(g, job.id);
   }
 
   async function runWhole(file: File) {
@@ -220,15 +218,66 @@ export function BookTool({ item, onChange, onUpgrade, onBack, jobId }: { jobId?:
               <ol style={{ margin: 0, paddingInlineStart: 20 }}>{guide.study_order.map((s, i) => <li key={i} className="small">{s}</li>)}</ol>
             </div>
           )}
-          {guide.chapters.map((c, i) => (
+          <ChapterReader key={guide.id ?? guide.title} guide={guide} storageId={guide.id} />
+          {guide.unclear.length > 0 && <div className="banner small">{tr("أجزاء مش واضحة: ", "Unclear: ")}{guide.unclear.join(" · ")}</div>}
+        </section>
+      )}
+    </div>
+  );
+}
+
+function ChapterReader({ guide, storageId }: { guide: BookGuide; storageId?: string }) {
+  const { lang } = useT();
+  const tr = (ar: string, en: string) => lang === "ar" ? ar : en;
+  const key = storageId ? "tawaqqa.book.reading.v1:" + storageId : "";
+  const [progress, setProgress] = useState<{ open: number | null; read: number[] }>(() => {
+    try {
+      const saved = key && JSON.parse(localStorage.getItem(key) ?? "null");
+      if (saved && Array.isArray(saved.read)) {
+        const valid = (number: unknown) => Number.isInteger(number) && Number(number) >= 0 && Number(number) < guide.chapters.length;
+        return { open: valid(saved.open) ? saved.open : null, read: saved.read.filter(valid) };
+      }
+    } catch { /* Start at the first chapter when local storage is unavailable. */ }
+    return { open: 0, read: [] };
+  });
+  const { open, read } = progress;
+  const [search, setSearch] = useState("");
+  const [unread, setUnread] = useState(false);
+  useEffect(() => {
+    try { if (key) localStorage.setItem(key, JSON.stringify(progress)); } catch { /* Session progress still works. */ }
+  }, [key, progress]);
+  const select = (index: number | null) => setProgress((previous) => ({ ...previous, open: index }));
+  const mark = (index: number) => setProgress((previous) => ({
+    ...previous, read: previous.read.includes(index) ? previous.read.filter((id) => id !== index) : [...previous.read, index]
+  }));
+  const needle = search.trim().toLocaleLowerCase();
+  const matches = guide.chapters.map((chapter, index) => ({ chapter, index })).filter(({ chapter, index }) => {
+    const terms = chapter.terms.flatMap((term) => [term.term, term.meaning]);
+    return (!unread || !read.includes(index)) && [chapter.title, chapter.pages, chapter.summary, ...chapter.key_points, ...terms]
+      .join(" ").toLocaleLowerCase().includes(needle);
+  });
+  return <>
+    <section className="card stack no-print">
+      <h3>{tr("فهرس المراجعة", "Reading index")}</h3>
+      <label className="field">{tr("دور على عنوان أو مصطلح في الكتاب", "Find a chapter or term in the book")}
+        <input className="input" type="search" value={search} onChange={(event) => setSearch(event.target.value)} />
+      </label>
+      <label><input type="checkbox" checked={unread} onChange={(event) => setUnread(event.target.checked)} /> {tr("الفصول الباقية فقط", "Remaining chapters only")}</label>
+      <p aria-live="polite">{tr(`راجعت ${read.length} من ${guide.chapters.length} فصول · المعروض ${matches.length}`, `Reviewed ${read.length}/${guide.chapters.length} chapters · ${matches.length} shown`)}</p>
+      {!matches.length && <button className="btn" onClick={() => { setSearch(""); setUnread(false); }}>{tr("اعرض الفهرس كله", "Show all chapters")}</button>}
+    </section>
+          {matches.map(({chapter: c, index: i}) => (
             <article key={i} className="card stack book-ch">
-              <button className="book-ch-head" onClick={() => setOpen(open === i ? null : i)} aria-expanded={open === i}>
-                <b>{c.title}</b>
+              <button className="book-ch-head" onClick={() => select(open === i ? null : i)} aria-expanded={open === i}>
+                <b>{c.title} {read.includes(i) && <span className="pill">{tr("راجعته", "Reviewed")}</span>}</b>
                 <span className="muted tiny">{c.pages}{c.linked_topics.length ? ` · 🎯 ${c.linked_topics.join("، ")}` : ""}</span>
               </button>
               {open === i && (
                 <div className="stack" style={{ gap: 10 }}>
                   <p className="small">{c.summary}</p>
+                  <button type="button" className="btn no-print" aria-pressed={read.includes(i)} onClick={() => mark(i)}>
+                    {read.includes(i) ? tr("رجّع الفصل للمراجعة", "Return to reading list") : tr("علّم الفصل كمُراجَع", "Mark chapter reviewed")}
+                  </button>
                   {c.key_points.length > 0 && <ul className="small" style={{ margin: 0, paddingInlineStart: 20 }}>{c.key_points.map((k, j) => <li key={j}>{k}</li>)}</ul>}
                   {c.terms.length > 0 && (
                     <div className="stack" style={{ gap: 4 }}>
@@ -246,9 +295,5 @@ export function BookTool({ item, onChange, onUpgrade, onBack, jobId }: { jobId?:
               )}
             </article>
           ))}
-          {guide.unclear.length > 0 && <div className="banner small">{tr("أجزاء مش واضحة: ", "Unclear: ")}{guide.unclear.join(" · ")}</div>}
-        </section>
-      )}
-    </div>
-  );
+  </>;
 }

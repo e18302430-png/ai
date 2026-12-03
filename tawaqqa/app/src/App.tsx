@@ -331,7 +331,7 @@ export default function App() {
       );
       break;
     case "learn":
-      screen = <Learn attemptId={route.attemptId} draft={route.draft} place={decodePlace(profile?.track)} onUpload={openNew} />;
+      screen = <Learn onLeave={goHome} attemptId={route.attemptId} draft={route.draft} place={decodePlace(profile?.track)} onUpload={openNew} />;
       break;
     case "lectures":
       screen = <LectureTool items={items} onChange={updateItem} onBack={() => go({ name: "home" })} />;
@@ -423,7 +423,7 @@ export default function App() {
 
   const isMain = BOTTOM_NAV.includes(route.name);
   return wrap(
-    <Shell active={isMain ? (route.name as MainTab) : null} showBottomNav={isMain} isAdmin={isAdmin} onNav={(tab) => go({ name: tab })} onNew={openNew}>
+    <Shell active={isMain ? (route.name as MainTab) : null} showBottomNav={isMain} isAdmin={isAdmin} onNav={(tab) => tab === "lectures" ? startGuide("lecture") : go({ name: tab })} onNew={() => startGuide("materials")}>
       {formAlive && (
         <div hidden={route.name !== "new"}>
           <NewAnalysis key={formKey} onBack={goHome} onSubmit={runAnalysis} error={error} place={decodePlace(profile?.track)} />

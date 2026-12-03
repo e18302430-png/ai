@@ -1440,3 +1440,7 @@ textarea.input { min-height: 96px; resize: vertical; }
 .photo-review summary { cursor: pointer; color: var(--brand); }
 .photo-review img { display: block; max-inline-size: 100%; max-block-size: 65vh; object-fit: contain; }
 .photo-review input { display: block; max-inline-size: 100%; }
+
+.quiz-focus { max-width: 46rem; margin-inline: auto; }
+.quiz-focus progress { inline-size: 100%; accent-color: var(--brand); }
+.quiz-focus h2:focus-visible { outline: 2px solid var(--brand); outline-offset: 4px; }
