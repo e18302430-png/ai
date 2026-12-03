@@ -34,7 +34,14 @@ export interface MockQuestion {
   marks: number;
 }
 
+export interface ExamPaperEvidence {
+  label: string;
+  questions: { summary: string; topic_ids: string[]; type: QuestionType; marks: number | null }[];
+  withoutPaper: { id: string; rank: number }[];
+}
+
 export interface AnalysisResult {
+  examPapers?: ExamPaperEvidence[];
   id: string;
   created_at: string;
   meta: { level: "thanaweya" | "university"; track: string; subject: string; teacher: string; examDate: string; lang: Lang; hints: string; file_count: number; mode?: Mode; out?: OutMode; detected_language?: Mode; university_id?: string; faculty_id?: string };

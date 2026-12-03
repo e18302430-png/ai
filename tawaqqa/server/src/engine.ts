@@ -272,6 +272,14 @@ export async function analyze(files: UploadedFile[], meta: AnalyzeMeta, signal?:
     confidence_reason: conf.reason[ui],
     examiner_style: extraction.examiner_style,
     topics: ranked,
+    examPapers: extraction.past_exams.map((paper, index) => ({
+      label: paper.label,
+      questions: paper.questions.map(({ summary, topic_ids, type, marks }) => ({ summary, topic_ids, type, marks })),
+      withoutPaper: extraction.past_exams.length < 2 ? [] : rankTopics({
+        extraction: { ...extraction, past_exams: extraction.past_exams.filter((_, position) => position !== index) },
+        level: meta.level,
+      }).map(({ id }, position) => ({ id, rank: position + 1 })),
+    })),
     mock_exam: generation.mock_exam,
     last_night_summary: generation.last_night_summary,
     flashcards: generation.flashcards,

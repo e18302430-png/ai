@@ -202,6 +202,8 @@ export function NewAnalysis(props: { onBack: () => void; onSubmit: (input: Analy
   const ready = placeReady && subject.trim().length > 0 && files.length > 0 && agreed;
   const trackText = stage === "university" ? (uni && faculty ? `${faculty[lang]} — ${uni[lang]}` : "") : track[lang];
   const [step, setStep] = useState(1);
+  const stepTitle = useRef<HTMLHeadingElement>(null);
+  useEffect(() => { stepTitle.current?.focus(); }, [step]);
   const canAdvance = !preparing && !bankBusy && (step === 1 ? placeReady : step === 2 ? !!subject.trim() : files.length > 0);
 
   function submit() {
@@ -233,7 +235,7 @@ export function NewAnalysis(props: { onBack: () => void; onSubmit: (input: Analy
         <button className="icon-btn" onClick={props.onBack} aria-label={t.back}>
           <IconBack rtl={lang === "ar"} />
         </button>
-        <h2 style={{ fontSize: 20 }}>{t.new_analysis}</h2>
+        <h2 ref={stepTitle} tabIndex={-1} style={{ fontSize: 20 }}>{t.new_analysis} · {step}/4</h2>
         <span style={{ width: 44 }} />
       </header>
 

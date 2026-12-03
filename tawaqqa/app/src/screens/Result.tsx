@@ -1,3 +1,4 @@
+import { ExamEvidence } from "../ui/ExamEvidence";
 import { useMemo, useState } from "react";
 import { shareCard } from "../lib/shareCard";
 import { addMistakes } from "../lib/mistakes";
@@ -166,12 +167,16 @@ function MapTab({ item, onChange, paid, onUpgrade }: { item: SavedAnalysis; onCh
         <div className="evidence-card low">
           <span className="ev-ico" aria-hidden>💡</span>
           <div>
-            <b>{lang === "ar" ? "الترتيب ده من المحاضرات بس (ثقة أقل)." : "This ranking comes from lectures only (lower confidence)."}</b>
+            <b>{lang === "ar" ? "عدد أوراق الامتحان القابلة للمقارنة أقل من اتنين." : "Fewer than two past papers are available for comparison."}</b>
             <p>{lang === "ar" ? "ضيف امتحان قديم واحد أو اتنين (من «مكتبة المادة» أو صوّرهم)، والخريطة هتتحسب من أسئلة الممتحن نفسه." : "Add one or two past exams and the map will be counted from the examiner's own questions."}</p>
           </div>
         </div>
       ) : null}
       <p className="muted small">{r.confidence_reason}</p>
+      <ExamEvidence result={r} paid={paid} review={(id) => {
+        setOpen(id);
+        document.getElementById("ranked-topic-" + id)?.scrollIntoView({ block: "start" });
+      }} />
       {r.examiner_style.summary && (
         <div className="card stack" style={{ gap: 6 }}>
           <b>{t.examiner}</b>
@@ -242,7 +247,7 @@ function TopicCard(props: {
   const color = tierColor(tp.probability);
   const pct = Math.round(tp.probability * 100);
   return (
-    <article className="card topic">
+    <article className="card topic" id={"ranked-topic-" + tp.id}>
       <button className="topic-head" onClick={props.onToggle} aria-expanded={props.open}>
         <div className="pct" style={{ color }}>
           {pct}<small>%</small>

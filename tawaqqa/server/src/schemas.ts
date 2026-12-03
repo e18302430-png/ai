@@ -155,7 +155,14 @@ export interface RankedTopic {
   likely_question_forms: string[];
 }
 
+export interface ExamPaperEvidence {
+  label: string;
+  questions: { summary: string; topic_ids: string[]; type: z.infer<typeof QuestionType>; marks: number | null }[];
+  withoutPaper: { id: string; rank: number }[];
+}
+
 export interface AnalysisResult {
+  examPapers?: ExamPaperEvidence[];
   id: string;
   created_at: string;
   meta: Omit<AnalyzeMeta, "files"> & { file_count: number; /** resolved output mode every follow-up tool reuses */ mode?: "ar" | "en" | "mixed"; detected_language?: "ar" | "en" | "mixed" };

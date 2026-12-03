@@ -16,7 +16,7 @@ async function ownBookActivity(): Promise<BookActivity[]> {
   if (!session) return [];
   const { data, error } = await supabase.from("book_jobs")
     .select("id,name,pages,status,updated_at").eq("user_id", session.user.id)
-    .in("status", ["running", "done"]).order("updated_at", { ascending: false }).limit(5);
+    .in("status", ["running", "done"]).order("updated_at", { ascending: false }).limit(30);
   if (error) throw new Error("book_activity_unavailable");
   return data as BookActivity[];
 }
@@ -31,6 +31,7 @@ export function StudyJourney({ items, onOpen, onBook, onQuiz }: {
   const tr = (ar: string, en: string) => lang === "ar" ? ar : en;
   const [books, setBooks] = useState<BookActivity[]>([]);
   const [quizzes, setQuizzes] = useState<LearnQuizHistoryItem[]>([]);
+  const [gallery, setGallery] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
   const [bookUnavailable, setBookUnavailable] = useState(false);
   const [quizUnavailable, setQuizUnavailable] = useState(false);
@@ -38,12 +39,12 @@ export function StudyJourney({ items, onOpen, onBook, onQuiz }: {
     let active = true;
     void ownBookActivity().then((data) => { if (active) setBooks(data); })
       .catch(() => { if (active) setBookUnavailable(true); });
-    void fetchLearnQuizHistory().then(({ history }) => { if (active) setQuizzes(history.slice(0, 5)); })
+    void fetchLearnQuizHistory().then(({ history }) => { if (active) setQuizzes(history); })
       .catch(() => { if (active) setQuizUnavailable(true); });
     return () => { active = false; };
   }, []);
 
-  const activity: Activity[] = [
+  const saved: Activity[] = [
     ...items.filter((item) => !isSample(item.result.id)).map((item): Activity => {
       const step = nextStep(item, lang);
       const tab = step.id === "date" ? "map" : step.tab;
@@ -96,13 +97,19 @@ export function StudyJourney({ items, onOpen, onBook, onQuiz }: {
         ],
       };
     }),
-  ].sort((a, b) => Number(b.pending) - Number(a.pending) || (Date.parse(b.at) || 0) - (Date.parse(a.at) || 0)).slice(0, 5);
+  ].sort((a, b) => (Date.parse(b.at) || 0) - (Date.parse(a.at) || 0));
+  const finished = saved.filter((item) => !item.pending);
+  const activity = gallery && finished.length ? finished : [...saved.filter((item) => item.pending), ...finished].slice(0, 5);
   const focused = activity.find((item) => item.key === selected) ?? activity[0];
   if (!focused) return null;
 
   return (
     <section className="study-journey" aria-labelledby="study-journey-title">
       <header><h2 id="study-journey-title">{tr("مسار مذاكرتك", "Your study workflow")}</h2></header>
+      {finished.length > 0 && <div className="chips">
+        <button type="button" className="btn" aria-pressed={!gallery} onClick={() => setGallery(false)}>{tr("كمّل مذاكرتك", "Continue studying")}</button>
+        <button type="button" className="btn" aria-pressed={gallery} onClick={() => setGallery(true)}>{tr("نتائجي المحفوظة", "My saved results")} · {finished.length}</button>
+      </div>}
       <div className="study-journey-layout">
         <div className="study-journey-activity" role="group" aria-label={tr("أنشطتك المحفوظة", "Saved activities")}>
           {activity.map((item) => (

@@ -43,6 +43,10 @@ describe("api", () => {
     expect(r1.status).toBe(200);
     const body = await r1.json();
     expect(body.result.topics.length).toBeGreaterThan(3);
+    expect(body.result.examPapers.length).toBeGreaterThan(1);
+    expect(body.result.examPapers[0].questions[0].summary).toBeTruthy();
+    expect(body.result.examPapers[0].withoutPaper.map((topic: { rank: number }) => topic.rank))
+      .toEqual(body.result.topics.map((_: unknown, index: number) => index + 1));
     expect(body.result.mock_exam.questions.length).toBeGreaterThan(0);
     expect(body.result.disclaimer).toMatch(/ضمان/);
     expect((await post("device-test-0001")).status).toBe(200);
