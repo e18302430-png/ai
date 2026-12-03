@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { AdminStudents, Broadcast, LeakTrace } from "./AdminStudents";
-import { adminApi, adminTestEmail, serviceStatus, type Services } from "../lib/api";
+import { ApiError, adminApi, adminTestEmail, serviceStatus, type Services } from "../lib/api";
 import { admin, type Feedback, type Payment, type ProfileLite, type Ticket } from "../lib/cloudData";
 import { PLAN, termEnd, waLink } from "../lib/config";
 import { useT } from "../ui/context";
@@ -675,17 +675,62 @@ function AiSelfTest() {
 /** WhatsApp integration health — booleans and last 4 digits only, never tokens. */
 function WhatsAppAdmin() {
   const [d, setD] = useState<Awaited<ReturnType<typeof adminApi.whatsapp>> | null>(null);
-  const [err, setErr] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  const refresh = () => {
+    setD(null);
+    setErr(null);
+    setAttempt((n) => n + 1);
+  };
   useEffect(() => {
-    adminApi.whatsapp().then(setD).catch(() => setErr(true));
-  }, []);
-  if (err) return <div className="error small">مقدرناش نجيب حالة واتساب. جرّب تفتح تبويب واتساب مرة تانية.</div>;
-  if (!d) return <p className="muted">…</p>;
+    const controller = new AbortController();
+    let active = true;
+    const timeout = window.setTimeout(() => {
+      controller.abort();
+      setErr("timeout");
+    }, 12_000);
+    void adminApi.whatsapp(controller.signal).then((data) => {
+      if (!active || controller.signal.aborted) return;
+      if (!data?.env || !data.last24h || !Array.isArray(data.errors)) {
+        setErr("invalid_response");
+        return;
+      }
+      setD(data);
+    }).catch((error: unknown) => {
+      if (!active || controller.signal.aborted) return;
+      setErr(error instanceof ApiError ? error.code : "generic");
+    }).finally(() => window.clearTimeout(timeout));
+    return () => {
+      active = false;
+      window.clearTimeout(timeout);
+      controller.abort();
+    };
+  }, [attempt]);
+  if (!d) {
+    const errorMessage = err === "timeout" ? "خادم توقّع اتأخر في إرسال حالة واتساب."
+      : err === "unauthorized" ? "جلسة الدخول انتهت. سجّل دخول بحساب الإدارة وافتح واتساب تاني."
+      : err === "forbidden" ? "الحساب الحالي ما عندوش صلاحية فحص واتساب."
+      : "تعذّر جلب حالة واتساب من خادم توقّع.";
+    return (
+      <section className="card stack">
+        <b>حالة اتصال واتساب</b>
+        {err ? (
+          <>
+            <p role="alert" className="error small">{errorMessage}</p>
+            <button className="btn" onClick={refresh}>أعد الفحص</button>
+          </>
+        ) : <p role="status" className="muted">جاري فحص الاتصال بخادم واتساب…</p>}
+      </section>
+    );
+  }
   const row = (k: string, v: unknown) => <div key={k} className="row between small" style={{ gap: 8 }}><span className="muted">{k}</span><b dir="ltr">{v === true ? "✓" : v === false || v === null ? "✗" : String(v)}</b></div>;
   return (
     <div className="stack">
       <section className="card stack" style={{ gap: 6 }}>
-        <b>{d.configured ? "إعدادات واتساب موجودة" : "إعدادات واتساب ناقصة"}</b>
+        <div className="row between wrap">
+          <b>{d.configured ? "إعدادات واتساب موجودة" : "إعدادات واتساب ناقصة"}</b>
+          <button className="btn" onClick={refresh}>أعد الفحص</button>
+        </div>
         {Object.entries(d.env).map(([k, v]) => row(k, v))}
         {row("webhook URL", d.webhook)}
         {row("جداول الربط", d.tables)}
