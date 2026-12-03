@@ -1444,3 +1444,15 @@ textarea.input { min-height: 96px; resize: vertical; }
 .quiz-focus { max-width: 46rem; margin-inline: auto; }
 .quiz-focus progress { inline-size: 100%; accent-color: var(--brand); }
 .quiz-focus h2:focus-visible { outline: 2px solid var(--brand); outline-offset: 4px; }
+
+.chapter-split { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 1rem; align-items: start; }
+.chapter-workspace { padding: 1rem; border: 1px solid var(--line); border-radius: var(--r-md); min-width: 0; }
+.chapter-workspace table { width: 100%; table-layout: fixed; }
+.chapter-workspace .input { width: 100%; min-width: 0; }
+.chapter-source { min-width: 0; overflow-wrap: anywhere; }
+.chapter-panel-switch { display: none; }
+@media (max-width: 720px) {
+  .chapter-split { display: block; }
+  .chapter-panel-switch { display: inline-flex; }
+  .chapter-split[data-panel="work"] .chapter-source, .chapter-split[data-panel="source"] .chapter-workspace { display: none; }
+}

@@ -18,3 +18,14 @@ export function searchChapters(chapters: BookGuide["chapters"], query: string) {
     return best.score ? [{ chapter, index, snippet: best.text, score: best.score }] : [];
   }).sort((a, b) => b.score - a.score || a.index - b.index);
 }
+
+/** Look only in earlier chapters for a term explicitly used in the current chapter. */
+export function earlierDefinitions(chapters: BookGuide["chapters"], index: number) {
+  const current = chapters[index];
+  if (!current) return [];
+  const words = (value: string) => " " + (normalize(value).match(/[\p{L}\p{N}]+/gu) ?? []).join(" ") + " ";
+  const text = words(chapterPassages(current).join(" "));
+  return chapters.slice(0,index).flatMap((chapter, prior) => chapter.terms
+    .filter(t => t.term.trim().length >= 2 && t.meaning.trim() && text.includes(words(t.term)))
+    .map(t => ({ ...t, prior, title: chapter.title, pages: chapter.pages })));
+}

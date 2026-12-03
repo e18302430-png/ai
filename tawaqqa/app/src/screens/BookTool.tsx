@@ -1,7 +1,8 @@
+import { ChapterWorkspace } from "../ui/ChapterWorkspace";
 import { BookEditions } from "../ui/BookEditions";
 import { ReadingListEditor } from "../ui/ReadingList";
 import { BookCards, type BookCard } from "../ui/BookCards";
-import { chapterPassages, searchChapters } from "../lib/chapterSearch";
+import { chapterPassages, earlierDefinitions, searchChapters } from "../lib/chapterSearch";
 import { useEffect, useRef, useState } from "react";
 import { bookFinish, bookJob, bookPart, bookStart, prepareDocument, modeOf, summarizeBook, ApiError, BOOK_MAX_MB, type BookJob } from "../lib/api";
 import { cloud } from "../lib/supabase";
@@ -309,12 +310,19 @@ function ChapterReader({ guide, storageId }: { guide: BookGuide; storageId?: str
   const [mode, setMode] = useState<"full" | "quick">("full");
   const [draft, setDraft] = useState<BookCard | null>(null);
   const [selectionError, setSelectionError] = useState(false);
+  const [workspace, setWorkspace] = useState(false);
+  const [sourcePanel, setSourcePanel] = useState(false);
+  const [returnStack, setReturnStack] = useState<number[]>([]);
+  const definitions = open === null ? [] : earlierDefinitions(guide.chapters, open);
   const matches = searchChapters(guide.chapters, search).filter(({ index }) => !unread || !read.includes(index));
   const jump = (index: number) => {
     setSearch(""); setUnread(false); select(index);
     requestAnimationFrame(() => document.getElementById("book-chapter-" + index)?.focus());
   };
   return <>
+    {returnStack.length > 0 && <button className="btn" onClick={() => {
+      jump(returnStack[returnStack.length - 1]); setReturnStack(returnStack.slice(0,-1));
+    }}>{tr("ارجع للفصل اللي كنت بتراجعه", "Return to the chapter you were reviewing")}</button>}
     <section className="card stack no-print">
       <h3>{tr("فهرس المراجعة", "Reading index")}</h3>
       <label className="field">{tr("دور على عنوان أو مصطلح في الكتاب", "Find a chapter or term in the book")}
@@ -338,7 +346,11 @@ function ChapterReader({ guide, storageId }: { guide: BookGuide; storageId?: str
               </button>
               {snippet && <p className="small">{tr("مطابقة من الفصل", "Matching passage")} · {snippet}</p>}
               {open === i && (
-                <div className="stack" style={{ gap: 10 }}>
+                <div className="stack">
+                  <button className="btn no-print" aria-pressed={workspace} onClick={() => { setWorkspace(!workspace); setSourcePanel(false); }}>{workspace ? tr("اقفل مساحة الحل", "Close workspace") : tr("افتح مساحة الحل", "Open answer workspace")}</button>
+                  {workspace && <button className="btn chapter-panel-switch" onClick={() => setSourcePanel(!sourcePanel)}>{sourcePanel ? tr("ارجع للحل", "Back to my work") : tr("افتح نص الفصل", "Show chapter source")}</button>}
+                  <div className={workspace ? "chapter-split" : ""} data-panel={sourcePanel ? "source" : "work"}>
+                  <div className="chapter-source stack" style={{ gap: 10 }}>
                   {mode === "full" && <p className="small">{c.summary}</p>}
                   <button type="button" className="btn no-print" aria-pressed={read.includes(i)} onClick={() => mark(i)}>
                     {read.includes(i) ? tr("رجّع الفصل للمراجعة", "Return to reading list") : tr("علّم الفصل كمُراجَع", "Mark chapter reviewed")}
@@ -364,6 +376,16 @@ function ChapterReader({ guide, storageId }: { guide: BookGuide; storageId?: str
                       {c.likely_questions.map((q, j) => <span key={j} className="small">• {q.question} <span className="muted">({q.why})</span></span>)}
                     </div>
                   )}
+                  {definitions.length > 0 && <details><summary>{tr("مصطلحات اتشرحت في فصول سابقة", "Terms defined in earlier chapters")}</summary>
+                    <p className="small">{tr("الربط مقترح من تطابق المصطلح. راجع تعريفه في الفصل المشار إليه.", "Suggested by matching terms. Check the definition in the cited chapter.")}</p>
+                    {definitions.map((d,j) => <div key={j}><p><b>{d.term}</b> · {d.meaning}</p><button className="btn" onClick={() => {
+                      setReturnStack([...returnStack, i]); setSourcePanel(true); jump(d.prior);
+                    }}>{d.title} · {d.pages}</button></div>)}
+                  </details>}
+                  </div>
+                  {workspace && <ChapterWorkspace key={i} pages={c.pages} bookKey={key && key + ":work:" + i}
+                    initialMode={c.likely_questions.some(q => q.type === "problem") ? "steps" : "text"} />}
+                  </div>
                 </div>
               )}
             </article>
