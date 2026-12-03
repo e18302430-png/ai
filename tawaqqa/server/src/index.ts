@@ -7,7 +7,7 @@ import path from "node:path";
 import { z } from "zod";
 import { AnalyzeMeta, Generation, type BookMerge, type BookSummary } from "./schemas.js";
 import { aiProvider, analyze, checkRecall, generalLabel, generalLearn, generalQuiz, mergeBook, SHARIA_RE, gradeAnswer, generateQBank, lectureNotes, scanNotes, summarizeBook, tutorAnswer, AnalysisError, isMockMode, type UploadedFile } from "./engine.js";
-import { editionParts, fingerprintPages, relocatedChapters, extractPages, pdfPageCount, planParts } from "./books.js";
+import { chapterRecall, editionParts, fingerprintPages, relocatedChapters, extractPages, pdfPageCount, planParts } from "./books.js";
 import { geminiAudioMime, geminiConfigured, geminiModel, geminiPing, lastAi, setAiListener } from "./ai-gemini.js";
 import { mockTranscript, sttConfigured, transcribe, SttError, type Transcript } from "./stt.js";
 import type { Mode } from "./langmode.js";
@@ -1029,6 +1029,29 @@ app.post("/api/book/finish", json, async (req, res, next) => {
   } catch (e) {
     next(e);
   }
+});
+
+app.post("/api/book/chapter-quiz", json, async (req, res, next) => {
+  try {
+    const who = await identify(req, res, { needProfile: true });
+    if (!who) return;
+    if (!cloud.cloudMode) return res.status(400).json({ error: "local_mode" });
+    if (inExamBlackout()) return res.status(423).json({ error: "exam_blackout" });
+    const b = z.object({ bookId: z.string().uuid(), index: z.number().int().nonnegative(),
+      system: z.enum(["university", "thanaweya", "azhar", "bac"]) }).safeParse(req.body);
+    if (!b.success) return res.status(400).json({ error: "bad_meta" });
+    if (!guard.allow(`chapterquiz:${who.id}`, 25)) return res.status(429).json({ error: "rate_limited" });
+    const job = await cloud.getBookJob(who.id, b.data.bookId);
+    const guide = job?.status === "done" ? job.result as BookSummary : null;
+    const chapter = guide?.chapters[b.data.index];
+    if (!job || !guide || !chapter) return res.status(404).json({ error: "not_found" });
+    const questions = chapterRecall(guide.chapters, b.data.index, job.lang === "en");
+    if (!questions.length) return res.status(422).json({ error: "insufficient_terms" });
+    const course = job.analysis_id ? await cloud.loadAnalysis(who.id, job.analysis_id) : null;
+    const id = await learning.createAttempt(who.id, { system: b.data.system, track: course?.meta.track ?? "",
+      subject: (course?.meta.subject || job.name).slice(0,160), lesson: chapter.title.slice(0,200) }, questions);
+    res.json({ id });
+  } catch (error) { next(error); }
 });
 
 app.get("/api/book/job/:id", async (req, res, next) => {

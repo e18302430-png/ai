@@ -120,3 +120,34 @@ export function relocatedChapters(before: { title: string; pages: string }[], af
     return from && to && from !== to ? [{ title: chapter.title, from, to }] : [];
   });
 }
+
+/** Use definitions actually present in this edition. Ambiguous terms and duplicate definitions
+ * are excluded so every question has a single verifiable answer. */
+export function chapterRecall(chapters: { title: string; pages: string; terms: { term: string; meaning: string }[] }[], index: number, english: boolean) {
+  const chapter = chapters[index];
+  if (!chapter) return [];
+  const norm = (s: string) => s.trim().normalize("NFKC").toLowerCase();
+  const entries = chapters.flatMap(c => c.terms).filter(t => t.term.trim() && t.meaning.trim());
+  const meanings = new Map<string, Set<string>>();
+  for (const t of entries) {
+    const key = norm(t.term), definitions = meanings.get(key) ?? new Set<string>();
+    definitions.add(norm(t.meaning)); meanings.set(key, definitions);
+  }
+  const used = new Set<string>();
+  return chapter.terms.flatMap((t, position) => {
+    const answer = norm(t.term);
+    if (used.has(answer) || meanings.get(answer)?.size !== 1) return [];
+    used.add(answer);
+    const distractors = new Map<string, string>();
+    for (const other of entries) {
+      const key = norm(other.term);
+      if (key !== answer && !meanings.get(key)?.has(norm(t.meaning)) && !norm(t.meaning).includes(key)) distractors.set(key, other.term);
+      if (distractors.size === 3) break;
+    }
+    if (!distractors.size) return [];
+    const options = [...distractors.values()], correct_option = position % (options.length + 1);
+    options.splice(correct_option, 0, t.term);
+    return [{ stem: (english ? "Which term does the chapter define this way? " : "الفصل بيشرح أي مصطلح بالعبارة دي؟ ") + t.meaning,
+      options, correct_option, concept: t.term, explanation: [chapter.title, chapter.pages, t.term, t.meaning].filter(Boolean).join(" · ") }];
+  }).slice(0,6);
+}

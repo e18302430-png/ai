@@ -4,7 +4,7 @@ import { ReadingListEditor } from "../ui/ReadingList";
 import { BookCards, type BookCard } from "../ui/BookCards";
 import { chapterPassages, earlierDefinitions, searchChapters } from "../lib/chapterSearch";
 import { useEffect, useRef, useState } from "react";
-import { bookFinish, bookJob, bookPart, bookStart, prepareDocument, modeOf, summarizeBook, ApiError, BOOK_MAX_MB, type BookJob } from "../lib/api";
+import { startChapterQuiz, type ActiveLearnAttempt, bookFinish, bookJob, bookPart, bookStart, prepareDocument, modeOf, summarizeBook, ApiError, BOOK_MAX_MB, type BookJob } from "../lib/api";
 import { cloud } from "../lib/supabase";
 import type { BookGuide, SavedAnalysis } from "../lib/types";
 import { Paywall } from "../ui/Paywall";
@@ -18,7 +18,7 @@ import { useT } from "../ui/context";
  * into one map — progress is saved, so it resumes after closing the app. Photos still go in one batch.
  */
 const JOB_KEY = "tq-bookjob";
-export function BookTool({ item, onChange, onUpgrade, onBack, jobId }: { jobId?: string; item?: SavedAnalysis; onChange?: (a: SavedAnalysis) => void; onUpgrade?: () => void; onBack?: () => void }) {
+export function BookTool({ item, onChange, onUpgrade, onBack, jobId, onAttempt }: { onAttempt?: (id: string) => void; jobId?: string; item?: SavedAnalysis; onChange?: (a: SavedAnalysis) => void; onUpgrade?: () => void; onBack?: () => void }) {
   const { lang } = useT();
   const tr = (a: string, e: string) => (lang === "ar" ? a : e);
   const [ranges, setRanges] = useState<BookJob["parts"]>([]);
@@ -275,7 +275,7 @@ export function BookTool({ item, onChange, onUpgrade, onBack, jobId }: { jobId?:
               setGuide({ ...version.book, id });
             }} />}
           {guide.id && <ReadingListEditor key={guide.id} guide={guide} bookId={guide.id} />}
-          <ChapterReader key={guide.id ?? guide.title} guide={guide} storageId={guide.id} />
+          <ChapterReader key={guide.id ?? guide.title} guide={guide} storageId={guide.id} onAttempt={cloud && guide.pages ? onAttempt : undefined} />
           {guide.unclear.length > 0 && <div className="banner small">{tr("أجزاء مش واضحة: ", "Unclear: ")}{guide.unclear.join(" · ")}</div>}
         </section>
       )}
@@ -283,7 +283,7 @@ export function BookTool({ item, onChange, onUpgrade, onBack, jobId }: { jobId?:
   );
 }
 
-function ChapterReader({ guide, storageId }: { guide: BookGuide; storageId?: string }) {
+function ChapterReader({ guide, storageId, onAttempt }: { onAttempt?: (id: string) => void; guide: BookGuide; storageId?: string }) {
   const { lang } = useT();
   const tr = (ar: string, en: string) => lang === "ar" ? ar : en;
   const key = storageId ? "tawaqqa.book.reading.v1:" + storageId : "";
@@ -310,6 +310,9 @@ function ChapterReader({ guide, storageId }: { guide: BookGuide; storageId?: str
   const [mode, setMode] = useState<"full" | "quick">("full");
   const [draft, setDraft] = useState<BookCard | null>(null);
   const [selectionError, setSelectionError] = useState(false);
+  const [quizBusy, setQuizBusy] = useState(false);
+  const [quizError, setQuizError] = useState("");
+  const [system, setSystem] = useState<ActiveLearnAttempt["meta"]["system"] | "">("");
   const [workspace, setWorkspace] = useState(false);
   const [sourcePanel, setSourcePanel] = useState(false);
   const [returnStack, setReturnStack] = useState<number[]>([]);
@@ -376,6 +379,20 @@ function ChapterReader({ guide, storageId }: { guide: BookGuide; storageId?: str
                       {c.likely_questions.map((q, j) => <span key={j} className="small">• {q.question} <span className="muted">({q.why})</span></span>)}
                     </div>
                   )}
+                  {onAttempt && storageId && c.terms.length > 0 && <details className="stack no-print"><summary>{tr("اختبرني في مصطلحات الفصل", "Test me on this chapter’s terms")}</summary>
+                    <p>{tr("الأسئلة من تعريفات النسخة دي. محاولتك هتتحفظ باسم الفصل في الرئيسية.", "Questions use definitions from this edition. Your attempt appears on Home under the chapter title.")}</p>
+                    <label>{tr("مرحلتك", "Your study system")}<select className="input" value={system} onChange={e => setSystem(e.target.value as typeof system)}>
+                      <option value="">{tr("اختار المرحلة", "Choose your system")}</option>{(["university","thanaweya","azhar","bac"] as const).map((v,j) => <option value={v} key={v}>{lang === "ar" ? ["جامعة","ثانوية عامة","أزهر","بكالوريا"][j] : ["University","Secondary","Al-Azhar","Baccalaureate"][j]}</option>)}
+                    </select></label>
+                    <button className="btn primary" disabled={quizBusy || !system} onClick={async () => {
+                      if (!system) return;
+                      setQuizBusy(true); setQuizError("");
+                      try { const attempt = await startChapterQuiz(storageId, i, system); onAttempt(attempt.id); }
+                      catch (e) { setQuizError(e instanceof ApiError && e.code === "insufficient_terms" ? tr("مفيش تعريفات مميزة كفاية لعمل سؤال موثّق.", "There are too few distinct definitions for a grounded question.") : tr("تعذّر بدء الاختبار. راجع الاتصال.", "Could not start the quiz. Check your connection.")); }
+                      finally { setQuizBusy(false); }
+                    }}>{tr("ابدأ اختبار الفصل", "Start chapter quiz")}</button>
+                    {quizError && <p role="alert">{quizError}</p>}
+                  </details>}
                   {definitions.length > 0 && <details><summary>{tr("مصطلحات اتشرحت في فصول سابقة", "Terms defined in earlier chapters")}</summary>
                     <p className="small">{tr("الربط مقترح من تطابق المصطلح. راجع تعريفه في الفصل المشار إليه.", "Suggested by matching terms. Check the definition in the cited chapter.")}</p>
                     {definitions.map((d,j) => <div key={j}><p><b>{d.term}</b> · {d.meaning}</p><button className="btn" onClick={() => {

@@ -467,6 +467,9 @@ export async function bookStart(file: File, lang: Mode, topicNames: string[], an
 export async function bookPart(jobId: string, index: number) {
   return call<{ index: number; result: { chapters: BookGuide["chapters"]; unclear: string[] } }>("/api/book/part", { method: "POST", headers: { ...(await headers()), "content-type": "application/json" }, body: JSON.stringify({ jobId, index }) });
 }
+export async function startChapterQuiz(bookId: string, index: number, system: ActiveLearnAttempt["meta"]["system"]) {
+  return call<{ id: string }>("/api/book/chapter-quiz", { method: "POST", headers: { ...(await headers()), "content-type": "application/json" }, body: JSON.stringify({ bookId, index, system }) });
+}
 export async function bookFinish(jobId: string): Promise<BookGuide> {
   return (await call<{ book: BookGuide }>("/api/book/finish", { method: "POST", headers: { ...(await headers()), "content-type": "application/json" }, body: JSON.stringify({ jobId }) })).book;
 }

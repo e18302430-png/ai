@@ -63,3 +63,16 @@ describe("book edition lineage", () => {
     expect(relocatedChapters([{title:"Forces",pages:"1–5"}],[{title:"Forces",pages:"3–7"}])).toEqual([{title:"Forces",from:"1–5",to:"3–7"}]);
   });
 });
+
+it("asks only unambiguous chapter terms and keeps the answer beside its page reference", async () => {
+  const { chapterRecall } = await import("./books.js");
+  const chapters = [
+    { title: "Motion", pages: "2–4", terms: [{ term: "speed", meaning: "distance per unit time" }, { term: "light", meaning: "radiation" }] },
+    { title: "Forces", pages: "7", terms: [{ term: "light", meaning: "low mass" }, { term: "force", meaning: "a push or pull" }] },
+  ];
+  const quiz = chapterRecall(chapters, 0, true);
+  expect(quiz).toHaveLength(1);
+  expect(quiz[0].options[quiz[0].correct_option]).toBe("speed");
+  expect(quiz[0].explanation).toContain("2–4");
+  expect(chapterRecall([{ title: "x", pages: "1", terms: chapters[0].terms.slice(0,1) }], 0, false)).toEqual([]);
+});

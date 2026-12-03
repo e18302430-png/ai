@@ -393,6 +393,7 @@ export default function App() {
       screen = (
         <Tools
           key={route.bookJobId ?? route.tool ?? "hub"}
+          onAttempt={attemptId => go({ name: "learn", attemptId })}
           bookJobId={route.bookJobId}
           initial={route.tool ?? null}
           items={items}
@@ -440,6 +441,7 @@ export default function App() {
         <Result
           key={`${item.result.id}:${route.tab ?? ""}`}
           item={item}
+          onAttempt={attemptId => go({ name: "learn", attemptId })}
           initialTab={route.tab}
           demo={demo}
           paid={!quota || quota.paid}

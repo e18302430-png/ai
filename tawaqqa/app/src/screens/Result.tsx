@@ -30,6 +30,7 @@ import { fmtDate, tierColor, useT } from "../ui/context";
 export type Tab = "map" | "exam" | "plan" | "lectures" | "tutor" | "qbank" | "cards" | "book" | "summary";
 
 export function Result(props: {
+  onAttempt?: (id: string) => void;
   item: SavedAnalysis;
   initialTab?: Tab;
   /** Free trial: only the top 3 topics are visible on the map. */
@@ -131,7 +132,7 @@ export function Result(props: {
       {!sample && tab === "lectures" && <LecturesTab item={item} onChange={props.onChange} onUpgrade={props.onUpgrade} />}
       {!sample && tab === "tutor" && <TutorTab item={item} onUpgrade={props.onUpgrade} />}
       {!sample && tab === "qbank" && <QBankTab item={item} onChange={props.onChange} onUpgrade={props.onUpgrade} />}
-      {!sample && tab === "book" && <BookTool item={item} onChange={props.onChange} onUpgrade={props.onUpgrade} />}
+      {!sample && tab === "book" && <BookTool onAttempt={props.onAttempt} item={item} onChange={props.onChange} onUpgrade={props.onUpgrade} />}
       {tab === "cards" && <CardsTab item={item} onChange={props.onChange} visibleOnly={props.paid === false ? visibleTopicIds(item.result) : undefined} onUpgrade={props.onUpgrade} />}
       {tab === "summary" && <SummaryTab item={item} paid={props.paid ?? true} onUpgrade={props.onUpgrade} />}
 
