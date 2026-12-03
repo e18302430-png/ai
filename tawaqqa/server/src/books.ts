@@ -3,6 +3,7 @@
  * ranges; each range is one AI call (requests/day are the scarce unit on the free tier, so parts are
  * big, sized by bytes and pages), then a short text-only merge builds the whole-book map.
  */
+import { createHash } from "node:crypto";
 import { PDFDocument } from "pdf-lib";
 
 export interface Part {
@@ -10,6 +11,11 @@ export interface Part {
   to: number;
   status: "todo" | "done" | "failed";
   result?: unknown;
+  fingerprints?: string[];
+  sourceHash?: string;
+  parentId?: string;
+  reused?: boolean;
+  changes?: EditionChanges;
 }
 
 const INLINE_BYTES = 17 * 1024 * 1024; // keep each part inline-sized (no Files API round trip)
@@ -37,4 +43,80 @@ export async function extractPages(buf: Buffer, from: number, to: number): Promi
   const pages = await out.copyPages(src, idx);
   pages.forEach((p) => out.addPage(p));
   return Buffer.from(await out.save({ useObjectStreams: true }));
+}
+
+export interface EditionChanges {
+  changed: number[];
+  moved: { from: number; to: number }[];
+  removed: number[];
+}
+
+/** A single-page PDF has its own object numbers. Omitting document timestamps keeps identical
+ * copies comparable. Unknown or expensive documents are always analysed again. */
+export async function fingerprintPages(buffer: Buffer): Promise<string[] | undefined> {
+  const source = await PDFDocument.load(buffer, { updateMetadata: false, ignoreEncryption: true });
+  const hashes: string[] = [];
+  const deadline = Date.now() + 6000;
+  let bytes = 0;
+  for (let index = 0; index < source.getPageCount(); index++) {
+    if (Date.now() > deadline || bytes > 96 * 1024 * 1024) return undefined;
+    const single = await PDFDocument.create({ updateMetadata: false });
+    const [page] = await single.copyPages(source, [index]);
+    single.addPage(page);
+    const content = await single.save({ useObjectStreams: false });
+    hashes.push(createHash("sha256").update(content).digest("hex"));
+    bytes += content.byteLength;
+  }
+  return hashes;
+}
+
+export function compareEditions(before: string[], after: string[]): EditionChanges {
+  const changed: number[] = [], removed: number[] = [], moved: EditionChanges["moved"] = [];
+  const remaining = new Map<string, number[]>();
+  before.forEach((hash, i) => {
+    if (after[i] === hash) return;
+    const positions = remaining.get(hash) ?? [];
+    positions.push(i + 1);
+    remaining.set(hash, positions);
+  });
+  after.forEach((hash, i) => {
+    if (before[i] === hash) return;
+    const positions = remaining.get(hash);
+    const from = positions?.shift();
+    if (from !== undefined) moved.push({ from, to: i + 1 });
+    else changed.push(i + 1);
+  });
+  for (const positions of remaining.values()) removed.push(...positions);
+  return { changed, moved, removed: removed.sort((a,b) => a-b) };
+}
+
+export function editionParts(parts: Part[], hashes: string[] | undefined, previous?: { id: string; parts: Part[] }) {
+  if (hashes) for (const part of parts) {
+    part.fingerprints = hashes.slice(part.from - 1, part.to);
+    const prior = previous?.parts.find(p => p.from === part.from && p.to === part.to);
+    if (prior?.status === "done" && prior.result && prior.fingerprints?.length === part.fingerprints.length &&
+        prior.fingerprints.every((hash, i) => hash === part.fingerprints![i])) {
+      part.result = prior.result;
+      part.status = "done";
+      part.reused = true;
+    }
+  }
+  if (previous && parts.length) {
+    parts[0].parentId = previous.id;
+    if (hashes && previous.parts.every(p => p.fingerprints?.length === p.to - p.from + 1))
+      parts[0].changes = compareEditions(previous.parts.flatMap(p => p.fingerprints!), hashes);
+  }
+  return parts;
+}
+
+/** Only match unique chapter titles. Repeated headings cannot identify a moved chapter. */
+export function relocatedChapters(before: { title: string; pages: string }[], after: { title: string; pages: string }[]) {
+  const key = (s: string) => s.normalize("NFKC").trim().replace(/\s+/g, " ").toLowerCase();
+  return after.flatMap(chapter => {
+    const title = key(chapter.title);
+    const prior = before.filter(c => key(c.title) === title);
+    if (!title || prior.length !== 1 || after.filter(c => key(c.title) === title).length !== 1) return [];
+    const from = prior[0].pages.trim(), to = chapter.pages.trim();
+    return from && to && from !== to ? [{ title: chapter.title, from, to }] : [];
+  });
 }

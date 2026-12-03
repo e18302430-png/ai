@@ -30,3 +30,36 @@ describe("whole-book split", () => {
     expect(await pdfPageCount(slice)).toBe(10);
   });
 });
+
+describe("book edition lineage", () => {
+  it("keeps page identities when a new PDF replaces a single middle page", async () => {
+    const { fingerprintPages, editionParts } = await import("./books.js");
+    const original = await book(3);
+    const before = await fingerprintPages(original);
+    const doc = await PDFDocument.load(original);
+    doc.insertPage(1, [401, 402]);
+    doc.removePage(2);
+    const after = await fingerprintPages(Buffer.from(await doc.save()));
+    expect(after?.[0]).toBe(before?.[0]);
+    expect(after?.[2]).toBe(before?.[2]);
+    expect(after?.[1]).not.toBe(before?.[1]);
+    const parts = [1,2,3].map(n => ({ from: n, to: n, status: "todo" as const }));
+    const previous = editionParts(structuredClone(parts), before).map(part => ({ ...part, status: "done" as const, result: { chapters: [] } }));
+    const updated = editionParts(parts, after, { id: "parent", parts: previous });
+    expect(updated.map(p => p.status)).toEqual(["done","todo","done"]);
+    expect(updated[0].changes).toEqual({ changed: [2], moved: [], removed: [2] });
+    expect(updated[0].parentId).toBe("parent");
+  });
+
+  it("reports moves and falls back safely for legacy editions", async () => {
+    const { compareEditions, editionParts, relocatedChapters } = await import("./books.js");
+    expect(compareEditions(["a","b","c"], ["b","a","d"])).toEqual({
+      changed: [3], moved: [{ from: 2, to: 1 }, { from: 1, to: 2 }], removed: [3],
+    });
+    const old = { id: "legacy", parts: [{ from: 1, to: 1, status: "done" as const, result: {} }] };
+    const [part] = editionParts([{ from: 1, to: 1, status: "todo" }], ["a"], old);
+    expect(part.status).toBe("todo");
+    expect(part.changes).toBeUndefined();
+    expect(relocatedChapters([{title:"Forces",pages:"1–5"}],[{title:"Forces",pages:"3–7"}])).toEqual([{title:"Forces",from:"1–5",to:"3–7"}]);
+  });
+});

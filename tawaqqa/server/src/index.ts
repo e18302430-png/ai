@@ -7,7 +7,7 @@ import path from "node:path";
 import { z } from "zod";
 import { AnalyzeMeta, Generation, type BookMerge, type BookSummary } from "./schemas.js";
 import { aiProvider, analyze, checkRecall, generalLabel, generalLearn, generalQuiz, mergeBook, SHARIA_RE, gradeAnswer, generateQBank, lectureNotes, scanNotes, summarizeBook, tutorAnswer, AnalysisError, isMockMode, type UploadedFile } from "./engine.js";
-import { extractPages, pdfPageCount, planParts } from "./books.js";
+import { editionParts, fingerprintPages, relocatedChapters, extractPages, pdfPageCount, planParts } from "./books.js";
 import { geminiAudioMime, geminiConfigured, geminiModel, geminiPing, lastAi, setAiListener } from "./ai-gemini.js";
 import { mockTranscript, sttConfigured, transcribe, SttError, type Transcript } from "./stt.js";
 import type { Mode } from "./langmode.js";
@@ -898,12 +898,14 @@ app.post("/api/book/start", json, async (req, res, next) => {
     if (!cloud.cloudMode) return res.status(400).json({ error: "local_mode" });
     const b = z.object({
       operationId: z.string().uuid().optional(),
+      parentId: z.string().uuid().optional(),
       file: z.object({ path: z.string().max(300), mimetype: z.literal("application/pdf"), name: z.string().max(200) }),
       lang: z.enum(["ar", "en", "mixed"]).default("ar"),
       topicNames: z.array(z.string().max(200)).max(30).default([]),
       analysisId: z.string().max(64).optional(),
     }).safeParse(req.body);
     if (!b.success) return res.status(400).json({ error: "bad_meta" });
+    if (!guard.allow(`bookstart:${who.id}`, 20)) return res.status(429).json({ error: "rate_limited" });
     void cloud.sweepBookJobs(who.id).catch(() => {});
     let buf: Buffer;
     try {
@@ -918,18 +920,27 @@ app.post("/api/book/start", json, async (req, res, next) => {
       await cloud.removeUploads(who.id, [b.data.file]).catch(() => {});
       return res.status(400).json({ error: "unreadable" });
     }
+    const parent = b.data.parentId ? await cloud.getBookJob(who.id, b.data.parentId) : undefined;
+    if (b.data.parentId && (!parent || parent.status !== "done")) {
+      await cloud.removeUploads(who.id, [b.data.file]).catch(() => {});
+      return res.status(404).json({ error: "parent_unavailable" });
+    }
+    if (!pages) return res.status(400).json({ error: "unreadable" });
+    const hashes = await fingerprintPages(buf).catch(() => undefined);
+    const parts = editionParts(planParts(pages, buf.length), hashes, parent ?? undefined);
+    parts[0].sourceHash = createHash("sha256").update(buf).digest("hex");
     let job: Awaited<ReturnType<typeof cloud.createBookJob>>;
     try {
       job = await cloud.createBookJob(b.data.operationId ?? randomUUID(), { user_id: who.id, path: b.data.file.path,
-        name: b.data.file.name.replace(/\.pdf$/i, ""), pages, parts: planParts(pages, buf.length), lang: b.data.lang,
-        topic_names: b.data.topicNames, analysis_id: b.data.analysisId ?? null });
+        name: b.data.file.name.replace(/\.pdf$/i, ""), pages, parts, lang: parent?.lang ?? b.data.lang,
+        topic_names: parent?.topic_names ?? b.data.topicNames, analysis_id: parent ? parent.analysis_id : b.data.analysisId ?? null });
     } catch (e) {
       console.error("book job create failed", (e as Error).message);
       return res.status(503).json({ error: "book_unavailable" });
     }
     if (!job || job.path !== b.data.file.path) await cloud.removeUploads(who.id, [b.data.file]).catch(() => {});
     if (!job) return res.status(402).json({ error: "quota_exceeded" });
-    res.json({ job: { id: job.id, pages: job.pages, status: job.status, parts: job.parts.map(({ from, to, status }) => ({ from, to, status })) } });
+    res.json({ job: { id: job.id, pages: job.pages, status: job.status, parts: job.parts.map(({ from, to, status, reused, result }) => ({ from, to, status, reused, result })) } });
   } catch (e) {
     next(e);
   }
@@ -997,7 +1008,13 @@ app.post("/api/book/finish", json, async (req, res, next) => {
     } catch {
       merged = { title: job.name, overview: "", study_order: chapters.map((c) => c.title), highest_yield: [] };
     }
+    const parentId = job.parts[0]?.parentId;
+    const parent = parentId ? await cloud.getBookJob(who.id, parentId) : null;
+    const previous = parent?.result as BookSummary | null;
     const book = {
+      relocated: previous?.chapters ? relocatedChapters(previous.chapters, chapters) : [],
+      sourceHash: job.parts[0]?.sourceHash,
+      parentId: job.parts[0]?.parentId, changes: job.parts[0]?.changes,
       title: merged.title || job.name,
       overview: merged.overview,
       highest_yield: merged.highest_yield,
@@ -1020,7 +1037,7 @@ app.get("/api/book/job/:id", async (req, res, next) => {
     if (!who) return;
     const job = /^[0-9a-f-]{36}$/i.test(req.params.id) ? await cloud.getBookJob(who.id, req.params.id) : null;
     if (!job) return res.status(404).json({ error: "not_found" });
-    res.json({ job: { id: job.id, name: job.name, pages: job.pages, status: job.status, parts: job.parts.map(({ from, to, status, result }) => ({ from, to, status, result: job.status === "running" && status === "done" ? result : undefined })), book: job.status === "done" ? job.result : undefined } });
+    res.json({ job: { id: job.id, name: job.name, pages: job.pages, status: job.status, parts: job.parts.map(({ from, to, status, reused, result }) => ({ from, to, status, reused, result: job.status === "running" && status === "done" ? result : undefined })), book: job.status === "done" ? job.result : undefined } });
   } catch (e) {
     next(e);
   }

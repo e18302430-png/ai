@@ -1,3 +1,4 @@
+import { BookEditions } from "../ui/BookEditions";
 import { ReadingListEditor } from "../ui/ReadingList";
 import { BookCards, type BookCard } from "../ui/BookCards";
 import { chapterPassages, searchChapters } from "../lib/chapterSearch";
@@ -113,12 +114,12 @@ export function BookTool({ item, onChange, onUpgrade, onBack, jobId }: { jobId?:
     saveGuide(g, job.id);
   }
 
-  async function runWhole(file: File) {
+  async function runWhole(file: File, parentId?: string) {
     if (file.size > BOOK_MAX_MB * 1024 * 1024) return setErr(tr(`الكتاب أكبر من ${BOOK_MAX_MB} ميجا. اضغطه (مثلًا من موقع ilovepdf) أو قسّمه نصّين.`, `The book is over ${BOOK_MAX_MB} MB — compress or split it.`));
     setBusy(true);
     setErr(null);
     try {
-      const job = await bookStart(file, modeOf(item?.result, lang), item ? item.result.topics.map((t) => t.name) : [], item?.result.id);
+      const job = await bookStart(file, modeOf(item?.result, lang), item ? item.result.topics.map((t) => t.name) : [], item?.result.id, parentId);
       const p = { id: job.id, name: file.name };
       try {
         localStorage.setItem(JOB_KEY, JSON.stringify(p));
@@ -128,7 +129,7 @@ export function BookTool({ item, onChange, onUpgrade, onBack, jobId }: { jobId?:
       setPending(p);
       setFiles([]);
       setRanges(job.parts);
-      setFirstRange(0);
+      setFirstRange(Math.max(0, job.parts.findIndex(part => part.status !== "done")));
       setGuide(null);
       setProg({ done: 0, total: job.parts.length, pages: job.pages });
     } catch (e) {
@@ -214,7 +215,7 @@ export function BookTool({ item, onChange, onUpgrade, onBack, jobId }: { jobId?:
               {ranges.map((part, index) => part.status !== "done" && <option key={index} value={index}>{part.from}–{part.to}</option>)}
             </select></label>}
           {ranges.map((part, index) => <details key={index}>
-            <summary>{tr("صفحات الملف", "File pages")} {part.from}–{part.to} · {part.status === "done" ? tr("جاهزة للمذاكرة", "Ready to read") : part.status === "failed" ? tr("تحتاج إعادة محاولة", "Retry needed") : tr("بانتظار القراءة", "Awaiting analysis")}</summary>
+            <summary>{tr("صفحات الملف", "File pages")} {part.from}–{part.to} · {part.reused ? tr("تحليل محفوظ من النسخة السابقة", "Reused from previous edition") : part.status === "done" ? tr("جاهزة للمذاكرة", "Ready to read") : part.status === "failed" ? tr("تحتاج إعادة محاولة", "Retry needed") : tr("بانتظار القراءة", "Awaiting analysis")}</summary>
             {part.result?.chapters.map((chapter, position) => <article key={position}><h4>{chapter.title}</h4><p>{chapter.summary}</p><ul>{chapter.key_points.map((point, j) => <li key={j}>{point}</li>)}</ul></article>)}
           </details>)}
         </section>}
@@ -266,6 +267,12 @@ export function BookTool({ item, onChange, onUpgrade, onBack, jobId }: { jobId?:
               <ol style={{ margin: 0, paddingInlineStart: 20 }}>{guide.study_order.map((s, i) => <li key={i} className="small">{s}</li>)}</ol>
             </div>
           )}
+          {cloud && guide.id && guide.pages && <BookEditions key={guide.id} guide={guide} busy={busy || !!pending}
+            start={file => runWhole(file, guide.id)} open={async id => {
+              const version = await bookJob(id);
+              if (!version.book) throw new Error("unavailable");
+              setGuide({ ...version.book, id });
+            }} />}
           {guide.id && <ReadingListEditor key={guide.id} guide={guide} bookId={guide.id} />}
           <ChapterReader key={guide.id ?? guide.title} guide={guide} storageId={guide.id} />
           {guide.unclear.length > 0 && <div className="banner small">{tr("أجزاء مش واضحة: ", "Unclear: ")}{guide.unclear.join(" · ")}</div>}

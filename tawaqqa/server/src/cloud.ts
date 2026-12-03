@@ -1,3 +1,4 @@
+import type { Part } from "./books.js";
 import { createClient, type SupabaseClient, type User } from "@supabase/supabase-js";
 import type express from "express";
 import type { AnalysisResult } from "./schemas.js";
@@ -357,7 +358,7 @@ export interface BookJob {
   path: string;
   name: string;
   pages: number;
-  parts: { from: number; to: number; status: "todo" | "done" | "failed"; result?: unknown }[];
+  parts: Part[];
   lang: string;
   topic_names: string[];
   analysis_id: string | null;

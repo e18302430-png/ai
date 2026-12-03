@@ -103,6 +103,10 @@ export interface QSet {
   answers: Record<number, number | "shown">;
 }
 export interface BookGuide {
+  relocated?: { title: string; from: string; to: string }[];
+  sourceHash?: string;
+  parentId?: string;
+  changes?: { changed: number[]; moved: { from: number; to: number }[]; removed: number[] };
   title: string;
   chapters: { title: string; pages: string; summary: string; key_points: string[]; terms: { term: string; meaning: string }[]; likely_questions: { question: string; type: string; why: string }[]; linked_topics: string[] }[];
   study_order: string[];

@@ -455,14 +455,14 @@ export async function answerLearnQuiz(id: string, index: number, choice: number)
 }
 
 /* ---------- «ارفع المادة كاملة»: whole book in parts (cloud) ---------- */
-export interface BookJob { id: string; name?: string; pages: number; status?: string; book?: BookGuide; parts: { from: number; to: number; status: "todo" | "done" | "failed"; result?: { chapters: BookGuide["chapters"]; unclear: string[] } }[] }
+export interface BookJob { id: string; name?: string; pages: number; status?: string; book?: BookGuide; parts: { from: number; to: number; reused?: boolean; status: "todo" | "done" | "failed"; result?: { chapters: BookGuide["chapters"]; unclear: string[] } }[] }
 export const BOOK_MAX_MB = 50;
 const bookOperations = new WeakMap<File, string>();
-export async function bookStart(file: File, lang: Mode, topicNames: string[], analysisId?: string): Promise<BookJob> {
+export async function bookStart(file: File, lang: Mode, topicNames: string[], analysisId?: string, parentId?: string): Promise<BookJob> {
   const operationId = bookOperations.get(file) ?? crypto.randomUUID();
   bookOperations.set(file, operationId);
   const [ref] = await uploadToStorage([file]);
-  return (await call<{ job: BookJob }>("/api/book/start", { method: "POST", headers: { ...(await headers()), "content-type": "application/json" }, body: JSON.stringify({ operationId, file: { ...ref, mimetype: "application/pdf" }, lang, topicNames, analysisId }) })).job;
+  return (await call<{ job: BookJob }>("/api/book/start", { method: "POST", headers: { ...(await headers()), "content-type": "application/json" }, body: JSON.stringify({ operationId, file: { ...ref, mimetype: "application/pdf" }, lang, topicNames, analysisId, parentId }) })).job;
 }
 export async function bookPart(jobId: string, index: number) {
   return call<{ index: number; result: { chapters: BookGuide["chapters"]; unclear: string[] } }>("/api/book/part", { method: "POST", headers: { ...(await headers()), "content-type": "application/json" }, body: JSON.stringify({ jobId, index }) });
