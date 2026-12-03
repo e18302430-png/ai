@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Learn } from "./screens/Learn";
 import { App as CapApp } from "@capacitor/app";
 import { dict } from "./lib/i18n";
-import { analyze, ApiError, fetchSample, getQuota, health, sendWelcome, type AnalyzeInput } from "./lib/api";
+import { analyze, ApiError, getQuota, health, sendWelcome, type AnalyzeInput } from "./lib/api";
 import * as store from "./lib/store";
 import { cloud, consumeEmailLink, loadProfile, signOut, supabase, updateProfile, type Profile } from "./lib/supabase";
 import type { Lang, QuotaStatus, SavedAnalysis } from "./lib/types";
@@ -32,11 +32,12 @@ import { ChallengePage } from "./screens/ChallengePage";
 import { Schedule } from "./screens/Schedule";
 import { Suggestions } from "./screens/Suggestions";
 import { Bank } from "./screens/Bank";
-import { WelcomeParty, type FirstStudyAction } from "./ui/WelcomeParty";
+import { WelcomeParty } from "./ui/WelcomeParty";
+import type { StudyGoal, StudyContext } from "./lib/studyFlow";
 import { ensureExamFromAnalysis, listExams, listLectures, type Exam, type Lecture } from "./lib/schedule";
 
 type Route =
-  | { name: MainTab; draft?: StudyDraft; tool?: "scan" | "nafas" | "parent" | "focus" | "book" }
+  | { name: MainTab; draft?: StudyDraft; bookJobId?: string; attemptId?: string; tool?: "scan" | "nafas" | "parent" | "focus" | "book" }
   | { name: "new" }
   | { name: "processing" }
   | { name: "result"; id: string; tab?: Tab };
@@ -69,18 +70,7 @@ export default function App() {
 
   const refreshSchedule = useCallback(async () => setSched({ lectures: await listLectures(), exams: await listExams() }), []);
   const refreshData = useCallback(async () => {
-    let list = await store.listAnalyses();
-    // First login: a ready sample subject to explore (canned data — no AI call, no quota).
-    if (list.length === 0 && !store.sampleDismissed()) {
-      const place = decodePlace((await loadProfile().catch(() => null))?.track);
-      const r = await fetchSample(place?.kind === "uni" ? "university" : "thanaweya", (await store.getSettings()).lang);
-      if (r) {
-        const sample = { result: r, mastery: {}, done: {}, examDate: "", srs: {}, extras: {} };
-        store.putSample(sample);
-        list = [sample];
-      }
-    }
-    setItems(list);
+    setItems(await store.listAnalyses());
     getQuota().then(setQuota);
     refreshSchedule();
   }, [refreshSchedule]);
@@ -150,14 +140,17 @@ export default function App() {
     if (completedGuide !== guideKey) setWelcome(true);
   }, [loaded, auth, profile, settings.onboarded, guideKey, completedGuide]);
 
-  function chooseFirstStudy(choice: FirstStudyAction) {
+  function chooseFirstStudy(goal: StudyGoal, choice: StudyContext) {
     try { localStorage.setItem(guideKey, "done"); } catch { /* Session state is enough. */ }
     setCompletedGuide(guideKey);
     setWelcome(false);
-    if (choice === "upload") openNew();
-    if (choice === "book") go({ name: "tools", tool: "book" });
-    if (choice === "whatsapp") go({ name: "settings" });
-    if (choice === "learn" && route.name !== "learn") go({ name: "learn" });
+    if (goal === "materials") openNew();
+    if (goal === "book") go({ name: "tools", tool: "book" });
+    if (goal === "understand" && choice.subject && choice.lesson) go({ name: "learn", draft: { subject: choice.subject.trim(), lesson: choice.lesson.trim() } });
+    if (goal === "lecture") go({ name: "lectures" });
+    if (goal === "plan") go({ name: "schedule" });
+    if (goal === "whatsapp") go({ name: "settings" });
+    if ((goal === "exam" || goal === "cards") && choice.courseId) go({ name: "result", id: choice.courseId, tab: goal });
   }
 
   const goHome = () => go({ name: "home" });
@@ -313,7 +306,8 @@ export default function App() {
           items={items}
           quota={quota}
           onNew={openNew}
-          onBook={() => go({ name: "tools", tool: "book" })}
+          onBook={(bookJobId) => go({ name: "tools", tool: "book", bookJobId })}
+          onQuiz={(attempt) => go({ name: "learn", attemptId: attempt.id, draft: { subject: attempt.subject, lesson: attempt.lesson } })}
           onGuide={() => setWelcome(true)}
           onWhatsApp={cloud ? () => go({ name: "settings" }) : undefined}
           onOpen={(id, tab) => go({ name: "result", id, tab })}
@@ -332,7 +326,7 @@ export default function App() {
       );
       break;
     case "learn":
-      screen = <Learn draft={route.draft} place={decodePlace(profile?.track)} onUpload={openNew} />;
+      screen = <Learn attemptId={route.attemptId} draft={route.draft} place={decodePlace(profile?.track)} onUpload={openNew} />;
       break;
     case "lectures":
       screen = <LectureTool items={items} onChange={updateItem} onBack={() => go({ name: "home" })} />;
@@ -355,7 +349,8 @@ export default function App() {
     case "tools":
       screen = (
         <Tools
-          key={route.tool ?? "hub"}
+          key={route.bookJobId ?? route.tool ?? "hub"}
+          bookJobId={route.bookJobId}
           initial={route.tool ?? null}
           items={items}
           name={displayName}
@@ -404,7 +399,7 @@ export default function App() {
           item={item}
           initialTab={route.tab}
           demo={demo}
-          paid={store.isSample(item.result.id) || !quota || quota.paid}
+          paid={!quota || quota.paid}
           onUpgrade={upgrade}
           onNew={openNew}
           onBack={goHome}
@@ -431,7 +426,9 @@ export default function App() {
       )}
       {screen}
       {welcome && (
-        <WelcomeParty name={displayName} onChoice={chooseFirstStudy} whatsappAvailable={cloud} />
+        <WelcomeParty name={displayName} onChoice={chooseFirstStudy} whatsappAvailable={cloud}
+          courses={items.map((item) => ({ id: item.result.id, title: item.result.meta.subject }))}
+          seed={route.name === "learn" ? route.draft : undefined} />
       )}
     </Shell>,
   );

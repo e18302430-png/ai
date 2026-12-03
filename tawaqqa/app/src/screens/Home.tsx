@@ -1,6 +1,7 @@
+import { StudyJourney } from "./StudyJourney";
+import type { LearnQuizHistoryItem } from "../lib/api";
 import { TutorStart, type StudyDraft } from "./TutorStart";
 import type { QuotaStatus, SavedAnalysis } from "../lib/types";
-import { isSample } from "../lib/store";
 import { countdown, nextLecture, type Exam, type Lecture } from "../lib/schedule";
 import { Paywall } from "../ui/Paywall";
 import { lockedSummary } from "../lib/paywall";
@@ -18,7 +19,8 @@ export function Home(props: {
   items: SavedAnalysis[];
   quota: QuotaStatus | null;
   onNew: () => void;
-  onBook: () => void;
+  onBook: (id?: string) => void;
+  onQuiz: (attempt: LearnQuizHistoryItem) => void;
   onGuide: () => void;
   onWhatsApp?: () => void;
   onOpen: (id: string, tab?: StepTab) => void;
@@ -82,15 +84,16 @@ export function Home(props: {
 
       <div className="home-grid">
         <div className="stack-lg">
+          <StudyJourney items={items} onOpen={props.onOpen} onBook={props.onBook} onQuiz={props.onQuiz} />
           <section className="study-workspace">
             <div>
               <h2>{lang === "ar" ? "تذاكر إيه النهارده؟" : "What are you studying today?"}</h2>
               <p>{lang === "ar" ? "ابدأ من ملفاتك أو ادخل على طول على الدرس اللي واقف معاك." : "Start from your files or go straight to the lesson you’re stuck on."}</p>
               <div className="study-workspace-actions">
-                <button className="btn primary" onClick={props.onNew}>{lang === "ar" ? "ارفع موادك" : "Upload course materials"}</button>
-                <button className="btn" onClick={props.onBook}>{lang === "ar" ? "حلّل كتاب PDF" : "Analyse a textbook"}</button>
+                <button className="btn primary" onClick={props.onGuide}>{lang === "ar" ? "اختار هدف وابدأ" : "Choose a goal and start"}</button>
+                <button className="btn" onClick={props.onNew}>{lang === "ar" ? "ارفع موادك" : "Upload course materials"}</button>
+                <button className="btn" onClick={() => props.onBook()}>{lang === "ar" ? "حلّل كتاب PDF" : "Analyse a textbook"}</button>
                 {props.onWhatsApp && <button className="btn" onClick={props.onWhatsApp}>WhatsApp</button>}
-                <button className="btn" onClick={props.onGuide}>{lang === "ar" ? "دليل البداية" : "Getting started"}</button>
               </div>
             </div>
             {props.onLearn && <TutorStart onStart={props.onLearn} />}
@@ -102,16 +105,6 @@ export function Home(props: {
                 <p>{t.days_left(daysUntil(next.examDate))} · {t.hero_tasks(nextDone, nextToday.length)}</p>
                 <div className="progress"><span style={{ width: `${nextToday.length ? (nextDone / nextToday.length) * 100 : 0}%` }} /></div>
                 <button className="btn light" onClick={() => props.onOpen(next.result.id, "plan")}>{t.continue_btn}</button>
-              </>
-            ) : items.length > 0 && isSample(items[0].result.id) ? (
-              <>
-                <span className="pill" style={{ background: "var(--hl)", color: "#14161F", justifySelf: "start" }}>🎁 {lang === "ar" ? "هدية أول يوم" : "Day-one gift"}</span>
-                <h2>{lang === "ar" ? "شوف توقّع بيعمل إيه — على مادة جاهزة" : "See what Tawaqqa does — on a ready subject"}</h2>
-                <p>{lang === "ar" ? "خريطة الأهم، خطة يوم بيوم، امتحان تجريبي بالبابل شيت، وبطاقات — كله جاهز تلعب فيه دلوقتي من غير ما تصرف من رصيدك." : "Prediction map, day-by-day plan, timed mock exam and flashcards — all ready to explore, free."}</p>
-                <div className="row wrap" style={{ gap: 8 }}>
-                  <button className="btn light" onClick={() => props.onOpen(items[0].result.id, "map")}>{lang === "ar" ? "افتح المادة التجريبية" : "Open the sample"}</button>
-                  <button className="btn" style={{ background: "transparent", color: "#fff", borderColor: "rgba(255,255,255,.4)" }} onClick={props.onNew}>{lang === "ar" ? "حلّل مادتي" : "Analyse mine"}</button>
-                </div>
               </>
             ) : items.length > 0 ? (
               <>

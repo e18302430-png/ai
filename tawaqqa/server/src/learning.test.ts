@@ -26,6 +26,18 @@ describe("durable learning quiz flow", () => {
   expect(history[0]).toMatchObject({ id:own, subject:"Physics", total:2, answered:2, score:2, result:{score:2,total:2} });
   expect(await listAttemptHistory("student-456")).toHaveLength(1);
  });
+ it("resumes the selected unfinished quiz only for its owner", async () => {
+  const meta = { system:"university" as const, track:"Engineering", subject:"Physics", lesson:"Ohm" };
+  const first = await createAttempt("student-123", meta, questions);
+  const latest = await createAttempt("student-123", { ...meta, lesson: "Circuits" }, questions);
+  await recordAnswer("student-123", first, 0, 0);
+
+  expect((await getActiveAttempt("student-123"))?.quiz.id).toBe(latest);
+  expect(await getActiveAttempt("student-123", first)).toMatchObject({ quiz: { id: first }, answers: [0, null] });
+  expect(await getActiveAttempt("student-456", first)).toBeNull();
+  await recordAnswer("student-123", first, 1, 1);
+  expect(await getActiveAttempt("student-123", first)).toBeNull();
+ });
  it("marks a lesson as a focus area only after repeated low scores", async () => {
   const meta = { system:"university" as const, track:"Engineering", subject:"Physics", lesson:"Ohm" };
   for (let n = 0; n < 2; n++) {

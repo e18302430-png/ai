@@ -363,7 +363,7 @@ export const whatsapp = {
 
 /* ---------- «ذاكر من غير ما ترفع حاجة» zero-upload learning ---------- */
 export interface LearnQuiz { id: string; questions: { stem: string; options: string[] }[]; coverage_note: string }
-export interface LearnQuizResult { score: number; total: number; results: { chosen: number; correct_option: number; correct: boolean; explanation: string; concept?: string }[] }
+export interface LearnQuizResult { score: number; total: number; results: { chosen: number; correct_option: number; correct: boolean; explanation: string; concept?: string; source?: { id: string } }[] }
 export async function learn(body: { action: "explain" | "concepts" | "quiz" | "ask"; system: "thanaweya" | "azhar" | "bac" | "university"; track: string; curriculumKey?: string; subjectKey?: string; subject: string; lesson?: string; focusConcept?: string; sourceId?: string; question?: string; lang: Mode }) {
   return call<{ text?: string; quiz?: LearnQuiz; label?: string; quota?: QuotaStatus }>("/api/learn", { method: "POST", headers: { ...(await headers()), "content-type": "application/json" }, body: JSON.stringify(body) });
 }
@@ -372,8 +372,8 @@ export interface ActiveLearnAttempt {
   answers: (number | null)[];
   meta: { system: "thanaweya" | "azhar" | "bac" | "university"; track: string; subject: string; lesson: string; curriculumKey?: string | null; subjectKey?: string | null; sourceId?: string };
 }
-export async function fetchActiveLearnQuiz() {
-  return call<{ attempt: ActiveLearnAttempt | null }>("/api/learn/quiz/active", { headers: await headers() });
+export async function fetchActiveLearnQuiz(id?: string) {
+  return call<{ attempt: ActiveLearnAttempt | null }>(`/api/learn/quiz/active${id ? `?id=${encodeURIComponent(id)}` : ""}`, { headers: await headers() });
 }
 export interface LearnQuizHistoryItem {
   id: string; system: "thanaweya" | "azhar" | "bac" | "university"; track: string; subject: string; lesson: string; curriculumKey?: string; subjectKey?: string; lessonKey?: string;
@@ -401,18 +401,8 @@ export async function answerLearnQuiz(id: string, index: number, choice: number)
   });
 }
 
-/* ---------- first-login sample subject (no AI, no quota) ---------- */
-export async function fetchSample(level: "thanaweya" | "university", lang: "ar" | "en"): Promise<AnalysisResult | null> {
-  try {
-    const r = await fetch(`${API_URL}/api/sample?level=${level}&lang=${lang}`);
-    return r.ok ? ((await r.json()) as { result: AnalysisResult }).result : null;
-  } catch {
-    return null;
-  }
-}
-
 /* ---------- «ارفع المادة كاملة»: whole book in parts (cloud) ---------- */
-export interface BookJob { id: string; pages: number; status?: string; parts: { from: number; to: number; status: "todo" | "done" | "failed" }[] }
+export interface BookJob { id: string; name?: string; pages: number; status?: string; book?: BookGuide; parts: { from: number; to: number; status: "todo" | "done" | "failed" }[] }
 export const BOOK_MAX_MB = 50;
 export async function bookStart(file: File, lang: Mode, topicNames: string[], analysisId?: string): Promise<BookJob> {
   const [ref] = await uploadToStorage([file]);
