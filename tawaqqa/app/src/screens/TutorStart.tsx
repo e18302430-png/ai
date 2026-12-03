@@ -28,7 +28,7 @@ export function takeStudyDraft(): StudyDraft | null {
   }
 }
 
-export function TutorStart({ onStart, signIn }: { onStart: (draft: StudyDraft) => void; signIn?: boolean }) {
+export function TutorStart({ onStart, signIn, suggestions = [] }: { onStart: (draft: StudyDraft) => void; signIn?: boolean; suggestions?: string[] }) {
   const { lang } = useT();
   const ar = lang === "ar";
   const id = useId();
@@ -46,11 +46,16 @@ export function TutorStart({ onStart, signIn }: { onStart: (draft: StudyDraft) =
       </header>
       <label className="stack" htmlFor={id + "-subject"}>
         {ar ? "المادة" : "Subject"}
-        <input className="input" id={id + "-subject"} required maxLength={160} dir="auto" value={subject} onChange={(event) => setSubject(event.target.value)} placeholder={ar ? "مثلاً الفيزياء" : "e.g. Physics"} />
+        <input className="input" id={id + "-subject"} required maxLength={160} dir="auto" value={subject} onChange={(event) => setSubject(event.target.value)} placeholder={ar ? "اكتب أي مادة من تخصصك" : "Type a subject from your field"} />
       </label>
+      {suggestions.length > 0 && <div className="chips" role="group" aria-label={ar ? "مواد مقترحة" : "Suggested subjects"}>
+        {suggestions.map((name) => (
+          <button type="button" key={name} className="pill subj-pick" aria-pressed={subject === name} onClick={() => setSubject(name)}>{name}</button>
+        ))}
+      </div>}
       <label className="stack" htmlFor={id + "-lesson"}>
         {ar ? "إيه الدرس اللي عايز تفهمه؟" : "What lesson do you want to understand?"}
-        <input className="input" id={id + "-lesson"} required maxLength={200} dir="auto" value={lesson} onChange={(event) => setLesson(event.target.value)} placeholder={ar ? "مثلاً قانون أوم" : "e.g. Ohm’s law"} />
+        <input className="input" id={id + "-lesson"} required maxLength={200} dir="auto" value={lesson} onChange={(event) => setLesson(event.target.value)} placeholder={ar ? "اسم الدرس أو المفهوم" : "Lesson or concept"} />
       </label>
       <button className="btn primary" disabled={!subject.trim() || !lesson.trim()}>
         {ar ? signIn ? "سجّل وابدأ الدرس" : "ابدأ الدرس" : signIn ? "Sign in to start" : "Start lesson"}

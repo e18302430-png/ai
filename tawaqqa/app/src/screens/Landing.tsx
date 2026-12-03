@@ -1,4 +1,4 @@
-import { OhmLab } from "./OhmLab";
+import { DisciplineLab } from "./DisciplineLab";
 import { TutorStart, type StudyDraft } from "./TutorStart";
 import { useEffect, useState } from "react";
 import { perDay } from "../lib/paywall";
@@ -7,7 +7,8 @@ import { GoogleButton } from "../ui/GoogleButton";
 import { EmailLogin } from "../ui/EmailLogin";
 import { GOOGLE_LOGIN, PLAN, SUPPORT_WHATSAPP, waLink } from "../lib/config";
 import { testimonials } from "../lib/cloudData";
-import { UNIVERSITIES } from "../lib/catalog";
+import { FACULTIES, UNIVERSITIES } from "../lib/catalog";
+import { subjectsFor } from "../lib/subjects";
 import { ChaosToOrder, PlanBuilder, UniMarquee, VsChatGPT, useReveal, useSpotlight } from "./LandingMotion";
 import { IconLogo } from "../ui/icons";
 import { useT } from "../ui/context";
@@ -39,6 +40,7 @@ export function Landing({ onLang, onLocalStart, onStudy }: { onLang: (l: Lang) =
   const tr = (a: string, e: string) => (ar ? a : e);
   const [name, setName] = useState("");
   const [sheet, setSheet] = useState(false);
+  const [faculty, setFaculty] = useState("");
   const [stage, setStage] = useState<Stage>(() => {
     try {
       return (localStorage.getItem(STAGE_KEY) as Stage) || "school";
@@ -83,7 +85,7 @@ export function Landing({ onLang, onLocalStart, onStudy }: { onLang: (l: Lang) =
     { icon: I.studio, t: tr("استوديو المحاضرة", "Lecture studio"), d: tr("PDF أو تسجيل ← ملخص، خريطة ذهنية، اختبار، وبودكاست بالمصري.", "PDF or recording → notes, mind map, quiz and a podcast.") },
     { icon: I.scan, t: tr("صوّرها وخلاص", "Snap & clean"), d: tr("الشيت المصوّر يطلع ملف نضيف جاهز للطباعة.", "Photographed sheets become clean printable notes.") },
     { icon: I.bell, t: tr("الجدول والتذكيرات", "Schedule & reminders"), d: tr("عدّاد لكل امتحان وتذكير قبل كل محاضرة.", "A countdown for every exam and a reminder before every lecture.") },
-    { icon: I.library, t: tr("مكتبة المادة", "Course library"), d: tr("امتحانات قديمة ومحاضرات لكل جامعة وكلية، من دفعتك.", "Past exams and lectures for every faculty, from your batch.") },
+    { icon: I.library, t: tr("مكتبة المادة", "Course library"), d: tr("دور على محاضرات وامتحانات قديمة حسب جامعتك وكليتك والملفات المتاحة.", "Search available lectures and past exams by university and faculty.") },
   ];
 
   const faq = [
@@ -140,7 +142,7 @@ export function Landing({ onLang, onLocalStart, onStudy }: { onLang: (l: Lang) =
 
             <div className="lp-cta-row">
               <button className="btn primary lp-cta" onClick={start}>{tr(`ابدأ توقّعك مجانًا — ${cur.title}`, `Start free — ${cur.title}`)}</button>
-              <a className="lp-link" href="#live-lesson">{tr("جرّب درس تفاعلي ↓", "Try an interactive lesson ↓")}</a>
+              <a className="lp-link" href="#live-lesson">{tr("جرّب في مجالك ↓", "Try an activity in your field ↓")}</a>
             </div>
             <ul className="lp-trust">
               <li><Ico d={I.check} size={16} /> {tr("من غير فيزا", "No card needed")}</li>
@@ -155,12 +157,21 @@ export function Landing({ onLang, onLocalStart, onStudy }: { onLang: (l: Lang) =
               <div><b>{tr("خريطة الدروس", "Lesson map")}</b><span>{tr("اعرف تبدأ منين", "Find where to start")}</span></div>
               <div><b>{tr("اختبر فهمك", "Check understanding")}</b><span>{tr("درّب نفسك على غلطاتك", "Practise what you missed")}</span></div>
             </div>
-            <TutorStart signIn={cloud} onStart={(draft) => { onStudy(draft); setSheet(true); }} />
+            {stage === "uni" && (
+              <div className="lp-faculty-picker">
+                <label htmlFor="landing-faculty">{tr("كليتك", "Your faculty")}</label>
+                <select id="landing-faculty" className="input" value={faculty} onChange={(event) => setFaculty(event.target.value)}>
+                  <option value="">{tr("اختار كليتك لو تحب تشوف اقتراحات مواد", "Choose a faculty to see suggested subjects")}</option>
+                  {FACULTIES.map((item) => <option key={item.id} value={item.id}>{ar ? item.ar : item.en}</option>)}
+                </select>
+              </div>
+            )}
+            <TutorStart suggestions={stage === "uni" && faculty ? subjectsFor(faculty).slice(0, 4).map((item) => ar ? item.ar : item.en) : []} signIn={cloud} onStart={(draft) => { onStudy(draft); setSheet(true); }} />
           </div>
         </div>
       </section>
 
-      <div className="lp-wrap ohm-lab-wrap"><OhmLab /></div>
+      <div className="lp-wrap discipline-lab-wrap"><DisciplineLab onStudy={(draft) => { onStudy(draft); setSheet(true); }} /></div>
 
       <section className="lp-proof">
         <div className="lp-wrap lp-proof-grid lp-reveal">
