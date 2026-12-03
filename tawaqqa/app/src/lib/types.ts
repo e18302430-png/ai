@@ -159,6 +159,7 @@ export interface LectureResult {
   notes: LectureNotes;
 }
 export interface Extras {
+  recalledQuestions?: { id: string; question: string; topicId: string | null }[];
   lectures?: (LectureResult & { id: string; created_at: string })[];
   qbank?: QSet[];
   books?: (BookGuide & { id: string; created_at: string })[];

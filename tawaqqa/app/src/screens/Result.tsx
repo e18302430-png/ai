@@ -1,3 +1,4 @@
+import { ExamDebrief } from "../ui/ExamDebrief";
 import { ExamEvidence } from "../ui/ExamEvidence";
 import { useMemo, useState } from "react";
 import { shareCard } from "../lib/shareCard";
@@ -173,6 +174,7 @@ function MapTab({ item, onChange, paid, onUpgrade }: { item: SavedAnalysis; onCh
         </div>
       ) : null}
       <p className="muted small">{r.confidence_reason}</p>
+      <ExamDebrief key={r.id} item={item} paid={paid} onChange={onChange} />
       <ExamEvidence result={r} paid={paid} review={(id) => {
         setOpen(id);
         document.getElementById("ranked-topic-" + id)?.scrollIntoView({ block: "start" });
