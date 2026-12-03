@@ -1,3 +1,5 @@
+import { StudyJourney } from "./StudyJourney";
+import type { LearnQuizHistoryItem } from "../lib/api";
 import { TutorStart, type StudyDraft } from "./TutorStart";
 import type { QuotaStatus, SavedAnalysis } from "../lib/types";
 import { isSample } from "../lib/store";
@@ -18,7 +20,8 @@ export function Home(props: {
   items: SavedAnalysis[];
   quota: QuotaStatus | null;
   onNew: () => void;
-  onBook: () => void;
+  onBook: (id?: string) => void;
+  onQuiz: (attempt: LearnQuizHistoryItem) => void;
   onGuide: () => void;
   onWhatsApp?: () => void;
   onOpen: (id: string, tab?: StepTab) => void;
@@ -82,13 +85,14 @@ export function Home(props: {
 
       <div className="home-grid">
         <div className="stack-lg">
+          <StudyJourney items={items} onOpen={props.onOpen} onBook={props.onBook} onQuiz={props.onQuiz} />
           <section className="study-workspace">
             <div>
               <h2>{lang === "ar" ? "تذاكر إيه النهارده؟" : "What are you studying today?"}</h2>
               <p>{lang === "ar" ? "ابدأ من ملفاتك أو ادخل على طول على الدرس اللي واقف معاك." : "Start from your files or go straight to the lesson you’re stuck on."}</p>
               <div className="study-workspace-actions">
                 <button className="btn primary" onClick={props.onNew}>{lang === "ar" ? "ارفع موادك" : "Upload course materials"}</button>
-                <button className="btn" onClick={props.onBook}>{lang === "ar" ? "حلّل كتاب PDF" : "Analyse a textbook"}</button>
+                <button className="btn" onClick={() => props.onBook()}>{lang === "ar" ? "حلّل كتاب PDF" : "Analyse a textbook"}</button>
                 {props.onWhatsApp && <button className="btn" onClick={props.onWhatsApp}>WhatsApp</button>}
                 <button className="btn" onClick={props.onGuide}>{lang === "ar" ? "دليل البداية" : "Getting started"}</button>
               </div>

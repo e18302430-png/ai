@@ -19,7 +19,7 @@ type Sys = "thanaweya" | "azhar" | "bac" | "university";
  * get an explanation, a diagnostic quiz, key concepts, a plan from YOUR lesson list, or ask anything.
  * Everything here is general knowledge, clearly labelled — uploads stay optional and make it personal.
  */
-export function Learn({ place, onUpload, draft }: { place: StudyPlace | null; onUpload: () => void; draft?: StudyDraft }) {
+export function Learn({ place, onUpload, draft, attemptId }: { place: StudyPlace | null; onUpload: () => void; draft?: StudyDraft; attemptId?: string }) {
   const { lang } = useT();
   const tr = (a: string, e: string) => (lang === "ar" ? a : e);
   const initial = useMemo(() => {
@@ -55,6 +55,7 @@ export function Learn({ place, onUpload, draft }: { place: StudyPlace | null; on
   const [lessons, setLessons] = useState("");
   const [examDate, setExamDate] = useState("");
   const subj = (custom.trim() || subject).trim();
+  const reviewAttempt = history.find((item) => item.id === attemptId && item.result);
   const stableSubjectKey = (name: string) => {
     const known = initial.subjects.find((item) => item.ar === name || item.en === name);
     return curriculumSlug(known?.en ?? name);
@@ -90,14 +91,14 @@ export function Learn({ place, onUpload, draft }: { place: StudyPlace | null; on
 
   useEffect(() => {
     let alive = true;
-    void fetchActiveLearnQuiz().then(({ attempt }) => {
+    void fetchActiveLearnQuiz(attemptId).then(({ attempt }) => {
       if (!alive || !attempt) return;
       setResumable(attempt);
     }).catch(() => {
       // Resume is best-effort; the rest of the learning screen remains usable if unavailable.
     });
     return () => { alive = false; };
-  }, []);
+  }, [attemptId]);
 
 
   function resumeQuiz() {
@@ -246,6 +247,30 @@ export function Learn({ place, onUpload, draft }: { place: StudyPlace | null; on
         {sharia && <div className="banner small">📖 {tr("المواد الشرعية بنشرحها من كتابك المقرر بس، بالحرف ومن غير فتاوى. ارفع الكتاب من «لخّص كتابك».", "Religious subjects are taught from your own book only.")} <button className="link-btn" onClick={onUpload}>{tr("ارفع الكتاب", "Upload")}</button></div>}
       </section>
 
+      {reviewAttempt?.result && !quiz && (
+        <section className="card stack" aria-labelledby="saved-quiz-heading">
+          <h3 id="saved-quiz-heading">{tr("مراجعة النتيجة", "Review result")} · {reviewAttempt.result.score}/{reviewAttempt.result.total}</h3>
+          {reviewAttempt.result.results.map((answer, index) => (
+            <div key={index} className="stack small">
+              <b>{answer.correct ? tr("إجابة صحيحة", "Correct answer") : tr("تحتاج مراجعة", "Needs review")} · {answer.concept || index + 1}</b>
+              <span dir="auto">{answer.explanation}</span>
+              {!answer.correct && answer.concept?.trim() && (
+                <button type="button" className="btn secondary" disabled={!!busy} onClick={() => {
+                  const concept = answer.concept!.trim();
+                  const key = curriculumSlug(concept);
+                  const matched = reviewAttempt.result!.results.filter((entry) => entry.concept && curriculumSlug(entry.concept) === key);
+                  void run("quiz", concept.slice(0, 120), reviewAttempt, undefined, {
+                    context: { subject: reviewAttempt.subject, lesson: reviewAttempt.lesson, system: reviewAttempt.system,
+                      track: reviewAttempt.track, curriculumKey: reviewAttempt.curriculumKey, subjectKey: reviewAttempt.subjectKey,
+                      sourceId: answer.source?.id },
+                    baseline: { concept, correct: matched.filter((entry) => entry.correct).length, total: matched.length },
+                  });
+                }}>{tr(`درّبني على ${answer.concept}`, `Practise ${answer.concept}`)}</button>
+              )}
+            </div>
+          ))}
+        </section>
+      )}
       {resumable && !quiz && (
         <section className="card row-between wrap">
           <span>{resumable.meta.subject}{resumable.meta.lesson && ` · ${resumable.meta.lesson}`}</span>

@@ -817,7 +817,9 @@ app.get("/api/learn/quiz/active", async (req, res, next) => {
   try {
     const who = await identify(req, res, { needProfile: true });
     if (!who) return;
-    const attempt = await learning.getActiveAttempt(who.id);
+    const id = z.string().uuid().optional().safeParse(req.query.id);
+    if (!id.success) return res.status(400).json({ error: "bad_meta" });
+    const attempt = await learning.getActiveAttempt(who.id, id.data);
     return res.json({ attempt });
   } catch (e) { next(e); }
 });
@@ -1008,7 +1010,7 @@ app.get("/api/book/job/:id", async (req, res, next) => {
     if (!who) return;
     const job = /^[0-9a-f-]{36}$/i.test(req.params.id) ? await cloud.getBookJob(who.id, req.params.id) : null;
     if (!job) return res.status(404).json({ error: "not_found" });
-    res.json({ job: { id: job.id, pages: job.pages, status: job.status, parts: job.parts.map(({ from, to, status }) => ({ from, to, status })) } });
+    res.json({ job: { id: job.id, name: job.name, pages: job.pages, status: job.status, parts: job.parts.map(({ from, to, status }) => ({ from, to, status })), book: job.status === "done" ? job.result : undefined } });
   } catch (e) {
     next(e);
   }

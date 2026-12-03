@@ -36,7 +36,7 @@ import { WelcomeParty, type FirstStudyAction } from "./ui/WelcomeParty";
 import { ensureExamFromAnalysis, listExams, listLectures, type Exam, type Lecture } from "./lib/schedule";
 
 type Route =
-  | { name: MainTab; draft?: StudyDraft; tool?: "scan" | "nafas" | "parent" | "focus" | "book" }
+  | { name: MainTab; draft?: StudyDraft; bookJobId?: string; attemptId?: string; tool?: "scan" | "nafas" | "parent" | "focus" | "book" }
   | { name: "new" }
   | { name: "processing" }
   | { name: "result"; id: string; tab?: Tab };
@@ -313,7 +313,8 @@ export default function App() {
           items={items}
           quota={quota}
           onNew={openNew}
-          onBook={() => go({ name: "tools", tool: "book" })}
+          onBook={(bookJobId) => go({ name: "tools", tool: "book", bookJobId })}
+          onQuiz={(attempt) => go({ name: "learn", attemptId: attempt.id, draft: { subject: attempt.subject, lesson: attempt.lesson } })}
           onGuide={() => setWelcome(true)}
           onWhatsApp={cloud ? () => go({ name: "settings" }) : undefined}
           onOpen={(id, tab) => go({ name: "result", id, tab })}
@@ -332,7 +333,7 @@ export default function App() {
       );
       break;
     case "learn":
-      screen = <Learn draft={route.draft} place={decodePlace(profile?.track)} onUpload={openNew} />;
+      screen = <Learn attemptId={route.attemptId} draft={route.draft} place={decodePlace(profile?.track)} onUpload={openNew} />;
       break;
     case "lectures":
       screen = <LectureTool items={items} onChange={updateItem} onBack={() => go({ name: "home" })} />;
@@ -355,7 +356,8 @@ export default function App() {
     case "tools":
       screen = (
         <Tools
-          key={route.tool ?? "hub"}
+          key={route.bookJobId ?? route.tool ?? "hub"}
+          bookJobId={route.bookJobId}
           initial={route.tool ?? null}
           items={items}
           name={displayName}

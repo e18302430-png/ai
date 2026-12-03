@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { bookFinish, bookJob, bookPart, bookStart, compressImage, modeOf, summarizeBook, ApiError, BOOK_MAX_MB, type BookJob } from "../lib/api";
 import { cloud } from "../lib/supabase";
 import type { BookGuide, SavedAnalysis } from "../lib/types";
@@ -13,16 +13,17 @@ import { useT } from "../ui/context";
  * into one map — progress is saved, so it resumes after closing the app. Photos still go in one batch.
  */
 const JOB_KEY = "tq-bookjob";
-export function BookTool({ item, onChange, onUpgrade, onBack }: { item?: SavedAnalysis; onChange?: (a: SavedAnalysis) => void; onUpgrade?: () => void; onBack?: () => void }) {
+export function BookTool({ item, onChange, onUpgrade, onBack, jobId }: { jobId?: string; item?: SavedAnalysis; onChange?: (a: SavedAnalysis) => void; onUpgrade?: () => void; onBack?: () => void }) {
   const { lang } = useT();
   const tr = (a: string, e: string) => (lang === "ar" ? a : e);
   const [files, setFiles] = useState<File[]>([]);
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState(!!jobId);
   const [err, setErr] = useState<string | null>(null);
   const [guide, setGuide] = useState<(BookGuide & { id?: string }) | null>(item?.extras?.books?.[0] ?? null);
   const [open, setOpen] = useState<number | null>(0);
   const [prog, setProg] = useState<{ done: number; total: number; pages: number } | null>(null);
   const [pending, setPending] = useState<{ id: string; name: string } | null>(() => {
+    if (jobId) return null;
     try {
       return JSON.parse(localStorage.getItem(JOB_KEY) || "null");
     } catch {
@@ -31,6 +32,24 @@ export function BookTool({ item, onChange, onUpgrade, onBack }: { item?: SavedAn
   });
   const pick = useRef<HTMLInputElement>(null);
   const cam = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (!jobId) return;
+    let alive = true;
+    void bookJob(jobId).then((job) => {
+      if (!alive) return;
+      if (job.status === "done" && job.book) setGuide(job.book);
+      else if (job.status === "running") {
+        setPending({ id: job.id, name: job.name ?? "" });
+        setProg({ done: job.parts.filter((part) => part.status === "done").length, total: job.parts.length, pages: job.pages });
+      } else {
+        setErr(lang === "ar" ? "تحليل الكتاب ده ما اكتملش. تقدر ترفع الملف من جديد." : "This book analysis didn’t finish. You can upload the file again.");
+      }
+    }).catch(() => {
+      if (alive) setErr(lang === "ar" ? "تعذّر فتح الكتاب المحفوظ." : "The saved book couldn’t be opened.");
+    }).finally(() => { if (alive) setBusy(false); });
+    return () => { alive = false; };
+  }, [jobId, lang]);
 
   const add = async (list: FileList | null) => {
     if (!list || busy) return;
