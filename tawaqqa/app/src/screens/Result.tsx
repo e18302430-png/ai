@@ -1,3 +1,4 @@
+import { LectureReview } from "../ui/LectureReview";
 import { ExamDebrief } from "../ui/ExamDebrief";
 import { ExamEvidence } from "../ui/ExamEvidence";
 import { useMemo, useState } from "react";
@@ -737,6 +738,7 @@ function LecturesTab({ item, onChange, onUpgrade }: { item: SavedAnalysis; onCha
           onDone={(l) => onChange({ ...item, extras: { ...(item.extras ?? {}), lectures: [{ ...l, id: crypto.randomUUID(), created_at: new Date().toISOString() }, ...list].slice(0, 30) } })}
         />
       </section>
+      <LectureReview key={r.id} item={item} onChange={onChange} />
       {list.map((l) => <LectureView key={l.id} r={l} />)}
     </div>
   );

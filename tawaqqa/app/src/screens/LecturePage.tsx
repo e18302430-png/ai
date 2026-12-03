@@ -1,3 +1,4 @@
+import { LectureReview } from "../ui/LectureReview";
 import { useState } from "react";
 import type { LectureResult, SavedAnalysis } from "../lib/types";
 import { modeOf } from "../lib/api";
@@ -62,6 +63,7 @@ export function LectureTool(props: { items: SavedAnalysis[]; onChange?: (a: Save
         />
       </section>
 
+      {item && props.onChange && <LectureReview key={item.result.id} item={item} onChange={props.onChange} />}
       {[...fresh, ...saved].map((r, i) => <LectureView key={i} r={r} />)}
       {item && saved.length === 0 && fresh.length === 0 && <p className="muted small" style={{ textAlign: "center" }}>{tr("محاضراتك المسجّلة هتتحفظ هنا مع المادة.", "Your recorded lectures will be saved here with the subject.")}</p>}
     </main>

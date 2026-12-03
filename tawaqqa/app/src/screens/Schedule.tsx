@@ -3,6 +3,7 @@ import {
   addExam, addLecture, countdown, deleteExam, deleteLecture, getEmailPrefs, listExams, listLectures, nextLecture, setEmailPrefs,
   type EmailPrefs, type Exam, type Lecture,
 } from "../lib/schedule";
+import type { SavedAnalysis } from "../lib/types";
 import { cloud } from "../lib/supabase";
 import { useT } from "../ui/context";
 
@@ -10,9 +11,12 @@ const DAYS_AR = ["الأحد", "الاثنين", "الثلاثاء", "الأرب
 const DAYS_EN = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
 /** «جدولي»: weekly lectures + exam timetable, with in-app countdowns and email reminders. */
-export function Schedule({ subjects }: { subjects: string[] }) {
+export function Schedule({ items }: { items: SavedAnalysis[] }) {
   const { lang } = useT();
   const tr = (ar: string, en: string) => (lang === "ar" ? ar : en);
+  const subjects = [...new Set(items.map(item => item.result.meta.subject))];
+  const meetings = items.flatMap(item => (item.extras?.meetingQuestions ?? []).map(q => ({ ...q, subject: item.result.meta.subject })))
+    .sort((a, b) => a.when.localeCompare(b.when));
   const days = lang === "ar" ? DAYS_AR : DAYS_EN;
   const [lectures, setLectures] = useState<Lecture[]>([]);
   const [exams, setExams] = useState<Exam[]>([]);
@@ -68,6 +72,13 @@ export function Schedule({ subjects }: { subjects: string[] }) {
         <button role="tab" aria-selected={tab === "exams"} onClick={() => setTab("exams")}>{tr("الامتحانات", "Exams")} ({upcomingExams.length})</button>
         <button role="tab" aria-selected={tab === "lectures"} onClick={() => setTab("lectures")}>{tr("المحاضرات", "Lectures")} ({lectures.length})</button>
       </div>
+      {tab === "lectures" && meetings.length > 0 && <section className="card stack">
+        <h3>{tr("أسئلتي لمواعيد المحاضرات", "Questions for class")}</h3>
+        {meetings.map(q => <details key={q.id}><summary>{new Date(q.when).toLocaleString(lang)} · {q.subject}</summary>
+          <p dir="auto">{q.question}</p><blockquote dir="auto">{q.source.text}</blockquote>
+          <p className="small">{q.source.title} · <bdi>{Math.floor(q.source.at / 60)}:{String(Math.floor(q.source.at % 60)).padStart(2, "0")}</bdi></p>
+        </details>)}
+      </section>}
       {err && <div className="error">{err}</div>}
       <datalist id="subjects">{subjects.map((s) => <option key={s} value={s} />)}</datalist>
 

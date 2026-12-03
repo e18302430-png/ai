@@ -162,7 +162,16 @@ export interface LectureResult {
   transcript?: { text: string; language: string; duration: number; segments: { start: number; end: number; text: string }[] };
   notes: LectureNotes;
 }
+export interface LectureExcerpt {
+  lectureId: string;
+  title: string;
+  at: number;
+  text: string;
+  speaker: "unknown" | "lecturer" | "student";
+}
 export interface Extras {
+  meetingQuestions?: { id: string; when: string; question: string; source: LectureExcerpt }[];
+  lectureComparisons?: { id: string; topic: string; first: LectureExcerpt; second: LectureExcerpt; conclusion: string }[];
   recalledQuestions?: { id: string; question: string; topicId: string | null }[];
   lectures?: (LectureResult & { id: string; created_at: string })[];
   qbank?: QSet[];

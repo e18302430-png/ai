@@ -381,7 +381,7 @@ export default function App() {
       screen = <Suggestions name={displayName} />;
       break;
     case "schedule":
-      screen = <Schedule key={route.name} subjects={[...new Set(items.map((x) => x.result.meta.subject))]} />;
+      screen = <Schedule key={route.name} items={items} />;
       break;
     case "plan":
       screen = <PlanAll items={items} onToggle={toggleTask} onNew={openNew} />;
