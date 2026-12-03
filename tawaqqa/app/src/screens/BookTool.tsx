@@ -1,3 +1,5 @@
+import { BookCards, type BookCard } from "../ui/BookCards";
+import { chapterPassages, searchChapters } from "../lib/chapterSearch";
 import { useEffect, useRef, useState } from "react";
 import { bookFinish, bookJob, bookPart, bookStart, prepareDocument, modeOf, summarizeBook, ApiError, BOOK_MAX_MB, type BookJob } from "../lib/api";
 import { cloud } from "../lib/supabase";
@@ -250,31 +252,40 @@ function ChapterReader({ guide, storageId }: { guide: BookGuide; storageId?: str
   const mark = (index: number) => setProgress((previous) => ({
     ...previous, read: previous.read.includes(index) ? previous.read.filter((id) => id !== index) : [...previous.read, index]
   }));
-  const needle = search.trim().toLocaleLowerCase();
-  const matches = guide.chapters.map((chapter, index) => ({ chapter, index })).filter(({ chapter, index }) => {
-    const terms = chapter.terms.flatMap((term) => [term.term, term.meaning]);
-    return (!unread || !read.includes(index)) && [chapter.title, chapter.pages, chapter.summary, ...chapter.key_points, ...terms]
-      .join(" ").toLocaleLowerCase().includes(needle);
-  });
+  const [mode, setMode] = useState<"full" | "quick">("full");
+  const [draft, setDraft] = useState<BookCard | null>(null);
+  const [selectionError, setSelectionError] = useState(false);
+  const matches = searchChapters(guide.chapters, search).filter(({ index }) => !unread || !read.includes(index));
+  const jump = (index: number) => {
+    setSearch(""); setUnread(false); select(index);
+    requestAnimationFrame(() => document.getElementById("book-chapter-" + index)?.focus());
+  };
   return <>
     <section className="card stack no-print">
       <h3>{tr("فهرس المراجعة", "Reading index")}</h3>
       <label className="field">{tr("دور على عنوان أو مصطلح في الكتاب", "Find a chapter or term in the book")}
         <input className="input" type="search" value={search} onChange={(event) => setSearch(event.target.value)} />
       </label>
+      <label className="field">{tr("طريقة القراءة", "Reading mode")}<select className="input" value={mode} onChange={(event) => setMode(event.target.value as typeof mode)}>
+        <option value="full">{tr("افهم الفصل", "Understand the chapter")}</option><option value="quick">{tr("راجع النقط والمصطلحات", "Review key points and terms")}</option>
+      </select></label>
       <label><input type="checkbox" checked={unread} onChange={(event) => setUnread(event.target.checked)} /> {tr("الفصول الباقية فقط", "Remaining chapters only")}</label>
       <p aria-live="polite">{tr(`راجعت ${read.length} من ${guide.chapters.length} فصول · المعروض ${matches.length}`, `Reviewed ${read.length}/${guide.chapters.length} chapters · ${matches.length} shown`)}</p>
+      {!matches.length && search.trim() && <p>{tr("مفيش مقطع مطابق في الفصول المعروضة.", "No matching passage in the chapters shown.")}</p>}
       {!matches.length && <button className="btn" onClick={() => { setSearch(""); setUnread(false); }}>{tr("اعرض الفهرس كله", "Show all chapters")}</button>}
     </section>
-          {matches.map(({chapter: c, index: i}) => (
+          <BookCards guide={guide} bookKey={key ? key + ":cards" : ""} draft={draft} setDraft={setDraft} open={jump} />
+          {selectionError && <p role="status">{tr("ظلّل عبارة من نص الفصل الأول، وبعدين اضغط زر البطاقة.", "First select a passage in this chapter, then create the card.")}</p>}
+          {matches.map(({chapter: c, index: i, snippet}) => (
             <article key={i} className="card stack book-ch">
-              <button className="book-ch-head" onClick={() => select(open === i ? null : i)} aria-expanded={open === i}>
+              <button id={"book-chapter-" + i} className="book-ch-head" onClick={() => select(open === i ? null : i)} aria-expanded={open === i}>
                 <b>{c.title} {read.includes(i) && <span className="pill">{tr("راجعته", "Reviewed")}</span>}</b>
                 <span className="muted tiny">{c.pages}{c.linked_topics.length ? ` · 🎯 ${c.linked_topics.join("، ")}` : ""}</span>
               </button>
+              {snippet && <p className="small">{tr("مطابقة من الفصل", "Matching passage")} · {snippet}</p>}
               {open === i && (
                 <div className="stack" style={{ gap: 10 }}>
-                  <p className="small">{c.summary}</p>
+                  {mode === "full" && <p className="small">{c.summary}</p>}
                   <button type="button" className="btn no-print" aria-pressed={read.includes(i)} onClick={() => mark(i)}>
                     {read.includes(i) ? tr("رجّع الفصل للمراجعة", "Return to reading list") : tr("علّم الفصل كمُراجَع", "Mark chapter reviewed")}
                   </button>
@@ -285,7 +296,15 @@ function ChapterReader({ guide, storageId }: { guide: BookGuide; storageId?: str
                       {c.terms.map((t, j) => <span key={j} className="small"><b>{t.term}:</b> {t.meaning}</span>)}
                     </div>
                   )}
-                  {c.likely_questions.length > 0 && (
+                  <button className="btn no-print" type="button" onMouseDown={(event) => event.preventDefault()} onClick={(event) => {
+                    const selection = window.getSelection();
+                    const quote = selection?.toString().trim() ?? "";
+                    const valid = quote.length >= 2 && quote.length <= 2000 && event.currentTarget.closest("article")?.contains(selection?.anchorNode ?? null)
+                      && chapterPassages(c).some((text) => text.includes(quote));
+                    setSelectionError(!valid);
+                    if (valid) setDraft({ id: crypto.randomUUID(), chapter: i, pages: c.pages, quote, question: "", answer: quote });
+                  }}>{tr("اعمل بطاقة من العبارة المظلّلة", "Create a card from selected text")}</button>
+                  {mode === "full" && c.likely_questions.length > 0 && (
                     <div className="stack" style={{ gap: 4 }}>
                       <b className="small">❓ {tr("أسئلة متوقعة", "Likely questions")}</b>
                       {c.likely_questions.map((q, j) => <span key={j} className="small">• {q.question} <span className="muted">({q.why})</span></span>)}

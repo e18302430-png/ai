@@ -1,3 +1,4 @@
+import { addMistakes } from "../lib/mistakes";
 import { useState } from "react";
 import { makeQBank, modeOf, ApiError } from "../lib/api";
 import type { QItem, QSet, SavedAnalysis } from "../lib/types";
@@ -16,6 +17,7 @@ export function QBankTab({ item, onChange, onUpgrade }: { item: SavedAnalysis; o
   const [active, setActive] = useState<string | null>(sets[0]?.id ?? null);
   const [count, setCount] = useState(15);
   const [weakOnly, setWeakOnly] = useState(false);
+  const [reviewSetup, setReviewSetup] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const set = sets.find((s) => s.id === active) ?? null;
@@ -24,6 +26,7 @@ export function QBankTab({ item, onChange, onUpgrade }: { item: SavedAnalysis; o
   const save = (next: QSet[]) => onChange({ ...item, extras: { ...(item.extras ?? {}), qbank: next } });
 
   async function generate() {
+    if (!reviewSetup || busy) return;
     setBusy(true);
     setErr(null);
     try {
@@ -32,6 +35,7 @@ export function QBankTab({ item, onChange, onUpgrade }: { item: SavedAnalysis; o
       const s: QSet = { id: crypto.randomUUID(), created_at: new Date().toISOString(), questions, answers: {} };
       save([s, ...sets].slice(0, 20));
       setActive(s.id);
+      setReviewSetup(false);
     } catch (e) {
       const code = e instanceof ApiError ? e.code : "";
       setErr(code === "quota_exceeded" ? "__paywall" : code === "rate_limited" ? tr("استنى شوية وجرّب تاني.", "Please wait a bit.") : tr("مقدرناش نعمل الأسئلة دلوقتي، جرّب تاني.", "Couldn't generate questions."));
@@ -40,9 +44,9 @@ export function QBankTab({ item, onChange, onUpgrade }: { item: SavedAnalysis; o
     }
   }
 
-  const answer = (qi: number, v: number | "shown") => {
+  const answer = (qi: number, v: number | "shown", work?: string) => {
     if (!set || set.answers[qi] !== undefined) return;
-    save(sets.map((s) => (s.id === set.id ? { ...s, answers: { ...s.answers, [qi]: v } } : s)));
+    save(sets.map((s) => (s.id === set.id ? { ...s, work: work === undefined ? s.work : { ...s.work, [qi]: work }, answers: { ...s.answers, [qi]: v } } : s)));
   };
 
   const objective = (q: QItem) => q.correct_option !== null && q.options.length >= 2;
@@ -61,11 +65,12 @@ export function QBankTab({ item, onChange, onUpgrade }: { item: SavedAnalysis; o
         </div>
         <div className="row wrap" style={{ gap: 8 }}>
           <div className="seg" role="group">
-            {[10, 15, 25].map((n) => <button key={n} aria-pressed={count === n} onClick={() => setCount(n)}>{n} {tr("سؤال", "Qs")}</button>)}
+            {[10, 15, 25].map((n) => <button key={n} aria-pressed={count === n} disabled={busy} onClick={() => { setCount(n); setReviewSetup(false); }}>{n} {tr("سؤال", "Qs")}</button>)}
           </div>
-          <label className="check" style={{ color: "var(--ink)" }}><input type="checkbox" checked={weakOnly} onChange={(e) => setWeakOnly(e.target.checked)} /><span>{tr("ركّز على المواضيع اللي لسه مش قوي فيها", "Focus on my weak topics")}</span></label>
+          <label className="check" style={{ color: "var(--ink)" }}><input type="checkbox" checked={weakOnly} disabled={busy} onChange={(e) => { setWeakOnly(e.target.checked); setReviewSetup(false); }} /><span>{tr("ركّز على المواضيع اللي لسه مش قوي فيها", "Focus on my weak topics")}</span></label>
         </div>
-        <button className="btn primary" disabled={busy} onClick={generate}>{busy ? tr("بنكتب الأسئلة…", "Writing questions…") : tr("اعمل مجموعة أسئلة جديدة", "Generate a new set")}</button>
+        {reviewSetup && <p role="status">{tr(`هتبدأ مجموعة من ${count} سؤال عن ${item.result.meta.subject}. اختار إجابتك أو اكتب خطوات الحل قبل ما تفتح التصحيح.`, `Start a set of ${count} questions in ${item.result.meta.subject}. Answer or work through each question before checking it.`)}</p>}
+        <button className="btn primary" disabled={busy} onClick={() => reviewSetup ? void generate() : setReviewSetup(true)}>{busy ? tr("بنكتب الأسئلة…", "Writing questions…") : reviewSetup ? tr("أكّد وابدأ التدريب", "Confirm and start") : tr("راجع إعداد التدريب", "Review practice setup")}</button>
         {err === "__paywall" ? (
           <Paywall compact headline={tr("استخدمت مجموعة الأسئلة المجانية", "You've used the free question set")} value={tr("المشتركين بيعملوا 40 مجموعة في الترم بأسلوب كليتهم.", "Subscribers get 40 sets per term.")} cta={tr("افتح بنك الأسئلة", "Unlock the question bank")} onUpgrade={onUpgrade} />
         ) : err ? <div className="error">{err}</div> : null}
@@ -89,10 +94,12 @@ export function QBankTab({ item, onChange, onUpgrade }: { item: SavedAnalysis; o
             </div>
           )}
           {set.questions.map((q, qi) => {
+            const next = set.questions.findIndex((_, index) => set.answers[index] === undefined);
+            if (next >= 0 && qi > next && set.answers[qi] === undefined) return null;
             const a = set.answers[qi];
             const t = topics.get(q.topic_id);
             return (
-              <article key={qi} className="card q">
+              <article key={set.id + ":" + qi} className="card q">
                 <div className="row between wrap">
                   <span className="num">{tr("س", "Q")}{qi + 1}</span>
                   <span className="row" style={{ gap: 6 }}>
@@ -110,12 +117,28 @@ export function QBankTab({ item, onChange, onUpgrade }: { item: SavedAnalysis; o
                     </button>
                   ))
                 ) : a === undefined ? (
-                  <button className="link-btn" onClick={() => answer(qi, "shown")}>{tr("حلّها في ورقة، وبعدين اعرض الحل", "Solve on paper, then show the solution")}</button>
+                  <form className="stack" onSubmit={(event) => {
+                    event.preventDefault();
+                    answer(qi, "shown", String(new FormData(event.currentTarget).get("work") ?? "").trim());
+                  }}>
+                    <label className="field">{q.type === "problem" ? tr("المعطيات وخطوات الحل والوحدة", "Givens, solution steps and units") : tr("اكتب إجابتك وسببها", "Write your answer and reasoning")}
+                      <textarea className="input" rows={4} maxLength={3000} dir="auto" defaultValue={set.work?.[qi] ?? ""} name="work" />
+                    </label>
+                    {t && <details><summary>{tr("راجع نقاط الدرس جنب الحل", "Read the topic alongside your work")}</summary><ul>{t.key_points.map((point, idx) => <li key={idx}>{point}</li>)}</ul></details>}
+                    <button className="btn" type="submit">{tr("قارن حلّي بالإجابة", "Compare my work with the answer")}</button>
+                  </form>
                 ) : null}
                 {a !== undefined && (
                   <div className="answer small">
                     <b>{objective(q) ? (a === q.correct_option ? tr("✅ صح! ", "✅ Correct! ") : tr("❌ الإجابة: ", "❌ Answer: ")) : tr("الحل: ", "Solution: ")}</b>
+                    {set.work?.[qi] && <p dir="auto">{tr("محاولتك", "Your work")} · {set.work[qi]}</p>}
                     {q.answer}
+                    {typeof a === "number" && q.correct_option !== null && a !== q.correct_option && (
+                      (item.extras?.mistakes ?? []).some((m) => m.stem === q.stem)
+                        ? <p>{tr("موجودة في دفتر أخطائك", "In your mistake notebook")}</p>
+                        : <button className="btn" onClick={() => onChange(addMistakes(item, [{ source: "qbank", topicId: q.topic_id, stem: q.stem,
+                          options: q.options, correct: q.correct_option!, chosen: a, explanation: q.explanation }]))}>{tr("احفظ الغلطة للمراجعة المتباعدة", "Save for spaced review")}</button>
+                    )}
                     {q.explanation && <div className="muted" style={{ marginTop: 6 }}>{q.explanation}</div>}
                   </div>
                 )}

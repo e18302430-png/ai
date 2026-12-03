@@ -84,6 +84,13 @@ function MistakesReview({ item, onChange }: { item: SavedAnalysis; onChange: (a:
         <b>📕 {tr("دفتر الأخطاء", "Mistakes notebook")}</b>
         <span className="muted small">{tr(`${due.length} مستنيين النهارده · ${open.length} لسه ما اتقنتهمش`, `${due.length} due today · ${open.length} open`)}</span>
       </div>
+      <details><summary>{tr("إدارة بطاقات الأخطاء", "Manage mistake cards")}</summary>
+        {open.map((card) => <div className="stack" key={card.id}><b>{card.stem}</b><small>{tr("المراجعة الجاية", "Next review")} · {card.due}</small>
+          <button className="btn" onClick={() => {
+            setPick(null);
+            onChange({ ...item, extras: { ...item.extras, mistakes: item.extras?.mistakes?.filter((entry) => entry.id !== card.id) } });
+          }}>{tr("شيل من المراجعة", "Remove from review")}</button></div>)}
+      </details>
       {!m ? (
         <p className="muted small" style={{ margin: 0 }}>{tr("خلصت أخطاء النهارده 👏 هترجعلك في ميعادها لحد ما تتقنها.", "Done for today 👏 they'll come back on schedule.")}</p>
       ) : (

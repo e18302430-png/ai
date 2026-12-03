@@ -96,6 +96,7 @@ export interface QItem {
   explanation: string;
 }
 export interface QSet {
+  work?: Record<number, string>;
   id: string;
   created_at: string;
   questions: QItem[];

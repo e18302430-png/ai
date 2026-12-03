@@ -2,6 +2,9 @@
  * What happens to one inbound WhatsApp message. All side effects go through `Deps` so the flow is
  * unit-tested with fakes; production deps (Postgres + Cloud API) are built in waDeps().
  */
+import { inExamBlackout } from "../limits.js";
+import { allow } from "../guard.js";
+import { studyCommand } from "./studyCommands.js";
 import * as cloud from "../cloud.js";
 import { academicTurn, listCourses, type Course, type TurnResult } from "./orchestrator.js";
 import { extractCode, hashCode, isOptIn, isOptOut, sendWhatsApp, type Inbound, type OutMsg } from "./whatsapp.js";
@@ -14,6 +17,8 @@ export interface Deps {
   phoneTakenByOther(phone: string, uid: string): Promise<boolean>;
   saveLink(uid: string, phone: string): Promise<void>;
   patchLink(uid: string, patch: Partial<{ opted_out_at: string | null; last_inbound_at: string; active_analysis: string | null }>): Promise<void>;
+  canStudy?(uid: string): Promise<boolean>;
+  latestBook?(uid: string): Promise<{ id: string; name: string; status: string; done: number; total: number } | null>;
   courses(uid: string): Promise<Course[]>;
   turn(uid: string, text: string, analysisId: string | null, providerId: string): Promise<TurnResult>;
   send(to: string, m: OutMsg): Promise<string>;
@@ -22,7 +27,7 @@ export interface Deps {
 }
 
 const HELP = (site: string) =>
-  `أهلًا بيك في توقّع 👋\nاسألني أي سؤال في مادتك وأنا أرد من ملزمتك أنت.\n\n• «مواد» ← تختار المادة\n• «إيقاف» ← توقف رسايلنا\n\nعشان أعرف موادك لازم تحلّل مادة الأول على ${site}`;
+  `أهلًا بيك في توقّع 👋\nاسألني أي سؤال في مادتك وأنا أرد من ملزمتك أنت.\n\n• «مواد» ← تختار المادة\n• «كويز» ← تكمّل اختبارك المفتوح\n• «الكتاب خلص؟» ← تتابع آخر كتاب\n• «إيقاف» ← توقف رسايلنا\n\nعشان أعرف موادك لازم تحلّل مادة الأول على ${site}`;
 
 function split(text: string, max = 3800): string[] {
   const out: string[] = [];
@@ -91,11 +96,22 @@ export async function handleInbound(d: Deps, m: Inbound): Promise<string> {
     return "ignored_opted_out";
   }
 
+  if (d.canStudy && !await d.canStudy(link.user_id)) {
+    await reply(d, m.from, link.user_id, { kind: "text", body: "افتح حسابك في توقّع لمراجعة حالة الدخول." });
+    return "account_unavailable";
+  }
+
   // 3) Course selection.
   if (m.replyId?.startsWith("course:")) {
     const id = m.replyId.slice(7);
+    const courses = await d.courses(link.user_id);
+    const choice = courses.find((course) => course.id === id);
+    if (!choice) {
+      await reply(d, m.from, link.user_id, courses.length ? courseList(courses) : { kind: "text", body: HELP(d.siteUrl) });
+      return "choose_course";
+    }
     await d.patchLink(link.user_id, { active_analysis: id });
-    await reply(d, m.from, link.user_id, { kind: "text", body: `تمام ✅ بقينا في «${m.text}». اسأل أي سؤال.` });
+    await reply(d, m.from, link.user_id, { kind: "text", body: `تمام ✅ بقينا في «${choice.subject}». اسأل أي سؤال.` });
     return "course_set";
   }
   // WAHA uses numbered text choices so course selection works on every WAHA engine.
@@ -122,6 +138,43 @@ export async function handleInbound(d: Deps, m: Inbound): Promise<string> {
     return "media_not_yet";
   }
   if (!m.text.trim()) return "empty";
+
+  if (d.latestBook && /^(?:هو\s+)?(?:الكتاب خلص|خلص الكتاب|حالة (?:الكتاب|كتابي)|كتابي خلص)[؟?!.\s]*$/.test(m.text.trim())) {
+    let body: string;
+    try {
+      const book = await d.latestBook(link.user_id);
+      if (!book) body = "لسه مفيش طلب تحليل كتاب كامل في حسابك. اختار «أذاكر من كتاب PDF» من دليل البداية.";
+      else {
+        const url = new URL(d.siteUrl);
+        url.searchParams.set("book", book.id);
+        const status = book.status === "done" ? "خريطة الفصول جاهزة. افتحها للمراجعة."
+          : book.status === "running" ? `اتحلّل ${book.done} من ${book.total} أجزاء. افتح المهمة عشان تكمّل من مكانك.`
+          : "التحليل وقف. افتح الكتاب وراجع الملف قبل ما تعيد المحاولة.";
+        body = `آخر كتاب عندك «${book.name}». ${status}\n${url.toString()}`;
+      }
+    } catch { body = "تعذّر جلب حالة الكتاب دلوقتي. جرّب تاني أو افتح مسار مذاكرتك في الرئيسية."; }
+    await reply(d, m.from, link.user_id, { kind: "text", body });
+    return "book_status";
+  }
+  if (link.active_analysis && /(?:غيّر|غير|بدّل|بدل|حوّل|حول|نذاكر)\s+(?:المادة|مادة|إلى|الى|لـ?)?/.test(m.text)) {
+    const courses = await d.courses(link.user_id);
+    if (courses.length) {
+      await reply(d, m.from, link.user_id, courseList(courses));
+      return "choose_course";
+    }
+  }
+
+  if (inExamBlackout() || !allow("wa-study:" + link.user_id, 60)) {
+    await reply(d, m.from, link.user_id, { kind: "text", body: "المذاكرة مش متاحة دلوقتي. جرّب تاني بعد شوية." });
+    return "study_paused";
+  }
+  let command: string | null;
+  try { command = await studyCommand(link.user_id, m.text, d.siteUrl); }
+  catch { command = "تعذّر فتح سجل المذاكرة دلوقتي. ابعت الطلب تاني بعد شوية."; }
+  if (command) {
+    await reply(d, m.from, link.user_id, { kind: "text", body: command });
+    return "study_command";
+  }
 
   // 4) The one academic brain.
   const r = await d.turn(link.user_id, m.text, link.active_analysis, m.id);
@@ -173,6 +226,18 @@ export function waDeps(siteUrl: string, sender: (to: string, message: OutMsg) =>
     },
     async patchLink(uid, patch) {
       await db.from("whatsapp_links").update(patch).eq("user_id", uid);
+    },
+    async canStudy(uid) {
+      const profile = await cloud.profileOf(uid);
+      return !!profile?.whatsapp && profile.status !== "suspended";
+    },
+    async latestBook(uid) {
+      const { data, error } = await db.from("book_jobs").select("id,name,status,parts").eq("user_id", uid)
+        .order("updated_at", { ascending: false }).limit(1).maybeSingle();
+      if (error) throw error;
+      if (!data) return null;
+      const parts = (data.parts ?? []) as { status: string }[];
+      return { id: data.id, name: data.name, status: data.status, done: parts.filter((part) => part.status === "done").length, total: parts.length };
     },
     courses: (uid) => listCourses(uid),
     turn: (uid, text, analysisId, providerId) => academicTurn({ uid, channel: "whatsapp", text, analysisId, providerId }),

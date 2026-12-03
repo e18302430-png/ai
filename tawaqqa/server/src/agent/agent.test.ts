@@ -77,6 +77,17 @@ describe("WhatsApp inbound flow (fake deps)", () => {
     expect(await handleInbound(d, msg("1", "اشرحلي قانون أوم"))).toBe("unlinked");
     expect(sent[0].body).toContain("اربط رقمك");
   });
+  it("gets the latest book for the linked student and returns its private entry point", async () => {
+    const { d, sent } = fakeDeps({ latestBook: async (uid) => {
+      expect(uid).toBe("student-A");
+      return { id: "123", name: "اقتصاد", status: "running", done: 2, total: 4 };
+    } });
+    expect(await handleInbound(d, msg("0", "الكتاب خلص؟"))).toBe("unlinked");
+    await handleInbound(d, msg("1", "TQ-111111"));
+    expect(await handleInbound(d, msg("2", "الكتاب خلص؟"))).toBe("book_status");
+    expect(sent.at(-1)?.body).toContain("2 من 4");
+    expect(sent.at(-1)?.body).toContain("?book=123");
+  });
   it("links with a valid one-time code, rejects reuse", async () => {
     const { d, links } = fakeDeps();
     expect(await handleInbound(d, msg("1", "TQ-111111"))).toBe("linked");
