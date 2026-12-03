@@ -145,7 +145,7 @@ export function Home(props: {
             <span className="sc-go" aria-hidden>←</span>
           </button>
 
-          <SessionBudget tasks={today} open={(id) => props.onOpen(id, "plan")} />
+          <SessionBudget tasks={today} dates={Object.fromEntries(items.map((item) => [item.result.id, item.examDate]))} open={(id) => props.onOpen(id, "plan")} />
           <UpNext lectures={props.lectures} exams={props.exams} onOpen={props.onSchedule} />
 
           <section className="stack">

@@ -706,6 +706,15 @@ function WhatsAppAdmin() {
         <div><b>{d.last24h.out}</b><span>محاولات إرسال (24 س)</span></div>
         <div><b>{d.last24h.failed}</b><span>فشل إرسال</span></div>
       </div>
+      {!!d.traces?.length && <section className="card stack">
+        <h3>تتبّع رسائل واتساب</h3>
+        <p className="muted small">القبول يعني إن مزوّد واتساب استلم طلب الإرسال. تأكيد وصول الرسالة للطالب يحتاج إيصال تسليم من المزوّد.</p>
+        {d.traces.map((trace) => <details key={trace.trace_id}><summary>{new Date(trace.created_at).toLocaleString("ar-EG")} · {trace.trace_id.slice(0, 8)}</summary>
+          <ol><li>استلام الرسالة</li><li>نتيجة المعالجة · <code>{trace.status}</code></li>
+          <li>طلبات إرسال مقبولة · {trace.accepted_count} · فشل · {trace.failed_count}</li></ol>
+          <small>زمن المعالجة · {trace.elapsed_ms} ملّي ثانية</small>
+        </details>)}
+      </section>}
       {d.errors.length > 0 && (
         <section className="card stack" style={{ gap: 4 }}>
           <b>آخر الأخطاء</b>

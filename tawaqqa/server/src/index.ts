@@ -513,8 +513,14 @@ app.post("/api/whatsapp/waha/webhook", express.raw({ type: "*/*", limit: "2mb" }
     console.info("waha.message", { trace, stage: "received" });
     try {
       const outcome = await withBudget(handleInbound(d, message), 25_000);
-      console.info("waha.message", { trace, stage: "processed", outcome, accepted, failed, ms: Date.now() - started });
+      const elapsed = Date.now() - started;
+      if (outcome !== "duplicate") await cloud.admin!.from("whatsapp_events").update({
+        trace_id: trace, status: outcome, elapsed_ms: elapsed, accepted_count: accepted, failed_count: failed,
+      }).eq("id", message.id).eq("direction", "in");
+      console.info("waha.message", { trace, stage: "processed", outcome, accepted, failed, ms: elapsed });
     } catch {
+      await cloud.admin!.from("whatsapp_events").update({ trace_id: trace, status: "handler_failed_or_timed_out",
+        elapsed_ms: Date.now() - started, accepted_count: accepted, failed_count: failed }).eq("id", message.id).eq("direction", "in").is("trace_id", null);
       console.error("waha.message", { trace, stage: "handler_failed_or_timed_out", accepted, failed, ms: Date.now() - started });
     }
   }
@@ -577,15 +583,17 @@ app.get("/api/admin/whatsapp", async (req, res, next) => {
     const since = new Date(Date.now() - 86_400_000).toISOString();
     const db = cloud.admin!;
     const webhook = `${siteUrlOf(req)}/api/whatsapp/waha/webhook`;
-    const [links, ins, outs, fails, recent, connection] = await Promise.all([
+    const [links, ins, outs, fails, recent, connection, traces] = await Promise.all([
       db.from("whatsapp_links").select("user_id", { count: "exact", head: true }),
       db.from("whatsapp_events").select("id", { count: "exact", head: true }).eq("direction", "in").gte("created_at", since),
       db.from("whatsapp_events").select("id", { count: "exact", head: true }).eq("direction", "out").gte("created_at", since),
       db.from("whatsapp_events").select("id", { count: "exact", head: true }).in("status", ["failed"]).gte("created_at", since),
       db.from("whatsapp_events").select("direction,status,error,created_at").not("error", "is", null).order("created_at", { ascending: false }).limit(10),
       probeWahaSession(webhook),
+      db.from("whatsapp_events").select("trace_id,created_at,status,elapsed_ms,accepted_count,failed_count")
+        .eq("direction", "in").not("trace_id", "is", null).order("created_at", { ascending: false }).limit(15),
     ]);
-    res.json({ configured: wahaConfigured(), provider: "waha", env, webhook, connection, tables: !links.error, linked: links.count ?? 0, last24h: { in: ins.count ?? 0, out: outs.count ?? 0, failed: fails.count ?? 0 }, errors: recent.data ?? [] });
+    res.json({ configured: wahaConfigured(), provider: "waha", env, webhook, connection, tables: !links.error, linked: links.count ?? 0, last24h: { in: ins.count ?? 0, out: outs.count ?? 0, failed: fails.count ?? 0 }, traces: traces.data ?? [], errors: (recent.data ?? []).map((entry) => ({ ...entry, error: String(entry.error ?? "").match(/^(?:waha_send_\d{3}|waha_send_unreachable|\d{3,8})\b/)?.[0] ?? "provider_error" })) });
   } catch (e) {
     next(e);
   }
