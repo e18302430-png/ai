@@ -1,3 +1,4 @@
+import { saveStudyDraft, takeStudyDraft, type StudyDraft } from "./screens/TutorStart";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Learn } from "./screens/Learn";
 import { App as CapApp } from "@capacitor/app";
@@ -35,7 +36,7 @@ import { WelcomeParty } from "./ui/WelcomeParty";
 import { ensureExamFromAnalysis, listExams, listLectures, type Exam, type Lecture } from "./lib/schedule";
 
 type Route =
-  | { name: MainTab; tool?: "scan" | "nafas" | "parent" | "focus" }
+  | { name: MainTab; draft?: StudyDraft; tool?: "scan" | "nafas" | "parent" | "focus" }
   | { name: "new" }
   | { name: "processing" }
   | { name: "result"; id: string; tab?: Tab };
@@ -58,6 +59,7 @@ export default function App() {
   const [formKey, setFormKey] = useState(0);
   const [sched, setSched] = useState<{ lectures: Lecture[]; exams: Exam[] }>({ lectures: [], exams: [] });
   const [welcome, setWelcome] = useState(false);
+  const pendingStudy = useRef<StudyDraft | null>(null);
   const abortRef = useRef<AbortController | null>(null);
 
   const t = dict[settings.lang];
@@ -121,6 +123,23 @@ export default function App() {
     setRoute(r);
     window.scrollTo({ top: 0 });
   };
+  const prepareStudy = useCallback((draft: StudyDraft | null) => {
+    pendingStudy.current = draft;
+    if (draft) saveStudyDraft(draft);
+    else takeStudyDraft();
+  }, []);
+
+  useEffect(() => {
+    if (!loaded || auth !== "ready" || (!cloud && !settings.onboarded) || challengeId) return;
+    const stored = takeStudyDraft();
+    const draft = pendingStudy.current ?? stored;
+    pendingStudy.current = null;
+    if (draft) {
+      setRoute({ name: "learn", draft });
+      window.scrollTo({ top: 0 });
+    }
+  }, [loaded, auth, settings.onboarded]);
+
   const goHome = () => go({ name: "home" });
   const openNew = () => {
     setError(null);
@@ -235,7 +254,7 @@ export default function App() {
 
   if (cloud) {
     if (auth === "loading") return null;
-    if (auth === "signed_out") return wrap(<Landing onLang={(l: Lang) => changeSettings({ ...settings, lang: l })} onLocalStart={() => {}} />);
+    if (auth === "signed_out") return wrap(<Landing onStudy={prepareStudy} onLang={(l: Lang) => changeSettings({ ...settings, lang: l })} onLocalStart={() => {}} />);
     if (auth === "need_profile" && profile)
       return wrap(
         <Onboarding
@@ -255,7 +274,7 @@ export default function App() {
         />,
       );
   } else if (!settings.onboarded) {
-    return wrap(<Landing onLang={(l: Lang) => changeSettings({ ...settings, lang: l })} onLocalStart={(name) => { changeSettings({ ...settings, name, onboarded: true }); setWelcome(true); }} />);
+    return wrap(<Landing onStudy={prepareStudy} onLang={(l: Lang) => changeSettings({ ...settings, lang: l })} onLocalStart={(name) => { changeSettings({ ...settings, name, onboarded: true }); setWelcome(true); }} />);
   }
 
   const displayName = profile?.full_name || settings.name;
@@ -286,12 +305,12 @@ export default function App() {
           onSchedule={() => go({ name: "schedule" })}
           onBank={() => go({ name: "bank" })}
           onLectures={() => go({ name: "lectures" })}
-          onLearn={() => go({ name: "learn" })}
+          onLearn={(draft) => go({ name: "learn", draft })}
         />
       );
       break;
     case "learn":
-      screen = <Learn place={decodePlace(profile?.track)} onUpload={openNew} />;
+      screen = <Learn draft={route.draft} place={decodePlace(profile?.track)} onUpload={openNew} />;
       break;
     case "lectures":
       screen = <LectureTool items={items} onChange={updateItem} onBack={() => go({ name: "home" })} />;

@@ -370,7 +370,7 @@ export async function learn(body: { action: "explain" | "concepts" | "quiz" | "a
 export interface ActiveLearnAttempt {
   quiz: LearnQuiz;
   answers: (number | null)[];
-  meta: { system: "thanaweya" | "azhar" | "bac" | "university"; track: string; subject: string; lesson: string; curriculumKey?: string; subjectKey?: string };
+  meta: { system: "thanaweya" | "azhar" | "bac" | "university"; track: string; subject: string; lesson: string; curriculumKey?: string | null; subjectKey?: string | null; sourceId?: string };
 }
 export async function fetchActiveLearnQuiz() {
   return call<{ attempt: ActiveLearnAttempt | null }>("/api/learn/quiz/active", { headers: await headers() });
@@ -605,7 +605,7 @@ export const adminApi = {
   broadcast: async (b: { subject: string; text: string; audience: "all" | "paid" | "free"; test: boolean }) =>
     call<{ ok: boolean; sent: number; total: number; configured: boolean }>("/api/admin/broadcast", { method: "POST", headers: { ...(await headers()), "content-type": "application/json" }, body: JSON.stringify(b) }),
   whatsapp: async () =>
-    call<{ configured: boolean; env: Record<string, string | boolean | null>; webhook: string; tables: boolean; linked: number; last24h: { in: number; out: number; failed: number }; errors: { direction: string; status: string; error: string; created_at: string }[] }>("/api/admin/whatsapp", { headers: await headers() }),
+    call<{ configured: boolean; env: Record<string, string | boolean | null>; webhook: string; connection?: { state: string; httpStatus?: number; sessionStatus?: string; messageWebhook?: boolean | null }; tables: boolean; linked: number; last24h: { in: number; out: number; failed: number }; errors: { direction: string; status: string; error: string; created_at: string }[] }>("/api/admin/whatsapp", { headers: await headers() }),
   aiSelfTest: async () =>
     call<{ configured: boolean; tier?: string; tiers?: { task: string; configured: string; served: string | null; ms: number; error: string | null }[]; voice?: { ok: boolean; ms: number; error: string | null; provider: string | null } }>("/api/admin/ai-selftest", { method: "POST", headers: await headers() }),
   trace: async (prefix: string) => (await call<{ items: { id: string; email: string | null; full_name: string | null; whatsapp: string | null; track: string | null; created_at: string }[] }>("/api/admin/trace", { method: "POST", headers: { ...(await headers()), "content-type": "application/json" }, body: JSON.stringify({ prefix }) })).items,

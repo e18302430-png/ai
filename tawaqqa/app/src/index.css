@@ -1314,3 +1314,41 @@ textarea.input { min-height: 96px; resize: vertical; }
 .subj-pick { border: 1.5px solid var(--line) !important; cursor: pointer; }
 .subj-pick.on { border-color: var(--brand) !important; background: var(--brand-soft); color: var(--brand); }
 .learn-plan { margin: 0; padding-inline-start: 20px; display: grid; gap: 4px; font-size: 14px; }
+
+.tutor-start {
+  gap: 14px;
+  min-width: 0;
+  padding: clamp(16px, 4vw, 26px);
+  box-shadow: var(--shadow-2);
+}
+.tutor-start header { gap: 12px; }
+.tutor-start h2 { margin: 0; font-family: var(--f-display); font-size: var(--fs-lg); }
+.tutor-start label { gap: 6px; font-weight: 600; }
+.tutor-start .input { width: 100%; min-width: 0; }
+
+.ohm-lab-wrap { padding-block: clamp(28px, 6vw, 72px); }
+.ohm-lab {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: clamp(20px, 5vw, 64px);
+  align-items: start;
+  background: #102b34;
+  color: #f5fcfc;
+  padding: clamp(20px, 5vw, 52px);
+  border-radius: var(--r-lg);
+  scroll-margin-top: 88px;
+}
+.ohm-lab h2 { font-family: var(--f-display); font-size: clamp(1.7rem, 4vw, 3.1rem); line-height: 1.2; margin: 0; }
+.ohm-lab p { margin-block: 0.65rem; color: #d1e6e6; }
+.ohm-lab-options { display: flex; flex-wrap: wrap; gap: 8px; }
+.ohm-lab .btn { color: #f5fcfc; background: transparent; border: 1px solid #8cc2be; }
+.ohm-lab .btn[aria-pressed="true"] { color: #102b34; background: #99f6d8; }
+.ohm-lab .btn[aria-pressed="true"]:disabled { opacity: 1; }
+.ohm-lab-bench { display: grid; gap: 10px; padding: clamp(14px, 3vw, 24px); border: 1px solid #568983; border-radius: var(--r-lg); }
+.ohm-lab-reading, .ohm-lab-bench label { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+.ohm-lab-reading strong { color: #99f6d8; font-size: clamp(1.5rem, 4vw, 3rem); font-variant-numeric: tabular-nums; }
+.ohm-lab-scale { height: 10px; border-radius: 10px; overflow: hidden; background: #284851; }
+.ohm-lab-scale span { display: block; height: 100%; background: #99f6d8; }
+.ohm-lab input { width: 100%; accent-color: #99f6d8; }
+.ohm-lab-transfer { border-top: 1px solid #568983; }
+@media (max-width: 700px) { .ohm-lab { grid-template-columns: minmax(0, 1fr); } }

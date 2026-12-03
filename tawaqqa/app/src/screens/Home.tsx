@@ -1,3 +1,4 @@
+import { TutorStart, type StudyDraft } from "./TutorStart";
 import type { QuotaStatus, SavedAnalysis } from "../lib/types";
 import { isSample } from "../lib/store";
 import { countdown, nextLecture, type Exam, type Lecture } from "../lib/schedule";
@@ -28,7 +29,7 @@ export function Home(props: {
   onSchedule: () => void;
   onBank: () => void;
   onLectures: () => void;
-  onLearn?: () => void;
+  onLearn?: (draft: StudyDraft) => void;
   isAdmin?: boolean;
   onAdmin?: () => void;
   placeText?: string;
@@ -78,6 +79,7 @@ export function Home(props: {
 
       <div className="home-grid">
         <div className="stack-lg">
+          {props.onLearn && <TutorStart onStart={props.onLearn} />}
           <section className="hero">
             {next ? (
               <>
@@ -143,15 +145,6 @@ export function Home(props: {
             );
           })()}
 
-          {props.onLearn && (
-            <button className="studio-cta learn-cta" onClick={props.onLearn}>
-              <span className="sc-ico" aria-hidden>🚀</span>
-              <span className="stack" style={{ gap: 2, textAlign: "start" }}>
-                <b>{lang === "ar" ? "ذاكر دلوقتي — من غير ما ترفع أي ملف" : "Study now — no upload needed"}</b>
-                <span className="muted small">{lang === "ar" ? "اختار المادة: شرح، امتحان تشخيصي، أهم المفاهيم، خطة، ومدرّس تسأله." : "Pick a subject: explanation, diagnostic quiz, key concepts, plan, tutor."}</span>
-              </span>
-            </button>
-          )}
           <button className="studio-cta" onClick={props.onLectures}>
             <span className="sc-ico" aria-hidden>🎙️</span>
             <span style={{ minWidth: 0 }}>

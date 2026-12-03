@@ -33,27 +33,79 @@ type WahaPayload = {
   _data?: { dynamicReplyButtons?: { buttonId?: string; buttonText?: { displayText?: string } }[] };
 };
 
-export function parseWahaWebhook(body: unknown): Inbound[] {
-  if (!body || typeof body !== "object") return [];
+export type WahaIgnoredReason = "unsupported_event" | "self_message" | "unresolved_lid" | "unsupported_chat" | "invalid_message";
+
+export function classifyWahaWebhook(body: unknown): { messages: Inbound[]; ignored?: WahaIgnoredReason } {
+  if (!body || typeof body !== "object") return { messages: [], ignored: "unsupported_event" };
   const event = body as { event?: string; payload?: WahaPayload };
-  if (event.event !== "message" || !event.payload) return [];
+  if (event.event !== "message" || !event.payload) return { messages: [], ignored: "unsupported_event" };
   const p = event.payload;
-  const jid = String(p.from || "");
-  // Ignore our own messages and group broadcasts; only direct student chats are supported.
-  if (p.fromMe || !jid.endsWith("@c.us")) return [];
-  const from = jid.slice(0, -5).replace(/\D/g, "");
-  const id = String(p.id || "");
-  if (!from || !id) return [];
+  const jid = typeof p.from === "string" ? p.from : "";
+  if (p.fromMe) return { messages: [], ignored: "self_message" };
+  if (jid.endsWith("@lid")) return { messages: [], ignored: "unresolved_lid" };
+  if (!jid.endsWith("@c.us")) return { messages: [], ignored: "unsupported_chat" };
+  const from = jid.slice(0, -5);
+  const id = typeof p.id === "string" ? p.id : "";
+  if (!/^\d+$/.test(from) || !id) return { messages: [], ignored: "invalid_message" };
   const button = p._data?.dynamicReplyButtons?.find((x) => x.buttonId);
   const text = String(p.body || button?.buttonText?.displayText || "").slice(0, 4000);
-  return [{
+  return { messages: [{
     id,
     from,
     type: p.hasMedia ? (p.media?.mimetype?.startsWith("image/") ? "image" : p.media?.mimetype?.startsWith("audio/") ? "audio" : "document") : "text",
     text,
     replyId: button?.buttonId,
     timestamp: Number(p.timestamp) || 0,
-  }];
+  }] };
+}
+
+export function parseWahaWebhook(body: unknown): Inbound[] {
+  return classifyWahaWebhook(body).messages;
+}
+
+/** The configured WAHA session is the source of the mapping; an LID itself is never a phone. */
+export async function resolveWahaWebhook(body: unknown, fetchImpl: typeof fetch = fetch) {
+  const parsed = classifyWahaWebhook(body);
+  if (parsed.ignored !== "unresolved_lid" || !wahaConfigured()) return parsed;
+  const event = body as { session?: unknown; payload: WahaPayload };
+  const lid = event.payload.from!;
+  if (!/^\d+@lid$/.test(lid) || (event.session !== undefined && event.session !== session())) return parsed;
+  try {
+    const response = await fetchImpl(`${baseUrl()}/api/${encodeURIComponent(session())}/lids/${encodeURIComponent(lid)}`, {
+      headers: { "X-Api-Key": process.env.WAHA_API_KEY!, accept: "application/json" },
+      signal: AbortSignal.timeout(4000),
+      redirect: "error",
+    });
+    if (!response.ok) return parsed;
+    const mapped = await response.json() as { lid?: unknown; pn?: unknown } | null;
+    if (mapped?.lid !== lid || typeof mapped.pn !== "string" || !/^\d+@c\.us$/.test(mapped.pn)) return parsed;
+    return classifyWahaWebhook({ ...event, event: "message", payload: { ...event.payload, from: mapped.pn } });
+  } catch {
+    return parsed;
+  }
+}
+
+/** Read-only probe from the same server and credentials used to send replies. */
+export async function probeWahaSession(webhookUrl: string, fetchImpl: typeof fetch = fetch) {
+  if (!wahaConfigured()) return { state: "not_configured" };
+  try {
+    const response = await fetchImpl(`${baseUrl()}/api/sessions/${encodeURIComponent(session())}`, {
+      headers: { "X-Api-Key": process.env.WAHA_API_KEY!, accept: "application/json" },
+      signal: AbortSignal.timeout(4000),
+      redirect: "error",
+    });
+    if (!response.ok) return { state: "http_error", httpStatus: response.status };
+    const data = await response.json() as { status?: unknown; config?: { webhooks?: unknown } } | null;
+    const status = data?.status;
+    if (typeof status !== "string" || !/^[A-Z_]{2,32}$/.test(status)) return { state: "invalid_response" };
+    const hooks = data?.config?.webhooks;
+    const messageWebhook = Array.isArray(hooks) ? hooks.some((hook) =>
+      hook?.url === webhookUrl && Array.isArray(hook.events) && (hook.events.includes("message") || hook.events.includes("*"))
+    ) : null;
+    return { state: "reachable", sessionStatus: status, messageWebhook };
+  } catch {
+    return { state: "unreachable" };
+  }
 }
 
 function toText(message: OutMsg): string {
@@ -67,9 +119,11 @@ export async function sendWahaWhatsApp(to: string, message: OutMsg, fetchImpl: t
   const chatId = to.includes("@") ? to : `${to}@c.us`;
   const response = await fetchImpl(`${baseUrl()}/api/sendText`, {
     method: "POST",
+    signal: AbortSignal.timeout(8000),
+    redirect: "error",
     headers: { "X-Api-Key": process.env.WAHA_API_KEY!, "content-type": "application/json", accept: "application/json" },
     body: JSON.stringify({ session: session(), chatId, text: toText(message), linkPreview: false }),
-  });
+  }).catch(() => { throw new Error("waha_send_unreachable"); });
   const result = await response.json().catch(() => ({})) as { id?: string; key?: { id?: string }; message?: { id?: string } };
   if (!response.ok) throw new Error(`waha_send_${response.status}`);
   return result.id || result.key?.id || result.message?.id || `waha:${randomUUID()}`;
