@@ -126,7 +126,7 @@ export function Landing({ onLang, onLocalStart, onStudy }: { onLang: (l: Lang) =
         <div className="lp-wrap lp-hero-grid">
           <div className="lp-hero-copy">
             <span className="lp-eyebrow">{tr("لكل طالب في مصر — ثانوي، أزهري، بكالوريا، وكل الجامعات", "For every student in Egypt — secondary, Azhar, Baccalaureate & every university")}</span>
-            <h1>{ar ? <>قول لتوقّع إيه اللي واقف معاك. <span className="mark">وافهمه.</span></> : <>Tell Tawaqqa where you’re stuck. <span className="mark">Work through it.</span></>}</h1>
+            <h1>{ar ? <>نجاحك يبدأ من <span className="mark">توقّع.</span></> : <>Start your next breakthrough with <span className="mark">Tawaqqa.</span></>}</h1>
             <p className="lp-lede">{tr("مساعدك الذكي يشرحلك الدرس بالمصري، وبعدها تختبر فهمك في نفس الدرس وتتابع تقدمك من إجاباتك.", "Your AI tutor explains the lesson, then lets you test your understanding and track progress from your answers.")}</p>
             <p className="lp-stage-line" aria-live="polite">{stage === "school" ? tr("الـ 30 يوم الأخيرة؟ اعرف تبدأ بإيه النهارده.", "Last 30 days? Know what to start with today.") : stage === "azhar" ? tr("المنهج تقيل؟ خده حتة حتة وبالترتيب.", "Heavy syllabus? Take it piece by piece, in order.") : tr("الميدترم بعد أسبوع؟ 3 ساعات على الأهم أحسن من ليلة على كله.", "Midterm next week? 3 hours on what matters beats a night on everything.")}</p>
 

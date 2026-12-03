@@ -59,6 +59,7 @@ export default function App() {
   const [error, setError] = useState<string | null>(null);
   const [formKey, setFormKey] = useState(0);
   const [sched, setSched] = useState<{ lectures: Lecture[]; exams: Exam[] }>({ lectures: [], exams: [] });
+  const [guideGoal, setGuideGoal] = useState<StudyGoal>();
   const [welcome, setWelcome] = useState(false);
   const [completedGuide, setCompletedGuide] = useState<string | null>(null);
   const guideKey = `tawaqqa.firstStudy.v1:${profile?.id ?? "local"}`;
@@ -140,10 +141,16 @@ export default function App() {
     if (completedGuide !== guideKey) setWelcome(true);
   }, [loaded, auth, profile, settings.onboarded, guideKey, completedGuide]);
 
+  function startGuide(goal?: StudyGoal) {
+    setGuideGoal(goal);
+    setWelcome(true);
+  }
+
   function chooseFirstStudy(goal: StudyGoal, choice: StudyContext) {
     try { localStorage.setItem(guideKey, "done"); } catch { /* Session state is enough. */ }
     setCompletedGuide(guideKey);
     setWelcome(false);
+    setGuideGoal(undefined);
     if (goal === "materials") openNew();
     if (goal === "book") go({ name: "tools", tool: "book" });
     if (goal === "understand" && choice.subject && choice.lesson) go({ name: "learn", draft: { subject: choice.subject.trim(), lesson: choice.lesson.trim() } });
@@ -305,11 +312,10 @@ export default function App() {
           name={displayName}
           items={items}
           quota={quota}
-          onNew={openNew}
+          onNew={() => startGuide("materials")}
           onBook={(bookJobId) => go({ name: "tools", tool: "book", bookJobId })}
           onQuiz={(attempt) => go({ name: "learn", attemptId: attempt.id, draft: { subject: attempt.subject, lesson: attempt.lesson } })}
-          onGuide={() => setWelcome(true)}
-          onWhatsApp={cloud ? () => go({ name: "settings" }) : undefined}
+          onGuide={() => startGuide()}
           onOpen={(id, tab) => go({ name: "result", id, tab })}
           onSeeAll={() => go({ name: "plan" })}
           onProfile={() => go({ name: "settings" })}
@@ -320,8 +326,7 @@ export default function App() {
           exams={sched.exams}
           onSchedule={() => go({ name: "schedule" })}
           onBank={() => go({ name: "bank" })}
-          onLectures={() => go({ name: "lectures" })}
-          onLearn={(draft) => go({ name: "learn", draft })}
+          onLectures={() => startGuide("lecture")}
         />
       );
       break;
@@ -426,7 +431,7 @@ export default function App() {
       )}
       {screen}
       {welcome && (
-        <WelcomeParty name={displayName} onChoice={chooseFirstStudy} whatsappAvailable={cloud}
+        <WelcomeParty initialGoal={guideGoal ?? (route.name === "learn" && route.draft ? "understand" : undefined)} name={displayName} onChoice={chooseFirstStudy} whatsappAvailable={cloud}
           courses={items.map((item) => ({ id: item.result.id, title: item.result.meta.subject }))}
           seed={route.name === "learn" ? route.draft : undefined} />
       )}

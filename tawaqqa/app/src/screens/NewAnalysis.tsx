@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { FACULTIES, GOVERNORATES, THANAWEYA_TRACKS, UNIVERSITIES, UNI_GROUPS, type Subject } from "../lib/catalog";
 import { AZHAR_TRACKS, materialLang, subjectsFor, type MaterialLang } from "../lib/subjects";
-import { bankFile, bankSearch, compressImage, lectureAsFile, type AnalyzeInput, type BankItem, type FileKind, type PendingFile } from "../lib/api";
+import { bankFile, bankSearch, prepareDocument, lectureAsFile, type AnalyzeInput, type BankItem, type FileKind, type PendingFile } from "../lib/api";
 import { BankResults } from "./Bank";
 import { LectureRecorder } from "./LectureTool";
 import type { OutMode } from "../lib/types";
@@ -79,7 +79,22 @@ export function NewAnalysis(props: { onBack: () => void; onSubmit: (input: Analy
     }
   }, [stage, uniId, facultyId, trackId, azTrackId]);
 
-  useEffect(() => () => files.forEach((f) => f.preview && URL.revokeObjectURL(f.preview)), []); // eslint-disable-line react-hooks/exhaustive-deps
+  const previewUrls = useRef(new Set<string>());
+  const [preparing, setPreparing] = useState(false);
+  const [fileError, setFileError] = useState("");
+  const alive = useRef(true);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+      previewUrls.current.forEach((url) => URL.revokeObjectURL(url));
+      previewUrls.current.clear();
+    };
+  }, []);
+  function releasePreview(url?: string) {
+    if (url && previewUrls.current.delete(url)) URL.revokeObjectURL(url);
+  }
+
 
   /** Faculties that make sense for this university: Azhar faculties only at Al-Azhar, first. */
   const faculties = useMemo(() => {
@@ -125,22 +140,41 @@ export function NewAnalysis(props: { onBack: () => void; onSubmit: (input: Analy
   const guess: MaterialLang = stage === "university" ? (facultyId ? materialLang(facultyId, uni?.type) : "ar") : /English|Foreign|أجنبية|إنجليزي/i.test(subject) ? "en" : "ar";
   const autoMeans = guess === "ar" ? tr("عربي", "Arabic") : lang === "ar" ? tr("مختلط: الأسئلة والمصطلحات بالإنجليزي زي الامتحان، والشرح بالعربي", "") : "English";
 
-  async function addFiles(list: FileList | null, kind: FileKind) {
-    if (!list) return;
-    const incoming = Array.from(list).slice(0, MAX_FILES - files.length);
-    const prepared = await Promise.all(
-      incoming.map(async (raw) => {
-        const file = await compressImage(raw);
-        return {
-          key: crypto.randomUUID(),
-          file,
-          kind: /امتحان|exam|final|midterm/i.test(raw.name) ? "past_exam" : kind,
-          label: raw.name.match(/20\d\d/)?.[0] ?? "",
-          preview: file.type.startsWith("image/") ? URL.createObjectURL(file) : undefined,
-        } satisfies PendingFile;
-      }),
-    );
-    setFiles((f) => [...f, ...prepared]);
+  async function addFiles(list: FileList | null, kind: FileKind, replace?: PendingFile) {
+    if (!list?.length || preparing) return;
+    const incoming = Array.from(list);
+    setPreparing(true);
+    setFileError("");
+    const errors: string[] = [];
+    try {
+      const capacity = replace ? 1 : Math.max(0, MAX_FILES - files.length);
+      if (incoming.length > capacity) errors.push(tr(`الحد الأقصى ${MAX_FILES} ملفات.`, `Maximum ${MAX_FILES} files.`));
+      for (const raw of incoming.slice(0, capacity)) {
+        try {
+          const file = await prepareDocument(raw);
+          if (!alive.current) return;
+          const preview = file.type.startsWith("image/") ? URL.createObjectURL(file) : undefined;
+          if (preview) previewUrls.current.add(preview);
+          const entry: PendingFile = {
+            key: replace?.key ?? crypto.randomUUID(), file, preview,
+            kind: replace?.kind ?? (/امتحان|exam|final|midterm/i.test(raw.name) ? "past_exam" : kind),
+            label: replace?.label ?? raw.name.match(/20\d\d/)?.[0] ?? "",
+          };
+          if (replace) releasePreview(replace.preview);
+          setFiles((current) => replace ? current.map((item) => item.key === replace.key ? entry : item) : [...current, entry]);
+        } catch (error) {
+          const message = error instanceof Error && error.message === "unsupported_type"
+            ? tr("صيغة غير مدعومة. اختار صورة أو PDF.", "Unsupported format. Choose an image or PDF.")
+            : tr("تعذّرت قراءة الملف. جرّب صورة JPEG واضحة.", "Could not read this file. Try a clear JPEG.");
+          errors.push(raw.name + " · " + message);
+        }
+      }
+    } finally {
+      if (alive.current) {
+        setFileError(errors.join(" "));
+        setPreparing(false);
+      }
+    }
   }
 
   async function addFromBank(b: BankItem) {
@@ -159,13 +193,16 @@ export function NewAnalysis(props: { onBack: () => void; onSubmit: (input: Analy
   }
 
   const update = (key: string, patch: Partial<PendingFile>) => setFiles((fs) => fs.map((f) => (f.key === key ? { ...f, ...patch } : f)));
-  const remove = (key: string) => setFiles((fs) => fs.filter((f) => f.key !== key));
+  const remove = (key: string) => {
+    releasePreview(files.find((file) => file.key === key)?.preview);
+    setFiles((current) => current.filter((file) => file.key !== key));
+  };
 
   const placeReady = stage === "university" ? !!uni && !!faculty : true;
   const ready = placeReady && subject.trim().length > 0 && files.length > 0 && agreed;
   const trackText = stage === "university" ? (uni && faculty ? `${faculty[lang]} — ${uni[lang]}` : "") : track[lang];
   const [step, setStep] = useState(1);
-  const canAdvance = step === 1 ? placeReady : step === 2 ? !!subject.trim() : files.length > 0;
+  const canAdvance = !preparing && !bankBusy && (step === 1 ? placeReady : step === 2 ? !!subject.trim() : files.length > 0);
 
   function submit() {
     if (!ready || step !== 4) return;
@@ -353,10 +390,10 @@ export function NewAnalysis(props: { onBack: () => void; onSubmit: (input: Analy
             <h3>{t.files_title}</h3>
             <p className="muted small">{t.files_help}</p>
             <div className="row wrap" style={{ gap: 8 }}>
-              <button className="btn" style={{ flex: "1 1 140px" }} onClick={() => camRef.current?.click()}>
+              <button className="btn" style={{ flex: "1 1 140px" }} disabled={preparing} onClick={() => camRef.current?.click()}>
                 <IconCamera /> {t.add_camera}
               </button>
-              <button className="btn" style={{ flex: "1 1 140px" }} onClick={() => pickRef.current?.click()}>
+              <button className="btn" style={{ flex: "1 1 140px" }} disabled={preparing} onClick={() => pickRef.current?.click()}>
                 <IconUpload /> {t.add_files}
               </button>
               <button className="btn" style={{ flex: "1 1 140px" }} aria-pressed={recOpen} onClick={() => setRecOpen((o) => !o)}>
@@ -381,11 +418,24 @@ export function NewAnalysis(props: { onBack: () => void; onSubmit: (input: Analy
             <input ref={camRef} type="file" accept="image/*" capture="environment" hidden onChange={(e) => { addFiles(e.target.files, "lecture"); e.target.value = ""; }} />
             <input ref={pickRef} type="file" accept="image/*,application/pdf" multiple hidden onChange={(e) => { addFiles(e.target.files, "lecture"); e.target.value = ""; }} />
 
+            {fileError && <p role="alert" className="error">{fileError}</p>}
+            {preparing && <p role="status">{tr("بنجهّز الملف للمعاينة…", "Preparing your file…")}</p>}
             {files.map((f) => (
               <div className="file-row" key={f.key}>
                 <div className="thumb" style={f.preview ? { backgroundImage: `url(${f.preview})` } : undefined}>{f.preview ? "" : f.file.type === "text/plain" ? "🎙️" : "PDF"}</div>
                 <div style={{ minWidth: 0 }}>
                   <div className="name">{f.file.name}</div>
+                  {f.preview && <details className="photo-review">
+                    <summary>{tr("راجع وضوح الصفحة", "Check page quality")}</summary>
+                    <img src={f.preview} alt={f.file.name} />
+                    <p>{tr("كبّر الصفحة وتأكد إن أصغر سطر مقروء والأطراف ظاهرة.", "Inspect the smallest text and check that all edges are visible.")}</p>
+                    <label>{tr("استبدل الصورة", "Replace photo")}
+                      <input type="file" accept="image/*" disabled={preparing} onChange={(event) => {
+                        void addFiles(event.target.files, f.kind, f);
+                        event.target.value = "";
+                      }} />
+                    </label>
+                  </details>}
                   <div className="controls">
                     <select value={f.kind} onChange={(e) => update(f.key, { kind: e.target.value as FileKind })} aria-label={t.files_title}>
                       <option value="lecture">{t.kind_lecture}</option>
@@ -397,7 +447,7 @@ export function NewAnalysis(props: { onBack: () => void; onSubmit: (input: Analy
                     )}
                   </div>
                 </div>
-                <button className="link-btn" onClick={() => remove(f.key)}>{t.remove}</button>
+                <button className="link-btn" disabled={preparing} onClick={() => remove(f.key)}>{t.remove}</button>
               </div>
             ))}
           </section>
@@ -438,7 +488,7 @@ export function NewAnalysis(props: { onBack: () => void; onSubmit: (input: Analy
       {props.error && <div className="error" role="alert">{props.error}</div>}
 
       <div className="row wrap guided-intake-actions">
-        {step > 1 && <button className="btn" type="button" onClick={() => setStep((current) => current - 1)}>{tr("رجوع خطوة", "Previous step")}</button>}
+        {step > 1 && <button className="btn" type="button" disabled={preparing || !!bankBusy} onClick={() => { setAgreed(false); setStep((current) => current - 1); }}>{tr("رجوع خطوة", "Previous step")}</button>}
         {step === 4
           ? <button className="btn primary" type="button" disabled={!ready} onClick={submit}>{t.analyze}</button>
           : <button className="btn primary" type="button" disabled={!canAdvance} onClick={() => setStep((current) => current + 1)}>

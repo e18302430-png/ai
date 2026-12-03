@@ -1424,3 +1424,19 @@ textarea.input { min-height: 96px; resize: vertical; }
 .guided-intake-actions { gap: 8px; padding-block: 8px 18px; }
 .new-analysis .flow-steps { flex-wrap: wrap; }
 .new-analysis .flow-steps li { min-width: 0; }
+
+.home-start {
+  justify-items: start;
+  gap: 12px;
+  border-inline-start: 5px solid var(--hl);
+  background: linear-gradient(120deg, #14204f, #243f93);
+}
+.home-start h1 { font: 700 var(--fs-3xl)/1.35 var(--f-display); margin: 0; text-wrap: balance; }
+.home-start p { max-inline-size: 58ch; margin: 0; }
+.home-start .btn.primary { margin-block-start: 4px; background: var(--hl); color: var(--ink-fixed); }
+.home-start .btn:focus-visible { outline: 3px solid white; outline-offset: 4px; }
+
+.photo-review { margin-block: 8px; }
+.photo-review summary { cursor: pointer; color: var(--brand); }
+.photo-review img { display: block; max-inline-size: 100%; max-block-size: 65vh; object-fit: contain; }
+.photo-review input { display: block; max-inline-size: 100%; }

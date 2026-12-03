@@ -1,6 +1,5 @@
 import { StudyJourney } from "./StudyJourney";
 import type { LearnQuizHistoryItem } from "../lib/api";
-import { TutorStart, type StudyDraft } from "./TutorStart";
 import type { QuotaStatus, SavedAnalysis } from "../lib/types";
 import { countdown, nextLecture, type Exam, type Lecture } from "../lib/schedule";
 import { Paywall } from "../ui/Paywall";
@@ -22,7 +21,6 @@ export function Home(props: {
   onBook: (id?: string) => void;
   onQuiz: (attempt: LearnQuizHistoryItem) => void;
   onGuide: () => void;
-  onWhatsApp?: () => void;
   onOpen: (id: string, tab?: StepTab) => void;
   onSeeAll: () => void;
   onProfile: () => void;
@@ -34,7 +32,6 @@ export function Home(props: {
   onSchedule: () => void;
   onBank: () => void;
   onLectures: () => void;
-  onLearn?: (draft: StudyDraft) => void;
   isAdmin?: boolean;
   onAdmin?: () => void;
   placeText?: string;
@@ -84,21 +81,13 @@ export function Home(props: {
 
       <div className="home-grid">
         <div className="stack-lg">
-          <StudyJourney items={items} onOpen={props.onOpen} onBook={props.onBook} onQuiz={props.onQuiz} />
-          <section className="study-workspace">
-            <div>
-              <h2>{lang === "ar" ? "تذاكر إيه النهارده؟" : "What are you studying today?"}</h2>
-              <p>{lang === "ar" ? "ابدأ من ملفاتك أو ادخل على طول على الدرس اللي واقف معاك." : "Start from your files or go straight to the lesson you’re stuck on."}</p>
-              <div className="study-workspace-actions">
-                <button className="btn primary" onClick={props.onGuide}>{lang === "ar" ? "اختار هدف وابدأ" : "Choose a goal and start"}</button>
-                <button className="btn" onClick={props.onNew}>{lang === "ar" ? "ارفع موادك" : "Upload course materials"}</button>
-                <button className="btn" onClick={() => props.onBook()}>{lang === "ar" ? "حلّل كتاب PDF" : "Analyse a textbook"}</button>
-                {props.onWhatsApp && <button className="btn" onClick={props.onWhatsApp}>WhatsApp</button>}
-              </div>
-            </div>
-            {props.onLearn && <TutorStart onStart={props.onLearn} />}
+          <section className="study-workspace home-start" aria-labelledby="home-start-title">
+            <h1 id="home-start-title">{lang === "ar" ? "نجاحك يبدأ من توقّع." : "Your next breakthrough starts with Tawaqqa."}</h1>
+            <p>{lang === "ar" ? "اختار اللي عايز تقدر تعمله بعد المذاكرة. توقّع يوضّح لك إيه اللي هتحتاجه، وإيه اللي هتخرج بيه، قبل ما تبدأ." : "Choose what you want to be able to do. See what you’ll need and what you’ll get before you start."}</p>
+            <button className="btn primary" onClick={props.onGuide}>{lang === "ar" ? "اختار هدف جلستي" : "Choose my session goal"}</button>
           </section>
-          <section className="hero">
+          <StudyJourney items={items} onOpen={props.onOpen} onBook={props.onBook} onQuiz={props.onQuiz} />
+          {items.length > 0 && <section className="hero">
             {next ? (
               <>
                 <h2>{next.result.meta.subject}</h2>
@@ -113,16 +102,9 @@ export function Home(props: {
                 <div style={{ height: 14 }} />
                 <button className="btn light" onClick={() => props.onOpen(items[0].result.id, "plan")}>{lang === "ar" ? "حدد ميعاد الامتحان" : "Set exam date"}</button>
               </>
-            ) : (
-              <>
-                <h2>{t.hero_no_exam_title}</h2>
-                <p>{t.hero_no_exam_body}</p>
-                <div style={{ height: 14 }} />
-                <button className="btn light" onClick={props.onNew}>{t.start_btn}</button>
-              </>
-            )}
+            ) : null}
             <BooksArt />
-          </section>
+          </section>}
 
           {props.isAdmin && props.onAdmin && (
             <button className="card nafas-card admin-entry" onClick={props.onAdmin}>

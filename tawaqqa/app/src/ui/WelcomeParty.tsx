@@ -1,5 +1,5 @@
 import { useEffect, useReducer, useRef, useState } from "react";
-import { contextIsReady, needsCourse, studyFlow, type StudyContext, type StudyGoal } from "../lib/studyFlow";
+import { contextIsReady, needsCourse, studyFlow, type StudyContext, type StudyGoal, type StudyFlow } from "../lib/studyFlow";
 import type { StudyDraft } from "../screens/TutorStart";
 import { useT } from "./context";
 
@@ -15,20 +15,21 @@ const goals: { id: StudyGoal; title: Copy; outcome: Copy; prerequisite: Copy; la
   { id: "whatsapp", title: ["أذاكر من واتساب", "Study on WhatsApp"], outcome: ["المساعد من رقمك بعد الربط", "Use the tutor from your linked number"], prerequisite: ["خلي الموبايل اللي عليه حساب واتساب معاك. من صفحة الربط هتطلع كود وتبعته من نفس الرقم.", "Have your WhatsApp phone available. Get a linking code and send it from that number."], launch: ["افتح صفحة الربط", "Open WhatsApp linking"] },
 ];
 
-export function WelcomeParty({ name, onChoice, whatsappAvailable, courses, seed }: {
+export function WelcomeParty({ name, onChoice, whatsappAvailable, courses, seed, initialGoal }: {
   name: string;
   onChoice: (goal: StudyGoal, context: StudyContext) => void;
   whatsappAvailable: boolean;
   courses: { id: string; title: string }[];
   seed?: StudyDraft;
+  initialGoal?: StudyGoal;
 }) {
   const { lang } = useT();
   const i = lang === "ar" ? 0 : 1;
   const tr = (ar: string, en: string) => i === 0 ? ar : en;
   const dialog = useRef<HTMLDialogElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
-  const [state, dispatch] = useReducer(studyFlow, { step: "goal" });
-  const [context, setContext] = useState<StudyContext>({});
+  const [state, dispatch] = useReducer(studyFlow, initialGoal, (goal): StudyFlow => goal ? studyFlow({ step: "goal" }, { type: "select", goal }) : { step: "goal" });
+  const [context, setContext] = useState<StudyContext>(initialGoal === "understand" && seed ? seed : {});
   const chosen = state.step === "goal" ? undefined : goals.find((entry) => entry.id === state.goal);
   const courseIds = courses.map((course) => course.id);
   const step = state.step === "goal" ? 0 : state.step === "context" ? 1 : 2;
