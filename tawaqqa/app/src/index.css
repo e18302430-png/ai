@@ -1399,3 +1399,28 @@ textarea.input { min-height: 96px; resize: vertical; }
 
 .lp-faculty-picker { display: grid; gap: 6px; font-weight: 600; }
 .lp-faculty-picker select { font-weight: 400; min-width: 0; }
+
+.guided-study {
+  width: min(890px, calc(100% - 24px)); border-radius: 24px;
+  background: #122032; border-color: #4b687c; color: #f4f8ff;
+}
+.guided-study-rail { padding: 20px clamp(16px, 4vw, 36px); border-bottom: 1px solid #4b687c; background: #16283a; }
+.guided-study-rail ol { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); padding: 0; margin: 0; list-style: none; gap: 6px; }
+.guided-study-rail li { display: grid; gap: 7px; position: relative; font-size: .86rem; color: #c5d5e8; }
+.guided-study-rail li:not(:last-child)::after { content: ""; position: absolute; height: 1px; inset: 13px 32px auto 1px; background: #4b687c; }
+[dir="rtl"] .guided-study-rail li:not(:last-child)::after { inset: 13px 32px auto 1px; }
+[dir="ltr"] .guided-study-rail li:not(:last-child)::after { inset: 13px 1px auto 32px; }
+.guided-study-rail li span { width: 27px; height: 27px; border: 1px solid #7996a9; border-radius: 50%; display: grid; place-items: center; }
+.guided-study-rail li[data-stage="current"] span, .guided-study-rail li[data-stage="done"] span { background: #a7edda; color: #122032; border-color: #a7edda; font-weight: 700; }
+.guided-study h1 { margin-block-end: 20px; outline: none; }
+.guided-study-panel { animation: guided-step 220ms ease-out both; }
+.guided-fields h2, .guided-fields p { margin: 0; }
+.guided-fields .input { background: #1d2e42; color: #f4f8ff; border-color: #6b8499; }
+.guided-ready, .guided-actions { display: flex; gap: 9px; align-items: center; flex-wrap: wrap; }
+.guided-actions .btn { background: #23374d; border-color: #6b8499; color: #f4f8ff; }
+.guided-actions .btn.primary { background: #a7edda; border-color: #a7edda; color: #122032; }
+@keyframes guided-step { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
+@media (prefers-reduced-motion: reduce) { .guided-study-panel { animation: none; } }
+.guided-intake-actions { gap: 8px; padding-block: 8px 18px; }
+.new-analysis .flow-steps { flex-wrap: wrap; }
+.new-analysis .flow-steps li { min-width: 0; }

@@ -164,10 +164,11 @@ export function NewAnalysis(props: { onBack: () => void; onSubmit: (input: Analy
   const placeReady = stage === "university" ? !!uni && !!faculty : true;
   const ready = placeReady && subject.trim().length > 0 && files.length > 0 && agreed;
   const trackText = stage === "university" ? (uni && faculty ? `${faculty[lang]} — ${uni[lang]}` : "") : track[lang];
-  const step = !placeReady ? 1 : !subject.trim() ? 2 : 3;
+  const [step, setStep] = useState(1);
+  const canAdvance = step === 1 ? placeReady : step === 2 ? !!subject.trim() : files.length > 0;
 
   function submit() {
-    if (!ready) return;
+    if (!ready || step !== 4) return;
     props.onSubmit({
       level,
       track: trackText,
@@ -200,13 +201,13 @@ export function NewAnalysis(props: { onBack: () => void; onSubmit: (input: Analy
       </header>
 
       <ol className="flow-steps" aria-label={tr("الخطوات", "Steps")}>
-        {[tr("مكانك", "Where"), tr("المادة", "Subject"), tr("ملفاتك", "Material")].map((x, i) => (
-          <li key={i} className={step > i + 1 ? "done" : step === i + 1 ? "on" : ""}><span>{step > i + 1 ? "✓" : i + 1}</span>{x}</li>
+        {[tr("مكانك", "Where"), tr("المادة", "Subject"), tr("ملفاتك", "Material"), tr("راجع وأرسل", "Review and send")].map((x, i) => (
+          <li key={i} aria-current={step === i + 1 ? "step" : undefined} className={step > i + 1 ? "done" : step === i + 1 ? "on" : ""}><span>{step > i + 1 ? "✓" : i + 1}</span>{x}</li>
         ))}
       </ol>
 
       {/* ── 1. where ── */}
-      <section className="stack">
+      {step === 1 && <section className="stack">
         <h3>{t.step_level}</h3>
         <div className="choice three">
           <button aria-pressed={stage === "thanaweya"} onClick={() => chooseStage("thanaweya")}>
@@ -271,10 +272,10 @@ export function NewAnalysis(props: { onBack: () => void; onSubmit: (input: Analy
             </label>
           </div>
         )}
-      </section>
+      </section>}
 
       {/* ── 2. subject ── */}
-      {placeReady && (
+      {step === 2 && placeReady && (
         <section className="stack reveal-in">
           <h3>{stage === "university" ? <><i className="cas-n">3</i> {t.subject}</> : t.subject}</h3>
           {subjectOptions.length > 0 && (
@@ -346,7 +347,7 @@ export function NewAnalysis(props: { onBack: () => void; onSubmit: (input: Analy
       )}
 
       {/* ── 3. material ── */}
-      {placeReady && subject.trim() && (
+      {step === 3 && placeReady && subject.trim() && (
         <>
           <section className="stack reveal-in">
             <h3>{t.files_title}</h3>
@@ -401,6 +402,16 @@ export function NewAnalysis(props: { onBack: () => void; onSubmit: (input: Analy
             ))}
           </section>
 
+        </>
+      )}
+
+      {step === 4 && (
+        <>
+          <section className="card stack">
+            <h3>{tr("راجع التحليل قبل الإرسال", "Review before sending")}</h3>
+            <b dir="auto">{subject} · {trackText}</b>
+            <ul>{files.map(({ key, file, kind }) => <li key={key} dir="auto">{file.name} · {kind === "past_exam" ? t.kind_past_exam : kind === "notes" ? t.kind_notes : t.kind_lecture}</li>)}</ul>
+          </section>
           <section className="stack">
             <label className="field">
               <span>{t.teacher}</span>
@@ -426,9 +437,14 @@ export function NewAnalysis(props: { onBack: () => void; onSubmit: (input: Analy
 
       {props.error && <div className="error" role="alert">{props.error}</div>}
 
-      <button className="btn primary block fab" disabled={!ready} onClick={submit}>
-        {!placeReady ? tr("اختار جامعتك وكليتك", "Choose university & faculty") : !subject.trim() ? tr("اختار المادة", "Choose the subject") : files.length === 0 ? t.need_files : t.analyze}
-      </button>
+      <div className="row wrap guided-intake-actions">
+        {step > 1 && <button className="btn" type="button" onClick={() => setStep((current) => current - 1)}>{tr("رجوع خطوة", "Previous step")}</button>}
+        {step === 4
+          ? <button className="btn primary" type="button" disabled={!ready} onClick={submit}>{t.analyze}</button>
+          : <button className="btn primary" type="button" disabled={!canAdvance} onClick={() => setStep((current) => current + 1)}>
+              {step === 1 ? tr("اختار المادة", "Choose the subject") : step === 2 ? tr("جهّز الملفات", "Prepare your files") : tr("راجع الملفات", "Review files")}
+            </button>}
+      </div>
     </main>
   );
 }

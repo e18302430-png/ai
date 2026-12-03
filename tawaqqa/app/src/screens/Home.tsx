@@ -90,10 +90,10 @@ export function Home(props: {
               <h2>{lang === "ar" ? "تذاكر إيه النهارده؟" : "What are you studying today?"}</h2>
               <p>{lang === "ar" ? "ابدأ من ملفاتك أو ادخل على طول على الدرس اللي واقف معاك." : "Start from your files or go straight to the lesson you’re stuck on."}</p>
               <div className="study-workspace-actions">
-                <button className="btn primary" onClick={props.onNew}>{lang === "ar" ? "ارفع موادك" : "Upload course materials"}</button>
+                <button className="btn primary" onClick={props.onGuide}>{lang === "ar" ? "اختار هدف وابدأ" : "Choose a goal and start"}</button>
+                <button className="btn" onClick={props.onNew}>{lang === "ar" ? "ارفع موادك" : "Upload course materials"}</button>
                 <button className="btn" onClick={() => props.onBook()}>{lang === "ar" ? "حلّل كتاب PDF" : "Analyse a textbook"}</button>
                 {props.onWhatsApp && <button className="btn" onClick={props.onWhatsApp}>WhatsApp</button>}
-                <button className="btn" onClick={props.onGuide}>{lang === "ar" ? "دليل البداية" : "Getting started"}</button>
               </div>
             </div>
             {props.onLearn && <TutorStart onStart={props.onLearn} />}

@@ -32,7 +32,8 @@ import { ChallengePage } from "./screens/ChallengePage";
 import { Schedule } from "./screens/Schedule";
 import { Suggestions } from "./screens/Suggestions";
 import { Bank } from "./screens/Bank";
-import { WelcomeParty, type FirstStudyAction } from "./ui/WelcomeParty";
+import { WelcomeParty } from "./ui/WelcomeParty";
+import type { StudyGoal, StudyContext } from "./lib/studyFlow";
 import { ensureExamFromAnalysis, listExams, listLectures, type Exam, type Lecture } from "./lib/schedule";
 
 type Route =
@@ -139,14 +140,17 @@ export default function App() {
     if (completedGuide !== guideKey) setWelcome(true);
   }, [loaded, auth, profile, settings.onboarded, guideKey, completedGuide]);
 
-  function chooseFirstStudy(choice: FirstStudyAction) {
+  function chooseFirstStudy(goal: StudyGoal, choice: StudyContext) {
     try { localStorage.setItem(guideKey, "done"); } catch { /* Session state is enough. */ }
     setCompletedGuide(guideKey);
     setWelcome(false);
-    if (choice === "upload") openNew();
-    if (choice === "book") go({ name: "tools", tool: "book" });
-    if (choice === "whatsapp") go({ name: "settings" });
-    if (choice === "learn" && route.name !== "learn") go({ name: "learn" });
+    if (goal === "materials") openNew();
+    if (goal === "book") go({ name: "tools", tool: "book" });
+    if (goal === "understand" && choice.subject && choice.lesson) go({ name: "learn", draft: { subject: choice.subject.trim(), lesson: choice.lesson.trim() } });
+    if (goal === "lecture") go({ name: "lectures" });
+    if (goal === "plan") go({ name: "schedule" });
+    if (goal === "whatsapp") go({ name: "settings" });
+    if ((goal === "exam" || goal === "cards") && choice.courseId) go({ name: "result", id: choice.courseId, tab: goal });
   }
 
   const goHome = () => go({ name: "home" });
@@ -422,7 +426,9 @@ export default function App() {
       )}
       {screen}
       {welcome && (
-        <WelcomeParty name={displayName} onChoice={chooseFirstStudy} whatsappAvailable={cloud} />
+        <WelcomeParty name={displayName} onChoice={chooseFirstStudy} whatsappAvailable={cloud}
+          courses={items.map((item) => ({ id: item.result.id, title: item.result.meta.subject }))}
+          seed={route.name === "learn" ? route.draft : undefined} />
       )}
     </Shell>,
   );
