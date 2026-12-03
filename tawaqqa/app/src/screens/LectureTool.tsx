@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { lectureSeconds } from "../lib/lectureTime";
 import { prepareDocument, lectureFromAudio, lectureFromDocs, MAX_AUDIO_MB, ApiError } from "../lib/api";
 import type { LectureResult, Mode } from "../lib/types";
 import { MindMapView, PodcastPlayer, QuizBlock, CardDeck } from "./LectureStudio";
@@ -282,6 +283,29 @@ export function LectureView({ r, onUse }: { r: LectureResult; onUse?: () => void
   const tr = (a: string, e: string) => (lang === "ar" ? a : e);
   const n = r.notes;
   const [tab, setTab] = useState<StudioTab>("notes");
+  const [depth, setDepth] = useState<"brief" | "summary" | "full">("full");
+  const [audioUrl, setAudioUrl] = useState("");
+  const [playbackError, setPlaybackError] = useState("");
+  const player = useRef<HTMLAudioElement>(null);
+  useEffect(() => () => { if (audioUrl) URL.revokeObjectURL(audioUrl); }, [audioUrl]);
+  async function playAt(seconds: number) {
+    const audio = player.current;
+    if (!audio) return;
+    try {
+      if (!Number.isFinite(audio.duration) || seconds >= audio.duration) throw new Error("range");
+      audio.currentTime = seconds;
+      await audio.play();
+      setPlaybackError("");
+    } catch {
+      setPlaybackError(tr("راجع إن التسجيل جاهز وطوله يشمل التوقيت ده.", "Check that the recording has loaded and includes this timestamp."));
+    }
+  }
+  function reference(label: string) {
+    const seconds = lectureSeconds(label);
+    return audioUrl && seconds !== null
+      ? <button type="button" className="emph-time" dir="ltr" onClick={() => void playAt(seconds)}>{label} ▶</button>
+      : <span className="emph-time" dir="ltr">{label}</span>;
+  }
   const tabs: { id: StudioTab; label: string; show: boolean }[] = [
     { id: "notes", label: tr("📝 الملخص", "📝 Notes"), show: true },
     { id: "map", label: tr("🧠 خريطة ذهنية", "🧠 Mind map"), show: !!n.mind_map?.branches.length },
@@ -297,12 +321,17 @@ export function LectureView({ r, onUse }: { r: LectureResult; onUse?: () => void
         <h3 style={{ fontSize: 18 }}>{n.title}</h3>
         {r.transcript ? <span className="pill" dir="ltr">⏱ {clock(r.transcript.duration)}</span> : r.source === "audio" ? <span className="pill">🎙️ {tr("تسجيل", "Recording")}</span> : <span className="pill">📄 PDF</span>}
       </div>
-      {n.tldr?.length ? (
-        <div className="tldr">
-          <b className="small">⚡ {tr("المحاضرة في 3 سطور", "The lecture in 3 lines")}</b>
-          <ol>{n.tldr.map((x, i) => <li key={i}>{x}</li>)}</ol>
-        </div>
-      ) : null}
+      {(r.transcript || r.source === "audio") && <details className="stack">
+        <summary>{tr("ارجع للتسجيل الأصلي", "Listen to the original recording")}</summary>
+        <label className="field">{tr("اختار نفس التسجيل من جهازك عشان تسمع موضع الشرح.", "Choose the original recording from your device to listen at a reference.")}
+          <input type="file" accept="audio/*" onChange={(event) => {
+            const file = event.target.files?.[0];
+            if (file) { setAudioUrl(URL.createObjectURL(file)); setPlaybackError(""); }
+          }} />
+        </label>
+        {audioUrl && <audio controls ref={player} src={audioUrl} preload="metadata" />}
+        {playbackError && <p role="alert">{playbackError}</p>}
+      </details>}
       <div className="studio-tabs" role="tablist">
         {tabs.filter((x) => x.show).map((x) => (
           <button key={x.id} role="tab" aria-selected={tab === x.id} onClick={() => setTab(x.id)}>{x.label}</button>
@@ -311,13 +340,21 @@ export function LectureView({ r, onUse }: { r: LectureResult; onUse?: () => void
 
       {tab === "notes" && (
         <div className="stack">
-          <p className="small">{n.summary}</p>
+          <label className="field">{tr("طول المراجعة", "Reading depth")}
+            <select className="input" value={depth} onChange={(event) => setDepth(event.target.value as typeof depth)}>
+              {!!n.tldr?.length && <option value="brief">{tr("النقط الأساسية", "At a glance")}</option>}
+              <option value="summary">{tr("ملخص سريع", "Short summary")}</option>
+              <option value="full">{tr("الملاحظات بالمراجع", "Full notes and references")}</option>
+            </select>
+          </label>
+          {depth === "brief" && n.tldr?.length ? <ol>{n.tldr.map((line, index) => <li key={index}>{line}</li>)}</ol> : <p className="small">{n.summary}</p>}
+          {depth === "full" && <>
           {n.emphasis.length > 0 && (
             <section className="stack" style={{ gap: 6 }}>
               <b>🔥 {tr("الدكتور قال عليها مهمة", "What the lecturer stressed")}</b>
               {n.emphasis.map((e, i) => (
                 <div key={i} className="emph-row">
-                  <span className="emph-time" dir="ltr">{e.time}</span>
+                  {reference(e.time)}
                   <div>
                     <b className="small">{e.point}</b>
                     <div className="tiny muted">«{e.quote}»</div>
@@ -328,7 +365,7 @@ export function LectureView({ r, onUse }: { r: LectureResult; onUse?: () => void
           )}
           {(n.sections ?? []).map((sec, i) => (
             <section key={i} className="studio-sec">
-              <div className="row between" style={{ gap: 8 }}><b>{sec.heading}</b>{sec.ref && <span className="emph-time" dir="ltr">{sec.ref}</span>}</div>
+              <div className="row between" style={{ gap: 8 }}><b>{sec.heading}</b>{sec.ref && reference(sec.ref)}</div>
               <ul className="small">{sec.points.map((p, k) => <li key={k} dir="auto">{p}</li>)}</ul>
               {sec.simple && <div className="simple small">💡 {sec.simple}</div>}
             </section>
@@ -359,6 +396,7 @@ export function LectureView({ r, onUse }: { r: LectureResult; onUse?: () => void
               {(n.connections?.length ?? 0) > 0 && <div><b>🔗 {tr("مرتبطة بـ:", "Connects to:")}</b> {n.connections!.join(" · ")}</div>}
             </section>
           )}
+          </>}
         </div>
       )}
       {tab === "map" && n.mind_map && <MindMapView map={n.mind_map} />}
@@ -378,7 +416,7 @@ export function LectureView({ r, onUse }: { r: LectureResult; onUse?: () => void
       {tab === "transcript" && r.transcript && (
         <div className="transcript small">
           {r.transcript.segments.map((s, i) => (
-            <p key={i}><span className="emph-time" dir="ltr">{clock(s.start)}</span> {s.text}</p>
+            <p key={i}>{audioUrl ? <button className="emph-time" dir="ltr" onClick={() => void playAt(s.start)}>{clock(s.start)} ▶</button> : <span className="emph-time" dir="ltr">{clock(s.start)}</span>} {s.text}</p>
           ))}
         </div>
       )}

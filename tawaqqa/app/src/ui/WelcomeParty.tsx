@@ -3,17 +3,7 @@ import { contextIsReady, needsCourse, studyFlow, type StudyContext, type StudyGo
 import type { StudyDraft } from "../screens/TutorStart";
 import { useT } from "./context";
 
-type Copy = readonly [ar: string, en: string];
-const goals: { id: StudyGoal; title: Copy; outcome: Copy; prerequisite: Copy; launch: Copy }[] = [
-  { id: "materials", title: ["أحلّل مادتي", "Analyse a course"], outcome: ["خريطة موضوعات وأدلة من ملفاتك", "A topic map grounded in your files"], prerequisite: ["جهّز محاضرة، ملزمة، أو امتحان سابق تقدر ترفعه.", "Have a lecture, handout, or past exam ready to upload."], launch: ["افتح رفع المواد", "Open course upload"] },
-  { id: "book", title: ["أذاكر من كتاب PDF", "Study a PDF textbook"], outcome: ["خريطة فصول وتحليل قابل للاستكمال", "A resumable analysis and chapter map"], prerequisite: ["حدّد ملف PDF من جهازك. حد الكتاب الواحد ٥٠ ميجابايت.", "Locate the PDF on your device. The whole-book limit is 50 MB."], launch: ["افتح رفع الكتاب", "Open book upload"] },
-  { id: "understand", title: ["أفهم درس", "Understand a lesson"], outcome: ["شرح ثم اختبار على نفس الموضوع", "An explanation and a quiz on the same topic"], prerequisite: ["حدّد المادة والفكرة اللي محتاجة شرح.", "Name the subject and the idea you want explained."], launch: ["افتح المساعد", "Open the tutor"] },
-  { id: "lecture", title: ["أحوّل محاضرة لمذاكرة", "Study from a lecture"], outcome: ["ملخص ومراجعة من التسجيل أو الصور", "Study notes from a recording or images"], prerequisite: ["جهّز ملف المحاضرة أو تسجيل مأذون باستخدامه.", "Have your lecture file or an authorised recording available."], launch: ["افتح استوديو المحاضرة", "Open the lecture studio"] },
-  { id: "exam", title: ["أختبر نفسي", "Test my understanding"], outcome: ["امتحان وتصحيح من المادة المحلّلة", "An exam and feedback from your analysed course"], prerequisite: ["اختار مادة من التحليلات المحفوظة.", "Choose one of your saved analyses."], launch: ["افتح الامتحان", "Open the exam"] },
-  { id: "cards", title: ["أراجع بالبطاقات", "Review with flashcards"], outcome: ["بطاقات مرتبطة بموضوعاتك", "Flashcards linked to your topics"], prerequisite: ["اختار مادة من التحليلات المحفوظة.", "Choose one of your saved analyses."], launch: ["افتح البطاقات", "Open flashcards"] },
-  { id: "plan", title: ["أرتّب وقتي", "Organise my study time"], outcome: ["جدول لمواعيد الامتحانات والمحاضرات", "A schedule for exams and lectures"], prerequisite: ["جهّز موعد أقرب امتحان أو محاضرة عشان تضيفه للجدول.", "Have your next exam or lecture date ready to add."], launch: ["افتح الجدول", "Open the schedule"] },
-  { id: "whatsapp", title: ["أذاكر من واتساب", "Study on WhatsApp"], outcome: ["المساعد من رقمك بعد الربط", "Use the tutor from your linked number"], prerequisite: ["خلي الموبايل اللي عليه حساب واتساب معاك. من صفحة الربط هتطلع كود وتبعته من نفس الرقم.", "Have your WhatsApp phone available. Get a linking code and send it from that number."], launch: ["افتح صفحة الربط", "Open WhatsApp linking"] },
-];
+import { studyServices, studyGoals } from "../lib/studyServices";
 
 export function WelcomeParty({ name, onChoice, whatsappAvailable, courses, seed, initialGoal }: {
   name: string;
@@ -30,7 +20,7 @@ export function WelcomeParty({ name, onChoice, whatsappAvailable, courses, seed,
   const heading = useRef<HTMLHeadingElement>(null);
   const [state, dispatch] = useReducer(studyFlow, initialGoal, (goal): StudyFlow => goal ? studyFlow({ step: "goal" }, { type: "select", goal }) : { step: "goal" });
   const [context, setContext] = useState<StudyContext>(initialGoal === "understand" && seed ? seed : {});
-  const chosen = state.step === "goal" ? undefined : goals.find((entry) => entry.id === state.goal);
+  const chosen = state.step === "goal" ? undefined : { ...studyServices[state.goal], id: state.goal };
   const courseIds = courses.map((course) => course.id);
   const step = state.step === "goal" ? 0 : state.step === "context" ? 1 : 2;
 
@@ -55,12 +45,12 @@ export function WelcomeParty({ name, onChoice, whatsappAvailable, courses, seed,
           : state.step === "context" ? tr("جهّز خطوتك الجاية", "Prepare your next step") : tr("راجع البداية", "Review your start")}</h1>
         {state.step === "goal" ? (
           <div className="first-study-options">
-            {goals.filter((entry) => entry.id !== "whatsapp" || whatsappAvailable).map((entry) => (
-              <button type="button" key={entry.id} onClick={() => {
-                setContext(entry.id === "understand" && seed ? seed : {});
-                dispatch({ type: "select", goal: entry.id });
+            {studyGoals.filter((id) => id !== "whatsapp" || whatsappAvailable).map((id) => (
+              <button type="button" key={id} onClick={() => {
+                setContext(id === "understand" && seed ? seed : {});
+                dispatch({ type: "select", goal: id });
               }}>
-                <strong>{entry.title[i]}</strong><span>{entry.outcome[i]}</span>
+                <strong>{studyServices[id].title[i]}</strong><span>{studyServices[id].outcome[i]}</span>
               </button>
             ))}
           </div>
@@ -76,7 +66,7 @@ export function WelcomeParty({ name, onChoice, whatsappAvailable, courses, seed,
                 </select>
               </label>
             ) : (
-              <div className="stack"><p>{tr("مسار الامتحان والبطاقات يبدأ بعد تحليل مادة.", "Exams and flashcards require a course analysis.")}</p>
+              <div className="stack"><p>{tr("حلّل مادة الأول عشان تقدر تستخدمها هنا.", "Analyse a course first to use it here.")}</p>
                 <button type="button" className="btn" onClick={() => dispatch({ type: "back" })}>{tr("ارجع واختار «أحلّل مادتي»", "Go back and choose Analyse a course")}</button>
               </div>
             ) : chosen.id === "understand" ? (

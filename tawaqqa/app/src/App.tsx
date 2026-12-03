@@ -151,13 +151,25 @@ export default function App() {
     setCompletedGuide(guideKey);
     setWelcome(false);
     setGuideGoal(undefined);
-    if (goal === "materials") openNew();
-    if (goal === "book") go({ name: "tools", tool: "book" });
-    if (goal === "understand" && choice.subject && choice.lesson) go({ name: "learn", draft: { subject: choice.subject.trim(), lesson: choice.lesson.trim() } });
-    if (goal === "lecture") go({ name: "lectures" });
-    if (goal === "plan") go({ name: "schedule" });
-    if (goal === "whatsapp") go({ name: "settings" });
-    if ((goal === "exam" || goal === "cards") && choice.courseId) go({ name: "result", id: choice.courseId, tab: goal });
+    switch (goal) {
+      case "materials": return openNew();
+      case "book": return go({ name: "tools", tool: "book" });
+      case "understand": {
+        if (choice.subject && choice.lesson) go({ name: "learn", draft: { subject: choice.subject.trim(), lesson: choice.lesson.trim() } });
+        return;
+      }
+      case "lecture": return go({ name: "lectures" });
+      case "plan": return go({ name: "schedule" });
+      case "whatsapp": return go({ name: "settings" });
+      case "exam":
+      case "cards":
+      case "summary":
+      case "qbank": {
+        if (choice.courseId) go({ name: "result", id: choice.courseId, tab: goal });
+        return;
+      }
+      default: return goal satisfies never;
+    }
   }
 
   const goHome = () => go({ name: "home" });

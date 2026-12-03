@@ -1,4 +1,5 @@
-export type StudyGoal = "materials" | "book" | "understand" | "lecture" | "exam" | "cards" | "plan" | "whatsapp";
+import { studyServices, type StudyGoal } from "./studyServices";
+export type { StudyGoal } from "./studyServices";
 export type StudyContext = { courseId?: string; subject?: string; lesson?: string; ready?: boolean };
 export type StudyFlow =
   | { step: "goal" }
@@ -9,11 +10,11 @@ export type StudyFlowEvent =
   | { type: "confirm"; context: StudyContext; courseIds: readonly string[] }
   | { type: "back" };
 
-export const needsCourse = (goal: StudyGoal) => goal === "exam" || goal === "cards";
+export const needsCourse = (goal: StudyGoal) => studyServices[goal].input === "course";
 
 export function contextIsReady(goal: StudyGoal, context: StudyContext, courseIds: readonly string[]): boolean {
   if (needsCourse(goal)) return !!context.courseId && courseIds.includes(context.courseId);
-  if (goal === "understand") return !!context.subject?.trim() && !!context.lesson?.trim();
+  if (studyServices[goal].input === "lesson") return !!context.subject?.trim() && !!context.lesson?.trim();
   return context.ready === true;
 }
 
