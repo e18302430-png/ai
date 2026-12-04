@@ -38,7 +38,7 @@ import type { StudyGoal, StudyContext } from "./lib/studyFlow";
 import { ensureExamFromAnalysis, listExams, listLectures, type Exam, type Lecture } from "./lib/schedule";
 
 type Route =
-  | { name: MainTab; draft?: StudyDraft; bookJobId?: string; attemptId?: string; tool?: "scan" | "nafas" | "parent" | "focus" | "book" }
+  | { name: MainTab; draft?: StudyDraft; bookJobId?: string; resumeReading?: boolean; attemptId?: string; tool?: "scan" | "nafas" | "parent" | "focus" | "book" }
   | { name: "reading"; id: string }
   | { name: "new" }
   | { name: "processing" }
@@ -351,7 +351,7 @@ export default function App() {
           items={items}
           quota={quota}
           onNew={() => startGuide("materials")}
-          onBook={(bookJobId) => go({ name: "tools", tool: "book", bookJobId })}
+          onBook={(bookJobId, resumeReading) => go({ name: "tools", tool: "book", bookJobId, resumeReading })}
           onQuiz={(attempt) => go({ name: "learn", attemptId: attempt.id, draft: { subject: attempt.subject, lesson: attempt.lesson } })}
           onGuide={() => startGuide()}
           onOpen={(id, tab) => go({ name: "result", id, tab })}
@@ -394,6 +394,7 @@ export default function App() {
         <Tools
           key={route.bookJobId ?? route.tool ?? "hub"}
           onAttempt={attemptId => go({ name: "learn", attemptId })}
+          resumeReading={route.resumeReading}
           bookJobId={route.bookJobId}
           initial={route.tool ?? null}
           items={items}

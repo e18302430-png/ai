@@ -19,7 +19,7 @@ export function Home(props: {
   items: SavedAnalysis[];
   quota: QuotaStatus | null;
   onNew: () => void;
-  onBook: (id?: string) => void;
+  onBook: (id?: string, resumeReading?: boolean) => void;
   onQuiz: (attempt: LearnQuizHistoryItem) => void;
   onGuide: () => void;
   onOpen: (id: string, tab?: StepTab) => void;

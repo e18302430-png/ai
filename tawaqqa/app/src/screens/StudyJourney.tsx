@@ -1,3 +1,4 @@
+import { readBookmark } from "../lib/readingBookmark";
 import { useEffect, useState } from "react";
 import { fetchLearnQuizHistory, type LearnQuizHistoryItem } from "../lib/api";
 import { nextStep, type StepTab } from "../lib/nextStep";
@@ -24,7 +25,7 @@ async function ownBookActivity(): Promise<BookActivity[]> {
 export function StudyJourney({ items, onOpen, onBook, onQuiz }: {
   items: SavedAnalysis[];
   onOpen: (id: string, tab?: StepTab) => void;
-  onBook: (id: string) => void;
+  onBook: (id: string, resumeReading?: boolean) => void;
   onQuiz: (attempt: LearnQuizHistoryItem) => void;
 }) {
   const { lang } = useT();
@@ -62,6 +63,14 @@ export function StudyJourney({ items, onOpen, onBook, onQuiz }: {
           { name: tr("مذاكرة وتدريب", "Study and practise"), state: item.done.mock ? "done" : "current" },
         ],
       };
+    }),
+    ...books.flatMap((book): Activity[] => {
+      const bookmark = book.status === "done" && readBookmark(book.id);
+      if (!bookmark) return [];
+      return [{ key: "bookmark:" + book.id, title: bookmark.title, type: tr("علامة قراءة", "Reading bookmark"),
+        at: bookmark.updated, pending: true, summary: [book.name, bookmark.pages, bookmark.note || bookmark.quote.slice(0,160)].filter(Boolean).join(" · "),
+        action: tr("كمّل من المقطع المحفوظ", "Resume saved passage"), open: () => onBook(book.id, true),
+        stages: [{name: tr("الكتاب جاهز", "Book ready"), state: "done"}, {name: tr("مراجعة الفصل", "Chapter review"), state: "current"}] }];
     }),
     ...books.map((book): Activity => {
       const done = book.status === "done";

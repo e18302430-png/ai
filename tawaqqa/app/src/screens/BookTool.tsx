@@ -1,3 +1,4 @@
+import { bookmarkKey, readBookmark, type ReadingBookmark } from "../lib/readingBookmark";
 import { ChapterWorkspace } from "../ui/ChapterWorkspace";
 import { BookEditions } from "../ui/BookEditions";
 import { ReadingListEditor } from "../ui/ReadingList";
@@ -18,7 +19,7 @@ import { useT } from "../ui/context";
  * into one map — progress is saved, so it resumes after closing the app. Photos still go in one batch.
  */
 const JOB_KEY = "tq-bookjob";
-export function BookTool({ item, onChange, onUpgrade, onBack, jobId, onAttempt }: { onAttempt?: (id: string) => void; jobId?: string; item?: SavedAnalysis; onChange?: (a: SavedAnalysis) => void; onUpgrade?: () => void; onBack?: () => void }) {
+export function BookTool({ item, onChange, onUpgrade, onBack, jobId, onAttempt, resumeReading }: { resumeReading?: boolean; onAttempt?: (id: string) => void; jobId?: string; item?: SavedAnalysis; onChange?: (a: SavedAnalysis) => void; onUpgrade?: () => void; onBack?: () => void }) {
   const { lang } = useT();
   const tr = (a: string, e: string) => (lang === "ar" ? a : e);
   const [ranges, setRanges] = useState<BookJob["parts"]>([]);
@@ -275,7 +276,7 @@ export function BookTool({ item, onChange, onUpgrade, onBack, jobId, onAttempt }
               setGuide({ ...version.book, id });
             }} />}
           {guide.id && <ReadingListEditor key={guide.id} guide={guide} bookId={guide.id} />}
-          <ChapterReader key={guide.id ?? guide.title} guide={guide} storageId={guide.id} onAttempt={cloud && guide.pages ? onAttempt : undefined} />
+          <ChapterReader resumeReading={resumeReading && guide.id === jobId} key={guide.id ?? guide.title} guide={guide} storageId={guide.id} onAttempt={cloud && guide.pages ? onAttempt : undefined} />
           {guide.unclear.length > 0 && <div className="banner small">{tr("أجزاء مش واضحة: ", "Unclear: ")}{guide.unclear.join(" · ")}</div>}
         </section>
       )}
@@ -283,19 +284,40 @@ export function BookTool({ item, onChange, onUpgrade, onBack, jobId, onAttempt }
   );
 }
 
-function ChapterReader({ guide, storageId, onAttempt }: { onAttempt?: (id: string) => void; guide: BookGuide; storageId?: string }) {
+function ChapterReader({ guide, storageId, onAttempt, resumeReading }: { resumeReading?: boolean; onAttempt?: (id: string) => void; guide: BookGuide; storageId?: string }) {
   const { lang } = useT();
   const tr = (ar: string, en: string) => lang === "ar" ? ar : en;
   const key = storageId ? "tawaqqa.book.reading.v1:" + storageId : "";
+  const [bookmark, setBookmark] = useState(() => readBookmark(storageId));
+  const initialBookmark = useRef(resumeReading ? bookmark : null);
+  const [bookmarkError, setBookmarkError] = useState(false);
+  useEffect(() => {
+    const mark = initialBookmark.current;
+    if (!mark || !guide.chapters[mark.chapter]) return;
+    const same = chapterPassages(guide.chapters[mark.chapter])[mark.passage] === mark.quote;
+    const id = same ? "book-passage-" + mark.chapter + "-" + mark.passage : "book-chapter-" + mark.chapter;
+    const frame = requestAnimationFrame(() => document.getElementById(id)?.focus());
+    return () => cancelAnimationFrame(frame);
+  }, [guide]);
+  function persistBookmark(value: ReadingBookmark | null) {
+    if (!storageId) return;
+    try {
+      if (value) localStorage.setItem(bookmarkKey(storageId), JSON.stringify(value));
+      else localStorage.removeItem(bookmarkKey(storageId));
+      setBookmark(value); setBookmarkError(false);
+    } catch { setBookmarkError(true); }
+  }
   const [progress, setProgress] = useState<{ open: number | null; read: number[] }>(() => {
+    const target = initialBookmark.current?.chapter;
+    const resume = target !== undefined && !!guide.chapters[target];
     try {
       const saved = key && JSON.parse(localStorage.getItem(key) ?? "null");
       if (saved && Array.isArray(saved.read)) {
         const valid = (number: unknown) => Number.isInteger(number) && Number(number) >= 0 && Number(number) < guide.chapters.length;
-        return { open: valid(saved.open) ? saved.open : null, read: saved.read.filter(valid) };
+        return { open: resume ? target : valid(saved.open) ? saved.open : null, read: saved.read.filter(valid) };
       }
     } catch { /* Start at the first chapter when local storage is unavailable. */ }
-    return { open: 0, read: [] };
+    return { open: resume ? target : 0, read: [] };
   });
   const { open, read } = progress;
   const [search, setSearch] = useState("");
@@ -354,15 +376,17 @@ function ChapterReader({ guide, storageId, onAttempt }: { onAttempt?: (id: strin
                   {workspace && <button className="btn chapter-panel-switch" onClick={() => setSourcePanel(!sourcePanel)}>{sourcePanel ? tr("ارجع للحل", "Back to my work") : tr("افتح نص الفصل", "Show chapter source")}</button>}
                   <div className={workspace ? "chapter-split" : ""} data-panel={sourcePanel ? "source" : "work"}>
                   <div className="chapter-source stack" style={{ gap: 10 }}>
-                  {mode === "full" && <p className="small">{c.summary}</p>}
+                  {storageId && <PassageBookmark key={i} chapter={c} index={i} saved={bookmark?.chapter === i ? bookmark : null} save={persistBookmark} />}
+                  {bookmarkError && <p role="alert">{tr("تعذّر حفظ علامة القراءة على الجهاز.", "Could not save this bookmark on the device.")}</p>}
+                  {mode === "full" && <p id={`book-passage-${i}-1`} tabIndex={-1} className="small">{c.summary}</p>}
                   <button type="button" className="btn no-print" aria-pressed={read.includes(i)} onClick={() => mark(i)}>
                     {read.includes(i) ? tr("رجّع الفصل للمراجعة", "Return to reading list") : tr("علّم الفصل كمُراجَع", "Mark chapter reviewed")}
                   </button>
-                  {c.key_points.length > 0 && <ul className="small" style={{ margin: 0, paddingInlineStart: 20 }}>{c.key_points.map((k, j) => <li key={j}>{k}</li>)}</ul>}
+                  {c.key_points.length > 0 && <ul className="small" style={{ margin: 0, paddingInlineStart: 20 }}>{c.key_points.map((k, j) => <li key={j} id={`book-passage-${i}-${j + 2}`} tabIndex={-1}>{k}</li>)}</ul>}
                   {c.terms.length > 0 && (
                     <div className="stack" style={{ gap: 4 }}>
                       <b className="small">{tr("مصطلحات", "Terms")}</b>
-                      {c.terms.map((t, j) => <span key={j} className="small"><b>{t.term}:</b> {t.meaning}</span>)}
+                      {c.terms.map((t, j) => <span key={j} id={`book-passage-${i}-${c.key_points.length + 2 + j}`} tabIndex={-1} className="small"><b>{t.term}:</b> {t.meaning}</span>)}
                     </div>
                   )}
                   <button className="btn no-print" type="button" onMouseDown={(event) => event.preventDefault()} onClick={(event) => {
@@ -408,4 +432,26 @@ function ChapterReader({ guide, storageId, onAttempt }: { onAttempt?: (id: strin
             </article>
           ))}
   </>;
+}
+
+function PassageBookmark({ chapter, index, saved, save }: {
+  chapter: BookGuide["chapters"][number]; index: number; saved: ReadingBookmark | null; save: (value: ReadingBookmark | null) => void;
+}) {
+  const { lang } = useT();
+  const tr = (ar: string, en: string) => lang === "ar" ? ar : en;
+  const passages = chapterPassages(chapter);
+  const [position, setPosition] = useState(saved?.passage ?? 1);
+  const [note, setNote] = useState(saved?.note ?? "");
+  const unchanged = saved && passages[saved.passage] === saved.quote;
+  return <details className="stack no-print"><summary>{saved ? tr("علامة القراءة المحفوظة", "Saved reading bookmark") : tr("احفظ موضع القراءة", "Bookmark your reading position")}</summary>
+    {saved && <p>{unchanged ? saved.note || saved.quote : tr("النص اتغيّر. راجع اختيار المقطع.", "This passage changed. Review the selection.")}</p>}
+    <label className="field">{tr("المقطع اللي هترجع له", "Passage to resume")}
+      <select className="input" value={position} onChange={e => setPosition(Number(e.target.value))}>
+        {passages.map((p,j) => j > 0 && p && <option key={j} value={j}>{p.slice(0,120)}</option>)}
+      </select></label>
+    <label className="field">{tr("هتكمّل إيه؟", "What will you work on next?")}
+      <input className="input" value={note} maxLength={240} onChange={e => setNote(e.target.value)} /></label>
+    <button className="btn" disabled={!position || !passages[position]} onClick={() => save({ chapter: index, title: chapter.title, pages: chapter.pages, passage: position, quote: passages[position], note: note.trim(), updated: new Date().toISOString() })}>{tr("احفظ العلامة على الجهاز", "Save bookmark on this device")}</button>
+    {saved && <button className="link-btn" onClick={() => { save(null); setNote(""); }}>{tr("امسح العلامة", "Remove bookmark")}</button>}
+  </details>;
 }
