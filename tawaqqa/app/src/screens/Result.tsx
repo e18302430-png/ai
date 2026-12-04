@@ -1,7 +1,7 @@
 import { LectureReview } from "../ui/LectureReview";
 import { ExamDebrief } from "../ui/ExamDebrief";
 import { ExamEvidence } from "../ui/ExamEvidence";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { shareCard } from "../lib/shareCard";
 import { addMistakes } from "../lib/mistakes";
 import { isSample } from "../lib/store";
@@ -33,6 +33,7 @@ export function Result(props: {
   onAttempt?: (id: string) => void;
   item: SavedAnalysis;
   initialTab?: Tab;
+  taskId?: string;
   /** Free trial: only the top 3 topics are visible on the map. */
   paid?: boolean;
   onUpgrade?: () => void;
@@ -127,7 +128,7 @@ export function Result(props: {
 
       {tab === "map" && <MapTab item={item} onChange={props.onChange} paid={props.paid ?? true} onUpgrade={props.onUpgrade} />}
       {tab === "exam" && <ExamTab item={item} paid={props.paid ?? true} onUpgrade={props.onUpgrade} onChange={props.onChange} />}
-      {tab === "plan" && <PlanTab item={item} onChange={props.onChange} paid={props.paid ?? true} onUpgrade={props.onUpgrade} />}
+      {tab === "plan" && <PlanTab taskId={props.taskId} item={item} onChange={props.onChange} paid={props.paid ?? true} onUpgrade={props.onUpgrade} />}
       {sample && ["lectures", "tutor", "qbank", "book"].includes(tab) && <SampleOnly onNew={props.onNew} />}
       {!sample && tab === "lectures" && <LecturesTab item={item} onChange={props.onChange} onUpgrade={props.onUpgrade} />}
       {!sample && tab === "tutor" && <TutorTab item={item} onUpgrade={props.onUpgrade} />}
@@ -499,7 +500,7 @@ function QuestionCard(props: {
 
 /* ---------------- Study plan ---------------- */
 
-function PlanTab({ item, onChange, paid, onUpgrade }: { item: SavedAnalysis; onChange: (a: SavedAnalysis) => void; paid: boolean; onUpgrade?: () => void }) {
+function PlanTab({ item, onChange, paid, onUpgrade, taskId }: { taskId?: string; item: SavedAnalysis; onChange: (a: SavedAnalysis) => void; paid: boolean; onUpgrade?: () => void }) {
   const { t, lang } = useT();
   const topics = item.result.topics;
   const byId = useMemo(() => new Map(topics.map((x) => [x.id, x])), [topics]);
@@ -508,6 +509,10 @@ function PlanTab({ item, onChange, paid, onUpgrade }: { item: SavedAnalysis; onC
   const plan = useMemo(() => planFor(item), [item]);
   const todayIso = toISODate(new Date());
   const left = daysUntil(examDate);
+  useEffect(() => {
+    if (taskId) document.getElementById("scheduled-task-" + taskId)?.focus();
+  }, [taskId]);
+  const available = !taskId || plan.some((day,index) => (paid || index < 3) && day.tasks.some(task => task.id === taskId));
 
   const label = (task: PlanTask) =>
     task.kind === "mock" ? t.task_mock : task.kind === "summary" ? t.task_summary : `${task.kind === "learn" ? t.task_learn : t.task_review}: ${byId.get(task.topicId!)?.name ?? ""}`;
@@ -522,6 +527,7 @@ function PlanTab({ item, onChange, paid, onUpgrade }: { item: SavedAnalysis; onC
         <b>{t.days_left(left)}</b>
         <span className="muted small">{t.plan_hint}</span>
       </div>
+      {!available && <p role="status">{lang === "ar" ? "الخطة الحالية اتغيّرت. راجع المهام المتاحة وحدّد جلستك من الرئيسية." : "The current plan changed. Review the available tasks and update your session from Home."}</p>}
       {plan.map((d, di) => {
         const mins = d.tasks.reduce((a, x) => a + x.minutes, 0);
         const lockedDay = !paid && di >= 3;
@@ -546,7 +552,7 @@ function PlanTab({ item, onChange, paid, onUpgrade }: { item: SavedAnalysis; onC
               const done = !!item.done[task.id];
               return (
                 <label key={task.id} className={done ? "task done" : "task"}>
-                  <input type="checkbox" disabled={lockedDay} checked={done} onChange={(e) => onChange({ ...item, done: { ...item.done, [task.id]: e.target.checked ? toISODate(new Date()) : false } })} />
+                  <input id={"scheduled-task-" + task.id} type="checkbox" disabled={lockedDay} checked={done} onChange={(e) => onChange({ ...item, done: { ...item.done, [task.id]: e.target.checked ? toISODate(new Date()) : false } })} />
                   <span className="lbl" style={{ flex: 1 }}>{label(task)}</span>
                   <span className={`kind ${task.kind}`}>{t.minutes(task.minutes)}</span>
                 </label>

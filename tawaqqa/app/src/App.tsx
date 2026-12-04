@@ -42,7 +42,7 @@ type Route =
   | { name: "reading"; id: string }
   | { name: "new" }
   | { name: "processing" }
-  | { name: "result"; id: string; tab?: Tab };
+  | { name: "result"; id: string; tab?: Tab; taskId?: string };
 
 const BOTTOM_NAV: string[] = ["home", "learn", "lectures", "bank", "suggestions", "schedule", "plan", "progress", "tools", "support", "settings", "admin", "checkout"];
 const challengeId = location.pathname.match(/^\/c\/([A-Za-z0-9]{6,12})\/?$/)?.[1] ?? null;
@@ -354,7 +354,7 @@ export default function App() {
           onBook={(bookJobId, resumeReading) => go({ name: "tools", tool: "book", bookJobId, resumeReading })}
           onQuiz={(attempt) => go({ name: "learn", attemptId: attempt.id, draft: { subject: attempt.subject, lesson: attempt.lesson } })}
           onGuide={() => startGuide()}
-          onOpen={(id, tab) => go({ name: "result", id, tab })}
+          onOpen={(id, tab, taskId) => go({ name: "result", id, tab, taskId })}
           onSeeAll={() => go({ name: "plan" })}
           onProfile={() => go({ name: "settings" })}
           onSupport={() => go({ name: "support" })}
@@ -443,6 +443,7 @@ export default function App() {
           key={`${item.result.id}:${route.tab ?? ""}`}
           item={item}
           onAttempt={attemptId => go({ name: "learn", attemptId })}
+          taskId={route.taskId}
           initialTab={route.tab}
           demo={demo}
           paid={!quota || quota.paid}

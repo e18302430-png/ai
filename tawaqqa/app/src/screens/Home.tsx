@@ -22,7 +22,7 @@ export function Home(props: {
   onBook: (id?: string, resumeReading?: boolean) => void;
   onQuiz: (attempt: LearnQuizHistoryItem) => void;
   onGuide: () => void;
-  onOpen: (id: string, tab?: StepTab) => void;
+  onOpen: (id: string, tab?: StepTab, taskId?: string) => void;
   onSeeAll: () => void;
   onProfile: () => void;
   onSupport: () => void;
@@ -145,7 +145,7 @@ export function Home(props: {
             <span className="sc-go" aria-hidden>←</span>
           </button>
 
-          <SessionBudget tasks={today} dates={Object.fromEntries(items.map((item) => [item.result.id, item.examDate]))} open={(id) => props.onOpen(id, "plan")} />
+          <SessionBudget items={items} tasks={today} dates={Object.fromEntries(items.map((item) => [item.result.id, item.examDate]))} open={(id, taskId) => props.onOpen(id, "plan", taskId)} />
           <UpNext lectures={props.lectures} exams={props.exams} onOpen={props.onSchedule} />
 
           <section className="stack">

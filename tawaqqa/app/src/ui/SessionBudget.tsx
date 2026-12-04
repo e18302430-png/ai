@@ -1,9 +1,11 @@
+import { ConfirmedSession } from "./ConfirmedSession";
+import type { SavedAnalysis } from "../lib/types";
 import { useState } from "react";
 import { fitSession } from "../lib/sessionBudget";
 import type { TodayItem } from "../lib/stats";
 import { useT } from "./context";
 
-export function SessionBudget({ tasks, dates, open }: { tasks: TodayItem[]; dates: Record<string, string>; open: (id: string) => void }) {
+export function SessionBudget({ items, tasks, dates, open }: { items: SavedAnalysis[]; tasks: TodayItem[]; dates: Record<string, string>; open: (id: string, taskId?: string) => void }) {
   const { lang, t } = useT();
   const tr = (ar: string, en: string) => lang === "ar" ? ar : en;
   const [minutes, setMinutes] = useState(20);
@@ -11,7 +13,7 @@ export function SessionBudget({ tasks, dates, open }: { tasks: TodayItem[]; date
   const courses = new Map(tasks.filter((task) => !task.done).map((task) => [task.analysisId, task.subject]));
   const [secondCourse, setSecondCourse] = useState("");
   const [share, setShare] = useState(50);
-  if (!courses.size) return null;
+  if (!items.length) return null;
   const scope = tasks.filter((task) => !courses.has(course) || task.analysisId === course);
   const split = courses.has(course) && courses.has(secondCourse) && secondCourse !== course;
   const primaryMinutes = split ? Math.round(minutes * share / 100) : minutes;
@@ -21,6 +23,7 @@ export function SessionBudget({ tasks, dates, open }: { tasks: TodayItem[]; date
   const deferred = [...firstPlan.deferred, ...secondPlan.deferred];
   const first = selected[0];
   const title = (task: TodayItem) => task.topicName || (task.task.kind === "mock" ? tr("امتحان تجريبي", "Mock exam") : tr("مراجعة", "Review"));
+  if (!courses.size) return <ConfirmedSession items={items} tasks={tasks} minutes={minutes} selected={selected} deferred={deferred} open={open} />;
   return <section className="card stack" aria-labelledby="session-budget-title">
     <h2 id="session-budget-title">{tr("عندك وقت قد إيه؟", "How much time do you have?")}</h2>
     <div className="chips" role="group" aria-label={tr("وقت الجلسة", "Session length")}>
@@ -50,5 +53,6 @@ export function SessionBudget({ tasks, dates, open }: { tasks: TodayItem[]; date
       </details>}
     </div>
     <button className="btn primary" onClick={() => open((first ?? deferred[0]).analysisId)}>{tr("افتح خطة المادة", "Open course plan")}</button>
+    <ConfirmedSession items={items} tasks={tasks} minutes={minutes} selected={selected} deferred={deferred} open={open} />
   </section>;
 }
