@@ -1,0 +1,26 @@
+{
+  "name": "power-agent",
+  "version": "1.0.0",
+  "description": "POWER: AI agent that finds US businesses, audits their platform, builds a redesigned preview and sends personalized outreach.",
+  "scripts": {
+    "agent": "tsx src/cli.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.17.0",
+    "cheerio": "^1.2.0",
+    "dotenv": "^18.0.10",
+    "nodemailer": "^10.6.3",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "@types/nodemailer": "^8.0.2",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2"
+  },
+  "type": "module",
+  "private": true
+}
