@@ -1,14 +1,16 @@
+import { fetchLearnQuizHistory, type LearnQuizHistoryItem } from "../lib/api";
+import { toISODate } from "../lib/plan";
 import { useEffect, useRef, useState } from "react";
 import { listFocus, type FocusSession } from "../lib/focus";
 import { badges } from "../lib/achievements";
 import type { SavedAnalysis } from "../lib/types";
-import { overview, type Range } from "../lib/stats";
+import { planFor, rangeStart, overview, type Range } from "../lib/stats";
 import { IconClock, IconFire, IconPlan, IconTarget } from "../ui/icons";
 import { fmtDate, useT } from "../ui/context";
 
 const SERIES = ["var(--s1)", "var(--s2)", "var(--s3)", "var(--s4)", "var(--s5)"];
 
-export function Progress({ items }: { items: SavedAnalysis[] }) {
+export function Progress({ items, openQuiz, openPlan }: { items: SavedAnalysis[]; openQuiz: (id: string) => void; openPlan: (id: string) => void }) {
   const { t, lang } = useT();
   const [range, setRange] = useState<Range>("week");
   const [table, setTable] = useState(false);
@@ -16,6 +18,29 @@ export function Progress({ items }: { items: SavedAnalysis[] }) {
   useEffect(() => {
     listFocus().then(setFocus);
   }, []);
+  const [results, setResults] = useState<LearnQuizHistoryItem[] | null>(null);
+  const [quizError, setQuizError] = useState(false);
+  const [reload, setReload] = useState(0);
+  useEffect(() => {
+    let live = true;
+    setQuizError(false);
+    void fetchLearnQuizHistory().then(({ history }) => { if (live) setResults(history); })
+      .catch(() => { if (live) setQuizError(true); });
+    return () => { live = false; };
+  }, [reload]);
+  const tr = (ar: string, en: string) => lang === "ar" ? ar : en;
+  const exams = (results ?? []).filter(a => a.submitted_at && a.result && a.total > 0 &&
+    toISODate(new Date(a.submitted_at)) >= rangeStart(range));
+  const answers = exams.reduce((sum, a) => sum + a.result!.total, 0);
+  const correct = exams.reduce((sum, a) => sum + a.result!.score, 0);
+  const plans = items.map(item => {
+    const ids = new Set(planFor(item).flatMap(day => day.tasks.map(task => task.id)));
+    const completed = Object.keys(item.done).filter(id => item.done[id]);
+    for (const id of completed) ids.add(id);
+    return { item, total: ids.size, done: completed.length };
+  });
+  const planned = plans.reduce((sum,p) => sum+p.total, 0);
+  const finished = plans.reduce((sum,p) => sum+p.done, 0);
   const o = overview(items, range, new Date(), focus);
   const earned = badges(items, focus);
   const ranges: Range[] = ["day", "week", "month", "all"];
@@ -40,10 +65,27 @@ export function Progress({ items }: { items: SavedAnalysis[] }) {
       <div className="stat-row">
         <div className="stat a"><span className="ico"><IconClock /></span><span className="val">{t.fmt_hm(o.minutes)}</span><span className="lbl">{t.stat_time}</span></div>
         <div className="stat b"><span className="ico"><IconPlan /></span><span className="val">{o.sessions}</span><span className="lbl">{t.stat_sessions}</span></div>
-        <div className="stat c"><span className="ico"><IconTarget /></span><span className="val">{o.mastery}%</span><span className="lbl">{t.stat_mastery}</span></div>
+        <div className="stat c"><span className="ico"><IconTarget /></span><span className="val">{o.mastery}%</span><span className="lbl">{tr("تقييمك لمستواك", "Self-rated mastery")}</span></div>
         <div className="stat d"><span className="ico"><IconFire /></span><span className="val">{o.streak}</span><span className="lbl">{t.stat_streak}</span></div>
       </div>
 
+      <div className="overview-grid">
+        <section className="card stack"><h2>{tr("إنجاز خطط المواد الحالية", "Current course plan completion")}</h2>
+          {planned > 0 ? <><b>{Math.round(100 * finished / planned)}% · {finished} / {planned}</b>
+            <progress value={finished} max={planned} aria-label={tr("مهام مكتملة", "Completed tasks")} /></>
+            : <p>{tr("خطة المادة هتظهر هنا بعد التحليل.", "Your course plan appears here after analysis.")}</p>}
+          {plans.filter(p => p.total > 0).map(p => <button className="btn" key={p.item.result.id} onClick={() => openPlan(p.item.result.id)}>
+            {p.item.result.meta.subject} · {p.done} / {p.total}</button>)}
+        </section>
+        <section className="card stack"><h2>{tr("فهمك من إجابات الاختبارات", "Understanding from quiz answers")}</h2>
+          {quizError ? <button className="btn" onClick={() => setReload(n => n + 1)}>{tr("تعذّر تحميل النتائج · حاول تاني", "Results unavailable · retry")}</button>
+          : results === null ? <p role="status">{tr("بنحمّل النتائج…", "Loading results…")}</p> : answers ? <>
+            <b>{Math.round(100 * correct / answers)}% · {tr(`${correct} إجابة صحيحة من ${answers}`, `${correct} correct out of ${answers}`)}</b>
+            <p className="small">{tr("من المحاولات المصحّحة في أحدث سجل للاختبارات خلال الفترة المختارة.", "Graded attempts in your recent quiz history for the selected period.")}</p>
+            {exams.map(a => <button className="btn" key={a.id} onClick={() => openQuiz(a.id)}>{a.lesson || a.subject} · {a.score} / {a.total} · {tr("راجع التصحيح", "Review answers")}</button>)}
+          </> : <p>{tr("مفيش اختبار مصحّح في السجل للفترة دي. أول نتيجة هتظهر بعد التسليم.", "No graded attempts in the history for this period. Your first result appears after submission.")}</p>}
+        </section>
+      </div>
       <section className="stack">
         <div className="section-head">
           <h2>{lang === "ar" ? "إنجازاتك" : "Achievements"}</h2>

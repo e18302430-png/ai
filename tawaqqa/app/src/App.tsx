@@ -387,7 +387,7 @@ export default function App() {
       screen = <PlanAll items={items} onToggle={toggleTask} onNew={openNew} />;
       break;
     case "progress":
-      screen = <Progress items={items} />;
+      screen = <Progress items={items} openQuiz={attemptId => go({ name: "learn", attemptId })} openPlan={id => go({ name: "result", id, tab: "plan" })} />;
       break;
     case "tools":
       screen = (
