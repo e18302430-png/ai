@@ -1,5 +1,5 @@
 import { TutorStart, type StudyDraft } from "./TutorStart";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { perDay } from "../lib/paywall";
 import { cloud } from "../lib/supabase";
 import { GoogleButton } from "../ui/GoogleButton";
@@ -9,11 +9,16 @@ import { testimonials } from "../lib/cloudData";
 import { FACULTIES, UNIVERSITIES } from "../lib/catalog";
 import { subjectsFor } from "../lib/subjects";
 import { ChaosToOrder, PlanBuilder, UniMarquee, VsChatGPT, useReveal, useSpotlight } from "./LandingMotion";
+import { useCountUp } from "../ui/motion";
+import { Player } from "./landing/Player";
+import { useCycle, useMagnets, usePointerVars, useScrollProgress, useTilt } from "./landing/fx";
 import { IconLogo } from "../ui/icons";
 import { useT } from "../ui/context";
 import type { Lang } from "../lib/types";
+import "./landing/landing.css";
 
 type Stage = "school" | "azhar" | "uni";
+type HeroTab = "film" | "try";
 const STAGE_KEY = "tawaqqa.landingStage";
 
 /** Small line icons (stroke = currentColor) — no emoji as UI. */
@@ -28,10 +33,25 @@ const I = {
   library: <path d="M5 4h4v16H5zM10 4h4v16h-4zM15.5 5.2l3.8-1 3.2 15.6-3.8 1z" />,
   shield: <path d="M12 3 5 6v6c0 4.5 3 7.7 7 9 4-1.3 7-4.5 7-9V6l-7-3Zm-3 9 2 2 4-4" />,
   check: <path d="m5 12 4 4 10-10" />,
+  play: <path d="M8 5v14l11-7z" />,
+  spark: <path d="M12 3v4m0 10v4M3 12h4m10 0h4M6 6l2.5 2.5m7 7L18 18M6 18l2.5-2.5m7-7L18 6" />,
+  upload: <path d="M12 16V4m0 0-4 4m4-4 4 4M5 14v5h14v-5" />,
 };
-const Ico = ({ d, size = 22 }: { d: React.ReactNode; size?: number }) => (
+const Ico = ({ d, size = 22 }: { d: ReactNode; size?: number }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>{d}</svg>
 );
+
+/** Hand-drawn marker strokes (Excalidraw-style wobbly paths) that draw themselves in. */
+const Scribble = ({ kind }: { kind: "under" | "circle" }) =>
+  kind === "under" ? (
+    <svg className="nx-scribble under" viewBox="0 0 300 24" preserveAspectRatio="none" aria-hidden>
+      <path d="M4 15c40-7 92-10 148-8 52 2 96 4 144-3M28 20c60-5 140-6 236-2" />
+    </svg>
+  ) : (
+    <svg className="nx-scribble circle" viewBox="0 0 300 110" preserveAspectRatio="none" aria-hidden>
+      <path d="M258 22C214 6 120 4 62 16 18 26 2 52 14 76c14 26 82 32 150 28 64-4 124-18 128-46 4-24-34-40-92-44" />
+    </svg>
+  );
 
 export function Landing({ onLang, onLocalStart, onStudy }: { onLang: (l: Lang) => void; onLocalStart: (name: string) => void; onStudy: (draft: StudyDraft | null) => void }) {
   const { lang } = useT();
@@ -40,6 +60,7 @@ export function Landing({ onLang, onLocalStart, onStudy }: { onLang: (l: Lang) =
   const [name, setName] = useState("");
   const [sheet, setSheet] = useState(false);
   const [faculty, setFaculty] = useState("");
+  const [tab, setTab] = useState<HeroTab>("film");
   const [stage, setStage] = useState<Stage>(() => {
     try {
       return (localStorage.getItem(STAGE_KEY) as Stage) || "school";
@@ -67,8 +88,16 @@ export function Landing({ onLang, onLocalStart, onStudy }: { onLang: (l: Lang) =
   }, [sheet, onStudy]);
 
   useReveal();
+  useCountUp();
+  useMagnets();
   const heroRef = useSpotlight<HTMLElement>();
+  const [navRef, scrolled] = useScrollProgress<HTMLElement>();
+  const bentoRef = usePointerVars<HTMLDivElement>();
+  const stageRef = useTilt<HTMLDivElement>(5);
   const start = () => { onStudy(null); setSheet(true); };
+
+  const words = ar ? ["ملزمتك", "محاضرتك", "امتحانات دكتورك", "تسجيل الحصة"] : ["handout", "lecture", "teacher's past exams", "class recording"];
+  const w = useCycle(words.length, 2200);
 
   const stages: { id: Stage; title: string; sub: string }[] = [
     { id: "school", title: tr("ثانوي عام", "Secondary"), sub: tr("أولى · تانية · تالتة · بكالوريا", "Grades 1–3 · Baccalaureate") },
@@ -76,15 +105,36 @@ export function Landing({ onLang, onLocalStart, onStudy }: { onLang: (l: Lang) =
     { id: "uni", title: tr("جامعة", "University"), sub: tr(`${UNIVERSITIES.length} جامعة · كل الكليات`, `${UNIVERSITIES.length} universities · every faculty`) },
   ];
   const cur = stages.find((s) => s.id === stage)!;
-  const services: { icon: React.ReactNode; t: string; d: string; featured?: boolean }[] = [
-    { icon: I.map, t: tr("خريطة الأهم", "What matters most"), d: tr("كل مواضيع المادة مرتبة حسب احتمال إنها تيجي — من امتحانات مدرسك أو دكتورك أنت، ومعاها السبب.", "Every topic ranked by how likely it is to come — from your own teacher's past exams, with the reason."), featured: true },
+  const stageLine = stage === "school"
+    ? tr("الـ 30 يوم الأخيرة؟ اعرف تبدأ بإيه النهارده.", "Last 30 days? Know what to start with today.")
+    : stage === "azhar"
+      ? tr("المنهج تقيل؟ خده حتة حتة وبالترتيب.", "Heavy syllabus? Take it piece by piece, in order.")
+      : tr("الميدترم بعد أسبوع؟ 3 ساعات على الأهم أحسن من ليلة على كله.", "Midterm next week? 3 hours on what matters beats a night on everything.");
+
+  const services: { icon: ReactNode; t: string; d: string; cls?: string; visual?: ReactNode }[] = [
+    {
+      icon: I.map, cls: "wide hot",
+      t: tr("خريطة الأهم", "What matters most"),
+      d: tr("كل مواضيع المادة مرتبة حسب احتمال إنها تيجي — من امتحانات مدرسك أو دكتورك أنت، ومعاها السبب.", "Every topic ranked by how likely it is to come — from your own teacher's past exams, with the reason."),
+      visual: (
+        <div className="nx-mini-bars" aria-hidden>
+          {[91, 78, 64, 47, 29].map((v, i) => <i key={v} style={{ ["--v" as string]: `${v}%`, ["--i" as string]: i }} />)}
+        </div>
+      ),
+    },
+    { icon: I.studio, cls: "tall", t: tr("استوديو المحاضرة", "Lecture studio"), d: tr("PDF أو تسجيل ← ملخص، خريطة ذهنية، اختبار، وبودكاست بالمصري تسمعه في المواصلات.", "PDF or recording → notes, mind map, quiz and a podcast for the commute."), visual: <div className="nx-wave" aria-hidden>{[...Array(22).keys()].map((i) => <i key={i} style={{ ["--i" as string]: i }} />)}</div> },
     { icon: I.plan, t: tr("خطة يوم بيوم", "A day-by-day plan"), d: tr("بتغطي المنهج كله وبتبدأ بالأهم، ومتظبطة على ميعاد امتحانك.", "Covers everything, most important first, fitted to your exam date.") },
     { icon: I.exam, t: tr("امتحان تجريبي", "Mock exams"), d: tr("بأسلوب الممتحن، وبابل شيت بالوقت، وبيتصحح فورًا.", "In the examiner's style, timed bubble sheet, graded instantly.") },
-    { icon: I.tutor, t: tr("اسأل توقّع", "Ask Tawaqqa"), d: tr("مدرّس بيشرح من ملزمتك أنت، بالعامية، في أي وقت.", "A tutor that explains from your own material, any time.") },
-    { icon: I.studio, t: tr("استوديو المحاضرة", "Lecture studio"), d: tr("PDF أو تسجيل ← ملخص، خريطة ذهنية، اختبار، وبودكاست بالمصري.", "PDF or recording → notes, mind map, quiz and a podcast.") },
+    { icon: I.tutor, cls: "wide", t: tr("اسأل توقّع", "Ask Tawaqqa"), d: tr("مدرّس بيشرح من ملزمتك أنت، بالعامية، في أي وقت.", "A tutor that explains from your own material, any time.") },
     { icon: I.scan, t: tr("صوّرها وخلاص", "Snap & clean"), d: tr("الشيت المصوّر يطلع ملف نضيف جاهز للطباعة.", "Photographed sheets become clean printable notes.") },
     { icon: I.bell, t: tr("الجدول والتذكيرات", "Schedule & reminders"), d: tr("عدّاد لكل امتحان وتذكير قبل كل محاضرة.", "A countdown for every exam and a reminder before every lecture.") },
-    { icon: I.library, t: tr("مكتبة المادة", "Course library"), d: tr("دور على محاضرات وامتحانات قديمة حسب جامعتك وكليتك والملفات المتاحة.", "Search available lectures and past exams by university and faculty.") },
+    { icon: I.library, cls: "wide", t: tr("مكتبة المادة", "Course library"), d: tr("دوّر على محاضرات وامتحانات قديمة حسب جامعتك وكليتك والملفات المتاحة.", "Search available lectures and past exams by university and faculty.") },
+  ];
+
+  const steps: { icon: ReactNode; t: string; d: string }[] = [
+    { icon: I.upload, t: tr("صوّر أو ارفع", "Snap or upload"), d: tr("الملزمة، المحاضرة، أو امتحانات السنين اللي فاتت — صور أو PDF أو تسجيل صوت.", "Handouts, lectures or past exams — photos, PDF or audio.") },
+    { icon: I.spark, t: tr("توقّع يرتّب", "Tawaqqa ranks"), d: tr("في دقايق بيطلعلك المواضيع مرتبة من الأهم للأقل، بأسلوب ممتحنك.", "In minutes: topics ranked from most to least likely, in your examiner's style.") },
+    { icon: I.plan, t: tr("ذاكر بخطة", "Study with a plan"), d: tr("خطة يوم بيوم لحد الامتحان، وامتحان تجريبي، ومدرّس يرد عليك 24 ساعة.", "A daily plan to exam day, mock exams and a tutor around the clock.") },
   ];
 
   const faq = [
@@ -100,37 +150,46 @@ export function Landing({ onLang, onLocalStart, onStudy }: { onLang: (l: Lang) =
   ];
 
   return (
-    <div className="landing lp">
-      <header className="lp-nav">
-        <div className="lp-wrap lp-nav-row">
-          <a className="lp-brand" href="#top" aria-label={tr("توقّع", "Tawaqqa")}>
+    <div className="landing lp nx">
+      <header className={`nx-nav ${scrolled ? "scrolled" : ""}`} ref={navRef}>
+        <div className="lp-wrap nx-nav-row">
+          <a className="lp-brand nx-brand" href="#top" aria-label={tr("توقّع", "Tawaqqa")}>
             <span className="logo"><IconLogo /></span>
             <b>{tr("توقّع", "Tawaqqa")}</b>
           </a>
-          <nav className="lp-links" aria-label={tr("أقسام الصفحة", "Page sections")}>
+          <nav className="nx-links" aria-label={tr("أقسام الصفحة", "Page sections")}>
+            <a href="#film">{tr("الفيلم", "The film")}</a>
             <a href="#vs">{tr("ليه مش ChatGPT؟", "Why not ChatGPT?")}</a>
             <a href="#how">{tr("إزاي بيشتغل", "How it works")}</a>
             <a href="#services">{tr("الخدمات", "Services")}</a>
             <a href="#pricing">{tr("السعر", "Pricing")}</a>
             <a href="#faq">{tr("الأسئلة", "FAQ")}</a>
           </nav>
-          <div className="lp-nav-cta">
-            <button className="lp-lang" onClick={() => onLang(ar ? "en" : "ar")}>{ar ? "EN" : "ع"}</button>
-            <button className="btn lp-ghost" onClick={start}>{tr("دخول", "Sign in")}</button>
-            <button className="btn primary lp-cta-sm" onClick={start}>{tr("ابدأ مجانًا", "Start free")}</button>
+          <div className="nx-nav-cta">
+            <button className="nx-lang" onClick={() => onLang(ar ? "en" : "ar")}>{ar ? "EN" : "ع"}</button>
+            <button className="btn nx-ghost" onClick={start}>{tr("دخول", "Sign in")}</button>
+            <button className="btn primary nx-cta-sm" onClick={start}>{tr("ابدأ مجانًا", "Start free")}</button>
           </div>
         </div>
+        <span className="nx-progress" aria-hidden />
       </header>
 
-      <section className="lp-hero" id="top" ref={heroRef}>
-        <div className="lp-wrap lp-hero-grid">
-          <div className="lp-hero-copy">
-            <span className="lp-eyebrow">{tr("لكل طالب في مصر — ثانوي، أزهري، بكالوريا، وكل الجامعات", "For every student in Egypt — secondary, Azhar, Baccalaureate & every university")}</span>
-            <h1>{ar ? <>نجاحك يبدأ من <span className="mark">توقّع.</span></> : <>Start your next breakthrough with <span className="mark">Tawaqqa.</span></>}</h1>
-            <p className="lp-lede">{tr("مساعدك الذكي يشرحلك الدرس بالمصري، وبعدها تختبر فهمك في نفس الدرس وتتابع تقدمك من إجاباتك.", "Your AI tutor explains the lesson, then lets you test your understanding and track progress from your answers.")}</p>
-            <p className="lp-stage-line" aria-live="polite">{stage === "school" ? tr("الـ 30 يوم الأخيرة؟ اعرف تبدأ بإيه النهارده.", "Last 30 days? Know what to start with today.") : stage === "azhar" ? tr("المنهج تقيل؟ خده حتة حتة وبالترتيب.", "Heavy syllabus? Take it piece by piece, in order.") : tr("الميدترم بعد أسبوع؟ 3 ساعات على الأهم أحسن من ليلة على كله.", "Midterm next week? 3 hours on what matters beats a night on everything.")}</p>
+      <section className="nx-hero" id="top" ref={heroRef}>
+        <div className="nx-aurora" aria-hidden><i /><i /><i /></div>
+        <div className="nx-grid-bg" aria-hidden />
+        <div className="lp-wrap nx-hero-grid">
+          <div className="nx-hero-copy">
+            <span className="nx-badge"><i />{tr("لكل طالب في مصر — ثانوي، أزهري، بكالوريا، وكل الجامعات", "For every student in Egypt — secondary, Azhar, Baccalaureate & every university")}</span>
+            <h1 className="nx-h1">
+              {ar ? <>المنهج كبير والوقت قليل.<br /><span className="nx-grad">توقّع</span> يقولك <span className="nx-mark">تبدأ منين<Scribble kind="circle" /></span>.</> : <>Huge syllabus, little time.<br /><span className="nx-grad">Tawaqqa</span> shows you <span className="nx-mark">where to start<Scribble kind="circle" /></span>.</>}
+            </h1>
+            <p className="nx-lede">
+              {tr("ارفع ", "Upload your ")}
+              <span className="nx-rotor" aria-live="polite"><span key={w} className="nx-rotor-word">{words[w]}</span><Scribble kind="under" /></span>
+              {tr(" وخد خريطة الأهم، وخطة يوم بيوم، ومدرّس بيشرحلك بالمصري.", " and get a ranked map of what matters, a day-by-day plan and a tutor that explains it simply.")}
+            </p>
 
-            <div className="lp-stage" role="radiogroup" aria-label={tr("إنت في أنهي مرحلة؟", "Which stage are you in?")}>
+            <div className="nx-stage" role="radiogroup" aria-label={tr("إنت في أنهي مرحلة؟", "Which stage are you in?")}>
               {stages.map((s) => (
                 <button key={s.id} role="radio" aria-checked={stage === s.id} onClick={() => setStage(s.id)}>
                   <b>{s.title}</b>
@@ -138,108 +197,144 @@ export function Landing({ onLang, onLocalStart, onStudy }: { onLang: (l: Lang) =
                 </button>
               ))}
             </div>
+            <p className="nx-stage-line" aria-live="polite">{stageLine}</p>
 
-            <div className="lp-cta-row">
-              <button className="btn primary lp-cta" onClick={start}>{tr(`ابدأ توقّعك مجانًا — ${cur.title}`, `Start free — ${cur.title}`)}</button>
-              <a className="lp-link" href="#how">{tr("شوف ملفاتك هتتحوّل لإيه ↓", "See what you can do with your files ↓")}</a>
+            <div className="nx-cta-row">
+              <button className="btn primary nx-cta" data-magnet onClick={start}>
+                <span>{tr(`ابدأ توقّعك مجانًا — ${cur.title}`, `Start free — ${cur.title}`)}</span>
+                <i className="nx-shine" aria-hidden />
+              </button>
+              <button className="nx-watch" onClick={() => { setTab("film"); document.getElementById("film")?.scrollIntoView({ behavior: "smooth", block: "center" }); }}>
+                <span className="nx-watch-ico"><Ico d={I.play} size={14} /></span>
+                {tr("شوف الفيلم (12 ثانية)", "Watch the 12-second film")}
+              </button>
             </div>
-            <ul className="lp-trust">
+            <ul className="nx-trust">
               <li><Ico d={I.check} size={16} /> {tr("من غير فيزا", "No card needed")}</li>
               <li><Ico d={I.check} size={16} /> {tr("احتمالات مش ضمانات", "Probabilities, not guarantees")}</li>
               <li><Ico d={I.check} size={16} /> {tr("ملفاتك ليك إنت بس", "Your files stay yours")}</li>
             </ul>
           </div>
 
-          <div className="lp-study-preview">
-            <div className="lp-study-path" aria-label={tr("مسار المذاكرة", "Study workflow")}>
-              <div><b>{tr("ملفاتك", "Your material")}</b><span>{tr("كتاب · محاضرة · امتحان سابق", "Book · lecture · past exam")}</span></div>
-              <div><b>{tr("خريطة الدروس", "Lesson map")}</b><span>{tr("اعرف تبدأ منين", "Find where to start")}</span></div>
-              <div><b>{tr("اختبر فهمك", "Check understanding")}</b><span>{tr("درّب نفسك على غلطاتك", "Practise what you missed")}</span></div>
-            </div>
-            {stage === "uni" && (
-              <div className="lp-faculty-picker">
-                <label htmlFor="landing-faculty">{tr("كليتك", "Your faculty")}</label>
-                <select id="landing-faculty" className="input" value={faculty} onChange={(event) => setFaculty(event.target.value)}>
-                  <option value="">{tr("اختار كليتك لو تحب تشوف اقتراحات مواد", "Choose a faculty to see suggested subjects")}</option>
-                  {FACULTIES.map((item) => <option key={item.id} value={item.id}>{ar ? item.ar : item.en}</option>)}
-                </select>
+          <div className="nx-stage3d" ref={stageRef} id="film">
+            <div className="nx-window">
+              <div className="nx-window-bar">
+                <span className="nx-dots" aria-hidden><i /><i /><i /></span>
+                <div className="nx-tabs" role="tablist" aria-label={tr("العرض", "Preview")}>
+                  <button role="tab" aria-selected={tab === "film"} onClick={() => setTab("film")}><Ico d={I.play} size={14} /> {tr("الفيلم", "Film")}</button>
+                  <button role="tab" aria-selected={tab === "try"} onClick={() => setTab("try")}><Ico d={I.spark} size={14} /> {tr("جرّب دلوقتي", "Try now")}</button>
+                </div>
               </div>
-            )}
-            <TutorStart suggestions={stage === "uni" && faculty ? subjectsFor(faculty).slice(0, 4).map((item) => ar ? item.ar : item.en) : []} signIn={cloud} onStart={(draft) => { onStudy(draft); setSheet(true); }} />
+              <div className="nx-window-body" role="tabpanel">
+                {tab === "film" ? (
+                  <Player ar={ar} onTry={() => setTab("try")} />
+                ) : (
+                  <div className="nx-try">
+                    {stage === "uni" && (
+                      <div className="lp-faculty-picker nx-faculty">
+                        <label htmlFor="landing-faculty">{tr("كليتك", "Your faculty")}</label>
+                        <select id="landing-faculty" className="input" value={faculty} onChange={(event) => setFaculty(event.target.value)}>
+                          <option value="">{tr("اختار كليتك لو تحب تشوف اقتراحات مواد", "Choose a faculty to see suggested subjects")}</option>
+                          {FACULTIES.map((item) => <option key={item.id} value={item.id}>{ar ? item.ar : item.en}</option>)}
+                        </select>
+                      </div>
+                    )}
+                    <TutorStart suggestions={stage === "uni" && faculty ? subjectsFor(faculty).slice(0, 4).map((item) => ar ? item.ar : item.en) : []} signIn={cloud} onStart={(draft) => { onStudy(draft); setSheet(true); }} />
+                  </div>
+                )}
+              </div>
+            </div>
+            <span className="nx-float f1" aria-hidden><b dir="ltr">91%</b>{tr("مسائل الباب التالت", "Unit 3 problems")}</span>
+            <span className="nx-float f2" aria-hidden><Ico d={I.check} size={14} />{tr("خطة النهارده جاهزة", "Today's plan is ready")}</span>
           </div>
         </div>
+        <a className="nx-scroll-cue" href="#proof" aria-label={tr("انزل", "Scroll down")}><i /></a>
       </section>
 
-      <section className="lp-proof">
-        <div className="lp-wrap lp-proof-grid lp-reveal">
-          <div><b>{tr("+880 ألف", "880k+")}</b><span>{tr("طالب ثانوية عامة في 2026", "Thanaweya students in 2026")}</span></div>
-          <div><b>{tr("+4 مليون", "4M+")}</b><span>{tr("طالب جامعي في مصر", "university students in Egypt")}</span></div>
-          <div><b dir="ltr">{UNIVERSITIES.length}</b><span>{tr("جامعة · 27 محافظة", "universities · 27 governorates")}</span></div>
-          <div><b dir="ltr">{PLAN.egp}</b><span>{tr("جنيه للترم كله", "EGP for the whole term")}</span></div>
+      <section className="nx-proof" id="proof">
+        <div className="lp-wrap nx-proof-grid lp-reveal">
+          <div><b data-count="880" data-prefix="+" data-suffix={tr(" ألف", "k")}>{tr("+880 ألف", "+880k")}</b><span>{tr("طالب ثانوية عامة في 2026", "Thanaweya students in 2026")}</span></div>
+          <div><b data-count="4" data-prefix="+" data-suffix={tr(" مليون", "M")}>{tr("+4 مليون", "+4M")}</b><span>{tr("طالب جامعي في مصر", "university students in Egypt")}</span></div>
+          <div><b dir="ltr" data-count={UNIVERSITIES.length} data-prefix="" data-suffix="">{UNIVERSITIES.length}</b><span>{tr("جامعة · 27 محافظة", "universities · 27 governorates")}</span></div>
+          <div><b dir="ltr" data-count={PLAN.egp} data-prefix="" data-suffix="">{PLAN.egp}</b><span>{tr("جنيه للترم كله", "EGP for the whole term")}</span></div>
         </div>
-        {quotes.length >= 3 && (
-          <div className="lp-wrap lp-quotes">
-            {quotes.slice(0, 8).map((q) => (
-              <blockquote key={q.id} className="lp-quote">
-                {q.comment && <p>«{q.comment}»</p>}
-                <footer>{q.first_name} · {q.subject}</footer>
-              </blockquote>
-            ))}
-          </div>
-        )}
       </section>
 
       <UniMarquee ar={ar} />
+
+      {quotes.length >= 3 && (
+        <section className="nx-quotes-sec">
+          <div className="nx-quotes" aria-label={tr("آراء الطلاب", "What students say")}>
+            <div className="nx-quotes-track">
+              {[...quotes.slice(0, 8), ...quotes.slice(0, 8)].map((q, i) => (
+                <blockquote key={`${q.id}-${i}`} className="nx-quote" aria-hidden={i >= Math.min(8, quotes.length)}>
+                  {q.comment && <p>«{q.comment}»</p>}
+                  <footer>{q.first_name} · {q.subject}</footer>
+                </blockquote>
+              ))}
+            </div>
+          </div>
+        </section>
+      )}
+
       <ChaosToOrder ar={ar} />
       <VsChatGPT ar={ar} onStart={start} />
 
-      <section className="lp-section" id="how">
+      <section className="nx-section" id="how">
         <div className="lp-wrap">
-          <h2 className="lp-h2">{tr("3 خطوات وتبقى عارف تذاكر إيه", "Three steps to knowing what to study")}</h2>
-          <ol className="lp-steps lp-reveal">
-            <li><span className="lp-num">1</span><b>{tr("صوّر أو ارفع", "Snap or upload")}</b><p>{tr("الملزمة، المحاضرة، أو امتحانات السنين اللي فاتت — صور أو PDF أو تسجيل صوت.", "Handouts, lectures or past exams — photos, PDF or audio.")}</p></li>
-            <li><span className="lp-num">2</span><b>{tr("توقّع يرتّب", "Tawaqqa ranks")}</b><p>{tr("في دقايق بيطلعلك المواضيع مرتبة من الأهم للأقل، بأسلوب ممتحنك.", "In minutes: topics ranked from most to least likely, in your examiner's style.")}</p></li>
-            <li><span className="lp-num">3</span><b>{tr("ذاكر بخطة", "Study with a plan")}</b><p>{tr("خطة يوم بيوم لحد الامتحان، وامتحان تجريبي، ومدرّس يرد عليك 24 ساعة.", "A daily plan to exam day, mock exams and a tutor around the clock.")}</p></li>
+          <span className="nx-kicker">{tr("الطريقة", "The method")}</span>
+          <h2 className="nx-h2">{tr("3 خطوات وتبقى عارف تذاكر إيه", "Three steps to knowing what to study")}</h2>
+          <ol className="nx-steps lp-reveal">
+            {steps.map((s, i) => (
+              <li key={s.t} style={{ ["--i" as string]: i }}>
+                <span className="nx-step-ico"><Ico d={s.icon} size={24} /><em dir="ltr">0{i + 1}</em></span>
+                <b>{s.t}</b>
+                <p>{s.d}</p>
+              </li>
+            ))}
           </ol>
         </div>
       </section>
 
-      <section className="lp-section lp-alt" id="services">
+      <section className="nx-section" id="services">
         <div className="lp-wrap">
-          <h2 className="lp-h2">{tr("كل اللي محتاجه للمذاكرة.. في مكان واحد", "Everything you need to study, in one place")}</h2>
-          <div className="lp-services lp-reveal">
+          <span className="nx-kicker">{tr("كل الأدوات", "Every tool")}</span>
+          <h2 className="nx-h2">{tr("كل اللي محتاجه للمذاكرة.. في مكان واحد", "Everything you need to study, in one place")}</h2>
+          <div className="nx-bento lp-reveal" ref={bentoRef}>
             {services.map((s) => (
-              <article key={s.t} className={`lp-service ${s.featured ? "featured" : ""}`}>
-                <span className="lp-ico"><Ico d={s.icon} /></span>
+              <article key={s.t} className={`nx-card ${s.cls ?? ""}`} data-glow>
+                <span className="nx-card-ico"><Ico d={s.icon} /></span>
                 <b>{s.t}</b>
                 <p>{s.d}</p>
+                {s.visual}
               </article>
             ))}
           </div>
-          <p className="lp-honest"><Ico d={I.shield} size={18} /> {tr("مفيش امتحانات مسرّبة — بنحلل بس الامتحانات القديمة اللي إنت بترفعها. وأدوات الحل بتقف وقت امتحانات الثانوية العامة الرسمية.", "No leaked exams — we only analyse past papers you upload. Solving tools pause during official exam hours.")}</p>
+          <p className="nx-honest"><Ico d={I.shield} size={18} /> {tr("مفيش امتحانات مسرّبة — بنحلل بس الامتحانات القديمة اللي إنت بترفعها. وأدوات الحل بتقف وقت امتحانات الثانوية العامة الرسمية.", "No leaked exams — we only analyse past papers you upload. Solving tools pause during official exam hours.")}</p>
         </div>
       </section>
 
       <PlanBuilder ar={ar} />
 
-      <section className="lp-section" id="pricing">
+      <section className="nx-section" id="pricing">
         <div className="lp-wrap">
-          <h2 className="lp-h2">{tr("سعر واحد للترم كله", "One price for the whole term")}</h2>
-          <p className="lp-sub">{tr("جرّب ببلاش الأول. ولما تقتنع، اشترك.", "Try it free first. Subscribe when you're convinced.")}</p>
-          <div className="lp-pricing">
-            <div className="lp-plan paid">
-              <span className="lp-badge">{tr("كل المواد في اشتراك واحد", "Every subject, one plan")}</span>
-              <b className="lp-plan-name">{tr("الترم كله", "Whole term")}</b>
-              <div className="lp-price"><span dir="ltr">{PLAN.egp}</span><small>{tr("جنيه — مرة واحدة", "EGP — once")}</small></div>
-              <span className="lp-sub-note">{tr(`يعني حوالي ${perDay().egp} جنيه في اليوم لحد آخر الترم — أقل من تمن حصة واحدة`, `About ${perDay().egp} EGP a day until term end — less than one private lesson`)}</span>
+          <span className="nx-kicker">{tr("السعر", "Pricing")}</span>
+          <h2 className="nx-h2">{tr("سعر واحد للترم كله", "One price for the whole term")}</h2>
+          <p className="nx-sub">{tr("جرّب ببلاش الأول. ولما تقتنع، اشترك.", "Try it free first. Subscribe when you're convinced.")}</p>
+          <div className="nx-pricing">
+            <div className="nx-plan paid">
+              <span className="nx-plan-badge">{tr("كل المواد في اشتراك واحد", "Every subject, one plan")}</span>
+              <b className="nx-plan-name">{tr("الترم كله", "Whole term")}</b>
+              <div className="nx-price"><span dir="ltr">{PLAN.egp}</span><small>{tr("جنيه — مرة واحدة", "EGP — once")}</small></div>
+              <span className="nx-muted">{tr(`يعني حوالي ${perDay().egp} جنيه في اليوم لحد آخر الترم — أقل من تمن حصة واحدة`, `About ${perDay().egp} EGP a day until term end — less than one private lesson`)}</span>
               <ul>{(ar ? PLAN.featuresAr : PLAN.featuresEn).map((f) => <li key={f}><Ico d={I.check} size={16} /> {f}</li>)}</ul>
-              <button className="btn primary block" onClick={start}>{tr(`ابدأ ببلاش واشترك بـ ${PLAN.egp} جنيه`, `Start free, then ${PLAN.egp} EGP`)}</button>
-              <span className="lp-pay">{tr("فودافون كاش · InstaPay", "Vodafone Cash · InstaPay")}</span>
-              <span className="lp-refund"><Ico d={I.shield} size={16} /> {tr("فلوسك ترجعلك كاملة خلال 7 أيام", "Full refund within 7 days")}</span>
+              <button className="btn primary block nx-cta" data-magnet onClick={start}><span>{tr(`ابدأ ببلاش واشترك بـ ${PLAN.egp} جنيه`, `Start free, then ${PLAN.egp} EGP`)}</span><i className="nx-shine" aria-hidden /></button>
+              <span className="nx-muted">{tr("فودافون كاش · InstaPay", "Vodafone Cash · InstaPay")}</span>
+              <span className="nx-refund"><Ico d={I.shield} size={16} /> {tr("فلوسك ترجعلك كاملة خلال 7 أيام", "Full refund within 7 days")}</span>
             </div>
-            <div className="lp-plan">
-              <b className="lp-plan-name">{tr("مجاني", "Free")}</b>
-              <div className="lp-price"><span dir="ltr">0</span><small>{tr("جنيه", "EGP")}</small></div>
+            <div className="nx-plan">
+              <b className="nx-plan-name">{tr("مجاني", "Free")}</b>
+              <div className="nx-price"><span dir="ltr">0</span><small>{tr("جنيه", "EGP")}</small></div>
               <ul>
                 <li><Ico d={I.check} size={16} /> {tr("تحليل مادة كاملة بامتحاناتها القديمة", "One full subject analysis")}</li>
                 <li><Ico d={I.check} size={16} /> {tr("أعلى 3 مواضيع متوقعة + أول 3 أيام من الخطة", "Top 3 topics + first 3 days of the plan")}</li>
@@ -247,15 +342,16 @@ export function Landing({ onLang, onLocalStart, onStudy }: { onLang: (l: Lang) =
                 <li><Ico d={I.check} size={16} /> {tr("5 أسئلة للمدرّس الذكي", "5 tutor questions")}</li>
                 <li><Ico d={I.check} size={16} /> {tr("الجدول والتذكيرات ببلاش دايمًا", "Schedule & reminders — always free")}</li>
               </ul>
-              <button className="btn block" onClick={start}>{tr("ابدأ مجانًا", "Start free")}</button>
+              <button className="btn block nx-ghost" onClick={start}>{tr("ابدأ مجانًا", "Start free")}</button>
             </div>
           </div>
         </div>
       </section>
 
-      <section className="lp-section lp-alt" id="faq">
-        <div className="lp-wrap lp-faq">
-          <h2 className="lp-h2">{tr("أسئلة الطلاب والأهالي", "Questions from students & parents")}</h2>
+      <section className="nx-section" id="faq">
+        <div className="lp-wrap nx-faq">
+          <span className="nx-kicker">{tr("أسئلة", "FAQ")}</span>
+          <h2 className="nx-h2">{tr("أسئلة الطلاب والأهالي", "Questions from students & parents")}</h2>
           {faq.map(([q, a]) => (
             <details key={q} name="faq">
               <summary>{q}</summary>
@@ -265,17 +361,19 @@ export function Landing({ onLang, onLocalStart, onStudy }: { onLang: (l: Lang) =
         </div>
       </section>
 
-      <section className="lp-final">
-        <div className="lp-wrap">
-          <h2>{tr("ذاكر بخطة، مش بخوف.", "Study with a plan, not with fear.")}</h2>
-          <button className="btn lp-hl-btn" onClick={start}>{tr("ابدأ مجانًا دلوقتي", "Start free now")}</button>
+      <section className="nx-final">
+        <div className="nx-aurora soft" aria-hidden><i /><i /><i /></div>
+        <div className="lp-wrap nx-final-in">
+          <h2>{ar ? <>ذاكر بخطة، <span className="nx-strike">مش بخوف</span>.</> : <>Study with a plan, <span className="nx-strike">not with fear</span>.</>}</h2>
+          <p>{tr("أول تحليل ببلاش. خلال دقايق هتعرف تبدأ منين.", "Your first analysis is free. In minutes you'll know where to start.")}</p>
+          <button className="btn nx-hl-btn" data-magnet onClick={start}>{tr("ابدأ مجانًا دلوقتي", "Start free now")}</button>
         </div>
       </section>
 
-      <footer className="lp-footer">
-        <div className="lp-wrap lp-footer-row">
+      <footer className="nx-footer">
+        <div className="lp-wrap nx-footer-row">
           <span className="lp-brand small"><span className="logo"><IconLogo /></span>© {new Date().getFullYear()} {tr("توقّع", "Tawaqqa")}</span>
-          <span className="lp-footer-links">
+          <span className="nx-footer-links">
             <a href="/privacy.html">{tr("سياسة الخصوصية", "Privacy")}</a>
             {SUPPORT_WHATSAPP && <a href={waLink(SUPPORT_WHATSAPP, tr("أهلًا فريق توقّع", "Hi Tawaqqa"))} target="_blank" rel="noreferrer">{tr("الدعم على واتساب", "WhatsApp support")}</a>}
           </span>
@@ -284,7 +382,7 @@ export function Landing({ onLang, onLocalStart, onStudy }: { onLang: (l: Lang) =
 
       {sheet && (
         <div className="lp-sheet-back" onClick={closeSheet}>
-          <div className="lp-sheet" role="dialog" aria-modal="true" aria-label={tr("ابدأ مجانًا", "Start free")} onClick={(e) => e.stopPropagation()}>
+          <div className="lp-sheet nx-sheet" role="dialog" aria-modal="true" aria-label={tr("ابدأ مجانًا", "Start free")} onClick={(e) => e.stopPropagation()}>
             <button className="lp-sheet-x" onClick={closeSheet} aria-label={tr("قفل", "Close")}>×</button>
             <span className="logo lp-sheet-logo"><IconLogo /></span>
             <h2>{tr("ابدأ مجانًا", "Start free")}</h2>
