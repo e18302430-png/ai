@@ -6,8 +6,9 @@ import { useT } from "./context";
 
 import { studyServices, studyGoals } from "../lib/studyServices";
 
-export function WelcomeParty({ name, onChoice, whatsappAvailable, courses, seed, initialGoal }: {
+export function WelcomeParty({ name, onChoice, onClose, whatsappAvailable, courses, seed, initialGoal }: {
   name: string;
+  onClose: () => void;
   onChoice: (goal: StudyGoal, context: StudyContext) => void;
   whatsappAvailable: boolean;
   courses: { id: string; title: string }[];
@@ -26,7 +27,16 @@ export function WelcomeParty({ name, onChoice, whatsappAvailable, courses, seed,
   const [context, setContext] = useState<StudyContext>(initialGoal === "understand" && seed ? seed : {});
   const chosen = state.step === "goal" ? undefined : { ...studyServices[state.goal], id: state.goal };
   const courseIds = courses.map((course) => course.id);
-  const step = state.step === "goal" ? 0 : state.step === "context" ? 1 : 2;
+  const step = state.step === "goal" ? 0 : 1;
+  /** Opens the goal straight away when it needs nothing more (or the only course is obvious). */
+  const pick = (goal: StudyGoal, ctx: StudyContext = {}) => {
+    const input = studyServices[goal].input;
+    if (input !== "course" && input !== "lesson") return onChoice(goal, { ready: true });
+    if (input === "course" && !ctx.courseId && courses.length === 1) return onChoice(goal, { courseId: courses[0].id });
+    if (contextIsReady(goal, ctx, courseIds)) return onChoice(goal, ctx);
+    setContext(ctx);
+    dispatch({ type: "select", goal });
+  };
 
   useEffect(() => {
     const element = dialog.current;
@@ -36,26 +46,26 @@ export function WelcomeParty({ name, onChoice, whatsappAvailable, courses, seed,
   useEffect(() => { heading.current?.focus(); }, [step]);
 
   return (
-    <dialog ref={dialog} className="first-study guided-study" aria-labelledby="first-study-title" onCancel={(event) => event.preventDefault()}>
+    <dialog ref={dialog} className="first-study guided-study" aria-labelledby="first-study-title" onCancel={(event) => { event.preventDefault(); onClose(); }}>
+      <button type="button" className="gs-close" aria-label={tr("اقفل", "Close")} onClick={onClose}>✕</button>
       <div className="guided-study-rail">
         <ol aria-label={tr("مراحل البداية", "Getting started steps")}>
-          {[tr("حدّد الهدف", "Choose a goal"), tr("جهّز المطلوب", "Prepare"), tr("راجع وابدأ", "Review and launch")].map((label, n) =>
+          {[tr("اختار هدفك", "Choose a goal"), tr("ابدأ", "Start")].map((label, n) =>
             <li key={label} aria-current={step === n ? "step" : undefined} data-stage={n < step ? "done" : n === step ? "current" : "waiting"}><span aria-hidden>{n < step ? "✓" : n + 1}</span>{label}</li>)}
         </ol>
       </div>
       <div className="first-study-inner guided-study-panel" key={state.step}>
         <h1 id="first-study-title" ref={heading} tabIndex={-1}>{state.step === "goal"
           ? name.trim() ? tr(`إيه هدفك يا ${name.trim().split(/\s+/)[0]}؟`, `What’s your goal, ${name.trim().split(/\s+/)[0]}?`) : tr("عايز تعمل إيه النهارده؟", "What do you want to do today?")
-          : state.step === "context" ? tr("جهّز خطوتك الجاية", "Prepare your next step") : tr("راجع البداية", "Review your start")}</h1>
+          : state.step === "context" ? tr("فاضل حاجة صغيرة ونبدأ", "One small detail and we start") : ""}</h1>
         {state.step === "goal" ? (
           <>
           <form className="guided-fields stack" onSubmit={(event) => {
             event.preventDefault(); setInterpreted(true);
             const goal = suggestion.goal;
             if (!goal || (goal === "telegram" && !whatsappAvailable)) return;
-            setContext({ subject: suggestion.course?.title, courseId: suggestion.course?.id,
+            pick(goal, { subject: suggestion.course?.title, courseId: suggestion.course?.id,
               lesson: goal === "understand" ? suggestion.lesson : undefined });
-            dispatch({ type: "select", goal });
           }}>
             <label className="field">{tr("اكتب اللي محتاجه بطريقتك", "Describe what you need")}
               <input className="input" dir="auto" maxLength={500} value={request} placeholder={tr("عندي ميدترم بكرة ومش فاهم الباب التاني", "I have a midterm tomorrow and want to understand chapter two")}
@@ -68,8 +78,7 @@ export function WelcomeParty({ name, onChoice, whatsappAvailable, courses, seed,
             {studyGoals.filter((id) => id !== "telegram" || whatsappAvailable).map((id) => (
               <button type="button" key={id} onClick={() => {
                 setInterpreted(false);
-                setContext(id === "understand" && seed ? seed : {});
-                dispatch({ type: "select", goal: id });
+                pick(id, id === "understand" && seed ? seed : {});
               }}>
                 <strong>{studyServices[id].title[i]}</strong><span>{studyServices[id].outcome[i]}</span>
               </button>
@@ -99,23 +108,10 @@ export function WelcomeParty({ name, onChoice, whatsappAvailable, courses, seed,
                 <label className="stack">{tr("المادة", "Subject")}<input className="input" dir="auto" maxLength={160} value={context.subject ?? ""} onChange={(event) => setContext({ ...context, subject: event.target.value })} /></label>
                 <label className="stack">{tr("الدرس أو المفهوم", "Lesson or concept")}<input className="input" dir="auto" maxLength={200} value={context.lesson ?? ""} onChange={(event) => setContext({ ...context, lesson: event.target.value })} /></label>
               </>
-            ) : (
-              <label className="guided-ready"><input type="checkbox" checked={context.ready === true} onChange={(event) => setContext({ ready: event.target.checked })} />{tr("جاهز أفتح الأداة", "I’m ready to open the tool")}</label>
-            )}
+            ) : null}
             <div className="guided-actions">
               <button type="button" className="btn" onClick={() => dispatch({ type: "back" })}>{tr("رجوع", "Back")}</button>
-              <button type="button" className="btn primary" disabled={!contextIsReady(state.goal, context, courseIds)} onClick={() => dispatch({ type: "confirm", context, courseIds })}>{tr("راجع الخطوة", "Review")}</button>
-            </div>
-          </div>
-        ) : chosen && state.step === "review" ? (
-          <div className="stack guided-fields">
-            <h2>{chosen.title[i]}</h2>
-            {chosen.id === "understand" && state.context.subject && <p dir="auto">{state.context.subject} · {state.context.lesson}</p>}
-            {state.context.courseId && <p dir="auto">{courses.find((course) => course.id === state.context.courseId)?.title}</p>}
-            <p>{chosen.outcome[i]}</p>
-            <div className="guided-actions">
-              <button type="button" className="btn" onClick={() => dispatch({ type: "back" })}>{tr("عدّل", "Edit")}</button>
-              <button type="button" className="btn primary" disabled={!contextIsReady(state.goal, state.context, courseIds)} onClick={() => onChoice(state.goal, state.context)}>{chosen.launch[i]}</button>
+              <button type="button" className="btn primary" disabled={!contextIsReady(state.goal, { ...context, ready: true }, courseIds)} onClick={() => onChoice(state.goal, { ...context, ready: true })}>{chosen.launch[i]}</button>
             </div>
           </div>
         ) : null}

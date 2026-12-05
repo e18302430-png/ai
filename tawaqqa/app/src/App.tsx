@@ -34,6 +34,7 @@ import { Schedule } from "./screens/Schedule";
 import { Suggestions } from "./screens/Suggestions";
 import { Bank } from "./screens/Bank";
 import { WelcomeParty } from "./ui/WelcomeParty";
+import { markStudyDay } from "./lib/streak";
 import { WelcomeTour } from "./ui/WelcomeTour";
 import { StartGate, type StartIntent } from "./ui/StartGate";
 import { BrandIntro } from "./ui/BrandIntro";
@@ -189,6 +190,8 @@ export default function App() {
   }, [settings, t.appName]);
 
   const go = (r: Route) => {
+    // Opening a subject, the tutor or a tool counts as a study day («🔥 سلسلة المذاكرة»).
+    if (r.name === "result" || r.name === "learn" || r.name === "tools") markStudyDay();
     setRoute(r);
     window.scrollTo({ top: 0 });
   };
@@ -615,7 +618,7 @@ export default function App() {
           }}
         />
       ) : welcome && (
-        <WelcomeParty initialGoal={guideGoal ?? (route.name === "learn" && route.draft ? "understand" : undefined)} name={displayName} onChoice={chooseFirstStudy} whatsappAvailable={cloud}
+        <WelcomeParty initialGoal={guideGoal ?? (route.name === "learn" && route.draft ? "understand" : undefined)} name={displayName} onChoice={chooseFirstStudy} onClose={() => { setWelcome(false); setGuideGoal(undefined); }} whatsappAvailable={cloud}
           courses={items.map((item) => ({ id: item.result.id, title: item.result.meta.subject }))}
           seed={route.name === "learn" ? route.draft : undefined} />
       )}

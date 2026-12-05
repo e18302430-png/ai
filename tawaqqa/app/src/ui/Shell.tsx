@@ -51,6 +51,9 @@ export function Shell(props: { active: MainTab | null; showBottomNav: boolean; i
     { id: "settings", label: t.nav_profile, icon: <IconUser /> },
     ...(props.isAdmin ? [{ id: "admin" as MainTab, label: t.nav_admin, icon: <IconGear /> }] : []),
   ];
+  // Five places a student actually needs; everything else folds under «المزيد».
+  const primary: MainTab[] = ["home", "lectures", "schedule", "progress", "tools"];
+  const more: MainTab[] = ["plan", "bank", "suggestions", "support", "settings", "admin"];
   const by = (id: MainTab) => all.find((x) => x.id === id)!;
   const btn = (x: (typeof all)[number]) => (
     <button key={x.id} className="nav-item" aria-current={props.active === x.id ? "page" : undefined} onClick={() => props.onNav(x.id)}>
@@ -65,16 +68,17 @@ export function Shell(props: { active: MainTab | null; showBottomNav: boolean; i
           <span className="logo"><IconLogo /></span>
           <h1>{t.appName}</h1>
         </div>
-        {all.map(btn)}
+        {primary.map((id) => btn(by(id)))}
+        <details className="side-more" open={more.includes(props.active as MainTab) || undefined}>
+          <summary className="nav-item"><span aria-hidden className="side-more-ico">⋯</span><span>{t.nav_home === "الرئيسية" ? "المزيد" : "More"}</span></summary>
+          {more.filter((id) => all.some((x) => x.id === id)).map((id) => btn(by(id)))}
+        </details>
         <button className="btn primary new-btn" onClick={props.onNew}>
           <IconPlus /> {t.new_analysis}
         </button>
         <p className="side-foot muted tiny"><span style={{ display: "inline-flex", width: 12, height: 12, verticalAlign: "middle" }}><IconFlag /></span> {t.disclaimer_short}</p>
       </aside>
       <div className="content">{props.children}</div>
-      {props.active && props.active !== "suggestions" && props.active !== "admin" && (
-        <button className="sugg-fab" onClick={() => props.onNav("suggestions")} aria-label={t.nav_suggest} title={t.nav_suggest}><span className="fab-ico" aria-hidden>💡</span><span className="fab-txt">{t.nav_suggest}</span></button>
-      )}
       {props.showBottomNav && (
         <nav className="bottom-nav" aria-label={t.appName}>
           <div className="bar">

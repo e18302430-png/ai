@@ -6,7 +6,7 @@
 export type FlowTab = "route" | "map" | "papers" | "exam" | "plan" | "tutor" | "qbank" | "cards" | "summary";
 
 export interface FlowStep { tab: FlowTab; icon: string; ar: [title: string, what: string]; en: [title: string, what: string] }
-export interface Workflow { id: string; icon: string; ar: [string, string]; en: [string, string]; minutes: number; steps: FlowStep[] }
+export interface Workflow { id: string; icon: string; ar: [string, string]; en: [string, string]; minutes: number; /** When in the term it fits. */ when: [string, string]; steps: FlowStep[] }
 
 const S = {
   map: { tab: "map", icon: "🎯", ar: ["شوف الأهم", "ابدأ بالمواضيع اللي احتمالها عالي (🔥) — دي اللي هتذاكرها."], en: ["See what matters", "Start with the high-chance topics (🔥)."] },
@@ -21,13 +21,24 @@ const S = {
   summary: { tab: "summary", icon: "🌙", ar: ["ورقة المراجعة", "اقرا ورقة ليلة الامتحان — كل المهم في صفحة."], en: ["Revision sheet", "Read the night-before sheet."] },
 } satisfies Record<string, FlowStep>;
 
+/**
+ * Listed in the order a term actually runs: learn each lesson → keep reviewing → aim at the goal a
+ * month out → the last week → the night before. The one that fits the exam date gets a badge but
+ * stays in its place, so the list never jumps around.
+ */
 export const WORKFLOWS: Workflow[] = [
-  { id: "lesson", icon: "🧠", minutes: 45, ar: ["ذاكر درس من الصفر", "تفهم ← تتأكد ← تتدرّب ← تثبّت"], en: ["Master a lesson", "Understand → check → practise → lock in"], steps: [S.map, S.tutor, S.qbank, S.teach, S.cards] },
-  { id: "week", icon: "🎯", minutes: 60, ar: ["جاهز للامتحان في أسبوع", "خطة كاملة لحد يوم الامتحان"], en: ["Exam-ready in a week", "A full plan up to exam day"], steps: [S.map, S.route, S.plan, S.tutor, S.papers, S.exam, S.summary] },
-  { id: "goal", icon: "🏆", minutes: 40, ar: ["أوصل لهدفي بأقل مجهود", "أقل مواضيع، أعلى درجة"], en: ["Reach my goal, least effort", "Fewest topics, highest score"], steps: [S.route, S.papers, S.tutor, S.qbank, S.exam] },
-  { id: "night", icon: "🚨", minutes: 30, ar: ["ليلة الامتحان", "أهم حاجة بس، في أقل وقت"], en: ["Night before the exam", "Only what matters, fast"], steps: [S.summary, S.map, S.papers, S.cards] },
-  { id: "review", icon: "🔁", minutes: 20, ar: ["مراجعة سريعة ذكية", "رجّع اللي بتنساه"], en: ["Smart quick review", "Bring back what you forget"], steps: [S.cards, S.qbank, S.teach] },
+  { id: "lesson", icon: "🧠", minutes: 45, when: ["أول الترم", "Early term"], ar: ["ذاكر درس من الصفر", "تفهم ← تشرح ← تتدرّب ← تثبّت"], en: ["Master a lesson", "Understand → explain → practise → lock in"], steps: [S.map, S.tutor, S.teach, S.qbank, S.cards] },
+  { id: "review", icon: "🔁", minutes: 20, when: ["كل يوم", "Every day"], ar: ["مراجعة سريعة ذكية", "رجّع اللي بتنساه"], en: ["Smart quick review", "Bring back what you forget"], steps: [S.cards, S.qbank, S.teach] },
+  { id: "goal", icon: "🏆", minutes: 40, when: ["قبل الامتحان بشهر", "A month out"], ar: ["أوصل لهدفي بأقل مجهود", "أقل مواضيع، أعلى درجة"], en: ["Reach my goal, least effort", "Fewest topics, highest score"], steps: [S.route, S.tutor, S.qbank, S.papers, S.exam] },
+  { id: "week", icon: "🎯", minutes: 60, when: ["آخر أسبوع", "Last week"], ar: ["جاهز للامتحان في أسبوع", "خطة كاملة لحد يوم الامتحان"], en: ["Exam-ready in a week", "A full plan up to exam day"], steps: [S.map, S.plan, S.tutor, S.qbank, S.papers, S.exam, S.summary] },
+  { id: "night", icon: "🚨", minutes: 30, when: ["ليلة الامتحان", "Night before"], ar: ["ليلة الامتحان", "أهم حاجة بس، في أقل وقت"], en: ["Night before the exam", "Only what matters, fast"], steps: [S.map, S.summary, S.papers, S.cards] },
 ];
+
+/** A workflow's steps for this subject — the past-papers step only when papers were uploaded. */
+export function flowSteps(id: string, hasPapers: boolean): FlowStep[] {
+  const w = WORKFLOWS.find((x) => x.id === id);
+  return w ? w.steps.filter((s) => hasPapers || s.tab !== "papers") : [];
+}
 
 export interface FlowState { id: string; step: number; done: number[]; started: string }
 const key = (analysisId: string) => `tawaqqa.flow.v1:${analysisId}`;
@@ -50,16 +61,17 @@ export function saveFlow(analysisId: string, s: FlowState | null) {
 export const startFlow = (id: string, today = new Date()): FlowState => ({ id, step: 0, done: [], started: today.toISOString().slice(0, 10) });
 
 /** Marks the current step done and moves on. Returns null-step (= finished) past the last step. */
-export function advance(s: FlowState): FlowState & { finished: boolean } {
-  const w = WORKFLOWS.find((x) => x.id === s.id)!;
+export function advance(s: FlowState, total: number): FlowState & { finished: boolean } {
   const done = s.done.includes(s.step) ? s.done : [...s.done, s.step];
   const next = s.step + 1;
-  return { ...s, done, step: Math.min(next, w.steps.length - 1), finished: next >= w.steps.length };
+  return { ...s, done, step: Math.min(next, total - 1), finished: next >= total };
 }
 
-/** The workflow that fits now: close exam → night / week; otherwise learn a lesson. */
+/** The workflow that fits now, following the term: lesson → goal (a month out) → week → night. */
 export function suggestFlow(daysLeft: number | null): string {
-  if (daysLeft !== null && daysLeft <= 1) return "night";
-  if (daysLeft !== null && daysLeft <= 10) return "week";
+  if (daysLeft === null || daysLeft < 0) return "lesson";
+  if (daysLeft <= 1) return "night";
+  if (daysLeft <= 10) return "week";
+  if (daysLeft <= 35) return "goal";
   return "lesson";
 }
