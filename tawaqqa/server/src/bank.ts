@@ -207,3 +207,33 @@ export async function similarExams(q: { level: string; university: string; facul
   }
   return out;
 }
+
+/**
+ * «📚 شارك مع دفعتك»: the past exams a student uploaded for analysis are kept in the bank bucket and
+ * queued for admin review (never public before approval). The same paper twice is skipped.
+ */
+export async function shareFromAnalysis(uid: string, meta: { level: "thanaweya" | "university"; university_id: string; faculty_id: string; track: string; subject: string; teacher: string }, papers: { buffer: Buffer; mimetype: string; label: string }[]): Promise<number> {
+  if (!cloudMode || !meta.subject.trim()) return 0;
+  const key = subjectKey(meta.subject);
+  const { data: mine } = await admin!.from("exam_bank").select("bytes,year").eq("uploader_id", uid).eq("subject_key", key).limit(200);
+  const seen = new Set(((mine as { bytes: number; year: string }[] | null) ?? []).map((r) => `${r.bytes}`));
+  let n = 0;
+  for (const p of papers.slice(0, 10)) {
+    if (!/^(application\/pdf|image\/(jpeg|png|webp))$/.test(p.mimetype) || seen.has(`${p.buffer.length}`)) continue;
+    seen.add(`${p.buffer.length}`);
+    const ext = p.mimetype === "application/pdf" ? "pdf" : p.mimetype.split("/")[1];
+    const path = `${uid}/${randomUUID()}.${ext}`;
+    const { error } = await admin!.storage.from("bank").upload(path, p.buffer, { contentType: p.mimetype, upsert: false });
+    if (error) { console.error("bank share upload", error.message); continue; }
+    const year = /(?:19|20)\d\d/.exec(p.label)?.[0] ?? "غير محدد";
+    const term = p.label.replace(/(?:19|20)\d\d/, "").trim().slice(0, 40) || null;
+    try {
+      await contribute(uid, { kind: "exam", level: meta.level, university_id: meta.university_id || null, faculty_id: meta.faculty_id || null, track: meta.track || null, subject: meta.subject.slice(0, 160), professor: meta.teacher.trim() || null, year, term }, { path, mimetype: p.mimetype, bytes: p.buffer.length });
+      n++;
+    } catch (e) {
+      console.error("bank share", (e as Error).message);
+      await admin!.storage.from("bank").remove([path]).catch(() => {});
+    }
+  }
+  return n;
+}

@@ -32,6 +32,8 @@ export interface AnalyzeInput {
   files: PendingFile[];
   /** Lets the app find the saved result later (page reload, app closed) — see fetchSaved. */
   requestId?: string;
+  /** «📚 شارك امتحاناتك مع دفعتك» — the past exams go to the batch bank (after admin review). */
+  shareExams?: boolean;
 }
 
 /** The output mode an analysis settled on — every follow-up tool (tutor, qbank, book, grade) reuses it. */
@@ -217,6 +219,7 @@ export async function analyze(input: AnalyzeInput, signal?: AbortSignal): Promis
       hints: input.hints,
       files: input.files.map((f) => ({ kind: f.kind, label: f.label })),
       request_id: input.requestId ?? crypto.randomUUID(),
+      share_exams: !!input.shareExams,
   };
   if (cloud) {
     const files = await uploadToStorage(input.files.map((f) => f.file));
@@ -718,6 +721,8 @@ export interface NotifyTest {
   telegram: { status: "sent" | "not_linked" | "not_configured" | "failed"; error: string | null };
 }
 export const adminApi = {
+  /** A shared exam was approved → the student is thanked on Telegram + email and gets a gift analysis. */
+  bankApproved: async (id: string) => call<{ rewarded: boolean; gift?: boolean }>("/api/admin/bank-approved", { method: "POST", headers: { ...(await headers()), "content-type": "application/json" }, body: JSON.stringify({ id }) }),
   testNotify: async () => call<NotifyTest>("/api/admin/test-notify", { method: "POST", headers: await headers() }),
   ticketReplied: async (id: string) =>
     call<{ ok: boolean; tg?: boolean; email?: boolean }>("/api/admin/ticket-replied", { method: "POST", headers: { ...(await headers()), "content-type": "application/json" }, body: JSON.stringify({ id }) }).catch(() => ({ ok: false })),

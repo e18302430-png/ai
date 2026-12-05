@@ -207,6 +207,14 @@ export async function refund(uid: string, kind: Kind = "analysis") {
   await admin!.rpc("refund_usage", { p_user: uid, p_kind: kind });
 }
 
+/** A gift analysis (e.g. a shared exam approved): one off this period's usage — only if some was used. */
+export async function giftAnalysis(uid: string): Promise<boolean> {
+  const { data } = await admin!.from("usage_counters").select("used").eq("user_id", uid).eq("kind", "analysis").order("period", { ascending: false }).limit(1).maybeSingle();
+  if (!data || (data as { used: number }).used <= 0) return false;
+  await refund(uid, "analysis");
+  return true;
+}
+
 /* ───────── analysis jobs (migration 0025): a charge is never lost, even if the function is killed ───────── */
 
 export type JobStart = "started" | "running" | "untracked";

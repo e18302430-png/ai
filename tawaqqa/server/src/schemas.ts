@@ -32,6 +32,8 @@ export const AnalyzeMeta = z.object({
   hints: z.string().max(4000).optional().default(""),
   /** Chosen by the client so it can find the saved result if the phone drops the long request. */
   request_id: z.string().uuid().optional(),
+  /** «📚 شارك امتحاناتك مع دفعتك»: the uploaded past exams also go to the batch bank (pending admin review). */
+  share_exams: z.boolean().optional().default(false),
 });
 export type AnalyzeMeta = z.infer<typeof AnalyzeMeta>;
 

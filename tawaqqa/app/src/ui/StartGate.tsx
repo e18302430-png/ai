@@ -110,6 +110,7 @@ export function StartGate({ name, cloud, mandatory, hidden, error, place, onAnal
   const [intent, setIntent] = useState<StartIntent | null>(null);
   const [examDate, setExamDate] = useState("");
   const [agreed, setAgreed] = useState(false);
+  const [share, setShare] = useState(false);
   // «هدفك» was chosen at sign-up: it's shown here, not asked again (only asked if it's missing).
   const [target, setTarget] = useState<number | null>(() => lastGoal()?.target ?? null);
   const [custom, setCustom] = useState(false);
@@ -205,7 +206,7 @@ export function StartGate({ name, cloud, mandatory, hidden, error, place, onAnal
       const files: PendingFile[] = its.map((m) => ({ key: m.key, file: m.file, kind: fileKindOf(m.kind), label: m.kind === "exam" ? (/20\d\d/.exec(m.file.name)?.[0] ?? "") : "" }));
       return {
         subject: g.name,
-        input: { ...placeInput(place, lang), subject: g.name, teacher: g.teacher.slice(0, 120), examDate, lang, out: "auto", hints, files },
+        input: { ...placeInput(place, lang), subject: g.name, teacher: g.teacher.slice(0, 120), examDate, lang, out: "auto", hints, files, shareExams: share },
         files: its.map((m) => ({ name: m.file.name, kind: fileKindOf(m.kind), pages: m.pages })),
       };
     });
@@ -407,6 +408,9 @@ export function StartGate({ name, cloud, mandatory, hidden, error, place, onAnal
               <label className="field"><span>{tr("ميعاد الامتحان", "Exam date")} {needsDate ? "" : tr("(اختياري)", "(optional)")}</span>
                 <input className="input" type="date" value={examDate} onChange={(e) => setExamDate(e.target.value)} />
               </label>
+              {cloud && intent !== "book" && items.some((m) => m.kind === "exam") && (
+                <label className="check sg-share"><input type="checkbox" checked={share} onChange={(e) => setShare(e.target.checked)} /><span>📚 <b>{tr("شارك امتحاناتك دي مع دفعتك", "Share these past exams with your batch")}</b> — {tr("بعد مراجعة الإدارة بتساعد زمايلك في نفس المادة يتوقعوا أدق، وكل امتحان يتقبل بياخدلك 🎁 تحليل هدية. (اسمك مش بيظهر)", "after admin review they sharpen predictions for your classmates, and each approved paper earns you 🎁 a free analysis. (Your name isn't shown)")}</span></label>
+              )}
               <label className="check"><input type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} /><span>{t.integrity}</span></label>
             </div>
             <div className="sg-pipeline">
