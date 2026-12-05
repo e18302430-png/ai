@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { goalOf, lastGoal } from "../lib/goal";
 import { daysUntil } from "../lib/plan";
 import { FREE_TOPICS, visibleTopicIds } from "../lib/paywall";
 import { KNOW, ceiling, expectedScore, perDayMinutes, rescuePlan, routeTo, type Mastery } from "../lib/route";
@@ -48,7 +49,8 @@ export function RouteTab({ item, onChange, paid, onUpgrade }: { item: SavedAnaly
   const visible = useMemo(() => (paid ? null : visibleTopicIds(r)), [paid, r]);
   const max = pct(ceiling());
   const now = expectedScore(r.topics, mastery);
-  const [target, setTarget] = useState(() => Math.min(max, Math.max(60, Math.ceil((pct(now) + 15) / 5) * 5)));
+  // The goal the student set in «ابدأ بموادك» (mandatory) comes first.
+  const [target, setTarget] = useState(() => Math.min(max, goalOf(item) ?? lastGoal()?.target ?? Math.max(60, Math.ceil((pct(now) + 15) / 5) * 5)));
   const [hours, setHours] = useState(4);
   const [mode, setMode] = useState<"route" | "rescue">(() => {
     // «الامتحان قرّب جدًا» in «ابدأ بموادك» opens straight on the emergency plan.

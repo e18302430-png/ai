@@ -37,11 +37,19 @@ import { WelcomeParty } from "./ui/WelcomeParty";
 import { StartGate, type StartIntent } from "./ui/StartGate";
 import { BrandIntro } from "./ui/BrandIntro";
 import { shouldPlayIntro } from "./lib/intro";
+import { rememberGoal } from "./lib/goal";
+import type { StudyTarget } from "./lib/types";
 import type { StudyGoal, StudyContext } from "./lib/studyFlow";
 import { ensureExamFromAnalysis, listExams, listLectures, type Exam, type Lecture } from "./lib/schedule";
 
 /** What the student launched from «ابدأ بموادك» — shown live while the pipeline runs. */
 export interface Launch { intent: StartIntent; files: { name: string; kind: string; pages: number | null }[] }
+
+/** Where each «عايز تعمل إيه؟» choice lands once the material is understood. */
+const TAB_FOR: Record<StartIntent, Tab | undefined> = {
+  explain: "tutor", teach: "tutor", practice: "qbank", cards: "cards", summary: "summary",
+  map: "map", exam: "exam", rescue: "route", route: "route", plan: "plan", book: undefined,
+};
 
 type Route =
   | { name: MainTab; draft?: StudyDraft; bookJobId?: string; bookFile?: File; resumeReading?: boolean; attemptId?: string; tool?: "scan" | "nafas" | "parent" | "focus" | "book" }
@@ -90,6 +98,10 @@ export default function App() {
   });
   const openedLink = useRef(false);
   const pendingStudy = useRef<StudyDraft | null>(null);
+  /** Subjects created in this session (kept even if a stale refresh doesn't list them yet). */
+  const justMade = useRef(new Set<string>());
+  /** The signed-in student whose data is loaded — a repeated SIGNED_IN for the same account reloads nothing. */
+  const loadedFor = useRef<string | null>(null);
   const abortRef = useRef<AbortController | null>(null);
 
   const t = dict[settings.lang];
@@ -97,14 +109,27 @@ export default function App() {
 
   const refreshSchedule = useCallback(async () => setSched({ lectures: await listLectures(), exams: await listExams() }), []);
   const refreshData = useCallback(async () => {
-    setItems(await store.listAnalyses());
+    getQuota().then(setQuota);
+    refreshSchedule();
+    let fresh: SavedAnalysis[];
+    try {
+      fresh = await store.listAnalyses();
+    } catch (e) {
+      console.error("couldn't load subjects", e);
+      return; // keep what's on screen; the gate only opens once we KNOW there's nothing
+    }
+    // Never drop a subject this session just created: a refresh that started before the server stored it
+    // (Supabase re-announces SIGNED_IN when the student comes back from the camera or file picker)
+    // used to wipe it and send the student back to «ابدأ بموادك».
+    setItems((current) => {
+      const known = new Set(fresh.map((x) => x.result.id));
+      return [...current.filter((x) => justMade.current.has(x.result.id) && !known.has(x.result.id)), ...fresh];
+    });
     setDataLoaded(true);
     if (cloud && supabase) {
       // A student who only uploaded a whole book has materials too.
       supabase.from("book_jobs").select("id", { count: "exact", head: true }).then(({ count, error }) => setHasBooks(error ? true : (count ?? 0) > 0));
     } else setHasBooks(false);
-    getQuota().then(setQuota);
-    refreshSchedule();
   }, [refreshSchedule]);
 
   /* ---------- boot ---------- */
@@ -121,11 +146,16 @@ export default function App() {
     const resolve = async () => {
       const p = await loadProfile();
       setProfile(p);
-      if (!p) return setAuth("signed_out");
+      if (!p) {
+        loadedFor.current = null;
+        return setAuth("signed_out");
+      }
       if ((p as Profile & { status?: string }).status === "suspended") return setAuth("suspended");
       installCopyFingerprint(p.id);
       if (!p.whatsapp || !decodePlace(p.track)) return setAuth("need_profile");
       setAuth("ready");
+      if (loadedFor.current === p.id) return;
+      loadedFor.current = p.id;
       refreshData();
     };
     consumeEmailLink().finally(resolve);
@@ -271,28 +301,31 @@ export default function App() {
     );
   }, []);
 
-  async function runAnalysis(input: AnalyzeInput, intent?: StartIntent, launch?: Launch) {
+  async function runAnalysis(input: AnalyzeInput, intent?: StartIntent, launch?: Launch, goal?: StudyTarget) {
     setError(null);
     go({ name: "processing", launch });
     const ctl = new AbortController();
     abortRef.current = ctl;
     try {
       const { result, quota } = await analyze(input, ctl.signal);
-      const saved: SavedAnalysis = { result, mastery: {}, done: {}, examDate: input.examDate };
+      const saved: SavedAnalysis = { result, mastery: {}, done: {}, examDate: input.examDate, ...(goal ? { extras: { goal } } : {}) };
+      justMade.current.add(result.id);
       if (!cloud) {
         await store.saveAnalysis(saved); // cloud: the server already stored it (and the exam date)
         await ensureExamFromAnalysis(result.meta.subject, input.examDate);
-      }
+      } else if (goal) void store.saveAnalysis(saved); // adds the goal to the row the server created
       refreshSchedule();
       setItems((xs) => [saved, ...xs.filter((x) => x.result.id !== result.id)]);
       setQuota(quota);
-      if (intent === "rescue") {
-        try { sessionStorage.setItem("tawaqqa.routeMode", "rescue"); } catch { /* The tab still opens. */ }
-      }
+      try {
+        if (intent === "rescue") sessionStorage.setItem("tawaqqa.routeMode", "rescue");
+        // «اشرحلي الدروس» / «أشرح أنا وتصححلي» open the tutor already explaining the first lesson.
+        if (intent === "explain" || intent === "teach") sessionStorage.setItem("tawaqqa.tutorStart", intent === "teach" ? "feynman" : "explain");
+      } catch { /* The tab still opens. */ }
       setGateOpen(false);
       setGateHidden(false);
       setGateError(null);
-      setRoute({ name: "result", id: result.id, tab: intent && intent !== "book" ? (intent === "rescue" ? "route" : intent) : undefined });
+      setRoute({ name: "result", id: result.id, tab: intent ? TAB_FOR[intent] : undefined });
     } catch (e) {
       if ((e as Error).name === "AbortError") return;
       const code = e instanceof ApiError ? e.code : "generic";
@@ -529,14 +562,16 @@ export default function App() {
           error={gateError}
           place={decodePlace(profile?.track)}
           onClose={needsMaterials ? undefined : () => { setGateOpen(false); setGateError(null); }}
-          onAnalyze={(input, intent) => {
+          onAnalyze={(input, intent, goal) => {
             finishGuide();
+            rememberGoal(goal);
             setGateError(null);
             setGateHidden(true);
-            void runAnalysis(input, intent, { intent, files: input.files.map((f) => ({ name: f.file.name, kind: f.kind, pages: null })) });
+            void runAnalysis(input, intent, { intent, files: input.files.map((f) => ({ name: f.file.name, kind: f.kind, pages: null })) }, goal);
           }}
-          onBook={(file) => {
+          onBook={(file, _intent, goal) => {
             finishGuide();
+            rememberGoal(goal);
             setGateError(null);
             setGateOpen(false);
             setHasBooks(true);

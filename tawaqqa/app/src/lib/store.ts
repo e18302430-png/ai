@@ -46,7 +46,9 @@ export const isSample = (id: string) => id.startsWith("sample-");
 
 export async function listAnalyses(): Promise<SavedAnalysis[]> {
   if (supabase && (await getSession())) {
-    const { data } = await supabase.from("analyses").select("id,result,mastery,done,exam_date,srs,extras").order("created_at", { ascending: false });
+    const { data, error } = await supabase.from("analyses").select("id,result,mastery,done,exam_date,srs,extras").order("created_at", { ascending: false });
+    // A failed read must not look like «no subjects» — that would send the student back to the upload gate.
+    if (error) throw error;
     return ((data as Row[]) ?? []).filter((row) => !isSample(row.id)).map(fromRow);
   }
   const ids = await get<string[]>(K.index, []);
