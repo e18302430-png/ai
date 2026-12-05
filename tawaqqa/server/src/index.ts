@@ -22,6 +22,7 @@ import * as learning from "./learning.js";
 import { tutorContext } from "./tutor.js";
 import { academicTurn } from "./agent/orchestrator.js";
 import { conversationFor, history as convHistory } from "./agent/store.js";
+import { adminChats, adminStats, alertNewPayment, automation, dailyAdminReport, expiryReminders, handleAdminCallback, tellPaymentResult } from "./agent/automation.js";
 import { hashCode, newLinkCode, parseWebhook, probeMeta, verifySignature, waConfigured, waPublicNumber } from "./agent/whatsapp.js";
 import { handleInbound, tgDeps, waDeps } from "./agent/waHandler.js";
 import { sendMornings } from "./agent/tgMorning.js";
@@ -590,6 +591,15 @@ app.post("/api/telegram/webhook", express.json({ limit: "1mb" }), async (req, re
   const m = parseUpdate(req.body);
   if (!m) return res.sendStatus(200);
   if (m.callbackId) void answerCallback(m.callbackId);
+  // Admin one-tap payment review (✅/❌ under «دفع جديد»).
+  if (m.replyId?.startsWith("pay:")) {
+    const fresh = await cloud.admin!.from("telegram_events").insert({ id: m.id, direction: "in", chat_id: m.from, kind: "admin_pay" });
+    if (!fresh.error) {
+      const out = await handleAdminCallback(m.from, m.replyId).catch((e: Error) => `⚠️ ${e.message.slice(0, 120)}`);
+      if (out) await sendTelegram(m.from, { kind: "text", body: out }).catch(() => {});
+    }
+    return res.sendStatus(200);
+  }
   void sendTyping(m.from);
   try {
     await withBudget(handleInbound(tgDeps(siteUrlOf(req), sendTelegram, m.username), m), m.file ? 240_000 : 55_000); // solving a photographed exam takes longer
@@ -1521,6 +1531,60 @@ async function notifyStudent(req: express.Request, id: string, kind: NoticeKind,
   const m = noticeEmail(p, kind, appUrlOf(req), extra);
   return sendEmail(p.email, m.subject, m.html);
 }
+/** The student just sent a receipt → admins get it on Telegram with one-tap ✅/❌ (automation). */
+app.post("/api/payments/submitted", json, async (req, res, next) => {
+  try {
+    const who = await identify(req, res, { needProfile: true });
+    if (!who) return;
+    if (!cloud.cloudMode) return res.json({ ok: false });
+    const id = String(req.body?.id ?? "");
+    if (!uuidOk(id)) return res.status(400).json({ error: "bad_meta" });
+    res.json({ ok: true, alerted: await alertNewPayment(id, who.id).catch(() => 0) });
+  } catch (e) {
+    next(e);
+  }
+});
+
+/** «نظرة عامة» for the admin panel: live numbers + automation switches. */
+app.get("/api/admin/overview", async (req, res, next) => {
+  try {
+    if (!(await requireAdmin(req, res))) return;
+    const [stats, auto, chats] = await Promise.all([adminStats().catch(() => null), automation(), adminChats().catch(() => [])]);
+    const { data: jobs } = await cloud.admin!.from("analysis_jobs").select("id,user_id,status,error,created_at").in("status", ["failed", "refunded", "running"]).order("created_at", { ascending: false }).limit(15);
+    res.json({ stats, automation: auto, adminTelegram: chats.length, jobs: jobs ?? [] });
+  } catch (e) {
+    next(e);
+  }
+});
+const AutomationBody = z.object({ admin_payment_alerts: z.boolean(), daily_admin_report: z.boolean(), expiry_reminders: z.boolean(), auto_refund_stuck: z.boolean() }).partial();
+app.post("/api/admin/automation", json, async (req, res, next) => {
+  try {
+    const me = await requireAdmin(req, res);
+    if (!me) return;
+    const b = AutomationBody.safeParse(req.body);
+    if (!b.success) return res.status(400).json({ error: "bad_meta" });
+    const value = { ...(await automation()), ...b.data };
+    const { error } = await cloud.admin!.from("app_settings").upsert({ key: "automation", value, updated_at: new Date().toISOString(), updated_by: me.id });
+    if (error) return res.status(503).json({ error: "migration_0025" });
+    res.json({ automation: value });
+  } catch (e) {
+    next(e);
+  }
+});
+/** «شغّلها دلوقتي» — run an automation on demand from the panel. */
+app.post("/api/admin/automation/run", json, async (req, res, next) => {
+  try {
+    if (!(await requireAdmin(req, res))) return;
+    const what = String(req.body?.what ?? "");
+    if (what === "report") return res.json({ sent: await dailyAdminReport(new Date(), true) });
+    if (what === "expiry") return res.json({ sent: await expiryReminders(new Date(), appUrlOf(req)) });
+    if (what === "sweep") return res.json(await cloud.sweepStuckJobs());
+    res.status(400).json({ error: "bad_meta" });
+  } catch (e) {
+    next(e);
+  }
+});
+
 /** Called by the admin panel right after approving/rejecting a payment (those run as RPCs from the browser). */
 app.post("/api/admin/notify", json, async (req, res, next) => {
   try {
@@ -1529,7 +1593,9 @@ app.post("/api/admin/notify", json, async (req, res, next) => {
     const kind = req.body?.kind as NoticeKind;
     if (!uuidOk(id) || !["activated", "rejected"].includes(kind)) return res.status(400).json({ error: "bad_meta" });
     const until = kind === "activated" ? ((await cloud.profileOf(id))?.paid_until as string | null) ?? null : null;
-    res.json({ ok: await notifyStudent(req, id, kind, { until, note: typeof req.body?.note === "string" ? req.body.note.slice(0, 500) : null }) });
+    const note = typeof req.body?.note === "string" ? req.body.note.slice(0, 500) : null;
+    await tellPaymentResult(id, kind === "activated", note).catch(() => {});
+    res.json({ ok: await notifyStudent(req, id, kind, { until, note }) });
   } catch (e) {
     next(e);
   }
@@ -1722,7 +1788,8 @@ app.get("/api/cron/reminders", async (req, res, next) => {
     if (!secret || req.header("authorization") !== `Bearer ${secret}`) return res.status(401).json({ error: "unauthorized" });
     if (!cloud.cloudMode) return res.json({ ok: true, skipped: "local mode" });
     // Safety first: a function killed mid-analysis never keeps the student's charge.
-    const jobs = await cloud.sweepStuckJobs().catch(() => ({ refunded: 0, done: 0 }));
+    const auto = await automation();
+    const jobs = auto.auto_refund_stuck ? await cloud.sweepStuckJobs().catch(() => ({ refunded: 0, done: 0 })) : { refunded: 0, done: 0 };
     // Daily AI health probe: one tiny call per model tier → stored per tier in app_meta (admin + health read it).
     if (geminiConfigured()) {
       const probes = await Promise.all((["smart", "fast", "chat"] as const).map((t) => geminiPing(t)));
@@ -1744,7 +1811,10 @@ app.get("/api/cron/reminders", async (req, res, next) => {
     // Telegram «صباح الخير» — once a day (the cron also runs more often on Pro; the claim keeps it daily).
     const cairoHour = Number(new Intl.DateTimeFormat("en-GB", { timeZone: "Africa/Cairo", hour: "2-digit", hourCycle: "h23" }).format(now));
     const telegram = cairoHour >= 6 && cairoHour < 11 ? await sendMornings(now).catch((e: Error) => ({ sent: 0, error: e.message })) : { sent: 0 };
-    res.json({ ok: true, due: due.length, sent: sent.length, telegram, jobs });
+    // Automation: the admin's daily report (evening, Cairo) and renewal reminders.
+    const report = await dailyAdminReport(now).catch(() => 0); // once a day per admin (claimed)
+    const expiry = await expiryReminders(now, appUrl).catch(() => 0);
+    res.json({ ok: true, due: due.length, sent: sent.length, telegram, jobs, report, expiry });
   } catch (e) {
     next(e);
   }

@@ -1,0 +1,187 @@
+import { useCallback, useEffect, useState } from "react";
+import { adminApi, type AdminOverview, type AutomationFlags } from "../lib/api";
+import { admin, paySettings, type PaySettings } from "../lib/cloudData";
+import { PAY_INSTAPAY, PAY_VODAFONE_CASH } from "../lib/config";
+import { normalizeEgyptPhone } from "../lib/supabase";
+import { TelegramConnect } from "../ui/TelegramConnect";
+import "./admin-home.css";
+
+export type AdminSection = "home" | "money" | "students" | "support" | "reach" | "content" | "safety";
+
+const AUTOMATIONS: { key: keyof AutomationFlags; icon: string; title: string; how: string; run?: "report" | "expiry" | "sweep"; runLabel?: string }[] = [
+  { key: "admin_payment_alerts", icon: "💰", title: "إشعار فوري بأي دفع جديد", how: "أول ما طالب يبعت إيصال، يوصلك على تيليجرام بالإيصال وزرارين: ✅ فعّل · ❌ ارفض. الطالب بيتفعّل ويتبلّغ لوحده." },
+  { key: "daily_admin_report", icon: "📊", title: "تقرير يومي على تيليجرام", how: "كل يوم: الطلاب الجداد، التحليلات، الفلوس، واللي مستنيك.", run: "report", runLabel: "ابعت التقرير دلوقتي" },
+  { key: "expiry_reminders", icon: "⏳", title: "تذكير التجديد قبل الانتهاء", how: "قبل ما اشتراك أي طالب يخلص بـ 3 أيام، بيوصله تذكير لطيف على تيليجرام.", run: "expiry", runLabel: "شغّله دلوقتي" },
+  { key: "auto_refund_stuck", icon: "↩️", title: "رجّع الرصيد لوحده لو تحليل وقع", how: "أي تحليل وقف في النص (السيرفر اتقفل) بيرجع رصيده للطالب تلقائي.", run: "sweep", runLabel: "افحص دلوقتي" },
+];
+
+/**
+ * «🏠 نظرة عامة» — the admin's home: today's numbers, what needs a human, where students pay,
+ * and the automation switches. Everything else runs by itself.
+ */
+export function AdminHome({ go }: { go: (s: AdminSection) => void }) {
+  const [o, setO] = useState<AdminOverview | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const load = useCallback(() => {
+    adminApi.overview().then((x) => { setO(x); setErr(null); }).catch((e: Error) => setErr(e.message));
+  }, []);
+  useEffect(() => {
+    load();
+    const t = setInterval(load, 60_000); // live-ish without hammering
+    return () => clearInterval(t);
+  }, [load]);
+
+  const s = o?.stats;
+  const todo = s ? [
+    s.pending ? { icon: "💰", text: `${s.pending} دفع مستني تأكيدك`, go: "money" as const, hot: true } : null,
+    s.openTickets ? { icon: "🎧", text: `${s.openTickets} رسالة دعم مفتوحة`, go: "support" as const, hot: true } : null,
+    s.refundedToday ? { icon: "↩️", text: `${s.refundedToday} تحليل وقع النهارده ورجّعنا رصيده لوحده`, go: "home" as const, hot: false } : null,
+  ].filter((x): x is NonNullable<typeof x> => !!x) : [];
+
+  return (
+    <div className="ah">
+      <section className="ah-hero">
+        <div>
+          <span className="ah-kicker">🔄 بتتحدّث لوحدها كل دقيقة</span>
+          <h2>{todo.length ? `فيه ${todo.length} ${todo.length === 1 ? "حاجة مستنياك" : "حاجات مستنياك"} 👇` : "كل حاجة ماشية لوحدها ✨"}</h2>
+        </div>
+        <button className="ah-refresh" onClick={load} aria-label="تحديث">↻</button>
+      </section>
+      {err && <div className="error small">{err.includes("migration") ? "شغّل ملف قاعدة البيانات 0025 في Supabase عشان الأرقام والأوتوماتيك يشتغلوا." : err}</div>}
+
+      <div className="ah-kpis">
+        <Kpi icon="👥" label="الطلاب" value={s?.students} sub={s ? `+${s.newToday} النهارده` : ""} />
+        <Kpi icon="⭐" label="مشتركين دلوقتي" value={s?.paidNow} sub={s && s.students ? `${Math.round((s.paidNow / s.students) * 100)}% من الطلاب` : ""} />
+        <Kpi icon="🔮" label="تحليلات النهارده" value={s?.analysesToday} />
+        <Kpi icon="💵" label="إيراد الشهر" value={s ? `${s.revenueMonth.toLocaleString("en-US")} ج` : undefined} sub={s ? `النهارده ${s.revenueToday.toLocaleString("en-US")} ج` : ""} tone="money" />
+        <Kpi icon="✈️" label="مربوطين بتيليجرام" value={s?.tgLinked} />
+      </div>
+
+      <section className="ah-card">
+        <h3>👈 محتاج منك</h3>
+        {!o ? <p className="muted small">بنحمّل…</p> : todo.length ? (
+          <ul className="ah-todo">
+            {todo.map((t, i) => (
+              <li key={i}><button className={t.hot ? "hot" : ""} onClick={() => go(t.go)}><span>{t.icon}</span><b>{t.text}</b><i>←</i></button></li>
+            ))}
+          </ul>
+        ) : <p className="ah-clear">✅ مفيش حاجة مستنياك. الدفع والتذكيرات والتقارير شغالين أوتوماتيك.</p>}
+      </section>
+
+      <PaymentNumbers />
+
+      <section className="ah-card">
+        <h3>⚙️ الأوتوماتيك</h3>
+        <p className="muted small" style={{ marginTop: -4 }}>شغّل اللي عايزه — والمنصة تشتغل لوحدها وإنت بتوصلك النتيجة بس.</p>
+        {o && o.adminTelegram === 0 && (
+          <div className="ah-warn">
+            <b>📲 اربط تيليجرام بحسابك الإداري</b>
+            <small>عشان توصلك إشعارات الدفع بزرار التفعيل والتقرير اليومي.</small>
+            <TelegramConnect />
+          </div>
+        )}
+        <ul className="ah-autos">
+          {AUTOMATIONS.map((a) => <AutoRow key={a.key} a={a} on={o?.automation[a.key] ?? true} disabled={!o} onSaved={load} />)}
+        </ul>
+      </section>
+
+      {!!o?.jobs.length && (
+        <details className="ah-card">
+          <summary><h3 style={{ display: "inline" }}>🧪 آخر التحليلات اللي ماكملتش ({o.jobs.length})</h3></summary>
+          <ul className="ah-jobs">
+            {o.jobs.map((j) => (
+              <li key={j.id}><span className={`st ${j.status}`}>{{ running: "شغّال", failed: "فشل ورجع الرصيد", refunded: "وقع ورجع الرصيد تلقائي" }[j.status] ?? j.status}</span><small dir="ltr">{new Date(j.created_at).toLocaleString("ar-EG", { dateStyle: "short", timeStyle: "short" })}</small>{j.error && <code dir="ltr">{j.error}</code>}</li>
+            ))}
+          </ul>
+        </details>
+      )}
+    </div>
+  );
+}
+
+function Kpi({ icon, label, value, sub, tone }: { icon: string; label: string; value?: number | string; sub?: string; tone?: "money" }) {
+  return (
+    <div className={`ah-kpi ${tone ?? ""}`}>
+      <span aria-hidden>{icon}</span>
+      <b>{value ?? "…"}</b>
+      <small>{label}</small>
+      {sub && <em>{sub}</em>}
+    </div>
+  );
+}
+
+function AutoRow({ a, on, disabled, onSaved }: { a: (typeof AUTOMATIONS)[number]; on: boolean; disabled: boolean; onSaved: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<string | null>(null);
+  return (
+    <li className={on ? "on" : ""}>
+      <span className="ah-ai" aria-hidden>{a.icon}</span>
+      <div>
+        <b>{a.title}</b>
+        <small>{a.how}</small>
+        {a.run && on && (
+          <button className="link-btn small" disabled={busy} onClick={async () => {
+            setBusy(true);
+            try {
+              const r = await adminApi.runAutomation(a.run!);
+              setMsg(a.run === "sweep" ? `✓ رجّعنا ${r.refunded ?? 0} · اكتمل ${r.done ?? 0}` : `✓ اتبعت ${r.sent ?? 0}`);
+            } catch (e) { setMsg((e as Error).message); } finally { setBusy(false); }
+          }}>{busy ? "…" : a.runLabel}</button>
+        )}
+        {msg && <span className="tiny muted"> {msg}</span>}
+      </div>
+      <button role="switch" aria-checked={on} aria-label={a.title} className="ah-switch" disabled={disabled || busy} onClick={async () => {
+        setBusy(true);
+        try { await adminApi.saveAutomation({ [a.key]: !on }); onSaved(); } catch (e) { setMsg((e as Error).message.includes("migration") ? "شغّل ملف 0025 الأول" : (e as Error).message); } finally { setBusy(false); }
+      }}><i /></button>
+    </li>
+  );
+}
+
+/** «فين الطلاب بيحوّلوا» — Vodafone Cash / InstaPay, changed here any time (no redeploy). */
+export function PaymentNumbers() {
+  const fallback = { vodafone_cash: PAY_VODAFONE_CASH, instapay: PAY_INSTAPAY };
+  const [v, setV] = useState<PaySettings | null>(null);
+  const [saved, setSaved] = useState<PaySettings | null>(null);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    void paySettings(fallback).then((x) => { setV(x); setSaved(x); });
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!v) return null;
+  const vfOk = !v.vodafone_cash.trim() || !!normalizeEgyptPhone(v.vodafone_cash);
+  const dirty = JSON.stringify(v) !== JSON.stringify(saved);
+  return (
+    <section className="ah-card ah-pay">
+      <h3>📱 أرقام الدفع اللي الطلاب بيحوّلوا عليها</h3>
+      <div className="ah-pay-grid">
+        <label className="field">
+          <span>🔴 فودافون كاش</span>
+          <input className="input" dir="ltr" inputMode="tel" placeholder="01xxxxxxxxx" value={v.vodafone_cash} onChange={(e) => setV({ ...v, vodafone_cash: e.target.value.replace(/[^\d+ ]/g, "").slice(0, 16) })} />
+          {!vfOk && <small className="error">الرقم ده مش رقم موبايل مصري صحيح</small>}
+        </label>
+        <label className="field">
+          <span>🟣 InstaPay (اختياري)</span>
+          <input className="input" dir="ltr" placeholder="name@instapay" value={v.instapay} onChange={(e) => setV({ ...v, instapay: e.target.value.slice(0, 80) })} />
+        </label>
+      </div>
+      <div className="row wrap" style={{ gap: 10, alignItems: "center" }}>
+        <button className="btn primary" disabled={!dirty || !vfOk || busy} onClick={async () => {
+          setBusy(true);
+          setMsg(null);
+          try {
+            const clean = { vodafone_cash: v.vodafone_cash.trim() ? normalizeEgyptPhone(v.vodafone_cash)!.replace(/^\+?20/, "0") : "", instapay: v.instapay.trim() };
+            await admin.savePaySettings(clean);
+            setV(clean);
+            setSaved(clean);
+            setMsg({ ok: true, text: "✅ اتحفظ — صفحة «اشترك» بقت بتعرض الرقم الجديد على طول." });
+          } catch (e) {
+            setMsg({ ok: false, text: /app_settings|relation|does not exist/i.test((e as Error).message) ? "شغّل ملف قاعدة البيانات 0025 في Supabase الأول." : (e as Error).message });
+          } finally { setBusy(false); }
+        }}>{busy ? "…" : "احفظ"}</button>
+        {saved?.vodafone_cash ? <span className="small muted">الطلاب شايفين دلوقتي: <b dir="ltr">{saved.vodafone_cash}</b></span> : <span className="small error">⚠️ مفيش رقم — الطلاب مش هيعرفوا يحوّلوا على فين</span>}
+      </div>
+      {msg && <div className={msg.ok ? "banner small" : "error small"}>{msg.text}</div>}
+    </section>
+  );
+}

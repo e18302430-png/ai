@@ -60,8 +60,20 @@ export async function submitPayment(p: { plan_code: "all" | string; amount_egp: 
     const { error } = await supabase!.storage.from("receipts").upload(receipt_path, p.receipt, { contentType: p.receipt.type });
     if (error) throw error;
   }
-  const { error } = await supabase!.from("payments").insert({ user_id: id, plan_code: p.plan_code, amount_egp: p.amount_egp, method: p.method, sender_phone: p.sender_phone, reference: p.reference || null, receipt_path });
+  const { data, error } = await supabase!.from("payments").insert({ user_id: id, plan_code: p.plan_code, amount_egp: p.amount_egp, method: p.method, sender_phone: p.sender_phone, reference: p.reference || null, receipt_path }).select("id").single();
   if (error) throw error;
+  return (data as { id: string } | null)?.id ?? null;
+}
+
+/* ---------- settings the admin edits (migration 0025) ---------- */
+export interface PaySettings { vodafone_cash: string; instapay: string }
+/** Where students transfer to — set from the admin panel; the build-time env vars are the fallback. */
+export async function paySettings(fallback: PaySettings): Promise<PaySettings> {
+  if (!supabase) return fallback;
+  const { data, error } = await supabase.from("app_settings").select("value").eq("key", "public.payments").maybeSingle();
+  if (error || !data) return fallback;
+  const v = data.value as Partial<PaySettings>;
+  return { vodafone_cash: (v.vodafone_cash || "").trim() || fallback.vodafone_cash, instapay: (v.instapay || "").trim() || fallback.instapay };
 }
 export async function myPayments(): Promise<Payment[]> {
   const id = await uid();
@@ -102,6 +114,10 @@ export async function saveParent(parent_whatsapp: string | null, parent_consent:
 
 /* ---------- admin (RLS: role = 'admin') ---------- */
 export const admin = {
+  async savePaySettings(v: PaySettings) {
+    const { error } = await supabase!.from("app_settings").upsert({ key: "public.payments", value: v, updated_at: new Date().toISOString() });
+    if (error) throw error;
+  },
   /** «المشرفين»: who can open the admin panel. */
   async admins(): Promise<{ email: string | null; full_name: string | null; created_at: string }[]> {
     const { data, error } = await supabase!.rpc("list_admins");
