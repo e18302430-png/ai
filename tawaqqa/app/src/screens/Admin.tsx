@@ -4,51 +4,62 @@ import { adminApi, adminTestEmail, serviceStatus, type Services } from "../lib/a
 import { admin, type Feedback, type Payment, type ProfileLite, type Ticket } from "../lib/cloudData";
 import { PLAN, termEnd, waLink } from "../lib/config";
 import { useT } from "../ui/context";
+import { AdminHome, PaymentNumbers, type AdminSection } from "./AdminHome";
 
 /**
  * Lightweight admin: payments (approve/reject), support tickets (reply/close),
  * and student feedback (approve as testimonials). Access is enforced by RLS (role = 'admin').
  */
-type Tab = "students" | "whatsapp" | "broadcast" | "trace" | "payments" | "tickets" | "bank" | "knowledge" | "suggestions" | "feedback" | "admins";
+
+const SECTIONS: { id: AdminSection; icon: string; label: string; hint: string }[] = [
+  { id: "home", icon: "🏠", label: "نظرة عامة", hint: "الأرقام · اللي مستنيك · الأوتوماتيك" },
+  { id: "money", icon: "💰", label: "الفلوس", hint: "المدفوعات وأرقام التحويل" },
+  { id: "students", icon: "👥", label: "الطلاب", hint: "كل طالب، أجهزته ونشاطه" },
+  { id: "support", icon: "🎧", label: "الدعم والآراء", hint: "الرسائل · الاقتراحات · التقييمات" },
+  { id: "reach", icon: "📣", label: "التواصل", hint: "إعلان للطلاب · تيليجرام" },
+  { id: "content", icon: "📚", label: "المحتوى", hint: "بنك الامتحانات · مركز المعرفة" },
+  { id: "safety", icon: "🛡️", label: "الأمان والإعداد", hint: "المشرفين · تتبّع تسريب · الربط" },
+];
 
 export function Admin() {
-  const { lang } = useT();
-  const tr = (ar: string, en: string) => (lang === "ar" ? ar : en);
-  const [tab, setTab] = useState<Tab>("students");
+  const [section, setSection] = useState<AdminSection>("home");
+  const [badges, setBadges] = useState<Partial<Record<AdminSection, number>>>({});
+  useEffect(() => {
+    adminApi.overview().then((o) => setBadges({ money: o.stats?.pending ?? 0, support: o.stats?.openTickets ?? 0 })).catch(() => {});
+  }, [section]);
+  const go = (s: AdminSection) => { setSection(s); window.scrollTo({ top: 0, behavior: "smooth" }); };
+  const cur = SECTIONS.find((x) => x.id === section)!;
   return (
-    <main className="screen wide stack-lg">
-      <div className="row between wrap">
-        <h2 style={{ fontSize: 24 }}>{tr("لوحة الإدارة", "Admin")}</h2>
-        <span className="row wrap" style={{ gap: 8 }}><TestEmailButton /><AiSelfTest /></span>
+    <main className="screen wide adm">
+      <header className="adm-top">
+        <div>
+          <span className="adm-kicker">🎛️ لوحة الإدارة</span>
+          <h2>{cur.icon} {cur.label}</h2>
+          <small>{cur.hint}</small>
+        </div>
+      </header>
+      <nav className="adm-nav" aria-label="أقسام الإدارة">
+        {SECTIONS.map((x) => (
+          <button key={x.id} aria-current={section === x.id ? "page" : undefined} onClick={() => go(x.id)}>
+            <span aria-hidden>{x.icon}</span>{x.label}
+            {!!badges[x.id] && <em>{badges[x.id]}</em>}
+          </button>
+        ))}
+      </nav>
+      <div className="adm-body stack-lg">
+        {section === "home" && <AdminHome go={go} />}
+        {section === "money" && <><PaymentNumbers /><Payments /></>}
+        {section === "students" && <AdminStudents />}
+        {section === "support" && <><Tickets /><SubTitle>💡 اقتراحات الطلاب</SubTitle><SuggestionsAdmin /><SubTitle>⭐ آراء الطلاب</SubTitle><FeedbackTab /></>}
+        {section === "reach" && <><Broadcast /><TelegramAdmin /><WhatsAppAdmin /></>}
+        {section === "content" && <><BankAdmin /><KnowledgeCenter /></>}
+        {section === "safety" && <><SetupStatus /><div className="row wrap" style={{ gap: 8 }}><TestEmailButton /><AiSelfTest /></div><AdminsTab /><SubTitle>🕵️ تتبّع تسريب</SubTitle><LeakTrace /></>}
       </div>
-      <SetupStatus />
-      <div className="seg block" role="tablist" style={{ maxWidth: 760, flexWrap: "wrap" }}>
-        <button role="tab" aria-selected={tab === "students"} onClick={() => setTab("students")}>{tr("الطلاب", "Students")}</button>
-        <button role="tab" aria-selected={tab === "whatsapp"} onClick={() => setTab("whatsapp")}>💬 {tr("واتساب وتيليجرام", "WhatsApp & Telegram")}</button>
-        <button role="tab" aria-selected={tab === "broadcast"} onClick={() => setTab("broadcast")}>{tr("📣 إعلان للطلاب", "📣 Announce")}</button>
-        <button role="tab" aria-selected={tab === "trace"} onClick={() => setTab("trace")}>{tr("تتبّع تسريب", "Leak trace")}</button>
-        <button role="tab" aria-selected={tab === "payments"} onClick={() => setTab("payments")}>{tr("المدفوعات", "Payments")}</button>
-        <button role="tab" aria-selected={tab === "tickets"} onClick={() => setTab("tickets")}>{tr("الدعم", "Support")}</button>
-        <button role="tab" aria-selected={tab === "bank"} onClick={() => setTab("bank")}>{tr("بنك الامتحانات", "Exam bank")}</button>
-        <button role="tab" aria-selected={tab === "knowledge"} onClick={() => setTab("knowledge")}>{tr("مركز المعرفة", "Knowledge center")}</button>
-        <button role="tab" aria-selected={tab === "suggestions"} onClick={() => setTab("suggestions")}>{tr("الاقتراحات", "Suggestions")}</button>
-        <button role="tab" aria-selected={tab === "feedback"} onClick={() => setTab("feedback")}>{tr("آراء الطلاب", "Feedback")}</button>
-        <button role="tab" aria-selected={tab === "admins"} onClick={() => setTab("admins")}>{tr("المشرفين", "Admins")}</button>
-      </div>
-      {tab === "students" && <AdminStudents />}
-      {tab === "whatsapp" && <><TelegramAdmin /><WhatsAppAdmin /></>}
-      {tab === "broadcast" && <Broadcast />}
-      {tab === "trace" && <LeakTrace />}
-      {tab === "payments" && <Payments />}
-      {tab === "tickets" && <Tickets />}
-      {tab === "bank" && <BankAdmin />}
-      {tab === "knowledge" && <KnowledgeCenter />}
-      {tab === "suggestions" && <SuggestionsAdmin />}
-      {tab === "feedback" && <FeedbackTab />}
-      {tab === "admins" && <AdminsTab />}
     </main>
   );
 }
+
+const SubTitle = ({ children }: { children: React.ReactNode }) => <h3 className="adm-sub">{children}</h3>;
 
 function usePeople(ids: string[]) {
   const [people, setPeople] = useState<Record<string, ProfileLite>>({});

@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { PAY_INSTAPAY, PAY_VODAFONE_CASH, PLAN, termEnd, waShare } from "../lib/config";
 import { parentPayText, perDay } from "../lib/paywall";
-import { myPayments, submitPayment, type PayMethod, type Payment } from "../lib/cloudData";
+import { myPayments, paySettings, submitPayment, type PayMethod, type PaySettings, type Payment } from "../lib/cloudData";
+import { paymentSubmitted } from "../lib/api";
 import { cloud, normalizeEgyptPhone } from "../lib/supabase";
 import { compressImage } from "../lib/api";
 import { useT } from "../ui/context";
@@ -11,7 +12,15 @@ export function Checkout({ paidUntil, onDone }: { paidUntil: string | null; onDo
   const { lang } = useT();
   const tr = (ar: string, en: string) => (lang === "ar" ? ar : en);
   const plan = PLAN;
-  const [method, setMethod] = useState<PayMethod>(PAY_VODAFONE_CASH ? "vodafone_cash" : "instapay");
+  // Numbers come from the admin panel (fallback: build-time env) — change them any time without a redeploy.
+  const [nums, setNums] = useState<PaySettings>({ vodafone_cash: PAY_VODAFONE_CASH, instapay: PAY_INSTAPAY });
+  const [method, setMethod] = useState<PayMethod>(PAY_VODAFONE_CASH || !PAY_INSTAPAY ? "vodafone_cash" : "instapay");
+  useEffect(() => {
+    void paySettings({ vodafone_cash: PAY_VODAFONE_CASH, instapay: PAY_INSTAPAY }).then((s) => {
+      setNums(s);
+      setMethod((m) => (m === "vodafone_cash" && !s.vodafone_cash && s.instapay ? "instapay" : m === "instapay" && !s.instapay && s.vodafone_cash ? "vodafone_cash" : m));
+    });
+  }, []);
   const [sender, setSender] = useState("");
   const [reference, setReference] = useState("");
   const [receipt, setReceipt] = useState<File | null>(null);
@@ -25,7 +34,7 @@ export function Checkout({ paidUntil, onDone }: { paidUntil: string | null; onDo
     refresh();
   }, []);
 
-  const receiver = method === "vodafone_cash" ? PAY_VODAFONE_CASH : PAY_INSTAPAY;
+  const receiver = method === "vodafone_cash" ? nums.vodafone_cash : nums.instapay;
   const senderOk = method === "instapay" ? sender.trim().length >= 3 : !!normalizeEgyptPhone(sender);
   const ready = senderOk && !!receipt && !busy;
   const active = paidUntil && new Date(paidUntil) > new Date();
@@ -35,7 +44,7 @@ export function Checkout({ paidUntil, onDone }: { paidUntil: string | null; onDo
     setBusy(true);
     setMsg(null);
     try {
-      await submitPayment({
+      const paymentId = await submitPayment({
         plan_code: plan.code,
         amount_egp: plan.egp,
         method,
@@ -43,6 +52,7 @@ export function Checkout({ paidUntil, onDone }: { paidUntil: string | null; onDo
         reference: reference.trim().slice(0, 80),
         receipt: receipt ? await compressImage(receipt) : null,
       });
+      if (paymentId) void paymentSubmitted(paymentId);
       setMsg({ ok: true, text: tr("وصلنا طلبك ✅ فتحنالك كل حاجة دلوقتي لمدة 24 ساعة لحد ما نراجع التحويل (غالبًا أقل من ساعتين)، وبعدها الاشتراك بيتفعّل للترم كله.", "Request received ✅ Everything is unlocked for 24 hours while we verify the transfer (usually under 2 hours).") });
       setReceipt(null);
       setReference("");
@@ -77,8 +87,8 @@ export function Checkout({ paidUntil, onDone }: { paidUntil: string | null; onDo
       <section className="card stack">
         <h3>{tr("1. حوّل المبلغ", "1. Send the payment")}</h3>
         <div className="seg block" role="group">
-          {PAY_VODAFONE_CASH && <button aria-pressed={method === "vodafone_cash"} onClick={() => setMethod("vodafone_cash")}>{tr("فودافون كاش", "Vodafone Cash")}</button>}
-          {PAY_INSTAPAY && <button aria-pressed={method === "instapay"} onClick={() => setMethod("instapay")}>InstaPay</button>}
+          {nums.vodafone_cash && <button aria-pressed={method === "vodafone_cash"} onClick={() => setMethod("vodafone_cash")}>{tr("فودافون كاش", "Vodafone Cash")}</button>}
+          {nums.instapay && <button aria-pressed={method === "instapay"} onClick={() => setMethod("instapay")}>InstaPay</button>}
         </div>
         <div className="pay-box">
           <span className="muted small">{tr(`حوّل ${plan.egp} جنيه على`, `Send EGP ${plan.egp} to`)}</span>

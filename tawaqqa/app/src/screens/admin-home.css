@@ -1,0 +1,54 @@
+/* ---------- Admin shell ---------- */
+.adm { display: grid; gap: 14px; }
+.adm-top { padding: 18px; border-radius: 22px; color: #fff; background: radial-gradient(120% 90% at 0% 0%, #22c55e44, transparent 55%), linear-gradient(150deg, var(--hero-a), var(--hero-b)); }
+.adm-kicker { font-size: 12.5px; font-weight: 700; opacity: .85; }
+.adm-top h2 { margin: 4px 0 2px; font: 800 clamp(22px, 5vw, 28px) var(--f-display); }
+.adm-top small { opacity: .85; font-size: 13px; }
+.adm-nav { display: flex; gap: 8px; overflow-x: auto; padding: 2px 2px 8px; position: sticky; top: calc(6px + var(--safe-top)); z-index: 10; background: linear-gradient(var(--bg) 70%, transparent); scrollbar-width: none; }
+.adm-nav::-webkit-scrollbar { display: none; }
+.adm-nav button { flex: none; display: inline-flex; align-items: center; gap: 6px; min-height: 42px; padding: 8px 14px; border-radius: 99px; border: 1.5px solid var(--line-strong); background: var(--card); color: var(--ink); font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; white-space: nowrap; }
+.adm-nav button[aria-current="page"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+.adm-nav em { font-style: normal; font-size: 11.5px; min-width: 20px; padding: 1px 6px; border-radius: 99px; background: var(--bad); color: #fff; text-align: center; }
+.adm-sub { margin: 10px 0 0; font: 800 17px var(--f-display); }
+
+/* ---------- Overview ---------- */
+.ah { display: grid; gap: 14px; }
+.ah-hero { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.ah-kicker { font-size: 12.5px; color: var(--muted); font-weight: 700; }
+.ah-hero h2 { margin: 2px 0 0; font: 800 clamp(19px, 4.6vw, 24px) var(--f-display); }
+.ah-refresh { flex: none; width: 42px; height: 42px; border-radius: 50%; border: 1px solid var(--line-strong); background: var(--card); font-size: 20px; cursor: pointer; color: var(--ink); }
+.ah-kpis { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+.ah-kpi { display: grid; gap: 2px; padding: 14px; border-radius: 18px; background: var(--card); border: 1px solid var(--line); box-shadow: var(--shadow-1); }
+.ah-kpi > span { font-size: 22px; }
+.ah-kpi b { font: 800 26px/1.1 var(--f-display); font-variant-numeric: tabular-nums; }
+.ah-kpi small { color: var(--muted); font-weight: 700; font-size: 13px; }
+.ah-kpi em { font-style: normal; font-size: 12px; color: var(--ok); font-weight: 700; }
+.ah-kpi.money { background: linear-gradient(160deg, color-mix(in srgb, var(--ok) 12%, var(--card)), var(--card)); }
+.ah-card { display: grid; gap: 10px; padding: 16px; border-radius: 20px; background: var(--card); border: 1px solid var(--line); box-shadow: var(--shadow-1); min-width: 0; }
+.ah-card h3 { margin: 0; font: 800 17px var(--f-display); }
+.ah-card > summary { cursor: pointer; list-style: none; }
+.ah-todo { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.ah-todo button { width: 100%; display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-radius: 14px; border: 1px solid var(--line); background: var(--card-2); color: var(--ink); font: inherit; cursor: pointer; text-align: start; }
+.ah-todo button.hot { border-color: color-mix(in srgb, var(--bad) 40%, var(--line)); background: color-mix(in srgb, var(--bad) 7%, var(--card)); }
+.ah-todo span { font-size: 20px; }
+.ah-todo b { flex: 1; }
+.ah-todo i { font-style: normal; font-weight: 800; color: var(--muted); }
+.ah-clear { margin: 0; padding: 12px; border-radius: 14px; background: color-mix(in srgb, var(--ok) 10%, var(--card)); font-weight: 700; font-size: 14px; }
+.ah-pay-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; }
+.ah-pay .input { font-size: 18px; font-weight: 700; letter-spacing: .5px; text-align: left; }
+.ah-warn { display: grid; gap: 6px; padding: 12px; border-radius: 14px; background: var(--hl-soft); color: var(--ink-fixed); }
+.ah-warn small { opacity: .8; }
+.ah-autos { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.ah-autos li { display: grid; grid-template-columns: 40px 1fr auto; gap: 12px; align-items: center; padding: 12px; border-radius: 16px; border: 1px solid var(--line); background: var(--card-2); }
+.ah-autos li.on { border-color: color-mix(in srgb, var(--ok) 35%, var(--line)); }
+.ah-ai { width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; font-size: 20px; background: var(--card); }
+.ah-autos b { display: block; font-size: 14.5px; }
+.ah-autos small { display: block; color: var(--muted); font-size: 12.5px; line-height: 1.6; }
+.ah-switch { position: relative; width: 50px; height: 30px; border-radius: 99px; border: 0; background: var(--line-strong); cursor: pointer; transition: background var(--dur-2) var(--ease); }
+.ah-switch i { position: absolute; top: 3px; inset-inline-start: 3px; width: 24px; height: 24px; border-radius: 50%; background: #fff; box-shadow: var(--shadow-1); transition: inset-inline-start var(--dur-2) var(--ease); }
+.ah-switch[aria-checked="true"] { background: var(--ok); }
+.ah-switch[aria-checked="true"] i { inset-inline-start: 23px; }
+.ah-jobs { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 6px; font-size: 13px; }
+.ah-jobs li { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.ah-jobs .st { padding: 1px 8px; border-radius: 99px; background: var(--sunk); font-weight: 700; }
+.ah-jobs .st.refunded, .ah-jobs .st.failed { background: color-mix(in srgb, var(--warn) 15%, transparent); }
