@@ -6,10 +6,9 @@ import type { TgStatus } from "../lib/api";
 import "./welcome-tour.css";
 
 /**
- * The welcome tour — required, once per account. Seven short slides: who we are, how Tawaqqa thinks,
- * the tools, a day with Tawaqqa, linking Telegram (a live phone demo + the real link button, and the
- * tour waits until it's linked or the student has watched the demo), a two-question check that the
- * student knows where things are, then «ارفع موادك».
+ * The welcome tour — once per account, three slides, skippable (docs/experts/25: get to value fast):
+ * hello + how it works · Telegram (live phone demo + the real link button, never blocking) · «ارفع موادك».
+ * The Ready screen asks for Telegram again after the first analysis, when the student has seen the value.
  */
 export function WelcomeTour({ name, goal, onDone }: { name: string; goal: number | null; onDone: () => void }) {
   const { lang } = useT();
@@ -20,7 +19,6 @@ export function WelcomeTour({ name, goal, onDone }: { name: string; goal: number
   const [seen, setSeen] = useState(0);
   const [tg, setTg] = useState<TgStatus | null>(null);
   const [tgLater, setTgLater] = useState(false);
-  const [answers, setAnswers] = useState<(number | null)[]>([null, null]);
   const dialog = useRef<HTMLDialogElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const touch = useRef<number | null>(null);
@@ -32,37 +30,7 @@ export function WelcomeTour({ name, goal, onDone }: { name: string; goal: number
   }, []);
   useEffect(() => { heading.current?.focus({ preventScroll: true }); }, [i]);
 
-  const powers: [string, string, string][] = [
-    ["🔮", tr("توقّع الامتحان", "Exam prediction"), tr("من امتحاناتك القديمة: إيه اللي هييجي وبأي أسلوب.", "What's likely to come, and how.")],
-    ["🧑‍🏫", tr("مدرّس خاص 24 ساعة", "A 24/7 tutor"), tr("يشرحلك أي درس من موادك ويسألك لحد ما تفهم.", "Explains any lesson from your files.")],
-    ["🧾", tr("امتحاناتك محلولة", "Solved past papers"), tr("كل سؤال قديم بحل نموذجي زي المصحّح.", "Every past question with a model answer.")],
-    ["🛣️", tr("طريق النجاح", "Your route"), goal ? tr(`أقل مواضيع توصلك لـ ${goal}%.`, `Fewest topics to ${goal}%.`) : tr("أقل مواضيع توصلك لهدفك.", "Fewest topics to your goal.")],
-    ["📝", tr("امتحانات تجريبية", "Mock exams"), tr("بنفس شكل امتحانك وتصحيح فوري.", "Shaped like your exam, marked instantly.")],
-    ["🃏", tr("بطاقات ذكية", "Smart cards"), tr("بترجعلك اللي بتنساه في الوقت الصح.", "Bring back what you forget.")],
-  ];
-  const day: [string, string, string][] = [
-    [tr("8 ص", "8 am"), "☀️", tr("رسالة تيليجرام: جاهزيتك وخطة يومك", "Telegram: readiness + today's plan")],
-    [tr("4 م", "4 pm"), "🍅", tr("جلسة تركيز 25 دقيقة على أهم موضوع", "A 25-minute focus session")],
-    [tr("6 م", "6 pm"), "🧑‍🏫", tr("المدرّس يشرحلك اللي وقفت فيه", "The tutor explains what stuck")],
-    [tr("9 م", "9 pm"), "🏆", tr("تحدّي 5 أسئلة — وجاهزيتك تتحدّث", "5-question challenge, readiness updates")],
-    [tr("11 م", "11 pm"), "🌙", tr("ورقة المراجعة قبل النوم", "Revision sheet before bed")],
-  ];
-  const quiz: { q: string; opts: string[]; right: number; why: string }[] = [
-    {
-      q: tr("عايز تعرف أكتر المواضيع اللي هتيجي في الامتحان وإنت على تيليجرام — تدوس على إيه؟", "On Telegram, which button shows the topics most likely to come up?"),
-      opts: [tr("🃏 بطاقة مراجعة", "🃏 Flashcard"), tr("🔮 إيه اللي هييجي؟", "🔮 What will come up?"), tr("❓ مساعدة", "❓ Help")],
-      right: 1,
-      why: tr("بالظبط! وكمان «🏆 تحدّي 5 أسئلة» يقيس مستواك في دقيقتين.", "Exactly! And «🏆 Challenge» measures you in two minutes."),
-    },
-    {
-      q: tr("إمتى التوقّع بيبقى أدق؟", "When is the prediction most accurate?"),
-      opts: [tr("لما ترفع امتحانات قديمة أكتر", "When you upload more past papers"), tr("لما تفتح الموقع كتير", "When you open the site often"), tr("مالوش علاقة", "It makes no difference")],
-      right: 0,
-      why: tr("صح! كل امتحان قديم بيعلّمنا أسلوب الممتحن أكتر.", "Right — every past paper teaches us the examiner's style."),
-    },
-  ];
-  const quizOk = answers.every((a, n) => a === quiz[n].right);
-  // Telegram: done when linked, when it can't be linked from here, or once the student chose «later».
+  // Telegram never blocks: linked, unavailable, or «later» all move on (docs/experts/25: value first).
   const tgOk = !cloud || !!tg?.linked || (tg !== null && !tg.configured) || tgLater;
 
   const slides = [
@@ -72,63 +40,19 @@ export function WelcomeTour({ name, goal, onDone }: { name: string; goal: number
       title: first ? tr(`حسابك جاهز يا ${first}!`, `Your account is ready, ${first}!`) : tr("حسابك جاهز!", "Your account is ready!"),
       body: (
         <>
-          <p className="wt-lead">{tr("توقّع مش موقع أسئلة — ده فريق مذاكرة كامل شغّال عشانك، ومبني على موادك إنت. خد دقيقتين نعرّفك بيه عشان ماتتوهش أبدًا.", "Tawaqqa is a whole study team built on your own material. Two minutes so you never get lost.")}</p>
-          <div className="wt-hero" aria-hidden>
-            <span className="wt-orb">🎯</span>
-            <b>{goal ? `${goal}%` : "✨"}</b>
-            <small>{goal ? tr("هدفك — وكل حاجة هتتبني عليه", "your goal — everything builds on it") : tr("هدفك", "your goal")}</small>
-          </div>
-        </>
-      ),
-    },
-    {
-      key: "brain",
-      kicker: tr("إزاي بيشتغل؟", "How it works"),
-      title: tr("من ورقك لحد الامتحان", "From your papers to the exam"),
-      body: (
-        <>
-          <div className="wt-pipe" aria-hidden>
-            <div className="wt-pipe-files"><span>📄</span><span>📸</span><span>🧾</span></div>
-            <div className="wt-pipe-arrow"><i /><i /><i /></div>
-            <div className="wt-pipe-ai">🧠<small>AI</small></div>
-            <div className="wt-pipe-arrow"><i /><i /><i /></div>
-            <div className="wt-pipe-out"><span>🔮 87%</span><span>📅</span><span>📝</span></div>
-          </div>
+          <p className="wt-lead">{tr("توقّع مش موقع أسئلة — ده فريق مذاكرة كامل شغّال عشانك، ومبني على موادك إنت. ده بيشتغل كده في 4 خطوات:", "Tawaqqa is a whole study team built on your own material. Here's how it works:")}</p>
           <ol className="wt-flow">
             {[["📤", tr("ترفع مادة، محاضرة أو امتحانات قديمة", "Upload a subject, lecture or past papers")], ["🧠", tr("الذكاء الاصطناعي يعرف كل ملف لوحده ويحلله", "The AI recognises and analyses each file")], ["🔮", tr("نطلعلك إيه اللي هييجي بنسبة احتمال", "We rank what's likely to come")], ["🧑‍🏫", tr("نذاكر معاك خطوة بخطوة لحد يوم الامتحان", "We study with you to exam day")]].map(([icon, t], n) => (
               <li key={icon} style={{ ["--n" as string]: n }}><span aria-hidden>{icon}</span><b>{t}</b></li>
             ))}
           </ol>
+          {goal ? <p className="wt-goal">🎯 {tr(`هدفك ${goal}% — وكل حاجة هتتبني عليه.`, `Your goal: ${goal}% — everything builds on it.`)}</p> : null}
         </>
       ),
     },
     {
-      key: "powers",
-      kicker: tr("هنساعدك بإيه؟", "How we help"),
-      title: tr("6 أدوات في مكان واحد", "Six tools in one place"),
-      body: (
-        <ul className="wt-powers">
-          {powers.map(([icon, t, d], n) => (
-            <li key={t} style={{ ["--n" as string]: n }}><span aria-hidden>{icon}</span><div><b>{t}</b><small>{d}</small></div></li>
-          ))}
-        </ul>
-      ),
-    },
-    {
-      key: "day",
-      kicker: tr("يومك مع توقّع", "A day with Tawaqqa"),
-      title: tr("مش هتحتار تذاكر إيه تاني", "Never wonder what to study again"),
-      body: (
-        <ol className="wt-day">
-          {day.map(([time, icon, t], n) => (
-            <li key={time} style={{ ["--n" as string]: n }}><time>{time}</time><span aria-hidden>{icon}</span><b>{t}</b></li>
-          ))}
-        </ol>
-      ),
-    },
-    {
       key: "telegram",
-      kicker: tr("خطوة مهمة جدًا ⭐", "An important step ⭐"),
+      kicker: tr("خطوة بتفرق جدًا ⭐ (اختيارية)", "A step that matters ⭐ (optional)"),
       title: tr("مدرّسك في جيبك على تيليجرام", "Your tutor in your pocket"),
       body: (
         <>
@@ -153,33 +77,11 @@ export function WelcomeTour({ name, goal, onDone }: { name: string; goal: number
           {cloud && <TelegramConnect onStatus={setTg} />}
           {tg?.linked && <p className="wt-yay" role="status">🎉 {tr("عاش! تيليجرام اتربط — بكرة الصبح هتوصلك أول رسالة.", "Linked! Your first message arrives tomorrow morning.")}</p>}
           {!tgOk && (
-            <button type="button" className="wt-later" onClick={() => setTgLater(true)}>
-              {tr("مش معايا تيليجرام دلوقتي — هربطه بعدين من ⚙️ الإعدادات", "No Telegram right now — I'll link it later in ⚙️ Settings")}
+            <button type="button" className="wt-later" onClick={() => { setTgLater(true); setI((n) => n + 1); setSeen((v) => Math.max(v, i + 1)); }}>
+              {tr("مش دلوقتي — هربطه بعد أول تحليل", "Not now — I'll link it after my first analysis")}
             </button>
           )}
         </>
-      ),
-    },
-    {
-      key: "check",
-      kicker: tr("اتأكد إنك فاهم 🧠", "Quick check 🧠"),
-      title: tr("سؤالين سريعين", "Two quick questions"),
-      body: (
-        <div className="wt-quiz">
-          {quiz.map((x, n) => (
-            <fieldset key={n}>
-              <legend>{n + 1}. {x.q}</legend>
-              {x.opts.map((o, k) => {
-                const a = answers[n];
-                const state = a === null ? "" : k === x.right && a === x.right ? "ok" : k === a ? "no" : "";
-                return (
-                  <button key={k} type="button" className={state} aria-pressed={a === k} disabled={a === x.right} onClick={() => setAnswers(answers.map((v, m) => (m === n ? k : v)))}>{o}</button>
-                );
-              })}
-              {answers[n] !== null && <small role="status" className={answers[n] === x.right ? "ok" : "no"}>{answers[n] === x.right ? `✅ ${x.why}` : tr("❌ قريبة — جرّب تاني 😉", "❌ Close — try again 😉")}</small>}
-            </fieldset>
-          ))}
-        </div>
       ),
     },
     {
@@ -197,7 +99,7 @@ export function WelcomeTour({ name, goal, onDone }: { name: string; goal: number
   ];
   const s = slides[i];
   const last = i === slides.length - 1;
-  const blocked = (s.key === "telegram" && !tgOk) || (s.key === "check" && !quizOk);
+  const blocked = false;
   const goTo = (n: number) => { setI(n); setSeen((v) => Math.max(v, n)); };
   const next = () => { if (blocked) return; if (last) onDone(); else goTo(i + 1); };
   const back = () => setI(Math.max(0, i - 1));
@@ -207,8 +109,8 @@ export function WelcomeTour({ name, goal, onDone }: { name: string; goal: number
       ref={dialog}
       className="wt"
       aria-labelledby="wt-title"
-      // Required: Escape doesn't close it.
-      onCancel={(e) => e.preventDefault()}
+      // Escape = «تخطّي».
+      onCancel={(e) => { e.preventDefault(); onDone(); }}
       onTouchStart={(e) => { touch.current = e.touches[0].clientX; }}
       onTouchEnd={(e) => {
         if (touch.current === null) return;
@@ -220,6 +122,7 @@ export function WelcomeTour({ name, goal, onDone }: { name: string; goal: number
       }}
     >
       <div className="wt-top">
+        {!last && <button type="button" className="wt-skip" onClick={onDone}>{tr("تخطّي", "Skip")}</button>}
         <div className="wt-bar" role="progressbar" aria-valuemin={1} aria-valuemax={slides.length} aria-valuenow={i + 1} aria-label={tr("التقدّم", "Progress")}>
           <i style={{ width: `${((i + 1) / slides.length) * 100}%` }} />
         </div>
@@ -236,7 +139,7 @@ export function WelcomeTour({ name, goal, onDone }: { name: string; goal: number
       <div className="wt-actions">
         {i > 0 && <button type="button" className="btn" onClick={back}>{tr("رجوع", "Back")}</button>}
         <button type="button" className="btn primary wt-next" disabled={blocked} onClick={next}>
-          {blocked ? (s.key === "telegram" ? tr("⬆️ اربط تيليجرام الأول", "⬆️ Link Telegram first") : tr("⬆️ جاوب صح الأول", "⬆️ Answer correctly first")) : last ? tr("📤 ارفع موادك", "📤 Upload my material") : tr("التالي ←", "Next →")}
+          {last ? tr("📤 ارفع موادك", "📤 Upload my material") : tr("التالي ←", "Next →")}
         </button>
       </div>
     </dialog>

@@ -205,3 +205,4 @@
   .sg-kinds span { font-size: 12px; padding: 5px 10px; }
   .sg-goal-row { grid-template-columns: repeat(2, 1fr); }
 }
+.sg-more { text-align: center; margin: 10px 0 0; line-height: 1.7; }

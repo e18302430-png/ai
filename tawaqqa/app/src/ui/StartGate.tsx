@@ -39,32 +39,18 @@ type Group = { id: string; name: string };
 export type AnalyzeJob = { input: AnalyzeInput; files: { name: string; kind: string; pages: number | null }[]; subject: string };
 
 type Intent = { id: StartIntent; icon: string; ar: [string, string]; en: [string, string] };
-/** Studying comes first: Tawaqqa is where the student learns the lessons, then gets ready for the exam. */
+/**
+ * Four clear goals instead of eleven: the student picks one in a second, and every other tool
+ * (cards, teach-back, summary, route, mock exam…) is still one tap away inside the result.
+ */
 const GROUPS: { ar: string; en: string; items: Intent[] }[] = [
   {
-    ar: "📚 ذاكر وافهم الدروس", en: "📚 Study and understand",
+    ar: "", en: "",
     items: [
-      { id: "explain", icon: "💡", ar: ["اشرحلي الدروس من مذكرتي", "مدرّس خاص يشرح درس درس بأمثلة من موادك، وتسأله في أي حاجة"], en: ["Explain my lessons", "A private tutor explains lesson by lesson, with examples from your files"] },
-      { id: "practice", icon: "✍️", ar: ["أحل أسئلة على كل درس", "تدريب على كل درس وتصحيح فوري بالشرح"], en: ["Practise every lesson", "Questions on each lesson, marked instantly with explanations"] },
-      { id: "teach", icon: "🎓", ar: ["أشرح أنا وتصححلي", "تشرح الدرس بكلامك، وتوقّع يديك درجة ويوريك اللي ناقصك"], en: ["I explain, you correct me", "Explain in your words; get a score and the gaps"] },
-      { id: "cards", icon: "🃏", ar: ["أراجع وأثبّت المعلومة", "بطاقات بترجعلك قبل ما تنسى"], en: ["Review and remember", "Cards that come back right before you forget"] },
-      { id: "summary", icon: "📄", ar: ["ألخّص المذكرة", "أهم النقط في ورقة مراجعة واحدة"], en: ["Summarise my notes", "The key points on one revision sheet"] },
-    ],
-  },
-  {
-    ar: "🎯 استعد للامتحان", en: "🎯 Get ready for the exam",
-    items: [
-      { id: "papers", icon: "🧾", ar: ["حل امتحاناتي القديمة", "كل سؤال في امتحاناتك بحلّه النموذجي، وتقيّم نفسك"], en: ["Solve my past papers", "Every question with a model answer; mark yourself"] },
-      { id: "map", icon: "🎯", ar: ["أعرف هييجي إيه في الامتحان", "كل موضوع ونسبة إنه ييجي، والسبب من موادك"], en: ["Know what will come up", "Every topic, its chance and why — from your files"] },
-      { id: "exam", icon: "📝", ar: ["امتحان تجريبي بأسلوب الممتحن", "أسئلة شبه الامتحان وتصحيح فوري"], en: ["A mock exam in the examiner's style", "Exam-like questions, marked instantly"] },
-      { id: "rescue", icon: "🚨", ar: ["الامتحان قرّب جدًا", "جدول طوارئ ساعة بساعة بأهم حاجة"], en: ["The exam is very close", "An hour-by-hour emergency plan"] },
-    ],
-  },
-  {
-    ar: "🗓️ نظّم وقتك", en: "🗓️ Organise your time",
-    items: [
-      { id: "route", icon: "🛣️", ar: ["أوصل لهدفي بأقل مجهود", "أقل عدد مواضيع يوصلك للدرجة اللي عايزها"], en: ["Reach my goal with least effort", "The fewest topics that get you there"] },
-      { id: "plan", icon: "📅", ar: ["خطة مذاكرة يوم بيوم", "لحد يوم الامتحان، بالأهم الأول"], en: ["A day-by-day plan", "Up to exam day, most important first"] },
+      { id: "map", icon: "🔮", ar: ["توقّعلي الامتحان", "كل درس ونسبة إنه ييجي، وامتحاناتك القديمة محلولة"], en: ["Predict my exam", "Every topic's chance, plus your past papers solved"] },
+      { id: "explain", icon: "💡", ar: ["اشرحلي وذاكر معايا", "مدرّس خاص يشرح درس درس وأسئلة بعد كل درس"], en: ["Teach me and study with me", "A private tutor, lesson by lesson, with questions"] },
+      { id: "plan", icon: "📅", ar: ["خطة لحد يوم الامتحان", "كل يوم تذاكر إيه، بالأهم الأول"], en: ["A plan up to exam day", "What to study each day, most important first"] },
+      { id: "rescue", icon: "🚨", ar: ["الامتحان قرّب جدًا", "جدول طوارئ بأهم حاجة بس"], en: ["The exam is very close", "An emergency plan, only what matters"] },
     ],
   },
 ];
@@ -328,7 +314,7 @@ export function StartGate({ name, cloud, mandatory, hidden, error, place, onAnal
             {fileError && <p className="error" role="alert">{fileError}</p>}
             {items.length > 0 && problem && <p className="sg-problem" role="status">{problem}</p>}
             <div className="sg-actions">
-              <button type="button" className="btn primary sg-next" disabled={!!problem || reading > 0} onClick={() => { setIntent(book ? "book" : null); setStep(1); }}>{tr("كمّل ←", "Continue →")}</button>
+              <button type="button" className="btn primary sg-next" disabled={!!problem || reading > 0} onClick={() => { setIntent(book ? "book" : "map"); setStep(1); }}>{tr("كمّل ←", "Continue →")}</button>
             </div>
           </>
         )}
@@ -351,6 +337,7 @@ export function StartGate({ name, cloud, mandatory, hidden, error, place, onAnal
                 </div>
               </section>
             ))}
+            {!book && <p className="sg-more tiny muted">{tr("✨ أيًّا كان اختيارك، كل الأدوات (بطاقات، ملخص، امتحان تجريبي، أشرح وتصححلي…) هتلاقيها جوه النتيجة.", "✨ Whatever you pick, every tool (cards, summary, mock exam, teach-back…) is inside the result.")}</p>}
             <div className="sg-actions">
               <button type="button" className="btn" onClick={() => setStep(0)}>{tr("رجوع", "Back")}</button>
               <button type="button" className="btn primary sg-next" disabled={!intent} onClick={() => setStep(2)}>{tr("كمّل ←", "Continue →")}</button>

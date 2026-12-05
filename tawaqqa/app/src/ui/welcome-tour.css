@@ -128,3 +128,5 @@
   .wt[open], .wt-slide, .wt-powers li, .wt-flow li, .wt-hero::before, .wt-day li, .wt-pipe *, .wt-quiz button { animation: none; }
   .wt-chat > * { animation: none; opacity: 1; }
 }
+.wt-skip { margin-inline-end: auto; order: -1; border: 0; background: none; color: var(--muted); font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; padding: 6px 4px; }
+.wt-goal { margin: 10px 0 0; text-align: center; font-weight: 800; color: var(--brand); }
