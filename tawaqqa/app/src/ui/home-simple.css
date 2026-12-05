@@ -49,3 +49,10 @@
 .res-more { position: relative; flex: none; display: flex; }
 .res-more select { appearance: none; -webkit-appearance: none; height: 100%; min-height: 40px; padding: 0 14px; border: 0; border-radius: inherit; background: transparent; color: var(--muted); font: inherit; font-weight: 700; cursor: pointer; }
 .res-more.on select { background: var(--card); color: var(--ink); box-shadow: var(--shadow-1); border-radius: 10px; }
+
+/* Subject page: always a clear way home + where you are. */
+.res-home { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 14px; font-weight: 800; }
+.res-home svg { width: 18px; height: 18px; }
+.res-crumb { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 4px 0 8px; font-size: 13px; color: var(--muted); }
+.res-crumb button { border: 0; background: none; padding: 4px 0; color: var(--brand); font: inherit; font-weight: 700; cursor: pointer; }
+.res-crumb b { color: var(--ink); }

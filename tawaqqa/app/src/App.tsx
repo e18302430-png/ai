@@ -36,6 +36,7 @@ import { Bank } from "./screens/Bank";
 import { WelcomeParty } from "./ui/WelcomeParty";
 import { markStudyDay } from "./lib/streak";
 import { WelcomeTour } from "./ui/WelcomeTour";
+import { Ready } from "./screens/Ready";
 import { StartGate, type StartIntent } from "./ui/StartGate";
 import { BrandIntro } from "./ui/BrandIntro";
 import { shouldPlayIntro } from "./lib/intro";
@@ -58,7 +59,8 @@ type Route =
   | { name: "reading"; id: string }
   | { name: "new" }
   | { name: "processing"; launch?: Launch }
-  | { name: "result"; id: string; tab?: Tab; taskId?: string };
+  | { name: "result"; id: string; tab?: Tab; taskId?: string }
+  | { name: "ready"; id: string; tab?: Tab; others: number };
 
 const BOTTOM_NAV: string[] = ["home", "learn", "lectures", "bank", "suggestions", "schedule", "plan", "progress", "tools", "support", "settings", "admin", "checkout"];
 const challengeId = location.pathname.match(/^\/c\/([A-Za-z0-9]{6,12})\/?$/)?.[1] ?? null;
@@ -345,7 +347,9 @@ export default function App() {
       setGateOpen(false);
       setGateHidden(false);
       setGateError(null);
-      setRoute({ name: "result", id: result.id, tab: intent ? TAB_FOR[intent] : undefined });
+      // «🎉 جاهز!» first: what we made, one clear next step, and where Home is.
+      setRoute({ name: "ready", id: result.id, tab: intent ? TAB_FOR[intent] : undefined, others: launch?.batch ? launch.batch.total - 1 : 0 });
+      window.scrollTo({ top: 0 });
       return true;
     } catch (e) {
       if ((e as Error).name === "AbortError") return false;
@@ -542,6 +546,13 @@ export default function App() {
     case "processing":
       screen = <Processing key={route.launch?.batch?.n ?? 0} onCancel={cancelAnalysis} launch={route.launch} />;
       break;
+    case "ready": {
+      const item = items.find((x) => x.result.id === route.id);
+      screen = item ? (
+        <Ready item={item} preferred={route.tab} others={route.others} onOpen={(tab) => go({ name: "result", id: item.result.id, tab })} onHome={goHome} />
+      ) : null;
+      break;
+    }
     case "result": {
       const item = items.find((x) => x.result.id === route.id);
       screen = item ? (

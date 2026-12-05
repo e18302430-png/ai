@@ -1,3 +1,4 @@
+import { JourneyRoad } from "../ui/JourneyRoad";
 import { useEffect, useState } from "react";
 import { useT } from "../ui/context";
 import { IconLogo } from "../ui/icons";
@@ -60,6 +61,7 @@ export function Processing({ onCancel, launch }: { onCancel: () => void; launch?
   return (
     <main className="screen">
       <div className="process wait" aria-live="polite">
+        <JourneyRoad at={1} />
         {launch && (
           <section className="pl-head">
             <span className="pl-kicker">📍 {ar ? "إنت فين دلوقتي" : "Where you are now"}{launch.batch ? (ar ? ` · المادة ${launch.batch.n} من ${launch.batch.total}: ${launch.batch.subject}` : ` · subject ${launch.batch.n} of ${launch.batch.total}: ${launch.batch.subject}`) : ""}</span>
