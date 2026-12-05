@@ -34,10 +34,11 @@ import { Schedule } from "./screens/Schedule";
 import { Suggestions } from "./screens/Suggestions";
 import { Bank } from "./screens/Bank";
 import { WelcomeParty } from "./ui/WelcomeParty";
+import { WelcomeTour } from "./ui/WelcomeTour";
 import { StartGate, type StartIntent } from "./ui/StartGate";
 import { BrandIntro } from "./ui/BrandIntro";
 import { shouldPlayIntro } from "./lib/intro";
-import { rememberGoal } from "./lib/goal";
+import { lastGoal, makeGoal, rememberGoal } from "./lib/goal";
 import type { StudyTarget } from "./lib/types";
 import type { StudyGoal, StudyContext } from "./lib/studyFlow";
 import { ensureExamFromAnalysis, listExams, listLectures, type Exam, type Lecture } from "./lib/schedule";
@@ -80,6 +81,9 @@ export default function App() {
   const [dataLoaded, setDataLoaded] = useState(false);
   const [hasBooks, setHasBooks] = useState<boolean | null>(null);
   const [gateOpen, setGateOpen] = useState(false);
+  /** The one-time tour right after the account is created. */
+  const [tour, setTour] = useState(false);
+  const showTour = () => setTour(true);
   const [intro, setIntro] = useState(shouldPlayIntro);
   const [gateHidden, setGateHidden] = useState(false);
   const [gateError, setGateError] = useState<string | null>(null);
@@ -152,6 +156,11 @@ export default function App() {
       }
       if ((p as Profile & { status?: string }).status === "suspended") return setAuth("suspended");
       installCopyFingerprint(p.id);
+      // A new device: bring back the goal the student chose at sign-up.
+      if (!lastGoal()) {
+        const g = (await supabase!.auth.getUser().catch(() => null))?.data.user?.user_metadata?.tawaqqa_goal;
+        if (typeof g === "number") rememberGoal(makeGoal(g));
+      }
       if (!p.whatsapp || !decodePlace(p.track)) return setAuth("need_profile");
       setAuth("ready");
       if (loadedFor.current === p.id) return;
@@ -237,7 +246,7 @@ export default function App() {
       }
       case "lecture": return go({ name: "lectures" });
       case "plan": return go({ name: "schedule" });
-      case "whatsapp": return go({ name: "settings" });
+      case "telegram": return go({ name: "settings" });
       case "exam":
       case "cards":
       case "summary":
@@ -389,12 +398,16 @@ export default function App() {
       return wrap(
         <Onboarding
           profile={profile}
-          onSave={async (p) => {
+          onSave={async ({ goal, ...p }) => {
             const { error } = await updateProfile({ ...p, lang: settings.lang });
             if (error) return settings.lang === "ar" ? "مقدرناش نحفظ البيانات. جرّب تاني." : "Couldn't save. Try again.";
             const fresh = await loadProfile();
             setProfile(fresh);
             changeSettings({ ...settings, name: p.full_name, onboarded: true });
+            // The goal is asked once, here: every later screen (upload, route, journey) reads it.
+            rememberGoal(makeGoal(goal));
+            supabase?.auth.updateUser({ data: { tawaqqa_goal: goal } }).catch(() => {});
+            showTour();
             sendWelcome();
             setAuth("ready");
             refreshData();
@@ -553,7 +566,9 @@ export default function App() {
       )}
       {screen}
       {intro && <BrandIntro onDone={() => setIntro(false)} />}
-      {intro ? null : gateVisible ? (
+      {intro ? null : tour ? (
+        <WelcomeTour name={displayName} goal={lastGoal()?.target ?? null} onDone={() => setTour(false)} />
+      ) : gateVisible ? (
         <StartGate
           name={displayName}
           cloud={cloud}

@@ -134,7 +134,7 @@ export async function probeWahaSession(webhookUrl: string, fetchImpl: typeof fet
 }
 
 function toText(message: OutMsg): string {
-  if (message.kind === "text") return message.body;
+  if (message.kind === "text" || message.kind === "quiz") return message.body;
   if (message.kind === "buttons") return message.body + "\n" + message.buttons.map((b, i) => `${i + 1}. ${b.title}`).join("\n");
   return message.body + "\n" + message.rows.map((r, i) => `${i + 1}. ${r.title}${r.description ? " — " + r.description : ""}`).join("\n");
 }

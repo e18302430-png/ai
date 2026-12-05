@@ -69,6 +69,23 @@ async function uploadToStorage(files: File[]): Promise<{ path: string; mimetype:
   );
 }
 
+/** Polls for an analysis the server saved after the connection dropped (up to ~5 minutes). */
+async function waitForSaved(id: string, signal?: AbortSignal): Promise<AnalysisResult | null> {
+  if (!supabase) return null;
+  const until = Date.now() + 5.5 * 60_000;
+  while (Date.now() < until) {
+    if (signal?.aborted) throw new DOMException("aborted", "AbortError");
+    await new Promise((r) => setTimeout(r, 5000));
+    try {
+      const { data } = await supabase.from("analyses").select("result").eq("id", id).maybeSingle();
+      if (data?.result) return data.result as AnalysisResult;
+    } catch {
+      /* still offline — keep waiting */
+    }
+  }
+  return null;
+}
+
 async function call<T>(path: string, init: RequestInit, signal?: AbortSignal): Promise<T> {
   let r: Response;
   try {
@@ -186,10 +203,20 @@ export async function analyze(input: AnalyzeInput, signal?: AbortSignal): Promis
       faculty_id: input.facultyId ?? "",
       hints: input.hints,
       files: input.files.map((f) => ({ kind: f.kind, label: f.label })),
+      request_id: crypto.randomUUID(),
   };
   if (cloud) {
     const files = await uploadToStorage(input.files.map((f) => f.file));
-    return call("/api/analyze", { method: "POST", headers: { ...(await headers()), "content-type": "application/json" }, body: JSON.stringify({ meta, files }) }, signal);
+    try {
+      return await call("/api/analyze", { method: "POST", headers: { ...(await headers()), "content-type": "application/json" }, body: JSON.stringify({ meta, files }) }, signal);
+    } catch (e) {
+      // Phones drop a long request when the screen locks or the network blinks. The server keeps
+      // working and saves the result under our request id — wait for it instead of failing.
+      if (!(e instanceof ApiError) || e.code !== "network") throw e;
+      const result = await waitForSaved(meta.request_id, signal);
+      if (!result) throw e;
+      return { result, quota: (await getQuota()) as QuotaStatus };
+    }
   }
   const fd = new FormData();
   fd.append(

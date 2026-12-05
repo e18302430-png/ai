@@ -12,7 +12,7 @@ import { PlanBuilder, UniMarquee, VsChatGPT, useReveal } from "./LandingMotion";
 import { useCountUp } from "../ui/motion";
 import { Particles, type Bar } from "./landing/Particles";
 import { Story } from "./landing/Story";
-import { WhatsAppDemo } from "./landing/WhatsAppDemo";
+import { TelegramDemo } from "./landing/TelegramDemo";
 import { useCycle, useMagnets, usePointerVars, useScrollProgress, useSectionProgress } from "./landing/fx";
 import { IconLogo } from "../ui/icons";
 import { useT } from "../ui/context";
@@ -130,7 +130,7 @@ export function Landing({ onLang, onLocalStart, onStudy }: { onLang: (l: Lang) =
     [tr("ملفاتي بيشوفها مين؟", "Who sees my files?"), tr("إنت بس. الملفات بتتبعت لمزوّد الذكاء الاصطناعي (Google Gemini) عشان تتحلل، وبتتمسح من عندنا بعدها، ومش بنبيعها ولا بنشاركها مع أي حد. التفاصيل في سياسة الخصوصية.", "Only you. Files go to our AI provider (Google Gemini) for analysis and are then deleted from our side; never sold or shared. Details in the privacy policy.")],
     [tr("ينفع يغني عن الدرس أو المدرس؟", "Does it replace my teacher?"), tr("لأ. توقّع بيخليك تستفيد من درسك أكتر وتذاكر بترتيب. المدرس هو الأساس، وإحنا بنرتبلك مذاكرتك.", "No. It helps you get more out of your lessons and study in order.")],
     [tr("لو الذكاء الاصطناعي غلط؟", "What if the AI is wrong?"), tr("كل إجابة بتقولك جاية من أنهي موضوع في مادتك عشان تراجعها، وفي زرار «الإجابة دي غلط» على كل رد بنراجعه بنفسنا.", "Every answer names the topic it came from, and every reply has a \"this is wrong\" button we review.")],
-    [tr("ابني/بنتي تحت 18 سنة، ده آمن؟", "My child is under 18 — is it safe?"), tr("التسجيل لأقل من 18 بيتطلب موافقة ولي الأمر، ومفيش إعلانات، ورقم الواتساب للدعم بس. وتقدر تطلب مسح البيانات في أي وقت.", "Under-18 sign-up requires guardian consent, there are no ads, WhatsApp is for support only, and data can be deleted anytime.")],
+    [tr("ابني/بنتي تحت 18 سنة، ده آمن؟", "My child is under 18 — is it safe?"), tr("التسجيل لأقل من 18 بيتطلب موافقة ولي الأمر، ومفيش إعلانات، ورقم الموبايل للدعم بس. وتقدر تطلب مسح البيانات في أي وقت.", "Under-18 sign-up requires guardian consent, there are no ads, the phone number is for support only, and data can be deleted anytime.")],
     [tr("الدفع إزاي؟ وآمن؟", "How do I pay? Is it safe?"), tr(`${PLAN.egp} جنيه مرة واحدة للترم كله، فودافون كاش أو InstaPay على الرقم الرسمي الظاهر جوه المنصة بس، وترفع صورة الإيصال. إحنا عمرنا ما هنكلمك على الخاص نطلب فلوس.`, `EGP ${PLAN.egp} once for the whole term, via Vodafone Cash or InstaPay to the official number inside the platform only.`)],
     [tr("لو ما عجبنيش؟", "What if I don't like it?"), tr("جرّب الأول ببلاش من غير أي دفع. ولو اشتركت ومعجبكش، فلوسك ترجعلك كاملة خلال 7 أيام، مرة واحدة لكل طالب.", "Try it free first. If you subscribe and it's not for you, full refund within 7 days (once per student).")],
   ];
@@ -144,7 +144,7 @@ export function Landing({ onLang, onLocalStart, onStudy }: { onLang: (l: Lang) =
           </a>
           <nav className="wx-links" aria-label={tr("أقسام الصفحة", "Page sections")}>
             <a href="#story">{tr("الرحلة", "Journey")}</a>
-            <a href="#whatsapp">{tr("واتساب", "WhatsApp")}</a>
+            <a href="#telegram">{tr("تيليجرام", "Telegram")}</a>
             <a href="#services">{tr("الأدوات", "Tools")}</a>
             <a href="#vs">{tr("ليه مش ChatGPT؟", "Why not ChatGPT?")}</a>
             <a href="#pricing">{tr("السعر", "Pricing")}</a>
@@ -209,23 +209,25 @@ export function Landing({ onLang, onLocalStart, onStudy }: { onLang: (l: Lang) =
 
       <Story ar={ar} />
 
-      {/* ── WhatsApp ── */}
-      <section className="wx-wa" id="whatsapp">
+      {/* ── Telegram ── */}
+      <section className="wx-wa" id="telegram">
         <div className="lp-wrap wx-wa-grid">
           <div className="wx-wa-copy">
-            <span className="wx-kicker light">{tr("مساعد توقّع على واتساب", "Tawaqqa on WhatsApp")}</span>
-            <Split className="wx-h2 light" text={tr("مدرّسك الخاص.. جوه الواتساب اللي بتفتحه 100 مرة في اليوم.", "Your private tutor — inside the app you open 100 times a day.")} />
-            <p className="wx-wa-lede">{tr("نفس المخ اللي على الموقع، بنفس ملفاتك وتاريخ أسئلتك. ابعت سؤالك وإنت في المواصلات، كمّل اختبارك من مكان ما وقفت، وقوله «معايا 20 دقيقة» يقولك تذاكر إيه بالظبط.", "The same brain as the website, with your files and history. Ask on the bus, resume your quiz where you left off, say \"I have 20 minutes\" and it tells you exactly what to study.")}</p>
+            <span className="wx-kicker light">{tr("مساعد توقّع على تيليجرام", "Tawaqqa on Telegram")}</span>
+            <Split className="wx-h2 light" text={tr("مدرّسك الخاص في جيبك.. 24 ساعة، ومجاني.", "Your private tutor in your pocket — 24/7, free.")} />
+            <span className="wx-wa-free">✈️ {tr("مجاني تمامًا · رسمي · من غير ما تسيب رقمك", "Completely free · official · no phone number needed")}</span>
+            <p className="wx-wa-lede">{tr("نفس المخ اللي على الموقع، بنفس موادك وتاريخك. اسأل في أي درس وإنت في المواصلات، اختبر نفسك بأسئلة بتتصحح في ثانية، وراجع ببطاقات بتعرف إمتى تفكّرك.", "The same brain as the website, with your material and history. Ask about any lesson on the bus, test yourself with instantly-marked questions, and review with cards that know when to remind you.")}</p>
             <ul className="wx-wa-list">
-              <li><b>{tr("ربط في ثانية", "Linked in a second")}</b><span>{tr("كود من الموقع تبعته من رقمك — من غير باسورد ومن غير ما حد يقدر يستخدم رقمك.", "A one-time code you send from your number — no password, no number theft.")}</span></li>
-              <li><b>{tr("إجابات من ملزمتك", "Answers from your handout")}</b><span>{tr("بيرد من مادتك المحللة، ولو سألت عن مادة تانية بيسألك تقصد أنهي مادة.", "Grounded in your analysed subject; asks which subject when unclear.")}</span></li>
-              <li><b>{tr("كويز في الشات", "Quizzes in chat")}</b><span>{tr("«كويز» يكمّل اختبارك المفتوح سؤال سؤال، والنتيجة بتتحفظ في حسابك.", "\"quiz\" resumes your open test question by question; results are saved.")}</span></li>
-              <li><b>{tr("مدرّب بيقرر معاك", "A coach that decides with you")}</b><span>{tr("«جاهزيتي» يقولك إنت فين، و«عايز 75» يديك أقل مواضيع توصلك، و«طوارئ 4» جدول ساعة بساعة، و«قوي 2» تقيّم نفسك والرقم يتحدّث على الموقع.", "\"readiness\" shows where you are, \"want 75\" gives the fewest topics, \"sos 4\" an hour-by-hour plan, \"strong 2\" rates a topic and updates the site.")}</span></li>
-              <li><b>{tr("بيحترم وقت الامتحان", "Respects exam time")}</b><span>{tr("أدوات الحل بتقف وقت امتحانات الثانوية الرسمية، و«إيقاف» يوقف الرسايل في أي وقت.", "Solving pauses during official exams; \"stop\" ends messages any time.")}</span></li>
+              <li><b>{tr("ربط بضغطة واحدة", "Linked in one tap")}</b><span>{tr("من الإعدادات دوس «افتح تيليجرام واربط» ← Start ← خلاص. من غير كود ولا باسورد.", "Settings → «Open Telegram & link» → Start. No code, no password.")}</span></li>
+              <li><b>{tr("قايمة جاهزة تحت الشات", "A menu under the chat")}</b><span>{tr("جاهزيتي، طريقي لهدفي، اختبرني، بطاقة، الامتحان قرّب — ضغطة واحدة لكل حاجة.", "Readiness, my route, quiz me, a card, exam is close — one tap each.")}</span></li>
+              <li><b>{tr("اختبار بيتصحح فورًا", "Instantly-marked quizzes")}</b><span>{tr("سؤال من الامتحان المتوقع، تختار، يقولك صح ولا غلط وليه — في نفس اللحظة.", "A question from the predicted exam: pick, and see right/wrong and why at once.")}</span></li>
+              <li><b>{tr("بيعرف هدفك", "Knows your goal")}</b><span>{tr("بيقولك فاضلك كام على هدفك، وأقل مواضيع توصلك، وتقييمك بيحدّث الجاهزية على الموقع.", "How far you are from your goal, the fewest topics to get there; your ratings update the site.")}</span></li>
+              <li><b>{tr("صباح الخير كل يوم ☀️", "Good morning, every day ☀️")}</b><span>{tr("رسالة الصبح: إنت فين، وتبدأ بإيه النهارده — بزرار واحد تبدأ.", "A morning message: where you are and what to start today — one tap to begin.")}</span></li>
+              <li><b>{tr("بيحترم وقتك", "Respects your time")}</b><span>{tr("بيقف وقت الامتحانات الرسمية، و/stop يوقف الرسايل في أي وقت.", "Pauses during official exams; /stop ends messages any time.")}</span></li>
             </ul>
-            <button className="btn wx-wa-btn" data-magnet onClick={start}><Ico d={I.chat} size={18} /> {tr("ابدأ واربط رقمك", "Start & link your number")}</button>
+            <button className="btn wx-wa-btn" data-magnet onClick={start}><Ico d={I.chat} size={18} /> {tr("ابدأ واربط تيليجرام", "Start & link Telegram")}</button>
           </div>
-          <div className="wx-wa-phone"><WhatsAppDemo ar={ar} /></div>
+          <div className="wx-wa-phone"><TelegramDemo ar={ar} /></div>
         </div>
       </section>
 

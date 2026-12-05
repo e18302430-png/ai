@@ -22,6 +22,8 @@ export interface CoachCourse {
   result: AnalysisResult;
   mastery: Record<string, Mastery>;
   examDate: string | null;
+  /** The score the student set as their goal (percent), if any. */
+  goal?: number | null;
 }
 
 /* ───────── planning maths (mirror of app/src/lib/route.ts) ───────── */
@@ -147,13 +149,20 @@ export interface CoachReply {
   body: string;
   /** Set when the student rated a topic: the caller saves it. */
   mastery?: Record<string, Mastery>;
+  /** Next steps as tap targets (Telegram inline buttons). Ids are "cmd:<command>". */
+  buttons?: { id: string; title: string }[];
+  /** A multiple-choice question Telegram can show as a native quiz. */
+  quiz?: { question: string; options: string[]; correct: number; explanation: string };
 }
+
+const cmd = (command: string, title: string) => ({ id: `cmd:${command}`, title });
+const goalOf = (course: CoachCourse) => (course.goal && course.goal >= 30 ? Math.min(90, Math.round(course.goal)) : null);
 
 export const COACH_HELP = [
   "🎯 «جاهزيتي» ← إنت فين دلوقتي وخطوتك الجاية",
   "📋 «مواضيع» ← كل المواضيع بنسبة احتمالها",
   "🟢 «قوي 2» أو «ضعيف 2» ← قيّم نفسك في موضوع",
-  "🛣️ «عايز 75» ← أقل مواضيع توصلك للدرجة دي",
+  "🛣️ «طريقي» ← أقل مواضيع توصلك لهدفك («عايز 75» لرقم تاني)",
   "🚨 «طوارئ 4» ← جدول ساعة بساعة لو الامتحان قرب",
   "🃏 «بطاقة» ← سؤال سريع تراجع بيه",
   "📝 «سؤال» ← سؤال من الامتحان المتوقع",
@@ -163,7 +172,7 @@ export const COACH_HELP = [
 /** Is this message one of the coach commands? (Cheap check before loading the course.) */
 export function isCoachCommand(message: string): boolean {
   const t = digits(message.trim());
-  return /^(?:جاهزيتي|جاهزيتى|انا فين|أنا فين|وصلت لفين|وضعي|مواضيع|المواضيع|بطاقة|بطاقه|سؤال|ورقة|ورقه|ليلة الامتحان|ملخص ليلة الامتحان)[؟?!. ]*$/.test(t)
+  return /^(?:جاهزيتي|جاهزيتى|انا فين|أنا فين|وصلت لفين|وضعي|مواضيع|المواضيع|بطاقة|بطاقه|سؤال|ورقة|ورقه|ليلة الامتحان|ملخص ليلة الامتحان|طريقي|طريقى|هدفي|هدفى)[؟?!. ]*$/.test(t)
     || /^(?:قوي|قوى|متوسط|ضعيف)\s+\d{1,2}$/.test(t)
     || /^(?:عايز|عاوز|هدفي|هدفى)\s+\d{2,3}\s*%?$/.test(t)
     || /^(?:طوارئ|طوارىء|طوارئ!)(?:\s+\d{1,2}(?:\s*(?:ساعة|ساعات|ساعه))?)?[!. ]*$/.test(t)
@@ -183,12 +192,14 @@ export function coachCommand(message: string, course: CoachCourse, now = new Dat
     const now_ = expectedScore(topics, mastery);
     const rated = topics.filter((t) => mastery[t.id] !== undefined).length;
     const strong = topics.filter((t) => mastery[t.id] === 2).length;
-    const target = Math.min(90, Math.max(60, Math.ceil((pct(now_) + 15) / 5) * 5));
+    const goal = goalOf(course);
+    const target = goal ?? Math.min(90, Math.max(60, Math.ceil((pct(now_) + 15) / 5) * 5));
     const route = routeTo(topics, mastery, target / 100);
     const lines = [
       `📍 «${subject}» — إنت فين دلوقتي`,
       ``,
       `جاهزيتك المتوقعة: ${pct(now_)}% (الحد الأعلى 90%)`,
+      goal ? (pct(now_) >= goal ? `🎯 هدفك ${goal}% — وصلته! 🔥` : `🎯 هدفك ${goal}% — فاضل ${goal - pct(now_)}%`) : `🎯 لسه ما حددتش هدف — حدده من الموقع.`,
       `قيّمت ${rated} من ${topics.length} موضوع · قوي في ${strong}`,
       days === null ? `📅 ميعاد الامتحان مش متحدد — حدده من الموقع عشان الخطة تتظبط.` : days < 0 ? `📅 ميعاد الامتحان عدّى — حدّث الميعاد من الموقع.` : days === 0 ? `📅 الامتحان النهارده — ابعت «ورقة» وراجعها بهدوء.` : `📅 فاضل ${days} يوم على الامتحان.`,
     ];
@@ -198,7 +209,13 @@ export function coachCommand(message: string, course: CoachCourse, now = new Dat
       lines.push(``, `🛣️ عشان توصل ${target}%: ${route.steps.length} مواضيع في حوالي ${duration(route.minutes)}.`, `👈 ابدأ بـ «${first.topic.name}» (${duration(first.minutes)}، +${pct(first.gain)}%).`);
     } else lines.push(``, `🔥 إنت فوق ${target}%. كمّل بـ «بطاقة» و«سؤال» عشان تثبّت.`);
     if (days !== null && days >= 0 && days <= 1) lines.push(`🚨 الوقت ضيق: ابعت «طوارئ 4» لو معاك 4 ساعات.`);
-    return { body: lines.join("\n") };
+    const buttons = [
+      ...(rated === 0 ? [cmd("مواضيع", "📋 قيّم نفسك في المواضيع")] : route.steps.length ? [cmd(`عايز ${target}`, `🛣️ طريقي لـ ${target}%`)] : []),
+      cmd("سؤال", "📝 سؤال امتحان"),
+      cmd("بطاقة", "🃏 بطاقة مراجعة"),
+      ...(days !== null && days >= 0 && days <= 2 ? [cmd("طوارئ 4", "🚨 خطة طوارئ")] : []),
+    ];
+    return { body: lines.join("\n"), buttons };
   }
 
   // مواضيع
@@ -223,11 +240,13 @@ export function coachCommand(message: string, course: CoachCourse, now = new Dat
     return {
       mastery: next,
       body: `${LEVEL_ICON[level]} «${topic.name}» بقى ${LEVEL[level]}.\nجاهزيتك: ${pct(before)}% ← ${pct(after)}%${diff ? ` (${diff > 0 ? "+" : ""}${diff})` : ""}\nالرقم اتحدّث في الموقع كمان.`,
+      buttons: [cmd("بطاقة", "🃏 بطاقة تانية"), cmd("سؤال", "📝 سؤال"), cmd("جاهزيتي", "🎯 جاهزيتي")],
     };
   }
 
-  // عايز 75
-  const want = /^(?:عايز|عاوز|هدفي|هدفى)\s+(\d{2,3})\s*%?$/.exec(text);
+  // عايز 75 / طريقي (→ the student's goal)
+  const mine = /^(?:طريقي|طريقى|هدفي|هدفى)$/.test(text);
+  const want = mine ? ["", String(goalOf(course) ?? 75)] : /^(?:عايز|عاوز|هدفي|هدفى)\s+(\d{2,3})\s*%?$/.exec(text);
   if (want) {
     const target = Math.min(90, Math.max(30, Number(want[1])));
     const route = routeTo(topics, mastery, target / 100);
@@ -243,8 +262,9 @@ export function coachCommand(message: string, course: CoachCourse, now = new Dat
         ...lines,
         route.steps.length > 8 ? `… و${route.steps.length - 8} مواضيع كمان في الموقع.` : "",
         route.reachable ? `` : `⚠️ حتى لو ذاكرت كل ده، التقدير هيوصل ${pct(route.steps.at(-1)!.after)}% بس. ده تقدير صادق مش وعد.`,
-        `👈 ابدأ دلوقتي بالأول، ولما تخلّصه ابعت «قوي 1».`,
+        `👈 ابدأ دلوقتي بالأول، ولما تخلّصه ابعت «قوي ${topics.indexOf(route.steps[0].topic) + 1}».`,
       ].join("\n").replace(/\n{3,}/g, "\n\n").trim(),
+      buttons: [cmd(`قوي ${topics.indexOf(route.steps[0].topic) + 1}`, `✅ خلّصت «${route.steps[0].topic.name.slice(0, 30)}»`), cmd("سؤال", "📝 اختبرني"), cmd("بطاقة", "🃏 بطاقة")],
     };
   }
 
@@ -267,6 +287,7 @@ export function coachCommand(message: string, course: CoachCourse, now = new Dat
         plan.skipped.length ? `\nسبنا ${plan.skipped.length} مواضيع عمدًا لأنهم أقل درجات في الدقيقة.` : "",
         `🫁 قبل ما تبدأ: نفس 4 ثواني، وطلّعه في 6. إنت مش محتاج تذاكر كل حاجة — محتاج تذاكر الصح.`,
       ].join("\n"),
+      buttons: [2, 4, 6, 8].filter((h) => h !== hours).map((h) => cmd(`طوارئ ${h}`, `⏱️ معايا ${h} ساعات`)),
     };
   }
 
@@ -275,13 +296,15 @@ export function coachCommand(message: string, course: CoachCourse, now = new Dat
   if (/^(?:بطاقة|بطاقه)$/.test(text)) {
     if (!cards.length) return { body: "المادة دي مفيهاش بطاقات لسه. افتح تبويب «بطاقات» في الموقع." };
     const i = pickIndex(cards, course, now);
-    return { body: `🃏 بطاقة ${i + 1} من ${cards.length}\n\n${cards[i].front}\n\nفكّر في الإجابة من دماغك الأول 🧠، وبعدين ابعت «اعرض ${i + 1}».` };
+    return { body: `🃏 بطاقة ${i + 1} من ${cards.length}\n\n${cards[i].front}\n\nفكّر في الإجابة من دماغك الأول 🧠، وبعدين ابعت «اعرض ${i + 1}».`, buttons: [cmd(`اعرض ${i + 1}`, "👀 اعرض الإجابة")] };
   }
   const show = /^اعرض\s+(\d{1,3})$/.exec(text);
   if (show) {
     const card = cards[Number(show[1]) - 1];
     if (!card) return { body: `مفيش بطاقة رقم ${show[1]}. ابعت «بطاقة» تاخد واحدة جديدة.` };
-    return { body: `✅ الإجابة:\n${card.back}\n\nجاوبتها صح؟ ابعت «بطاقة» للي بعدها.` };
+    const t = "topic_id" in card ? topics.findIndex((x) => x.id === (card as { topic_id?: string }).topic_id) + 1 : 0;
+    const rateButtons = t > 0 ? [cmd(`قوي ${t}`, "✅ عرفتها"), cmd(`متوسط ${t}`, "🤔 نص نص"), cmd(`ضعيف ${t}`, "❌ ما عرفتهاش")] : [];
+    return { body: `✅ الإجابة:\n${card.back}\n\nجاوبتها صح؟${t > 0 ? " قيّم نفسك والجاهزية تتحدّث:" : " ابعت «بطاقة» للي بعدها."}`, buttons: [...rateButtons, cmd("بطاقة", "🃏 البطاقة اللي بعدها")] };
   }
 
   // سؤال
@@ -291,14 +314,19 @@ export function coachCommand(message: string, course: CoachCourse, now = new Dat
     const i = pickIndex(qs, course, now);
     const q = qs[i];
     const opts = q.options?.length ? "\n" + q.options.map((o, k) => `${k + 1}. ${o}`).join("\n") : "";
-    return { body: `📝 سؤال ${i + 1} (${q.marks} درجة)\n\n${q.prompt}${opts}\n\nحلّه على ورقة أو في دماغك، وبعدين ابعت «الإجابة ${i + 1}».` };
+    const mcq = q.options && q.options.length >= 2 && q.options.length <= 10 && q.correct_option !== null && q.correct_option >= 0 && q.correct_option < q.options.length;
+    return {
+      body: `📝 سؤال ${i + 1} (${q.marks} درجة)\n\n${q.prompt}${opts}\n\nحلّه على ورقة أو في دماغك، وبعدين ابعت «الإجابة ${i + 1}».`,
+      quiz: mcq ? { question: q.prompt, options: q.options!, correct: q.correct_option!, explanation: q.model_answer } : undefined,
+      buttons: mcq ? [cmd("سؤال", "📝 سؤال تاني"), cmd("جاهزيتي", "🎯 جاهزيتي")] : [cmd(`الإجابة ${i + 1}`, "✅ وريني الإجابة")],
+    };
   }
   const ans = /^(?:الإجابة|الاجابة|اجابة|إجابة)\s+(\d{1,3})$/.exec(text);
   if (ans) {
     const q = qs[Number(ans[1]) - 1];
     if (!q) return { body: `مفيش سؤال رقم ${ans[1]}. ابعت «سؤال» تاخد واحد جديد.` };
     const right = q.correct_option !== null && q.options?.[q.correct_option] ? `الاختيار الصح: ${q.correct_option + 1}. ${q.options[q.correct_option]}\n` : "";
-    return { body: `✅ ${right}الإجابة النموذجية:\n${q.model_answer}\n\nابعت «سؤال» للي بعده.` };
+    return { body: `✅ ${right}الإجابة النموذجية:\n${q.model_answer}\n\nابعت «سؤال» للي بعده.`, buttons: [cmd("سؤال", "📝 سؤال تاني"), cmd("بطاقة", "🃏 بطاقة")] };
   }
 
   // ورقة
