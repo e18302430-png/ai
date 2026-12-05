@@ -12,7 +12,8 @@ import { IconBook, IconChevron, IconClock, IconRepeat, IconTarget } from "../ui/
 import { Ring } from "../ui/Ring";
 import { NextStepCard } from "../ui/NextStepCard";
 import { JourneyBar } from "../ui/JourneyBar";
-import type { StepTab } from "../lib/nextStep";
+import type { Tab } from "./Result";
+import { HomeFlows } from "../ui/HomeFlows";
 import { subjectColor, tierColor, useT } from "../ui/context";
 
 export function Home(props: {
@@ -23,7 +24,7 @@ export function Home(props: {
   onBook: (id?: string, resumeReading?: boolean) => void;
   onQuiz: (attempt: LearnQuizHistoryItem) => void;
   onGuide: () => void;
-  onOpen: (id: string, tab?: StepTab, taskId?: string) => void;
+  onOpen: (id: string, tab?: Tab, taskId?: string) => void;
   onSeeAll: () => void;
   onProfile: () => void;
   onSupport: () => void;
@@ -83,6 +84,9 @@ export function Home(props: {
 
       <div className="home-grid">
         <div className="stack-lg">
+          {(next ?? items[0]) && <JourneyBar item={(next ?? items[0])!} subject />}
+          {(next ?? items[0]) && <NextStepCard item={(next ?? items[0])!} showSubject hide={["date"]} onGo={(tab) => props.onOpen((next ?? items[0])!.result.id, tab)} />}
+          {items.length > 0 && <HomeFlows items={items} firstId={(next ?? items[0])?.result.id} onOpen={(id, tab) => props.onOpen(id, tab)} />}
           <section className="study-workspace home-start" aria-labelledby="home-start-title">
             <h1 id="home-start-title">{lang === "ar" ? "نجاحك يبدأ من توقّع." : "Your next breakthrough starts with Tawaqqa."}</h1>
             <p>{lang === "ar" ? "اختار اللي عايز تقدر تعمله بعد المذاكرة. توقّع يوضّح لك إيه اللي هتحتاجه، وإيه اللي هتخرج بيه، قبل ما تبدأ." : "Choose what you want to be able to do. See what you’ll need and what you’ll get before you start."}</p>
@@ -118,8 +122,6 @@ export function Home(props: {
             </button>
           )}
 
-          {(next ?? items[0]) && <JourneyBar item={(next ?? items[0])!} subject />}
-          {(next ?? items[0]) && <NextStepCard item={(next ?? items[0])!} showSubject hide={["date"]} onGo={(tab) => props.onOpen((next ?? items[0])!.result.id, tab)} />}
 
           {quota && !quota.paid && (() => {
             // Paywall moment 4: an exam on the student's own schedule is ≤ 3 days away.
