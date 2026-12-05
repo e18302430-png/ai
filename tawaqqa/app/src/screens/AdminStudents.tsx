@@ -247,7 +247,7 @@ export function LeakTrace() {
   );
 }
 
-/** «📣 إعلان للطلاب» — one email to every student (new feature, exam tips, offers…). */
+/** «📣 إعلان للطلاب» — email + Telegram to every student (new feature, exam tips, offers…). */
 export function Broadcast() {
   const [subject, setSubject] = useState("");
   const [text, setText] = useState("");
@@ -266,7 +266,7 @@ export function Broadcast() {
       else if (test) {
         setTested(true);
         setMsg({ ok: true, text: "✓ اتبعتت نسخة تجربة لإيميلك — بُص عليها الأول." });
-      } else setMsg({ ok: true, text: `✓ اتبعت لـ ${r.sent} من ${r.total} طالب.` });
+      } else setMsg({ ok: true, text: `✓ اتبعت لـ ${r.sent} من ${r.total} طالب على الإيميل${r.telegram ? ` · و${r.telegram} على تيليجرام` : ""}.` });
     } catch (e) {
       const code = (e as { code?: string }).code;
       setMsg({ ok: false, text: code === "over_cap" ? "عدد الطلاب أكبر من حد الإرسال المجاني في اليوم (عشان أكواد الدخول ما تقفش). اختار «المشتركين» بس، أو رقّي خطة Resend وزوّد BROADCAST_MAX في Vercel." : "محصلش إرسال، جرّب تاني." });
@@ -277,7 +277,7 @@ export function Broadcast() {
   return (
     <div className="stack admin-zone">
       <section className="card stack">
-        <h3>📣 إعلان للطلاب على الإيميل</h3>
+        <h3>📣 إعلان للطلاب على الإيميل وتيليجرام</h3>
         <p className="muted small">ميزة جديدة، نصيحة قبل الامتحانات، عرض… بيوصل لكل طالب في ثواني بتصميم توقّع. الطلاب اللي قفلوا الإيميلات مش هيوصلهم.</p>
         <input className="input" placeholder="العنوان — مثلًا: 🎙️ جديد: سجّل المحاضرة وتوقّع يلخصهالك" value={subject} maxLength={120} onChange={(e) => { setSubject(e.target.value); setTested(false); }} />
         <textarea className="input" rows={8} maxLength={5000} placeholder={"الرسالة… (سطر فاضي = فقرة جديدة)"} value={text} onChange={(e) => { setText(e.target.value); setTested(false); }} />

@@ -8,6 +8,7 @@
  * Each send is claimed in telegram_events first, so a retried cron never sends twice.
  */
 import * as cloud from "../cloud.js";
+import { announcementEmail, sendEmail } from "../reminders.js";
 import { sendTelegram, tgConfigured } from "./telegram.js";
 import type { OutMsg } from "./whatsapp.js";
 
@@ -183,7 +184,7 @@ export async function dailyAdminReport(now = new Date(), force = false): Promise
 
 /** Subscription ends in ≤ 3 days → one renewal reminder per subscription period. */
 export async function expiryReminders(now = new Date(), appUrl = ""): Promise<number> {
-  if (!tgConfigured() || !(await automation()).expiry_reminders) return 0;
+  if (!(await automation()).expiry_reminders) return 0;
   const soon = new Date(now.getTime() + 3 * 86_400_000).toISOString();
   const { data } = await cloud.admin!.from("profiles").select("id,full_name,paid_until,provisional_used").gt("paid_until", now.toISOString()).lt("paid_until", soon).neq("role", "admin").limit(200);
   let sent = 0;
@@ -194,7 +195,18 @@ export async function expiryReminders(now = new Date(), appUrl = ""): Promise<nu
     if (!(await claim(`expiry:${p.id}:${p.paid_until.slice(0, 10)}`, null, p.id, "expiry"))) continue;
     const days = Math.max(1, Math.ceil((new Date(p.paid_until).getTime() - now.getTime()) / 86_400_000));
     const first = (p.full_name ?? "").trim().split(/\s+/)[0];
-    if (await tellStudent(p.id, { kind: "text", body: `⏳ ${first ? `يا ${first}، ` : ""}اشتراكك فاضله ${days} ${days === 1 ? "يوم" : "أيام"}.\n\nجدّده دلوقتي عشان خطتك وتقدّمك ومدرّسك يفضلوا شغالين من غير ما يقفوا 👇${appUrl ? `\n${appUrl}` : ""}` })) sent++;
+    const text = `⏳ ${first ? `يا ${first}، ` : ""}اشتراكك فاضله ${days} ${days === 1 ? "يوم" : "أيام"}.\n\nجدّده دلوقتي عشان خطتك وتقدّمك ومدرّسك يفضلوا شغالين من غير ما يقفوا 👇`;
+    // Telegram + email, both.
+    const [tg, mail] = await Promise.all([
+      tellStudent(p.id, { kind: "text", body: `${text}${appUrl ? `\n${appUrl}` : ""}` }),
+      (async () => {
+        const ep = await cloud.emailProfile(p.id).catch(() => null);
+        if (!ep?.email) return false;
+        const m = announcementEmail(ep, `⏳ اشتراكك في توقّع فاضله ${days} ${days === 1 ? "يوم" : "أيام"}`, text, appUrl, { label: "جدّد الاشتراك", url: `${appUrl}/` });
+        return sendEmail(ep.email, m.subject, m.html).catch(() => false);
+      })(),
+    ]);
+    if (tg || mail) sent++;
   }
   return sent;
 }

@@ -262,6 +262,11 @@ function weeklyEmail(p: ProfileRow, done: number, exams: ExamRow[], now: Date, a
 /* ───────────── delivery ───────────── */
 
 /** Plain-text alternative: mail providers trust multipart emails more (better inbox placement). */
+/** An email → a short Telegram message (no unsubscribe footer, no header image). */
+export function emailToTelegram(subject: string, html: string): string {
+  const text = htmlToText(html).split(/\n(?:بتوصلك الرسالة دي|You get this)/)[0].replace(/^\s*(توقّع|Tawaqqa)\s*$/m, "").replace(/\n{3,}/g, "\n\n").trim();
+  return `${subject}\n\n${text}`.slice(0, 1500);
+}
 export function htmlToText(html: string) {
   return html
     .replace(/<style[\s\S]*?<\/style>/gi, "")

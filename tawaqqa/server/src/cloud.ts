@@ -232,8 +232,8 @@ export async function restartJob(id: string) {
 }
 
 /** Cron: jobs stuck in «running» (function killed) → saved? mark done : refund once and mark refunded. */
-export async function sweepStuckJobs(olderThanMs = 6 * 60_000, uid?: string): Promise<{ refunded: number; done: number }> {
-  const out = { refunded: 0, done: 0 };
+export async function sweepStuckJobs(olderThanMs = 6 * 60_000, uid?: string): Promise<{ refunded: number; done: number; users: string[] }> {
+  const out = { refunded: 0, done: 0, users: [] as string[] };
   let q = admin!.from("analysis_jobs").select("id,user_id").eq("status", "running").lt("created_at", new Date(Date.now() - olderThanMs).toISOString());
   if (uid) q = q.eq("user_id", uid);
   const { data, error } = await q.limit(100);
@@ -248,6 +248,7 @@ export async function sweepStuckJobs(olderThanMs = 6 * 60_000, uid?: string): Pr
       await refund(j.user_id, "analysis").catch((e) => console.error("sweep refund failed", e));
       logActivity(j.user_id, "analysis_auto_refunded", { job: j.id });
       out.refunded++;
+      out.users.push(j.user_id);
     }
   }
   return out;

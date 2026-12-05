@@ -234,3 +234,26 @@ export async function adminReply(adminId: string, what: "menu" | "report" | "pen
   return [{ kind: "text", body: `🎧 رسائل الدعم المفتوحة:\n\n${lines.join("\n\n")}\n\nرد عليها من لوحة الإدارة ← الدعم، والرد بيوصل للطالب على تيليجرام والإيميل لوحده.` }];
 }
 
+
+/** An analysis died mid-way and its credit came back on its own: the student hears it on Telegram + email. */
+export async function analysisRefunded(uid: string, appUrl?: string): Promise<void> {
+  await tellStudentEverywhere(uid, {
+    appUrl,
+    subject: "↩️ رجّعنالك رصيد التحليل",
+    text: "التحليل الأخير وقف في النص لسبب عندنا 🙏 ورجّعنالك رصيده تلقائي — مخصمناش منك حاجة.\n\nارفع الملفات تاني من الموقع وهيكمّل عادي.",
+  }).catch(() => null);
+}
+
+/** Admin announcement → every linked student on Telegram as well (the emails go out in a batch). */
+export async function broadcastTelegram(uids: string[], subject: string, text: string, appUrl?: string): Promise<number> {
+  if (!tgConfigured() || !uids.length) return 0;
+  const { data } = await cloud.admin!.from("telegram_links").select("user_id,chat_id").in("user_id", uids).is("opted_out_at", null);
+  const chats = ((data ?? []) as { chat_id: string }[]).map((l) => l.chat_id);
+  const body = `📣 ${subject}\n\n${text}${siteUrl(appUrl) ? `\n\n${siteUrl(appUrl)}` : ""}`.slice(0, 4000);
+  let sent = 0;
+  for (let i = 0; i < chats.length; i += 10) {
+    const r = await Promise.allSettled(chats.slice(i, i + 10).map((c) => sendTelegram(c, { kind: "text", body })));
+    sent += r.filter((x) => x.status === "fulfilled").length;
+  }
+  return sent;
+}
