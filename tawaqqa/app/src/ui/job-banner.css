@@ -1,0 +1,10 @@
+.jb { position: sticky; top: calc(8px + var(--safe-top, 0px)); z-index: 30; display: flex; align-items: center; gap: 10px; margin: 0 0 12px; padding: 10px 12px; border-radius: 14px; color: #fff; background: linear-gradient(90deg, var(--hero-a), var(--hero-b)); box-shadow: 0 12px 28px -14px #14204fcc; animation: jb-in .35s var(--ease-out); }
+.jb.done { background: linear-gradient(90deg, #12804f, #1aa36a); }
+.jb b { flex: 1; min-width: 0; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.jb-spin { flex: none; width: 18px; height: 18px; border-radius: 50%; border: 2.5px solid #ffffff55; border-top-color: var(--hl); animation: jb-spin .9s linear infinite; }
+.jb-time { font-size: 12.5px; opacity: .85; font-variant-numeric: tabular-nums; }
+.jb-go { flex: none; min-height: 36px; padding: 0 14px; border: 0; border-radius: 10px; background: var(--hl); color: #14161F; font: inherit; font-weight: 800; font-size: 13.5px; cursor: pointer; }
+.jb-x { flex: none; width: 32px; height: 32px; border: 0; border-radius: 8px; background: #ffffff22; color: #fff; font-size: 18px; cursor: pointer; }
+@keyframes jb-spin { to { transform: rotate(360deg); } }
+@keyframes jb-in { from { opacity: 0; transform: translateY(-8px); } }
+@media (prefers-reduced-motion: reduce) { .jb, .jb-spin { animation: none; } }

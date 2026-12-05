@@ -131,11 +131,12 @@ function mapError(err: unknown, signal?: AbortSignal): never {
   throw err;
 }
 const REFUSALS = new Set<string>([FinishReason.SAFETY, FinishReason.PROHIBITED_CONTENT, FinishReason.BLOCKLIST, FinishReason.SPII, FinishReason.RECITATION]);
-function textOf(res: GenerateContentResponse): string {
+function textOf(res: GenerateContentResponse, allowPartial = false): string {
   if (res.promptFeedback?.blockReason) throw new GeminiError("refused", "The material could not be analysed");
   const reason = res.candidates?.[0]?.finishReason;
   if (reason && REFUSALS.has(reason)) throw new GeminiError("refused", "The material could not be analysed");
-  if (reason === FinishReason.MAX_TOKENS) throw new GeminiError("bad_output", "Output too long; upload fewer files");
+  // Chat: a long answer cut at the limit is still worth sending.
+  if (reason === FinishReason.MAX_TOKENS && !(allowPartial && res.text?.trim())) throw new GeminiError("bad_output", "Output too long; upload fewer files");
   return res.text ?? "";
 }
 export interface GUsage {
@@ -249,14 +250,43 @@ export async function geminiStructured<T>(a: {
 
 /* ---------- tutor chat ---------- */
 export async function geminiChat(a: { system: string; history: { role: "user" | "assistant"; content: string }[]; question: string }): Promise<{ text: string; usage: GUsage; model: string | null }> {
-  const turns = a.history.filter((h, i) => !(i === 0 && h.role === "assistant")).slice(-10);
-  const contents: Content[] = [...turns.map((t) => ({ role: t.role === "assistant" ? "model" : "user", parts: [{ text: t.content }] })), { role: "user", parts: [{ text: a.question }] }];
+  const contents = chatContents(a.history, a.question);
+  const config = (timeout: number): GenerateContentConfig => ({ systemInstruction: a.system, thinkingConfig: { thinkingLevel: ThinkingLevel.LOW }, maxOutputTokens: 8000, httpOptions: { timeout } });
   try {
-    const res = await generate(geminiModel("chat"), contents, { systemInstruction: a.system, thinkingConfig: { thinkingLevel: ThinkingLevel.LOW }, maxOutputTokens: 6000, httpOptions: { timeout: 60_000 } });
-    return { text: textOf(res).trim(), usage: usageOf(res), model: res.modelVersion ?? null };
+    const res = await generate(geminiModel("chat"), contents, config(30_000));
+    const text = textOf(res, true).trim();
+    if (text) return { text, usage: usageOf(res), model: res.modelVersion ?? null };
+    throw new GeminiError("bad_output", "empty answer");
   } catch (err) {
-    return mapError(err);
+    if (err instanceof GeminiError && err.code === "refused") return mapError(err);
+    console.error("Gemini chat failed, retrying without history", (err as Error)?.message);
+    // Second chance: no history (a malformed or huge history is the usual cause) on the fallback model.
+    try {
+      const res = await once(FALLBACK(), chatContents([], a.question), config(20_000));
+      const text = textOf(res, true).trim();
+      if (!text) throw new GeminiError("bad_output", "empty answer");
+      return { text, usage: usageOf(res), model: res.modelVersion ?? null };
+    } catch (e2) {
+      return mapError(e2);
+    }
   }
+}
+
+/** Gemini wants turns that alternate user/model and start with the user: merge repeats, drop a leading model turn. */
+export function chatContents(history: { role: "user" | "assistant"; content: string }[], question: string): Content[] {
+  const out: { role: "user" | "model"; text: string }[] = [];
+  for (const h of history.slice(-10)) {
+    const role = h.role === "assistant" ? "model" : "user";
+    if (!h.content.trim()) continue;
+    if (!out.length && role === "model") continue;
+    const last = out.at(-1);
+    if (last && last.role === role) last.text += `\n\n${h.content}`;
+    else out.push({ role, text: h.content });
+  }
+  const last = out.at(-1);
+  if (last && last.role === "user") last.text += `\n\n${question}`;
+  else out.push({ role: "user", text: question });
+  return out.map((t) => ({ role: t.role, parts: [{ text: t.text.slice(0, 12000) }] }));
 }
 
 /** Admin self-test: one tiny call per tier → which model actually answered, latency, raw error. */

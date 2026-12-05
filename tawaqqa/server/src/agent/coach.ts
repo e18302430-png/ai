@@ -175,6 +175,7 @@ export const COACH_HELP = [
   "🍅 «جلسة» ← جلسة تركيز 25 دقيقة جاهزة",
   "💡 «معلومة» ← معلومة سريعة لازم تحفظها",
   "🎲 «فاجئني» ← حاجة عشوائية تذاكرها",
+  "📸 صوّر امتحان أو سؤال وابعته ← أحلّه زي المصحّح",
 ].join("\n");
 
 /** Is this message one of the coach commands? (Cheap check before loading the course.) */

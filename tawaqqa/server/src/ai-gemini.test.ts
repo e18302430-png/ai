@@ -17,3 +17,13 @@ describe("Gemini provider helpers", () => {
     expect(geminiAudioMime("audio/amr")).toBeUndefined();
   });
 });
+
+describe("chat turns for Gemini", () => {
+  it("alternates roles, starts with the user and folds a trailing user turn into the question", async () => {
+    const { chatContents } = await import("./ai-gemini.js");
+    const c = chatContents([{ role: "assistant", content: "hi" }, { role: "user", content: "a" }, { role: "user", content: "b" }, { role: "assistant", content: "c" }, { role: "user", content: "d" }], "q");
+    expect(c.map((x) => x.role)).toEqual(["user", "model", "user"]);
+    expect(c[0].parts![0].text).toBe("a\n\nb");
+    expect(c[2].parts![0].text).toBe("d\n\nq");
+  });
+});

@@ -117,3 +117,18 @@ describe("Telegram conversation (fake deps)", () => {
     expect(sent.at(-1)).toBe("شرح من موادك");
   });
 });
+
+describe("Telegram exam photos", () => {
+  it("reads the largest photo and documents, and formats a solved paper", async () => {
+    const { formatSolved } = await import("./waHandler.js");
+    const p = parseUpdate({ update_id: 9, message: { message_id: 1, date: 1, chat: { id: 5, type: "private" }, caption: "حل ده", photo: [{ file_id: "s", file_size: 10 }, { file_id: "L", file_size: 900 }] } })!;
+    expect(p.type).toBe("image");
+    expect(p.file).toEqual({ id: "L", mime: "image/jpeg", size: 900 });
+    expect(p.text).toBe("حل ده");
+    const d = parseUpdate({ update_id: 10, message: { message_id: 2, date: 1, chat: { id: 5, type: "private" }, document: { file_id: "D", mime_type: "application/pdf", file_size: 5 } } })!;
+    expect(d.file?.mime).toBe("application/pdf");
+    const out = formatSolved({ subject: "فيزياء", questions: [{ label: "1", question: "احسب I", answer: "I = 2A" }], tip: "" });
+    expect(out).toContain("🧾 حل الامتحان");
+    expect(out).toContain("✅ I = 2A");
+  });
+});

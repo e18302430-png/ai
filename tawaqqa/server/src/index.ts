@@ -573,7 +573,7 @@ app.post("/api/telegram/webhook", express.json({ limit: "1mb" }), async (req, re
   if (m.callbackId) void answerCallback(m.callbackId);
   void sendTyping(m.from);
   try {
-    await withBudget(handleInbound(tgDeps(siteUrlOf(req), sendTelegram, m.username), m), 25_000);
+    await withBudget(handleInbound(tgDeps(siteUrlOf(req), sendTelegram, m.username), m), m.file ? 240_000 : 55_000); // solving a photographed exam takes longer
   } catch (e) {
     console.error("telegram inbound failed", (e as Error).message);
   }

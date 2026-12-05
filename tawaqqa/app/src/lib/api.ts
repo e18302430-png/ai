@@ -30,6 +30,8 @@ export interface AnalyzeInput {
   facultyId?: string;
   hints: string;
   files: PendingFile[];
+  /** Lets the app find the saved result later (page reload, app closed) — see fetchSaved. */
+  requestId?: string;
 }
 
 /** The output mode an analysis settled on — every follow-up tool (tutor, qbank, book, grade) reuses it. */
@@ -84,6 +86,17 @@ async function waitForSaved(id: string, signal?: AbortSignal): Promise<AnalysisR
     }
   }
   return null;
+}
+
+/** One look for an analysis the server already saved (cloud only). */
+export async function fetchSaved(id: string): Promise<AnalysisResult | null> {
+  if (!supabase) return null;
+  try {
+    const { data } = await supabase.from("analyses").select("result").eq("id", id).maybeSingle();
+    return (data?.result as AnalysisResult | undefined) ?? null;
+  } catch {
+    return null;
+  }
 }
 
 async function call<T>(path: string, init: RequestInit, signal?: AbortSignal): Promise<T> {
@@ -203,7 +216,7 @@ export async function analyze(input: AnalyzeInput, signal?: AbortSignal): Promis
       faculty_id: input.facultyId ?? "",
       hints: input.hints,
       files: input.files.map((f) => ({ kind: f.kind, label: f.label })),
-      request_id: crypto.randomUUID(),
+      request_id: input.requestId ?? crypto.randomUUID(),
   };
   if (cloud) {
     const files = await uploadToStorage(input.files.map((f) => f.file));
