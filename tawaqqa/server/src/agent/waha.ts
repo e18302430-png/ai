@@ -7,12 +7,15 @@ import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
 import type { Inbound, OutMsg } from "./whatsapp.js";
 
 export const wahaConfigured = () =>
-  !!(process.env.WAHA_BASE_URL && process.env.WAHA_API_KEY && process.env.WAHA_WEBHOOK_SECRET);
+  !!(env("WAHA_BASE_URL") && env("WAHA_API_KEY") && env("WAHA_WEBHOOK_SECRET"));
 
-const session = () => process.env.WAHA_SESSION || "default";
-const baseUrl = () => (process.env.WAHA_BASE_URL || "").replace(/\/+$/, "");
+/** Env values pasted from a terminal often carry a trailing newline or spaces — never let that break the link. */
+const env = (name: string) => (process.env[name] || "").trim();
+const apiKey = () => env("WAHA_API_KEY");
+const session = () => env("WAHA_SESSION") || "default";
+const baseUrl = () => env("WAHA_BASE_URL").replace(/\/+$/, "");
 
-export function verifyWahaSignature(raw: Buffer, signature: string | undefined, secret = process.env.WAHA_WEBHOOK_SECRET || ""): boolean {
+export function verifyWahaSignature(raw: Buffer, signature: string | undefined, secret = env("WAHA_WEBHOOK_SECRET")): boolean {
   if (!secret || !signature) return false;
   const digest = createHmac("sha512", secret).update(raw).digest("hex");
   const supplied = signature.trim().toLowerCase().replace(/^sha512=/, "");
@@ -72,7 +75,7 @@ export async function resolveWahaWebhook(body: unknown, fetchImpl: typeof fetch 
   if (!/^\d+@lid$/.test(lid) || (event.session !== undefined && event.session !== session())) return parsed;
   try {
     const response = await fetchImpl(`${baseUrl()}/api/${encodeURIComponent(session())}/lids/${encodeURIComponent(lid)}`, {
-      headers: { "X-Api-Key": process.env.WAHA_API_KEY!, accept: "application/json" },
+      headers: { "X-Api-Key": apiKey(), accept: "application/json" },
       signal: AbortSignal.timeout(4000),
       redirect: "error",
     });
@@ -106,7 +109,7 @@ export async function probeWahaSession(webhookUrl: string, fetchImpl: typeof fet
   if (/^https?:\/\/(localhost|127\.|0\.0\.0\.0|10\.|192\.168\.)/i.test(base)) return { state: "unreachable", reason: "private_url" };
   try {
     const response = await fetchImpl(`${base}/api/sessions/${encodeURIComponent(session())}`, {
-      headers: { "X-Api-Key": process.env.WAHA_API_KEY!, accept: "application/json" },
+      headers: { "X-Api-Key": apiKey(), accept: "application/json" },
       // A sleeping free server (Render, Railway trial) can take a while to wake up.
       signal: AbortSignal.timeout(9000),
       redirect: "manual", // never send the API key on to another address
@@ -143,7 +146,7 @@ export async function sendWahaWhatsApp(to: string, message: OutMsg, fetchImpl: t
     method: "POST",
     signal: AbortSignal.timeout(8000),
     redirect: "error",
-    headers: { "X-Api-Key": process.env.WAHA_API_KEY!, "content-type": "application/json", accept: "application/json" },
+    headers: { "X-Api-Key": apiKey(), "content-type": "application/json", accept: "application/json" },
     body: JSON.stringify({ session: session(), chatId, text: toText(message), linkPreview: false }),
   }).catch(() => { throw new Error("waha_send_unreachable"); });
   const result = await response.json().catch(() => ({})) as { id?: string; key?: { id?: string }; message?: { id?: string } };
