@@ -1,0 +1,11 @@
+.bi { position: fixed; inset: 0; z-index: 9999; display: grid; place-items: center; cursor: pointer; overflow: hidden;
+  background: radial-gradient(90% 70% at 50% 44%, #1B2A6B 0%, #0B1233 55%, #05081A 100%); transition: opacity .75s cubic-bezier(.16, 1, .3, 1), transform .75s cubic-bezier(.16, 1, .3, 1); }
+.bi .wx-canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.bi-glow { position: absolute; width: 60vmin; height: 60vmin; left: 50%; top: 44%; translate: -50% -50%; border-radius: 50%;
+  background: radial-gradient(#6A4DFF55, transparent 65%); filter: blur(30px); opacity: .5; animation: bi-breathe 3.2s ease-in-out infinite; }
+@keyframes bi-breathe { 50% { opacity: .9; scale: 1.12; } }
+.bi-line { position: absolute; top: calc(44% + min(17vh, 150px)); margin: 0; color: #fff; font: 700 clamp(18px, 3vw, 28px) var(--f-display);
+  letter-spacing: -.01em; opacity: 0; transform: translateY(14px); filter: blur(6px); transition: opacity .9s .15s, transform .9s .15s, filter .9s .15s; }
+.bi-locked .bi-line, .bi-leaving .bi-line { opacity: 1; transform: none; filter: none; }
+.bi-skip { position: absolute; bottom: calc(22px + env(safe-area-inset-bottom, 0px)); color: #ffffff80; font-size: 12px; }
+.bi-leaving { opacity: 0; transform: scale(1.06); pointer-events: none; }

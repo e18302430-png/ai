@@ -35,6 +35,8 @@ import { Suggestions } from "./screens/Suggestions";
 import { Bank } from "./screens/Bank";
 import { WelcomeParty } from "./ui/WelcomeParty";
 import { StartGate, type StartIntent } from "./ui/StartGate";
+import { BrandIntro } from "./ui/BrandIntro";
+import { shouldPlayIntro } from "./lib/intro";
 import type { StudyGoal, StudyContext } from "./lib/studyFlow";
 import { ensureExamFromAnalysis, listExams, listLectures, type Exam, type Lecture } from "./lib/schedule";
 
@@ -70,6 +72,7 @@ export default function App() {
   const [dataLoaded, setDataLoaded] = useState(false);
   const [hasBooks, setHasBooks] = useState<boolean | null>(null);
   const [gateOpen, setGateOpen] = useState(false);
+  const [intro, setIntro] = useState(shouldPlayIntro);
   const [gateHidden, setGateHidden] = useState(false);
   const [gateError, setGateError] = useState<string | null>(null);
   const [completedGuide, setCompletedGuide] = useState<string | null>(null);
@@ -516,7 +519,8 @@ export default function App() {
         </div>
       )}
       {screen}
-      {gateVisible ? (
+      {intro && <BrandIntro onDone={() => setIntro(false)} />}
+      {intro ? null : gateVisible ? (
         <StartGate
           name={displayName}
           cloud={cloud}
