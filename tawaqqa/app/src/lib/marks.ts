@@ -10,7 +10,7 @@ import { doctorOn } from "./doctorSaid";
 import { goalOf } from "./goal";
 import { daysUntil, minutesFor } from "./plan";
 import { expectedScore, KNOW, weightOf, type Mastery } from "./route";
-import type { RankedTopic, SavedAnalysis } from "./types";
+import type { AnalysisResult, RankedTopic, SavedAnalysis } from "./types";
 
 export interface MarkLesson {
   topic: RankedTopic;
@@ -105,4 +105,35 @@ export function examPath(a: SavedAnalysis, lang: "ar" | "en"): { stations: PathS
   const current = done.findIndex((d) => !d);
   const cur = current === -1 ? raw.length - 1 : current;
   return { stations: raw.map((s, i) => ({ ...s, state: done[i] && i !== cur ? "done" : i === cur ? "now" : "next" })), current: cur };
+}
+
+export interface Backtest {
+  /** Share (0..100) of a paper's marks our top lessons would have covered had that paper been hidden. */
+  pct: number;
+  /** How many top lessons the test assumed you study. */
+  k: number;
+  papers: { label: string; pct: number }[];
+}
+
+/**
+ * «🎯 دقة التوقع» — measured, not promised: for each past paper, hide it, rank the lessons from the other
+ * papers + material, and check how many of its marks fell in the top lessons. Needs ≥ 2 papers.
+ */
+export function backtest(r: AnalysisResult): Backtest | null {
+  const papers = (r.examPapers ?? []).filter((p) => p.questions.length && p.withoutPaper.length);
+  if (!papers.length || r.topics.length < 3) return null;
+  const k = Math.max(3, Math.ceil(r.topics.length * 0.4));
+  const out = papers.map((p) => {
+    const top = new Set(p.withoutPaper.filter((x) => x.rank <= k).map((x) => x.id));
+    let all = 0, hit = 0;
+    for (const q of p.questions) {
+      if (!q.topic_ids.length) continue;
+      const w = q.marks && q.marks > 0 ? q.marks : 1;
+      all += w;
+      if (q.topic_ids.some((id) => top.has(id))) hit += w;
+    }
+    return { label: p.label, pct: all ? Math.round((hit / all) * 100) : -1 };
+  }).filter((x) => x.pct >= 0);
+  if (!out.length) return null;
+  return { pct: Math.round(out.reduce((s, x) => s + x.pct, 0) / out.length), k, papers: out };
 }

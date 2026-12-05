@@ -6,7 +6,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { z } from "zod";
 import { AnalyzeMeta, Generation, type BookMerge, type BookSummary } from "./schemas.js";
-import { aiProvider, analyze, checkRecall, generalLabel, generalLearn, generalQuiz, mergeBook, SHARIA_RE, gradeAnswer, generateQBank, lectureNotes, scanNotes, summarizeBook, tutorAnswer, AnalysisError, isMockMode, type UploadedFile } from "./engine.js";
+import { aiProvider, analyze, checkRecall, generalLabel, generalLearn, generalQuiz, mergeBook, SHARIA_RE, gradeAnswer, generateQBank, lectureNotes, scanNotes, summarizeBook, tutorAnswer, solveQuestions, AnalysisError, isMockMode, type UploadedFile } from "./engine.js";
 import { chapterRecall, editionParts, fingerprintPages, relocatedChapters, extractPages, pdfPageCount, planParts } from "./books.js";
 import { geminiAudioMime, geminiConfigured, geminiModel, geminiPing, lastAi, setAiListener } from "./ai-gemini.js";
 import { mockTranscript, sttConfigured, transcribe, SttError, type Transcript } from "./stt.js";
@@ -276,7 +276,8 @@ app.post("/api/analyze", async (req, res, next) => {
         if (!who) return;
         const parsed = CloudAnalyzeBody.safeParse(req.body);
         if (!parsed.success || parsed.data.meta.files.length !== parsed.data.files.length) return res.status(400).json({ error: "bad_meta" });
-        const { meta, files: refs } = parsed.data;
+        const { files: refs } = parsed.data;
+        let meta = parsed.data.meta;
         if (refs.length === 0 && meta.hints.trim().length < 40) return res.status(400).json({ error: "no_material" });
         // Idempotent: a retried request gets the saved result, or 409 while it's still running — never a 2nd charge.
         const jobId = meta.request_id;
@@ -297,11 +298,20 @@ app.post("/api/analyze", async (req, res, next) => {
           if (tracked) await cloud.finishJob(jobId!, "failed", code);
           return res.status(code === "too_large" ? 413 : code === "unsupported_type" ? 415 : 400).json({ error: code });
         }
+        // «🔎 بحث الدفعة»: the same subject's approved past exams from the batch bank join as evidence.
+        const used = await bank.similarExams(
+          { level: meta.level, university: meta.university_id, faculty: meta.faculty_id, subject: meta.subject, professor: meta.teacher, skipYears: meta.files.map((f) => /(?:19|20)\d\d/.exec(f.label)?.[0] ?? "").filter(Boolean) },
+          { files: Math.min(3, MAX_FILES - files.length), bytes: MAX_TOTAL_MB * 1024 * 1024 - files.reduce((n, f) => n + f.buffer.length, 0) - 1024 * 1024 },
+        ).catch((e: Error) => { console.error("bank search", e.message); return null; });
+        if (used?.files.length) {
+          files = [...files, ...used.files];
+          meta = { ...meta, files: [...meta.files, ...used.metas] };
+        }
         try {
           await runAndRespond(res, req, who.id, files, meta, {
             charge: () => cloud.consume(who.id, "analysis"),
             refund: () => cloud.refund(who.id, "analysis"),
-            save: (r) => cloud.saveAnalysis(who.id, r, meta.examDate),
+            save: (r) => { if (used?.used.length) r.bankUsed = used.used; return cloud.saveAnalysis(who.id, r, meta.examDate); },
             quota: () => cloud.quotaStatus(who.id),
             finish: tracked ? (status, error) => cloud.finishJob(jobId!, status, error) : undefined,
             cancelled: tracked ? () => cloud.jobCancelled(jobId!) : undefined,
@@ -879,6 +889,35 @@ app.post("/api/qbank", json, async (req, res, next) => {
     }
     if (!context) return res.status(400).json({ error: "no_material" });
     await runCharged(res, who, "qbank", async () => generateQBank({ context, level, track, count: body.data.count, topicIds: body.data.topicIds, lang: body.data.lang }));
+  } catch (e) {
+    next(e);
+  }
+});
+
+/* ───────── «🧠 حلّ الأسئلة الناقصة»: past-paper questions the analysis left without an answer ───────── */
+app.post("/api/papers/solve", json, async (req, res, next) => {
+  try {
+    const who = await identify(req, res, { needProfile: true });
+    if (!who) return;
+    if (!cloud.cloudMode) return res.status(400).json({ error: "cloud_only" });
+    const body = z.object({ analysisId: z.string().min(1).max(100) }).safeParse(req.body);
+    if (!body.success) return res.status(400).json({ error: "bad_meta" });
+    if (!guard.allow(`solve:${who.id}`, 12)) return res.status(429).json({ error: "rate_limited" });
+    const a = await cloud.loadAnalysis(who.id, body.data.analysisId);
+    if (!a) return res.status(404).json({ error: "not_found" });
+    const papers = a.examPapers ?? [];
+    const missing = papers.flatMap((p, pi) => p.questions.map((q, qi) => ({ key: pi * 1000 + qi + 1, text: q.text || q.summary, type: q.type, marks: q.marks, has: !!q.answer?.trim() })))
+      .filter((q) => !q.has && q.text.trim()).slice(0, 100);
+    if (!missing.length) return res.json({ result: a, solved: 0 });
+    const keyContext = JSON.stringify(a.topics.map((t) => ({ name: t.name, key_points: t.key_points })));
+    const got = await solveQuestions(missing, keyContext, AbortSignal.timeout(110_000));
+    if (!got.size) return res.status(502).json({ error: "busy" });
+    const result = { ...a, examPapers: papers.map((p, pi) => ({ ...p, questions: p.questions.map((q, qi) => {
+      const s = got.get(pi * 1000 + qi + 1);
+      return s && !q.answer?.trim() ? { ...q, answer: s.text.slice(0, 3000), answer_source: "ai" as const, answer_sure: s.sure } : q;
+    }) })) };
+    await cloud.updateResult(who.id, a.id, result);
+    res.json({ result, solved: got.size, left: missing.length - got.size });
   } catch (e) {
     next(e);
   }

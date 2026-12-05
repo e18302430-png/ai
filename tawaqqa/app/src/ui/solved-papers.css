@@ -43,3 +43,6 @@
 .detected li { display: flex; flex-wrap: wrap; gap: 6px; align-items: baseline; }
 .detected small { color: var(--muted); }
 .sp-unsure { color: var(--warn); }
+.sp-fix { display: grid; gap: 8px; padding: 12px 14px; margin: 10px 0; border-radius: 16px; background: var(--brand-soft); color: var(--ink, inherit); font-size: 14px; line-height: 1.7; }
+.sp-fix .btn { justify-self: start; }
+.sp-fix small { color: var(--bad, #c0392b); }

@@ -43,6 +43,8 @@ export interface ExamPaperEvidence {
 
 export interface AnalysisResult {
   examPapers?: ExamPaperEvidence[];
+  /** «🔎 بحث الدفعة»: past exams of the same subject from the batch bank that were added as evidence. */
+  bankUsed?: { year: string; professor: string | null; official: boolean; sameProfessor: boolean; sameFaculty: boolean }[];
   /** What the AI recognised each uploaded file to be. */
   detectedFiles?: { name: string; kind: "past_exam" | "lecture" | "notes" | "book" | "solutions" | "other"; title: string }[];
   id: string;

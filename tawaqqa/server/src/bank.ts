@@ -173,3 +173,37 @@ export async function fetchFile(id: string): Promise<{ buffer: Buffer; mimetype:
   if (!source) return null;
   return { buffer: source.buffer, mimetype: source.item.mimetype, name: source.item.subject + "-" + source.item.year };
 }
+
+/**
+ * «🔎 بحث الدفعة»: when a student analyses a subject, the approved past exams other students (or the
+ * ministry) shared for the SAME subject join the analysis as extra evidence — same professor first, then
+ * same faculty, same university, official papers, newest years. Years the student uploaded are skipped.
+ */
+export async function similarExams(q: { level: string; university: string; faculty: string; subject: string; professor: string; skipYears: string[] }, budget: { files: number; bytes: number }) {
+  const out = { files: [] as { buffer: Buffer; mimetype: string; originalname: string }[], metas: [] as { kind: "past_exam"; label: string }[], used: [] as { year: string; professor: string | null; official: boolean; sameProfessor: boolean; sameFaculty: boolean }[] };
+  if (!q.subject.trim() || budget.files <= 0 || budget.bytes <= 0) return out;
+  const prof = subjectKey(q.professor.replace(/^(?:د|دكتور|دكتوره|أ\.?د|dr)\.?\s*/i, ""));
+  const all = (await search({ level: q.level, subject: q.subject, kind: "exam" }))
+    .filter((b) => (!q.university || !b.university_id || b.university_id === q.university) && /^(application\/pdf|image\/(jpeg|png|webp))$/.test(b.mimetype))
+    .filter((b) => !q.skipYears.some((y) => y && b.year.includes(y)));
+  const scored = all.map((b) => {
+    const sameProfessor = !!prof && !!b.professor && (subjectKey(b.professor).includes(prof) || prof.includes(subjectKey(b.professor)));
+    const sameFaculty = !!q.faculty && b.faculty_id === q.faculty;
+    const score = (sameProfessor ? 8 : 0) + (sameFaculty ? 4 : 0) + (q.university && b.university_id === q.university ? 2 : 0) + (b.official ? 2 : 0) + (Number(/\d{4}/.exec(b.year)?.[0] ?? 0) / 10000);
+    return { b, score, sameProfessor, sameFaculty };
+  }).sort((x, y) => y.score - x.score);
+  let bytes = 0;
+  const seenYears = new Set<string>();
+  for (const s of scored) {
+    if (out.files.length >= budget.files) break;
+    if (bytes + s.b.bytes > budget.bytes || seenYears.has(s.b.year + (s.b.term ?? ""))) continue;
+    const src = await fetchApprovedSource(s.b.id).catch(() => null);
+    if (!src) continue;
+    bytes += src.buffer.length;
+    seenYears.add(s.b.year + (s.b.term ?? ""));
+    out.files.push({ buffer: src.buffer, mimetype: s.b.mimetype, originalname: `📚 بنك الدفعة — ${s.b.subject} ${s.b.year}${s.b.professor ? ` — ${s.b.professor}` : ""}` });
+    out.metas.push({ kind: "past_exam", label: `${s.b.year}${s.b.term ? ` ${s.b.term}` : ""} bank`.slice(0, 60) });
+    out.used.push({ year: s.b.year, professor: s.b.professor, official: s.b.official, sameProfessor: s.sameProfessor, sameFaculty: s.sameFaculty });
+  }
+  return out;
+}

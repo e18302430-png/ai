@@ -8,7 +8,7 @@ import { planFor } from "../lib/stats";
 import { Share } from "@capacitor/share";
 import type { AnalysisResult, DoctorSaid, Mode, MockQuestion, RankedTopic, SavedAnalysis } from "../lib/types";
 import { daysUntil, toISODate, type PlanTask } from "../lib/plan";
-import { createChallenge, modeOf, recallCheck, report, ApiError, type RecallCheck } from "../lib/api";
+import { createChallenge, modeOf, recallCheck, report, solveMissingAnswers, ApiError, type RecallCheck } from "../lib/api";
 import { TutorTab } from "./TutorTab";
 import { Paywall } from "../ui/Paywall";
 import { FREE_TOPICS, lockedSummary, visibleTopicIds } from "../lib/paywall";
@@ -864,7 +864,7 @@ function FilesTab({ item, sub, setSub, onChange, onUpgrade, onAttempt, onAsk }: 
           </button>
         ))}
       </div>
-      {current === "papers" && (papers ? <SolvedPapers result={r} onAsk={onAsk} /> : (
+      {current === "papers" && (papers ? <SolvedPapers result={r} onAsk={onAsk} onSolve={async () => { const x = await solveMissingAnswers(r.id); onChange({ ...item, result: x.result }); return x; }} /> : (
         <section className="card files-empty">
           <b>🧾 {ar ? "مفيش امتحانات سابقة للمادة دي لسه" : "No past exams yet"}</b>
           <small className="muted">{ar ? "ارفع امتحان قديم من «➕ مادة جديدة» أو من الرئيسية — هنحلّه كله ونعلّي توقّعاتك بيه." : "Upload an old exam from «New» or Home — we solve it and sharpen your predictions."}</small>
