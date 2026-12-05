@@ -29,12 +29,15 @@ export interface TgInbound extends Inbound {
 
 /** The main menu: a keyboard always under the chat. Each label maps to a command the coach knows. */
 export const MENU: [label: string, command: string][][] = [
-  [["🎯 جاهزيتي", "جاهزيتي"], ["🛣️ طريقي لهدفي", "طريقي"]],
-  [["📝 اختبرني بسؤال", "سؤال"], ["🃏 بطاقة مراجعة", "بطاقة"]],
-  [["📚 موادي", "مواد"], ["🚨 الامتحان قرّب", "طوارئ"]],
-  [["🌙 ورقة ليلة الامتحان", "ورقة"], ["❓ مساعدة", "مساعدة"]],
+  [["🎯 جاهزيتي", "جاهزيتي"], ["📅 خطة النهارده", "خطة"]],
+  [["📝 اختبرني بسؤال", "سؤال"], ["🏆 تحدّي 5 أسئلة", "تحدي"]],
+  [["🔮 إيه اللي هييجي؟", "توقعات"], ["🍅 جلسة تركيز 25", "جلسة"]],
+  [["🃏 بطاقة مراجعة", "بطاقة"], ["🎲 فاجئني", "فاجئني"]],
+  [["🚨 الامتحان قرّب", "طوارئ"], ["🌙 ورقة ليلة الامتحان", "ورقة"]],
+  [["📚 موادي", "مواد"], ["❓ مساعدة", "مساعدة"]],
 ];
-const MENU_MAP = new Map(MENU.flat());
+// Labels from the older keyboard still work for students who haven't refreshed it.
+const MENU_MAP = new Map([...MENU.flat(), ["🛣️ طريقي لهدفي", "طريقي"]]);
 
 /** Bot commands and menu taps → the words the shared handler already understands. */
 function normalise(text: string): string {
@@ -50,6 +53,8 @@ function normalise(text: string): string {
   if (n === "stop") return "إيقاف";
   if (n === "courses" || n === "subjects") return "مواد";
   if (n === "ready") return "جاهزيتي";
+  const map: Record<string, string> = { plan: "خطة", challenge: "تحدي", predict: "توقعات", focus: "جلسة", quiz: "سؤال", card: "بطاقة", fact: "معلومة", surprise: "فاجئني", sos: "طوارئ", sheet: "ورقة", goal: "طريقي" };
+  if (map[n]) return map[n];
   return arg.trim() || t;
 }
 
@@ -164,12 +169,22 @@ export async function setupWebhook(siteUrl: string, fetchImpl: typeof fetch = fe
     commands: [
       { command: "start", description: "ابدأ / اربط حسابك" },
       { command: "courses", description: "اختار المادة" },
-      { command: "ready", description: "جاهزيتي في المادة" },
+      { command: "ready", description: "🎯 جاهزيتي في المادة" },
+      { command: "plan", description: "📅 خطة النهارده" },
+      { command: "challenge", description: "🏆 تحدّي 5 أسئلة" },
+      { command: "predict", description: "🔮 إيه اللي هييجي في الامتحان" },
+      { command: "focus", description: "🍅 جلسة تركيز 25 دقيقة" },
+      { command: "quiz", description: "📝 سؤال امتحان" },
+      { command: "card", description: "🃏 بطاقة مراجعة" },
+      { command: "fact", description: "💡 معلومة سريعة" },
+      { command: "surprise", description: "🎲 فاجئني" },
+      { command: "sos", description: "🚨 خطة طوارئ" },
+      { command: "sheet", description: "🌙 ورقة ليلة الامتحان" },
       { command: "help", description: "كل الأوامر" },
       { command: "stop", description: "وقّف الرسايل" },
     ],
   }, fetchImpl).catch(() => {});
-  await call("setMyDescription", { description: "مساعد توقّع للمذاكرة: بيشرحلك دروسك ويسألك ويقولك جاهزيتك — من موادك إنت. اربط حسابك من الإعدادات في موقع توقّع." }, fetchImpl).catch(() => {});
+  await call("setMyDescription", { description: "مدرّسك في جيبك 🎓 خطة كل يوم، تحدّي أسئلة، توقّع الامتحان، جلسات تركيز، وشرح أي درس — من موادك إنت. اربط حسابك من موقع توقّع." }, fetchImpl).catch(() => {});
   return url;
 }
 

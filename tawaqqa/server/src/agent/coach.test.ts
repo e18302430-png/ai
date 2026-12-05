@@ -135,4 +135,20 @@ describe("Telegram coach extras", () => {
     const out = coachCommand("سؤال", course({ result: withMcq }), NOW)!;
     expect(out.quiz).toMatchObject({ options: ["أ", "ب", "ج"], correct: 1, explanation: "ب لأن…" });
   });
+
+  it("new services: plan, challenge, predictions, focus session, fact, surprise", () => {
+    for (const t of ["خطة", "تحدي", "توقعات", "جلسة", "معلومة", "فاجئني"]) expect(isCoachCommand(t), t).toBe(true);
+    const plan = coachCommand("خطة", course(), NOW)!;
+    expect(plan.body).toContain("خطتك النهارده");
+    expect(plan.buttons?.some((b) => b.id.startsWith("cmd:قوي "))).toBe(true);
+    const qs = Array.from({ length: 7 }, (_, k) => ({ ...result.mock_exam.questions[0], n: k + 1, prompt: `س${k}`, options: ["أ", "ب"], correct_option: 0, model_answer: "أ" }));
+    const challenge = coachCommand("تحدي", course({ result: { ...result, mock_exam: { ...result.mock_exam, questions: qs } } as AnalysisResult }), NOW)!;
+    expect(challenge.quizzes).toHaveLength(5);
+    expect(coachCommand("توقعات", course(), NOW)!.body).toContain("🔮");
+    const focus = coachCommand("جلسة", course(), NOW)!;
+    expect(focus.body).toContain("25 دقيقة");
+    expect(focus.buttons).toHaveLength(4);
+    expect(coachCommand("معلومة", course(), NOW)!.body).toContain("💡");
+    expect(coachCommand("فاجئني", course(), NOW)).not.toBeNull();
+  });
 });

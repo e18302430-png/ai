@@ -44,7 +44,7 @@ describe("Telegram adapter", () => {
     expect(tap("🎯 جاهزيتي")).toBe("جاهزيتي");
     expect(tap("🛣️ طريقي لهدفي")).toBe("طريقي");
     expect(tap("📝 اختبرني بسؤال")).toBe("سؤال");
-    expect(MENU.flat().length).toBe(8);
+    expect(MENU.flat().length).toBe(12);
     const btn = parseUpdate({ update_id: 4, callback_query: { id: "cb", data: "cmd:اعرض 3", from: { id: 42 }, message: { chat: { id: 42, type: "private" } } } });
     expect(btn).toMatchObject({ type: "text", text: "اعرض 3", callbackId: "cb" });
     const menu = toTgPayload("42", { kind: "text", body: "أهلًا", menu: true }).reply_markup as { keyboard: { text: string }[][]; is_persistent: boolean };
@@ -110,7 +110,7 @@ describe("Telegram conversation (fake deps)", () => {
     expect(sent.at(-1)).toContain("اربط توقّع بتيليجرام");
     expect(sent.at(-1)).not.toContain("واتساب");
     expect(await handleInbound(d, m("2", "TQ-222222"))).toBe("linked");
-    expect(sent.at(-1)).toContain("✅ اتربط تيليجرام");
+    expect(sent.at(-1)).toContain("✅ اتربطنا");
     expect(await handleInbound(d, m("3", "مساعدة"))).toBe("help");
     expect(sent.at(-1)).toContain("مدرّبك على تيليجرام");
     expect(await handleInbound(d, m("4", "اشرحلي التنفس الخلوي"))).toBe("answered");

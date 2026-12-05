@@ -9,9 +9,13 @@
 @keyframes wt-in { from { opacity: 0; transform: translateY(24px) scale(.97); } to { opacity: 1; transform: none; } }
 
 .wt-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: calc(18px + var(--safe-top)) 20px 0; }
-.wt-dots { display: flex; gap: 6px; }
+.wt-bar { flex: 1; height: 6px; border-radius: 99px; background: #ffffff26; overflow: hidden; }
+.wt-bar i { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, var(--hl), #fff); transition: width .5s var(--ease-out); }
+.wt-count { font-size: 13px; font-weight: 700; opacity: .8; font-variant-numeric: tabular-nums; }
+.wt-dots { display: flex; gap: 6px; padding: 10px 20px 0; }
 .wt-dots button { width: 8px; height: 8px; padding: 0; border: 0; border-radius: 99px; background: #ffffff55; cursor: pointer; transition: width .3s var(--ease-out), background .3s; }
 .wt-dots button[aria-selected="true"] { width: 26px; background: var(--hl); }
+.wt-dots button:disabled { opacity: .35; cursor: default; }
 .wt-skip { background: none; border: 0; color: #ffffffcc; font: inherit; font-size: 14px; cursor: pointer; padding: 8px; min-height: 40px; }
 
 .wt-slide { flex: 1; overflow-y: auto; padding: 18px 22px 8px; display: flex; flex-direction: column; gap: 14px; animation: wt-slide .45s var(--ease-out); }
@@ -56,6 +60,62 @@
 .wt-actions .btn:not(.primary) { background: #ffffff1f; color: #fff; border-color: #ffffff44; }
 .wt-next { flex: 1; font-size: 17px; font-weight: 800; background: var(--hl) !important; color: #14161F !important; border-color: var(--hl) !important; box-shadow: 0 12px 30px -12px #ffd23f99; }
 
+/* «إزاي بيشتغل» — files flow into the AI and out come predictions. */
+.wt-pipe { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 14px 12px; border-radius: 18px; background: #ffffff12; border: 1px solid #ffffff22; }
+.wt-pipe-files, .wt-pipe-out { display: grid; gap: 4px; }
+.wt-pipe-files span, .wt-pipe-out span { padding: 4px 8px; border-radius: 8px; background: #fff; color: #14161F; font-size: 13px; font-weight: 700; text-align: center; animation: wt-pop .45s var(--ease-out) both; }
+.wt-pipe-files span:nth-child(2) { animation-delay: .1s; } .wt-pipe-files span:nth-child(3) { animation-delay: .2s; }
+.wt-pipe-out span { background: var(--hl); animation-delay: 1.1s; } .wt-pipe-out span:nth-child(2) { animation-delay: 1.2s; } .wt-pipe-out span:nth-child(3) { animation-delay: 1.3s; }
+.wt-pipe-arrow { flex: 1; display: flex; justify-content: space-around; }
+.wt-pipe-arrow i { width: 6px; height: 6px; border-radius: 50%; background: var(--hl); animation: wt-flowdot 1.2s infinite; }
+.wt-pipe-arrow i:nth-child(2) { animation-delay: .2s; } .wt-pipe-arrow i:nth-child(3) { animation-delay: .4s; }
+@keyframes wt-flowdot { 0%, 100% { opacity: .2; transform: scale(.7); } 50% { opacity: 1; transform: scale(1.2); } }
+.wt-pipe-ai { display: grid; place-items: center; width: 64px; height: 64px; border-radius: 20px; font-size: 28px; background: radial-gradient(circle, #5b7bff, #3a3fd0); box-shadow: 0 0 0 0 #5b7bff88; animation: wt-pulse 1.8s infinite; }
+.wt-pipe-ai small { font-size: 10px; font-weight: 800; margin-top: -6px; }
+@keyframes wt-pulse { 70% { box-shadow: 0 0 0 14px #5b7bff00; } 100% { box-shadow: 0 0 0 0 #5b7bff00; } }
+
+/* «يومك مع توقّع» — a timeline. */
+.wt-day { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; position: relative; }
+.wt-day::before { content: ""; position: absolute; inset-inline-start: 74px; top: 18px; bottom: 18px; width: 2px; background: linear-gradient(#ffd23f, #5b7bff); opacity: .6; }
+.wt-day li { display: grid; grid-template-columns: 48px 40px 1fr; align-items: center; gap: 8px; animation: wt-pop .45s var(--ease-out) both; animation-delay: calc(var(--n) * 120ms); }
+.wt-day time { font-size: 12.5px; font-weight: 800; color: var(--hl); text-align: center; font-variant-numeric: tabular-nums; }
+.wt-day span { position: relative; z-index: 1; width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; font-size: 19px; background: #fff; color: #14161F; }
+.wt-day b { font-size: 14.5px; font-weight: 600; line-height: 1.5; padding: 8px 10px; border-radius: 12px; background: #ffffff14; }
+
+/* Telegram: a live phone demo. */
+.wt-phone { align-self: center; width: min(300px, 100%); border-radius: 26px; padding: 8px; background: #0b1020; border: 1px solid #ffffff2a; box-shadow: 0 24px 50px -24px #000; }
+.wt-phone-top { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 18px 18px 6px 6px; background: #2aabee; color: #fff; }
+.wt-phone-top span { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; background: #fff; font-size: 15px; }
+.wt-phone-top small { opacity: .8; font-size: 11px; }
+.wt-chat { display: grid; gap: 6px; padding: 10px 6px 6px; min-height: 230px; align-content: start; background: linear-gradient(#17212b, #0e1621); border-radius: 6px 6px 18px 18px; }
+.wt-chat > * { margin: 0; opacity: 0; animation: wt-msg .4s var(--ease-out) forwards; animation-delay: calc(.3s + var(--d) * .9s); font-size: 12.5px; line-height: 1.6; }
+@keyframes wt-msg { from { opacity: 0; transform: translateY(8px) scale(.96); } to { opacity: 1; transform: none; } }
+.wt-chat .in { justify-self: start; max-width: 86%; padding: 6px 10px; border-radius: 12px 12px 12px 4px; background: #182533; }
+[dir="rtl"] .wt-chat .in { border-radius: 12px 12px 4px 12px; }
+.wt-chat .out { justify-self: end; padding: 6px 10px; border-radius: 12px 12px 4px 12px; background: #2b5278; }
+[dir="rtl"] .wt-chat .out { border-radius: 12px 12px 12px 4px; }
+.wt-chat .btns { display: flex; gap: 4px; }
+.wt-chat .btns span { flex: 1; text-align: center; padding: 5px; border-radius: 8px; background: #ffffff1a; font-weight: 700; font-size: 11.5px; }
+.wt-chat .poll { display: grid; gap: 4px; max-width: 86%; padding: 8px 10px; border-radius: 12px; background: #182533; }
+.wt-chat .poll span { padding: 3px 8px; border-radius: 6px; background: #ffffff12; font-size: 12px; }
+.wt-chat .poll .ok { background: #2ea043; font-weight: 700; }
+.wt-steps b { color: var(--hl); }
+.wt-yay { margin: 0; padding: 10px 12px; border-radius: 12px; background: #2ea04333; border: 1px solid #2ea04388; font-weight: 700; animation: wt-pop .4s var(--ease-out); }
+.wt-later { justify-self: center; background: none; border: 0; color: #ffffffaa; font: inherit; font-size: 12.5px; text-decoration: underline; cursor: pointer; padding: 8px; min-height: 40px; }
+
+/* «اتأكد إنك فاهم» */
+.wt-quiz { display: grid; gap: 16px; }
+.wt-quiz fieldset { margin: 0; padding: 0; border: 0; display: grid; gap: 8px; }
+.wt-quiz legend { font-weight: 700; line-height: 1.7; margin-bottom: 6px; font-size: 15px; }
+.wt-quiz button { min-height: 46px; padding: 10px 14px; border-radius: 14px; border: 1.5px solid #ffffff33; background: #ffffff12; color: #fff; font: inherit; font-weight: 600; text-align: start; cursor: pointer; transition: background .2s, border-color .2s; }
+.wt-quiz button:disabled { cursor: default; }
+.wt-quiz button.ok { background: #2ea04355; border-color: #2ea043; }
+.wt-quiz button.no { background: #ff5a5a33; border-color: #ff5a5a; animation: wt-shake .35s; }
+@keyframes wt-shake { 25% { transform: translateX(-5px); } 75% { transform: translateX(5px); } }
+.wt-quiz small { font-size: 13px; line-height: 1.6; }
+.wt-quiz small.ok { color: #9be9a8; } .wt-quiz small.no { color: #ffb4b4; }
+.wt-next:disabled { opacity: .75; filter: saturate(.4); box-shadow: none; }
+
 @media (max-width: 600px) {
   .wt { width: 100vw; height: 100dvh; border-radius: 0; }
   .wt-hero { width: 170px; height: 170px; }
@@ -65,5 +125,6 @@
   .wt-powers li { padding: 10px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .wt[open], .wt-slide, .wt-powers li, .wt-flow li, .wt-hero::before { animation: none; }
+  .wt[open], .wt-slide, .wt-powers li, .wt-flow li, .wt-hero::before, .wt-day li, .wt-pipe *, .wt-quiz button { animation: none; }
+  .wt-chat > * { animation: none; opacity: 1; }
 }
