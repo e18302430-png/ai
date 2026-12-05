@@ -1,0 +1,51 @@
+/* The simple home: subject → the one next step → one-tap actions → workflows → the rest folded. */
+.home-simple { gap: 18px; }
+.hm-subjects { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; padding: 2px; margin-bottom: -4px; }
+.hm-subjects button { flex: none; display: inline-flex; align-items: center; gap: 8px; min-height: 42px; padding: 0 16px; border-radius: 99px; border: 1.5px solid var(--line-strong); background: var(--card); color: var(--ink); font: 700 15px var(--f-display); cursor: pointer; transition: background .2s, color .2s; }
+.hm-subjects button i { width: 10px; height: 10px; border-radius: 50%; }
+.hm-subjects button[aria-selected="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+.hm-now { display: grid; gap: 12px; }
+.hm-empty { display: grid; justify-items: center; gap: 8px; text-align: center; padding: 28px 18px; border-radius: var(--r-lg); color: #fff; background: radial-gradient(120% 80% at 100% 0%, #5b7bff66, transparent 60%), linear-gradient(150deg, var(--hero-a), var(--hero-b)); }
+.hm-empty > span { font-size: 40px; }
+.hm-empty h1 { margin: 0; font: 800 clamp(22px, 6vw, 28px)/1.3 var(--f-display); }
+.hm-empty p { margin: 0; opacity: .88; line-height: 1.7; }
+.hm-empty .btn { min-height: 52px; padding-inline: 28px; font-size: 17px; background: var(--hl); color: #14161F; border-color: var(--hl); }
+
+.hm-actions { display: grid; gap: 10px; }
+.hm-actions h2 { margin: 0; font: 800 19px var(--f-display); }
+.hm-upload {
+  display: flex; align-items: center; gap: 14px; padding: 16px 18px; border-radius: var(--r-lg); border: 0; cursor: pointer; text-align: start; font: inherit; color: #fff;
+  background: linear-gradient(120deg, var(--brand), #6a4cff); box-shadow: 0 14px 32px -16px var(--brand); transition: transform .2s;
+}
+.hm-upload:hover { transform: translateY(-2px); }
+.hm-upload:active { transform: scale(.98); }
+.hm-upload > span:first-child { width: 48px; height: 48px; flex: none; display: grid; place-items: center; border-radius: 14px; background: #ffffff26; font-size: 24px; }
+.hm-upload > span:nth-child(2) { flex: 1; display: grid; gap: 2px; }
+.hm-upload b { font: 800 17px var(--f-display); }
+.hm-upload small { font-size: 13px; opacity: .88; line-height: 1.5; }
+.hm-upload > span:last-child { font-size: 26px; font-weight: 300; }
+.hm-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.hm-grid button { display: grid; justify-items: center; align-content: start; gap: 3px; padding: 14px 6px; border-radius: var(--r); border: 1.5px solid var(--line); background: var(--card); color: var(--ink); font: inherit; text-align: center; cursor: pointer; transition: border-color .2s, transform .2s; }
+.hm-grid button:hover { border-color: var(--brand); transform: translateY(-2px); }
+.hm-grid button:active { transform: scale(.97); }
+.hm-grid span { font-size: 26px; }
+.hm-grid b { font: 700 14px var(--f-display); }
+.hm-grid small { font-size: 11.5px; color: var(--muted); line-height: 1.4; }
+@media (max-width: 380px) { .hm-grid { grid-template-columns: repeat(2, 1fr); } }
+
+.hm-more { border-radius: var(--r-lg); border: 1.5px solid var(--line); background: var(--card-2); }
+.hm-more > summary { list-style: none; cursor: pointer; display: grid; gap: 2px; padding: 14px 16px; font: 800 16px var(--f-display); }
+.hm-more > summary::-webkit-details-marker { display: none; }
+.hm-more > summary small { font: 500 12.5px var(--f-body); color: var(--muted); }
+.hm-more > summary::after { content: "▾"; position: absolute; inset-inline-end: 18px; margin-top: 2px; color: var(--muted); }
+.hm-more { position: relative; }
+.hm-more[open] > summary::after { content: "▴"; }
+.hm-more > div { padding: 0 12px 14px; }
+.hm-tools { display: grid; gap: 10px; }
+@media (min-width: 700px) { .hm-tools { grid-template-columns: 1fr 1fr; } }
+
+/* Subject page: main tabs + «المزيد». */
+.res-main { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+.res-more { position: relative; flex: none; display: flex; }
+.res-more select { appearance: none; -webkit-appearance: none; height: 100%; min-height: 40px; padding: 0 14px; border: 0; border-radius: inherit; background: transparent; color: var(--muted); font: inherit; font-weight: 700; cursor: pointer; }
+.res-more.on select { background: var(--card); color: var(--ink); box-shadow: var(--shadow-1); border-radius: 10px; }
