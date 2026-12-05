@@ -104,13 +104,29 @@ export const Extraction = z.object({
 });
 export type Extraction = z.infer<typeof Extraction>;
 
-/** What the AI must return: the same shape, with file detection and exam solutions required. */
+/**
+ * What the AI must return when reading: file detection and each question's text — but NOT the
+ * solutions. Solving every question in the same call made it huge and slow (over the 280 s budget);
+ * solutions are written afterwards by a separate call that runs in parallel with generation.
+ */
 const PastQ = Extraction.shape.past_exams.element.shape.questions.element;
 export const ExtractionOut = Extraction.extend({
   past_exams: z.array(Extraction.shape.past_exams.element.extend({
-    questions: z.array(PastQ.extend({ text: z.string().describe(PastQ.shape.text.description ?? ""), answer: z.string().describe(PastQ.shape.answer.description ?? "") })),
+    questions: z.array(PastQ.omit({ answer: true }).extend({ text: z.string().describe(PastQ.shape.text.description ?? "") })),
   })),
   files: z.array(Extraction.shape.files.unwrap().element),
+});
+
+/** Expert solutions for one past paper (written after extraction, in parallel with generation). */
+export const PaperSolutions = z.object({
+  answers: z.array(z.object({ n: z.number().describe("the question number given"), answer: z.string().describe("the expert model answer") })),
+});
+
+/** Generation split in two parallel calls: study notes, and the mock exam. */
+export const GenerationNotes = z.object({
+  topic_notes: z.array(z.object({ topic_id: z.string(), why: z.string(), likely_question_forms: z.array(z.string()) })),
+  last_night_summary: z.array(z.string()).describe("8-12 bullets to revise the night before"),
+  flashcards: z.array(z.object({ topic_id: z.string(), front: z.string(), back: z.string() })).describe("15-30 active-recall cards weighted toward likely topics"),
 });
 
 /* ---------- Step 3: generation (Claude → JSON) ---------- */
