@@ -28,3 +28,34 @@ describe("email → Telegram copy", () => {
     expect(t).not.toContain("unsubscribe");
   });
 });
+
+import { tutorContext } from "../tutor.js";
+describe("tutor knows «الدكتور قال مهم»", () => {
+  it("puts the doctor's points in the context, most repeated first", () => {
+    const a = { meta: { subject: "فيزياء", level: "university", track: "" }, examiner_style: { summary: "" }, topics: [{ id: "t1", name: "قانون أوم", probability: 0.8, chapter: "", key_points: [], likely_question_forms: [] }], last_night_summary: [], mock_exam: { questions: [] } } as never;
+    const ctx = tutorContext(a, [{ topicId: "t1", point: "قانون أوم هييجي مسألة", count: 3, quotes: [{ quote: "ركزوا هنا" }] }, { topicId: null, point: "تعريف المقاومة", count: 1 }]);
+    expect(ctx).toContain("THE DOCTOR SAID IT'S IMPORTANT");
+    expect(ctx.indexOf("قانون أوم هييجي مسألة")).toBeLessThan(ctx.indexOf("تعريف المقاومة"));
+    expect(ctx).toContain("said 3 times");
+    expect(tutorContext(a)).not.toContain("DOCTOR SAID");
+  });
+});
+
+import { subjectWeek, weeklyText } from "./weekly.js";
+describe("📊 weekly digest", () => {
+  const topics = [{ id: "a", name: "قانون أوم", probability: 0.9 }, { id: "b", name: "المكثفات", probability: 0.5 }];
+  it("matches the app's marks bank: 30/100 with nothing rated, best lesson first", () => {
+    const w = subjectWeek("فيزياء", topics, {}, 75, new Set(), null);
+    expect(w.now).toBe(30);
+    expect(w.best?.name).toBe("قانون أوم");
+  });
+  it("the doctor's «مهم» can move the best lesson", () => {
+    expect(subjectWeek("فيزياء", topics, {}, null, new Set(["b"]), null).best?.name).toBe("المكثفات");
+  });
+  it("writes a clear message", () => {
+    const t = weeklyText("محمد أحمد", [subjectWeek("فيزياء", topics, { a: 2 }, 60, new Set(), null)]);
+    expect(t).toContain("يا محمد");
+    expect(t).toContain("درجتك المتوقعة");
+    expect(t).toContain("أغلى درس");
+  });
+});

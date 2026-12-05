@@ -685,7 +685,7 @@ export type KnowledgeSourceReview = {
   rights_status?: string; official?: boolean; permission_evidence?: string | null; admin_notes?: string | null;
 };
 
-export interface AutomationFlags { admin_payment_alerts: boolean; daily_admin_report: boolean; expiry_reminders: boolean; auto_refund_stuck: boolean }
+export interface AutomationFlags { admin_payment_alerts: boolean; daily_admin_report: boolean; expiry_reminders: boolean; auto_refund_stuck: boolean; weekly_digest: boolean }
 export interface AdminOverview {
   stats: { students: number; newToday: number; paidNow: number; analysesToday: number; pending: number; openTickets: number; tgLinked: number; revenueMonth: number; revenueToday: number; refundedToday: number } | null;
   automation: AutomationFlags;
@@ -695,6 +695,15 @@ export interface AdminOverview {
 /** Tell the server a receipt was just sent → admins get it on Telegram with one-tap buttons. */
 export async function paymentSubmitted(id: string) {
   await call("/api/payments/submitted", { method: "POST", headers: { ...(await headers()), "content-type": "application/json" }, body: JSON.stringify({ id }) }).catch(() => {});
+}
+/** «إلغاء التحليل»: the server stops it and gives the credit back. */
+export async function cancelAnalysisOnServer(id: string): Promise<{ status: "cancelled" | "done" | "not_found" | "local" } | null> {
+  if (!cloud) return null;
+  try {
+    return await call("/api/analyze/cancel", { method: "POST", headers: { ...(await headers()), "content-type": "application/json" }, body: JSON.stringify({ id }) });
+  } catch {
+    return null;
+  }
 }
 /** Support message saved → admins hear it on Telegram + email, the student gets «وصلتنا رسالتك». */
 export async function ticketSubmitted(id: string) {
@@ -721,7 +730,7 @@ export const adminApi = {
   overview: async () => call<AdminOverview>("/api/admin/overview", { headers: await headers() }),
   saveAutomation: async (patch: Partial<AutomationFlags>) =>
     call<{ automation: AutomationFlags }>("/api/admin/automation", { method: "POST", headers: { ...(await headers()), "content-type": "application/json" }, body: JSON.stringify(patch) }),
-  runAutomation: async (what: "report" | "expiry" | "sweep") =>
+  runAutomation: async (what: "report" | "expiry" | "sweep" | "weekly") =>
     call<Record<string, number>>("/api/admin/automation/run", { method: "POST", headers: { ...(await headers()), "content-type": "application/json" }, body: JSON.stringify({ what }) }),
   notify: async (userId: string, kind: "activated" | "rejected", note?: string, amount?: number) =>
     call<{ ok: boolean }>("/api/admin/notify", { method: "POST", headers: { ...(await headers()), "content-type": "application/json" }, body: JSON.stringify({ userId, kind, note, amount }) }).catch(() => ({ ok: false })),

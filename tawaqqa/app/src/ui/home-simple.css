@@ -69,3 +69,4 @@
 .files-chips button:hover { transform: translateY(-1px); }
 .files-empty { display: grid; gap: 8px; justify-items: start; }
 @media (max-width: 420px) { .files-chips button small { display: none; } }
+.hm-subj-mark { margin-inline-start: 6px; font: 700 11.5px var(--f-display); padding: 1px 7px; border-radius: 999px; background: var(--hl-soft); color: #7a5a00; }

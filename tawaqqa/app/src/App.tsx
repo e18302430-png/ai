@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Learn } from "./screens/Learn";
 import { App as CapApp } from "@capacitor/app";
 import { dict } from "./lib/i18n";
-import { analyze, ApiError, fetchSaved, getQuota, health, sendWelcome, type AnalyzeInput } from "./lib/api";
+import { analyze, ApiError, cancelAnalysisOnServer, fetchSaved, getQuota, health, sendWelcome, type AnalyzeInput } from "./lib/api";
 import { loadPending, savePending, PENDING_MAX_MS, type PendingJob } from "./lib/pending";
 import { JobBanner } from "./ui/JobBanner";
 import * as store from "./lib/store";
@@ -302,6 +302,9 @@ export default function App() {
   };
   function cancelAnalysis() {
     abortRef.current?.abort();
+    // Really cancel: the server stops the analysis and refunds the credit.
+    const job = pending;
+    if (job?.id) void cancelAnalysisOnServer(job.id).then(() => getQuota().then(setQuota));
     setPending(null);
     const current = routeRef.current;
     if (current.name === "processing" && current.launch) {

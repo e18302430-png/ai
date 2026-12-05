@@ -22,6 +22,7 @@ import * as learning from "./learning.js";
 import { tutorContext } from "./tutor.js";
 import { academicTurn } from "./agent/orchestrator.js";
 import { conversationFor, history as convHistory } from "./agent/store.js";
+import { sendWeeklyDigests } from "./agent/weekly.js";
 import { accountChanged, adminIntent, adminOfChat, adminReply, analysisRefunded, broadcastTelegram, paymentReceived, ticketAnswered, ticketReceived } from "./agent/notify.js";
 import { adminChats, adminStats, alertNewPayment, automation, dailyAdminReport, expiryReminders, handleAdminCallback, tellPaymentResult, tellStudent } from "./agent/automation.js";
 import { hashCode, newLinkCode, parseWebhook, probeMeta, verifySignature, waConfigured, waPublicNumber } from "./agent/whatsapp.js";
@@ -202,7 +203,7 @@ async function runAndRespond(
   ownerId: string,
   files: UploadedFile[],
   meta: AnalyzeMeta,
-  hooks: { charge: () => Promise<boolean> | boolean; refund: () => Promise<void> | void; save?: (r: Awaited<ReturnType<typeof analyze>>) => Promise<void>; quota: () => unknown; finish?: (status: "done" | "failed", error?: string) => Promise<void> },
+  hooks: { charge: () => Promise<boolean> | boolean; refund: () => Promise<void> | void; save?: (r: Awaited<ReturnType<typeof analyze>>) => Promise<void>; quota: () => unknown; finish?: (status: "done" | "failed", error?: string) => Promise<void>; cancelled?: () => Promise<boolean> },
   /** When the request arrived: the 280 s budget counts from here, not after sign-in + downloads. */
   startedAt = Date.now(),
 ) {
@@ -223,17 +224,31 @@ async function runAndRespond(
     timedOut = true;
     abort.abort();
   }, Math.max(30_000, Number(process.env.ANALYSIS_BUDGET_MS || 280_000) - (Date.now() - startedAt)));
+  // «إلغاء»: the student cancelled from the app → stop spending tokens right away (the cancel endpoint already refunded).
+  let cancelled = false;
+  const watch = hooks.cancelled ? setInterval(() => {
+    void hooks.cancelled!().then((c) => { if (c && !cancelled) { cancelled = true; abort.abort(); } }, () => {});
+  }, 4000) : null;
   try {
     // Charge up-front (atomic in Postgres); refund only failures that happen before tokens are generated.
     charged = await hooks.charge();
     if (!charged) return res.status(402).json({ error: "quota_exceeded", quota: await hooks.quota() });
     const result = await analyze(files, meta, abort.signal);
     if (meta.request_id) result.id = meta.request_id;
+    if (hooks.cancelled && (cancelled || (await hooks.cancelled().catch(() => false)))) {
+      cancelled = true;
+      throw new Error("cancelled");
+    }
     await hooks.save?.(result);
     await hooks.finish?.("done");
     res.json({ result, quota: await hooks.quota() });
   } catch (err) {
     // The student got nothing back → never keep the charge (a free user would lose their only analysis).
+    if (cancelled) {
+      charged = false; // refunded once by /api/analyze/cancel
+      if (!res.writableEnded) res.status(409).json({ error: "cancelled" });
+      return;
+    }
     if (charged) {
       await hooks.refund();
       charged = false;
@@ -246,6 +261,7 @@ async function runAndRespond(
     res.status(500).json({ error: "internal" });
   } finally {
     clearTimeout(deadline);
+    if (watch) clearInterval(watch);
     slot.release(!charged);
   }
 }
@@ -288,6 +304,7 @@ app.post("/api/analyze", async (req, res, next) => {
             save: (r) => cloud.saveAnalysis(who.id, r, meta.examDate),
             quota: () => cloud.quotaStatus(who.id),
             finish: tracked ? (status, error) => cloud.finishJob(jobId!, status, error) : undefined,
+            cancelled: tracked ? () => cloud.jobCancelled(jobId!) : undefined,
           }, startedAt);
         } finally {
           await cloud.removeUploads(who.id, refs).catch((e) => console.error("cleanup failed", e)); // files never kept
@@ -856,7 +873,7 @@ app.post("/api/qbank", json, async (req, res, next) => {
     if (cloud.cloudMode) {
       const a = await cloud.loadAnalysis(who.id, body.data.analysisId);
       if (!a) return res.status(404).json({ error: "not_found" });
-      context = tutorContext(a);
+      context = tutorContext(a, await cloud.doctorSaidFor(who.id, body.data.analysisId).catch(() => []));
       level = a.meta.level;
       track = a.meta.track;
     }
@@ -1542,6 +1559,19 @@ app.post("/api/admin/students/:id", json, async (req, res, next) => {
   }
 });
 const appUrlOf = (req: express.Request) => (process.env.APP_URL || `https://${req.header("host")}`).replace(/\/$/, "");
+/** «إلغاء التحليل»: stops the analysis on the server and refunds the credit (once). */
+app.post("/api/analyze/cancel", json, async (req, res, next) => {
+  try {
+    const who = await identify(req, res, { needProfile: true });
+    if (!who) return;
+    if (!cloud.cloudMode) return res.json({ status: "local" });
+    const id = String(req.body?.id ?? "").slice(0, 80);
+    if (!id) return res.status(400).json({ error: "bad_meta" });
+    res.json({ status: await cloud.cancelJob(who.id, id), quota: await cloud.quotaStatus(who.id) });
+  } catch (e) {
+    next(e);
+  }
+});
 /** The student just sent a receipt → admins get it on Telegram with one-tap ✅/❌ (automation). */
 app.post("/api/payments/submitted", json, async (req, res, next) => {
   try {
@@ -1599,7 +1629,7 @@ app.get("/api/admin/overview", async (req, res, next) => {
     next(e);
   }
 });
-const AutomationBody = z.object({ admin_payment_alerts: z.boolean(), daily_admin_report: z.boolean(), expiry_reminders: z.boolean(), auto_refund_stuck: z.boolean() }).partial();
+const AutomationBody = z.object({ admin_payment_alerts: z.boolean(), daily_admin_report: z.boolean(), expiry_reminders: z.boolean(), auto_refund_stuck: z.boolean(), weekly_digest: z.boolean() }).partial();
 app.post("/api/admin/automation", json, async (req, res, next) => {
   try {
     const me = await requireAdmin(req, res);
@@ -1621,6 +1651,7 @@ app.post("/api/admin/automation/run", json, async (req, res, next) => {
     const what = String(req.body?.what ?? "");
     if (what === "report") return res.json({ sent: await dailyAdminReport(new Date(), true) });
     if (what === "expiry") return res.json({ sent: await expiryReminders(new Date(), appUrlOf(req)) });
+    if (what === "weekly") return res.json({ sent: await sendWeeklyDigests(new Date(), true) });
     if (what === "sweep") {
       const r = await cloud.sweepStuckJobs();
       await Promise.all(r.users.map((u) => analysisRefunded(u, appUrlOf(req))));
@@ -1874,7 +1905,8 @@ app.get("/api/cron/reminders", async (req, res, next) => {
     // Automation: the admin's daily report (evening, Cairo) and renewal reminders.
     const report = await dailyAdminReport(now).catch(() => 0); // once a day per admin (claimed)
     const expiry = await expiryReminders(now, appUrl).catch(() => 0);
-    res.json({ ok: true, due: due.length, sent: sent.length, telegram, jobs, report, expiry });
+    const weekly = auto.weekly_digest ? await sendWeeklyDigests(now).catch((e: Error) => { console.error("weekly", e.message); return 0; }) : 0;
+    res.json({ ok: true, due: due.length, sent: sent.length, telegram, jobs, report, expiry, weekly });
   } catch (e) {
     next(e);
   }

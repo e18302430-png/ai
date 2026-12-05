@@ -114,7 +114,7 @@ export async function academicTurn(input: TurnInput): Promise<TurnResult> {
     course = r.course;
     const a = (await cloud.loadAnalysis(input.uid, course.id)) as AnalysisResult | null;
     if (!a) return { ok: false, error: "not_found" };
-    context = tutorContext(a);
+    context = tutorContext(a, await cloud.doctorSaidFor(input.uid, course.id).catch(() => []));
     const evidence = await learningEvidence(input.uid, course.subject);
     if (evidence) context += `\n\n<student_learning_evidence>\n${evidence}\n</student_learning_evidence>`;
   }

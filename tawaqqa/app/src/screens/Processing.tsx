@@ -94,7 +94,7 @@ export function Processing({ onCancel, launch }: { onCancel: () => void; launch?
           <span>{tips[tip]}</span>
         </div>
         <p className="muted small" style={{ maxWidth: 320, margin: "0 auto" }}>{t.processing_note}</p>
-        <button className="link-btn" onClick={onCancel}>{t.back}</button>
+        <button className="link-btn" onClick={() => { if (window.confirm(lang === "ar" ? "نلغي التحليل؟ رصيدك هيرجعلك على طول." : "Cancel the analysis? Your credit comes back right away.")) onCancel(); }}>{lang === "ar" ? "✕ إلغاء التحليل (ورصيدك يرجعلك)" : "✕ Cancel (credit refunded)"}</button>
       </div>
     </main>
   );

@@ -406,7 +406,7 @@ export function tgDeps(siteUrl: string, sender: (to: string, message: OutMsg) =>
         let context = "";
         if (analysisId && !analysisId.startsWith("subj:")) {
           const { data } = await db.from("analyses").select("result").eq("user_id", uid).eq("id", analysisId).maybeSingle();
-          if (data?.result) context = tutorContext(data.result);
+          if (data?.result) context = tutorContext(data.result, await cloud.doctorSaidFor(uid, analysisId).catch(() => []));
         }
         const out = await solveExamUpload([{ buffer, mimetype: file.mime, originalname: "telegram" }], note, context);
         return formatSolved(out);

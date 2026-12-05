@@ -17,8 +17,9 @@ export interface Automation {
   daily_admin_report: boolean;
   expiry_reminders: boolean;
   auto_refund_stuck: boolean;
+  weekly_digest: boolean;
 }
-export const AUTOMATION_DEFAULTS: Automation = { admin_payment_alerts: true, daily_admin_report: true, expiry_reminders: true, auto_refund_stuck: true };
+export const AUTOMATION_DEFAULTS: Automation = { admin_payment_alerts: true, daily_admin_report: true, expiry_reminders: true, auto_refund_stuck: true, weekly_digest: true };
 
 export async function automation(): Promise<Automation> {
   const s = await cloud.setting<Partial<Automation>>("automation").catch(() => null);
