@@ -35,6 +35,19 @@ export interface Deps {
 const appName = (d: Deps) => (d.channel === "telegram" ? "تيليجرام" : "واتساب");
 const linkPath = (d: Deps) => `الإعدادات ← اربط توقّع ب${appName(d)}`;
 
+const TG_WELCOME = [
+  "✅ اتربطنا! أهلًا بيك في توقّع على تيليجرام 🎉",
+  "",
+  "أنا مدرّسك في جيبك — كل حاجة من موادك إنت:",
+  "☀️ كل صباح: جاهزيتك وخطة يومك",
+  "📅 «خطة النهارده» ← ساعة مذاكرة مترتّبة",
+  "🏆 «تحدّي 5 أسئلة» ← واعرف نتيجتك فورًا",
+  "🔮 «إيه اللي هييجي؟» ← أكتر المواضيع احتمالًا",
+  "🍅 «جلسة تركيز 25» ← جلسة جاهزة خطوة بخطوة",
+  "💬 واسألني في أي درس بكلامك وأنا أشرحلك",
+  "",
+  "👇 القائمة تحت الشات. ابدأ بـ «📚 موادي» عشان تختار المادة.",
+].join("\n");
 const HELP = (site: string, app = "واتساب") =>
   `أهلًا بيك في توقّع 👋\nأنا مدرّبك على ${app}. اسألني أي سؤال في مادتك وأنا أرد من موادك إنت.\n\n${COACH_HELP}\n\n• «مواد» ← تختار المادة\n• «كويز» ← تكمّل اختبارك المفتوح\n• «الكتاب خلص؟» ← تتابع آخر كتاب\n• «إيقاف» ← توقف رسايلنا\n\nعشان أعرف موادك لازم ترفع موادك الأول على ${site}`;
 
@@ -79,7 +92,7 @@ export async function handleInbound(d: Deps, m: Inbound): Promise<string> {
       return "phone_taken";
     }
     await d.saveLink(uid, m.from);
-    await reply(d, m.from, uid, { kind: "text", body: `✅ اتربط ${appName(d)} بحسابك في توقّع!\nدلوقتي تقدر تسألني في أي مادة حللتها، والمحادثة هتلاقيها كمان في الموقع.\nابعت «مواد» عشان تختار المادة.`, menu: true });
+    await reply(d, m.from, uid, { kind: "text", body: d.channel === "telegram" ? TG_WELCOME : `✅ اتربط ${appName(d)} بحسابك في توقّع!\nدلوقتي تقدر تسألني في أي مادة حللتها، والمحادثة هتلاقيها كمان في الموقع.\nابعت «مواد» عشان تختار المادة.`, menu: true });
     return "linked";
   }
 
@@ -206,6 +219,14 @@ export async function handleInbound(d: Deps, m: Inbound): Promise<string> {
         if (out.mastery && d.saveMastery) await d.saveMastery(link.user_id, courseId, out.mastery);
         // Telegram: native quiz and tap-to-continue buttons instead of «ابعت …».
         if (d.channel === "telegram") {
+          if (out.quizzes?.length) {
+            await reply(d, m.from, link.user_id, { kind: "text", body: out.body });
+            for (const [k, q] of out.quizzes.entries()) {
+              const lastOne = k === out.quizzes.length - 1;
+              await reply(d, m.from, link.user_id, { kind: "quiz", body: "", ...q, question: `(${k + 1}/${out.quizzes.length}) ${q.question}`, buttons: lastOne ? out.buttons : undefined });
+            }
+            return "coach";
+          }
           if (out.quiz) {
             await reply(d, m.from, link.user_id, { kind: "quiz", body: out.body.split("\n\n")[0], ...out.quiz, buttons: out.buttons });
             return "coach";

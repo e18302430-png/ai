@@ -3,12 +3,13 @@ import { telegram, type TgStatus } from "../lib/api";
 import { cloud } from "../lib/supabase";
 
 /** «اربط توقّع بتيليجرام» — one tap: the deep link opens the bot with a one-time code, Start links it. */
-export function TelegramConnect({ admin }: { admin?: boolean } = {}) {
+export function TelegramConnect({ admin, onStatus }: { admin?: boolean; /** Told every time the link status loads (the welcome tour waits for it). */ onStatus?: (st: TgStatus) => void } = {}) {
   const [st, setSt] = useState<TgStatus | null>(null);
   const [link, setLink] = useState<{ url: string; bot: string; code: string } | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const load = () => telegram.status().then(setSt).catch(() => setSt({ configured: false, bot: null, linked: false, unavailable: true }));
+  useEffect(() => { if (st) onStatus?.(st); }, [st, onStatus]);
   useEffect(() => {
     if (cloud) load();
   }, []);

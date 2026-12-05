@@ -32,7 +32,7 @@ export async function sendMornings(now = new Date(), limit = Number(process.env.
       const out = coachCommand("جاهزيتي", course, now);
       if (!out) continue;
       const profile = await cloud.profileOf(l.user_id);
-      await sendTelegram(l.chat_id, { kind: "buttons", body: morningText((profile as { full_name?: string | null } | null)?.full_name ?? null, out.body), buttons: out.buttons ?? [] });
+      await sendTelegram(l.chat_id, { kind: "buttons", body: morningText((profile as { full_name?: string | null } | null)?.full_name ?? null, out.body), buttons: [{ id: "cmd:خطة", title: "📅 خطة النهارده" }, ...(out.buttons ?? [])].slice(0, 5) });
       await db.from("telegram_events").update({ status: "sent" }).eq("id", `morning:${l.user_id}:${day}`);
       sent++;
     } catch (e) {

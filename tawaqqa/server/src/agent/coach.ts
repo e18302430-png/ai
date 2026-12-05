@@ -153,6 +153,8 @@ export interface CoachReply {
   buttons?: { id: string; title: string }[];
   /** A multiple-choice question Telegram can show as a native quiz. */
   quiz?: { question: string; options: string[]; correct: number; explanation: string };
+  /** «تحدّي»: several native quizzes in a row (Telegram). */
+  quizzes?: { question: string; options: string[]; correct: number; explanation: string }[];
 }
 
 const cmd = (command: string, title: string) => ({ id: `cmd:${command}`, title });
@@ -167,12 +169,18 @@ export const COACH_HELP = [
   "🃏 «بطاقة» ← سؤال سريع تراجع بيه",
   "📝 «سؤال» ← سؤال من الامتحان المتوقع",
   "🌙 «ورقة» ← ورقة ليلة الامتحان",
+  "📅 «خطة» ← خطة النهارده في ساعة",
+  "🏆 «تحدي» ← 5 أسئلة ورا بعض وشوف نتيجتك",
+  "🔮 «توقعات» ← إيه اللي هييجي في الامتحان غالبًا",
+  "🍅 «جلسة» ← جلسة تركيز 25 دقيقة جاهزة",
+  "💡 «معلومة» ← معلومة سريعة لازم تحفظها",
+  "🎲 «فاجئني» ← حاجة عشوائية تذاكرها",
 ].join("\n");
 
 /** Is this message one of the coach commands? (Cheap check before loading the course.) */
 export function isCoachCommand(message: string): boolean {
   const t = digits(message.trim());
-  return /^(?:جاهزيتي|جاهزيتى|انا فين|أنا فين|وصلت لفين|وضعي|مواضيع|المواضيع|بطاقة|بطاقه|سؤال|ورقة|ورقه|ليلة الامتحان|ملخص ليلة الامتحان|طريقي|طريقى|هدفي|هدفى)[؟?!. ]*$/.test(t)
+  return /^(?:جاهزيتي|جاهزيتى|انا فين|أنا فين|وصلت لفين|وضعي|مواضيع|المواضيع|بطاقة|بطاقه|سؤال|ورقة|ورقه|ليلة الامتحان|ملخص ليلة الامتحان|طريقي|طريقى|هدفي|هدفى|خطة|خطه|خطة النهارده|خطتي|تحدي|تحدى|تحدي 5|توقعات|التوقعات|ايه اللي هييجي|إيه اللي هييجي|جلسة|جلسه|جلسة 25|جلسة تركيز|معلومة|معلومه|فاجئني|فاجئنى)[؟?!. ]*$/.test(t)
     || /^(?:قوي|قوى|متوسط|ضعيف)\s+\d{1,2}$/.test(t)
     || /^(?:عايز|عاوز|هدفي|هدفى)\s+\d{2,3}\s*%?$/.test(t)
     || /^(?:طوارئ|طوارىء|طوارئ!)(?:\s+\d{1,2}(?:\s*(?:ساعة|ساعات|ساعه))?)?[!. ]*$/.test(t)
@@ -334,6 +342,85 @@ export function coachCommand(message: string, course: CoachCourse, now = new Dat
     const bullets = r.last_night_summary ?? [];
     if (!bullets.length) return { body: "الورقة مش جاهزة للمادة دي. افتحها من تبويب «ليلة الامتحان»." };
     return { body: [`🌙 ورقة ليلة الامتحان — «${subject}»`, ``, ...bullets.slice(0, 12).map((b) => `• ${b}`), ``, `مفيش جديد النهارده. راجع دول بهدوء ونام كويس 💙`].join("\n") };
+  }
+  // خطة النهارده — about an hour: the best-value topics, then a check.
+  if (/^(?:خطة|خطه|خطة النهارده|خطتي)$/.test(text)) {
+    const picks: { t: RankedTopic; min: number }[] = [];
+    let used = 0;
+    for (const c of candidates(topics, mastery, "learn")) {
+      const min = Math.min(c.minutes, 30);
+      if (used + min > 60 && picks.length) break;
+      picks.push({ t: c.topic, min });
+      used += min;
+      if (picks.length === 3) break;
+    }
+    if (!picks.length) return { body: `🔥 إنت قوي في كل مواضيع «${subject}». النهارده: «تحدي» و«ورقة» بس.`, buttons: [cmd("تحدي", "🏆 تحدّي 5 أسئلة")] };
+    const lines = picks.map((p, i) => `${["1️⃣", "2️⃣", "3️⃣"][i]} ${p.t.name} — ${p.min} دقيقة (احتماله ${pct(p.t.probability)}%)`);
+    return {
+      body: [`📅 خطتك النهارده في «${subject}» — ${duration(used + 10)}`, ``, ...lines, `✅ ${10} دقايق: تحدّي سريع تقيس بيه نفسك`, ``, days !== null && days > 0 ? `📆 فاضل ${days} يوم — يوم ورا يوم بتفرق.` : `💪 ابدأ بالأول دلوقتي، ولما تخلّصه دوس الزرار.`].join("\n"),
+      buttons: [...picks.map((p) => cmd(`قوي ${topics.indexOf(p.t) + 1}`, `✅ خلّصت «${p.t.name.slice(0, 28)}»`)), cmd("تحدي", "🏆 التحدّي")],
+    };
+  }
+
+  // تحدّي — five native quizzes in a row.
+  const mcqs = (r.mock_exam?.questions ?? []).filter((q) => q.options && q.options.length >= 2 && q.options.length <= 10 && q.correct_option !== null && q.correct_option >= 0 && q.correct_option < q.options.length);
+  if (/^(?:تحدي|تحدى|تحدي 5)$/.test(text)) {
+    if (!mcqs.length) return { body: "مفيش أسئلة اختيارات في المادة دي لسه. جرّب «سؤال» أو «بطاقة»." };
+    const start = Math.floor(now.getTime() / 60_000) % mcqs.length;
+    const five = Array.from({ length: Math.min(5, mcqs.length) }, (_, k) => mcqs[(start + k) % mcqs.length]);
+    return {
+      body: `🏆 تحدّي ${five.length} أسئلة في «${subject}»!\nجاوب بسرعة ومن غير ما تبص في الكتاب — تيليجرام هيقولك صح ولا غلط على طول، والشرح جوه 💡.`,
+      quizzes: five.map((q) => ({ question: q.prompt, options: q.options!, correct: q.correct_option!, explanation: q.model_answer })),
+      buttons: [cmd("تحدي", "🔁 تحدّي جديد"), cmd("جاهزيتي", "🎯 جاهزيتي")],
+    };
+  }
+
+  // توقعات — what's most likely to come up.
+  if (/^(?:توقعات|التوقعات|ايه اللي هييجي|إيه اللي هييجي)$/.test(text)) {
+    const top = topics.slice(0, 5);
+    const fire = (p: number) => (p >= 0.75 ? "🔥🔥🔥" : p >= 0.5 ? "🔥🔥" : "🔥");
+    const lines = top.map((t, i) => `${i + 1}. ${fire(t.probability)} ${t.name} — ${pct(t.probability)}%${t.times_asked ? ` · اتسأل ${t.times_asked}${t.exams_seen ? ` من ${t.exams_seen}` : ""} مرة` : ""}${mastery[t.id] === 2 ? " ✅" : ""}`);
+    const weakTop = top.find((t) => (mastery[t.id] ?? 0) < 2);
+    return {
+      body: [`🔮 إيه اللي هييجي غالبًا في «${subject}»`, ``, ...lines, ``, `دي احتمالات من تحليل موادك وامتحاناتك القديمة — مش ضمان.`, weakTop ? `👈 أهم حاجة تقفلها: «${weakTop.name}».` : `🔥 قفلت أهم 5 مواضيع — برافو!`].join("\n"),
+      buttons: weakTop ? [cmd("جلسة", `🍅 ذاكره دلوقتي`), cmd("سؤال", "📝 سؤال عليه")] : [cmd("تحدي", "🏆 تحدّي")],
+    };
+  }
+
+  // جلسة 25 — a ready Pomodoro on the best topic to study now.
+  if (/^(?:جلسة|جلسه|جلسة 25|جلسة تركيز)$/.test(text)) {
+    const c = candidates(topics, mastery, "learn")[0];
+    const t = c?.topic ?? topics[0];
+    if (!t) return { body: "مفيش مواضيع في المادة دي." };
+    const n = topics.indexOf(t) + 1;
+    const end = cairoClock(new Date(now.getTime() + 25 * 60_000));
+    return {
+      body: [
+        `🍅 جلسة تركيز 25 دقيقة — من دلوقتي لحد ${end}`,
+        `📌 الموضوع: «${t.name}» (احتماله ${pct(t.probability)}%)`,
+        ``,
+        `⏱️ 0–12 د: اقرا الموضوع من موادك وطلّع أهم 3 أفكار.`,
+        `⏱️ 12–20 د: اقفل الكتاب واكتبهم من دماغك.`,
+        `⏱️ 20–25 د: سؤال وبطاقة عليه (الزراير تحت).`,
+        ``,
+        `📵 الموبايل على الصامت، ومية جنبك. بعد الجلسة 5 دقايق راحة ☕`,
+      ].join("\n"),
+      buttons: [cmd("سؤال", "📝 سؤال على الموضوع"), cmd("بطاقة", "🃏 بطاقة"), cmd(`قوي ${n}`, "✅ خلّصت الجلسة وفهمته"), cmd(`ضعيف ${n}`, "😕 لسه محتاج أراجعه")],
+    };
+  }
+
+  // معلومة — one line to remember, rotating.
+  if (/^(?:معلومة|معلومه)$/.test(text)) {
+    const bullets = r.last_night_summary ?? [];
+    if (!bullets.length) return { body: "مفيش معلومات سريعة للمادة دي لسه. جرّب «بطاقة»." };
+    const i = Math.floor(now.getTime() / 60_000) % bullets.length;
+    return { body: `💡 معلومة ${i + 1} من ${bullets.length} — «${subject}»\n\n${bullets[i]}\n\nقولها بصوت عالي مرتين — كده بتثبت 🧠`, buttons: [cmd("معلومة", "💡 معلومة تانية"), cmd("بطاقة", "🃏 بطاقة")] };
+  }
+
+  // فاجئني — something random to study.
+  if (/^(?:فاجئني|فاجئنى)$/.test(text)) {
+    const pool = ["سؤال", "بطاقة", "معلومة", "توقعات"];
+    return coachCommand(pool[Math.floor(now.getTime() / 1000) % pool.length], course, now);
   }
   return null;
 }
