@@ -24,6 +24,7 @@ import { academicTurn } from "./agent/orchestrator.js";
 import { conversationFor, history as convHistory } from "./agent/store.js";
 import { hashCode, newLinkCode, parseWebhook, probeMeta, verifySignature, waConfigured, waPublicNumber } from "./agent/whatsapp.js";
 import { handleInbound, tgDeps, waDeps } from "./agent/waHandler.js";
+import { sendMornings } from "./agent/tgMorning.js";
 import { answerCallback, botUsername, parseUpdate, sendTelegram, sendTyping, setupWebhook, tgConfigured, verifyTgSecret, webhookInfo } from "./agent/telegram.js";
 import { probeWahaSession, resolveWahaWebhook, sendWahaWhatsApp, verifyWahaSignature, wahaConfigured, wahaPublicNumber } from "./agent/waha.js";
 import { inExamBlackout, type Kind } from "./limits.js";
@@ -205,8 +206,10 @@ async function runAndRespond(
   if ("denied" in slot) return res.status(slot.denied === "busy" ? 503 : 429).json({ error: slot.denied });
   let charged = false;
   const abort = new AbortController();
+  // Signed-in students: the result is saved, so a phone that drops the connection (screen lock, network
+  // blink) still gets it — keep working and let the app pick it up. Local mode has nowhere to keep it.
   req.on("close", () => {
-    if (!res.writableEnded) abort.abort();
+    if (!res.writableEnded && !hooks.save) abort.abort();
   });
   // Vercel kills the function at 300 s — stop ourselves first so the refund + a clear error always happen.
   let timedOut = false;
@@ -219,6 +222,7 @@ async function runAndRespond(
     charged = await hooks.charge();
     if (!charged) return res.status(402).json({ error: "quota_exceeded", quota: await hooks.quota() });
     const result = await analyze(files, meta, abort.signal);
+    if (meta.request_id) result.id = meta.request_id;
     await hooks.save?.(result);
     res.json({ result, quota: await hooks.quota() });
   } catch (err) {
@@ -1712,7 +1716,10 @@ app.get("/api/cron/reminders", async (req, res, next) => {
       if (ok) sent.push({ key: d.key, user_id: d.user_id });
     }
     await cloud.markSent(sent);
-    res.json({ ok: true, due: due.length, sent: sent.length });
+    // Telegram «صباح الخير» — once a day (the cron also runs more often on Pro; the claim keeps it daily).
+    const cairoHour = Number(new Intl.DateTimeFormat("en-GB", { timeZone: "Africa/Cairo", hour: "2-digit", hourCycle: "h23" }).format(now));
+    const telegram = cairoHour >= 6 && cairoHour < 11 ? await sendMornings(now).catch((e: Error) => ({ sent: 0, error: e.message })) : { sent: 0 };
+    res.json({ ok: true, due: due.length, sent: sent.length, telegram });
   } catch (e) {
     next(e);
   }

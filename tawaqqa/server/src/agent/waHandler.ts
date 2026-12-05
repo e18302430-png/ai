@@ -79,7 +79,7 @@ export async function handleInbound(d: Deps, m: Inbound): Promise<string> {
       return "phone_taken";
     }
     await d.saveLink(uid, m.from);
-    await reply(d, m.from, uid, { kind: "text", body: `✅ اتربط ${appName(d)} بحسابك في توقّع!\nدلوقتي تقدر تسألني في أي مادة حللتها، والمحادثة هتلاقيها كمان في الموقع.\nابعت «مواد» عشان تختار المادة.` });
+    await reply(d, m.from, uid, { kind: "text", body: `✅ اتربط ${appName(d)} بحسابك في توقّع!\nدلوقتي تقدر تسألني في أي مادة حللتها، والمحادثة هتلاقيها كمان في الموقع.\nابعت «مواد» عشان تختار المادة.`, menu: true });
     return "linked";
   }
 
@@ -101,7 +101,7 @@ export async function handleInbound(d: Deps, m: Inbound): Promise<string> {
   if (isOptIn(m.text) || link.opted_out_at) {
     if (isOptIn(m.text)) {
       await d.patchLink(link.user_id, { opted_out_at: null });
-      await reply(d, m.from, link.user_id, { kind: "text", body: "أهلًا بيك تاني 💙 اسألني في أي مادة." });
+      await reply(d, m.from, link.user_id, { kind: "text", body: "أهلًا بيك تاني 💙 اسألني في أي مادة.", menu: true });
       return "opted_in";
     }
     return "ignored_opted_out";
@@ -118,7 +118,7 @@ export async function handleInbound(d: Deps, m: Inbound): Promise<string> {
     const courses = await d.courses(link.user_id);
     const choice = courses.find((course) => course.id === id);
     if (!choice) {
-      await reply(d, m.from, link.user_id, courses.length ? courseList(courses) : { kind: "text", body: HELP(d.siteUrl, appName(d)) });
+      await reply(d, m.from, link.user_id, courses.length ? courseList(courses) : { kind: "text", body: HELP(d.siteUrl, appName(d)), menu: true });
       return "choose_course";
     }
     await d.patchLink(link.user_id, { active_analysis: id });
@@ -137,11 +137,11 @@ export async function handleInbound(d: Deps, m: Inbound): Promise<string> {
   }
   if (/^\s*(مواد|المواد|مادة|courses?)\s*$/i.test(m.text)) {
     const cs = await d.courses(link.user_id);
-    await reply(d, m.from, link.user_id, cs.length ? courseList(cs) : { kind: "text", body: HELP(d.siteUrl, appName(d)) });
+    await reply(d, m.from, link.user_id, cs.length ? courseList(cs) : { kind: "text", body: HELP(d.siteUrl, appName(d)), menu: true });
     return "courses";
   }
   if (/^\s*(مساعدة|help|\?)\s*$/i.test(m.text)) {
-    await reply(d, m.from, link.user_id, { kind: "text", body: HELP(d.siteUrl, appName(d)) });
+    await reply(d, m.from, link.user_id, { kind: "text", body: HELP(d.siteUrl, appName(d)), menu: true });
     return "help";
   }
   if (m.type !== "text" && m.type !== "interactive" && m.type !== "button") {
@@ -204,6 +204,19 @@ export async function handleInbound(d: Deps, m: Inbound): Promise<string> {
       else {
         body = out.body;
         if (out.mastery && d.saveMastery) await d.saveMastery(link.user_id, courseId, out.mastery);
+        // Telegram: native quiz and tap-to-continue buttons instead of «ابعت …».
+        if (d.channel === "telegram") {
+          if (out.quiz) {
+            await reply(d, m.from, link.user_id, { kind: "quiz", body: out.body.split("\n\n")[0], ...out.quiz, buttons: out.buttons });
+            return "coach";
+          }
+          if (out.buttons?.length) {
+            const parts = split(body.replace(/\n*(?:ابعت|وبعدين ابعت)[^\n]*$/u, "").trim());
+            for (const part of parts.slice(0, -1)) await reply(d, m.from, link.user_id, { kind: "text", body: part });
+            await reply(d, m.from, link.user_id, { kind: "buttons", body: parts.at(-1) ?? body, buttons: out.buttons });
+            return "coach";
+          }
+        }
       }
     } catch { body = "تعذّر فتح المادة دلوقتي. جرّب تاني بعد شوية."; }
     for (const part of split(body)) await reply(d, m.from, link.user_id, { kind: "text", body: part });
@@ -283,10 +296,11 @@ export function waDeps(siteUrl: string, sender: (to: string, message: OutMsg) =>
     },
     courses: (uid) => listCourses(uid),
     async course(uid, id) {
-      const { data, error } = await db.from("analyses").select("id,result,mastery,exam_date").eq("user_id", uid).eq("id", id).maybeSingle();
+      const { data, error } = await db.from("analyses").select("id,result,mastery,exam_date,extras").eq("user_id", uid).eq("id", id).maybeSingle();
       if (error) throw error;
       if (!data) return null;
-      return { id: data.id, result: data.result, mastery: data.mastery ?? {}, examDate: data.exam_date ?? null } as CoachCourse;
+      const goal = (data.extras as { goal?: { target?: unknown } } | null)?.goal?.target;
+      return { id: data.id, result: data.result, mastery: data.mastery ?? {}, examDate: data.exam_date ?? null, goal: typeof goal === "number" ? goal : null } as CoachCourse;
     },
     async saveMastery(uid, id, mastery) {
       const { error } = await db.from("analyses").update({ mastery }).eq("user_id", uid).eq("id", id);

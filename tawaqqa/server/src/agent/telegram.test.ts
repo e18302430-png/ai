@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { hashCode } from "./whatsapp.js";
 import { handleInbound, type Deps, type Link } from "./waHandler.js";
-import { parseUpdate, sendTelegram, setupWebhook, tgConfigured, tgSecret, toTgPayload, verifyTgSecret } from "./telegram.js";
+import { MENU, parseUpdate, sendTelegram, setupWebhook, tgConfigured, tgSecret, toTgPayload, toTgPoll, verifyTgSecret } from "./telegram.js";
 
 const TOKEN = "123456789:AAH-fake_token_for_tests_only_xyz";
 afterEach(() => vi.unstubAllEnvs());
@@ -37,6 +37,24 @@ describe("Telegram adapter", () => {
     expect(press).toMatchObject({ id: "tg:8", from: "42", type: "interactive", replyId: "course:c1", callbackId: "cb1" });
     expect(parseUpdate({ update_id: 9, message: { message_id: 2, date: 1, chat: { id: 42, type: "private" }, photo: [{}] } })?.type).toBe("image");
     expect(parseUpdate(null)).toBeNull();
+  });
+
+  it("maps the main-menu taps and «cmd:» buttons to coach commands", () => {
+    const tap = (text: string) => parseUpdate({ update_id: 3, message: { message_id: 1, date: 1, text, chat: { id: 42, type: "private" } } })?.text;
+    expect(tap("🎯 جاهزيتي")).toBe("جاهزيتي");
+    expect(tap("🛣️ طريقي لهدفي")).toBe("طريقي");
+    expect(tap("📝 اختبرني بسؤال")).toBe("سؤال");
+    expect(MENU.flat().length).toBe(8);
+    const btn = parseUpdate({ update_id: 4, callback_query: { id: "cb", data: "cmd:اعرض 3", from: { id: 42 }, message: { chat: { id: 42, type: "private" } } } });
+    expect(btn).toMatchObject({ type: "text", text: "اعرض 3", callbackId: "cb" });
+    const menu = toTgPayload("42", { kind: "text", body: "أهلًا", menu: true }).reply_markup as { keyboard: { text: string }[][]; is_persistent: boolean };
+    expect(menu.keyboard[0][0].text).toBe("🎯 جاهزيتي");
+    expect(menu.is_persistent).toBe(true);
+  });
+
+  it("builds a native quiz poll", () => {
+    const p = toTgPoll("42", { kind: "quiz", body: "📝 سؤال 1", question: "س؟", options: ["أ", "ب"], correct: 1, explanation: "لأن ب", buttons: [{ id: "cmd:سؤال", title: "📝 سؤال تاني" }] });
+    expect(p).toMatchObject({ type: "quiz", correct_option_id: 1, options: [{ text: "أ" }, { text: "ب" }], explanation: "لأن ب", is_anonymous: false });
   });
 
   it("turns buttons and lists into an inline keyboard", () => {

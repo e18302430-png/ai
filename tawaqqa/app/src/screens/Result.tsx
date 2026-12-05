@@ -20,6 +20,7 @@ import { JourneyBar } from "../ui/JourneyBar";
 import { BookTool } from "./BookTool";
 import { GradeBox } from "./GradeBox";
 import { NextStepCard } from "../ui/NextStepCard";
+import { Workflows } from "../ui/Workflows";
 import { LectureRecorder, LectureView } from "./LectureTool";
 import { waShare } from "../lib/config";
 import { submitFeedback } from "../lib/cloudData";
@@ -99,6 +100,7 @@ export function Result(props: {
       </section>
 
       <JourneyBar item={item} />
+      <Workflows item={item} tab={tab} onTab={setTab} />
       <div style={{ marginBottom: 16 }}>
         <NextStepCard item={item} onGo={(x) => { setTab(x); window.scrollTo({ top: 0, behavior: "smooth" }); }} />
       </div>

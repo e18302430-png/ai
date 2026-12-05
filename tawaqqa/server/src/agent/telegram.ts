@@ -27,9 +27,20 @@ export interface TgInbound extends Inbound {
   username?: string;
 }
 
-/** Bot commands → the words the shared handler already understands. */
+/** The main menu: a keyboard always under the chat. Each label maps to a command the coach knows. */
+export const MENU: [label: string, command: string][][] = [
+  [["🎯 جاهزيتي", "جاهزيتي"], ["🛣️ طريقي لهدفي", "طريقي"]],
+  [["📝 اختبرني بسؤال", "سؤال"], ["🃏 بطاقة مراجعة", "بطاقة"]],
+  [["📚 موادي", "مواد"], ["🚨 الامتحان قرّب", "طوارئ"]],
+  [["🌙 ورقة ليلة الامتحان", "ورقة"], ["❓ مساعدة", "مساعدة"]],
+];
+const MENU_MAP = new Map(MENU.flat());
+
+/** Bot commands and menu taps → the words the shared handler already understands. */
 function normalise(text: string): string {
   const t = text.trim();
+  const tapped = MENU_MAP.get(t);
+  if (tapped) return tapped;
   const cmd = /^\/([a-z_]+)(?:@\w+)?(?:\s+([\s\S]*))?$/i.exec(t);
   if (!cmd) return t;
   const [, name, arg = ""] = cmd;
@@ -54,6 +65,8 @@ export function parseUpdate(body: unknown): TgInbound | null {
     const q = u.callback_query;
     const chat = q.message?.chat;
     if (!chat || chat.type !== "private" || q.from?.is_bot) return null;
+    // «cmd:…» buttons are next-step shortcuts: treat them as if the student typed the command.
+    if (q.data?.startsWith("cmd:")) return { id: `tg:${u.update_id}`, from: String(chat.id), type: "text", text: q.data.slice(4), timestamp: Date.now() / 1000, callbackId: q.id, username: q.from?.username };
     return { id: `tg:${u.update_id}`, from: String(chat.id), type: "interactive", text: "", replyId: q.data ?? "", timestamp: Date.now() / 1000, callbackId: q.id, username: q.from?.username };
   }
   const m = u.message;
@@ -66,7 +79,8 @@ export function parseUpdate(body: unknown): TgInbound | null {
 /** OutMsg → sendMessage payload: buttons and lists become an inline keyboard (one button per row). */
 export function toTgPayload(chatId: string, m: OutMsg): Record<string, unknown> {
   const base = { chat_id: chatId, text: m.body.slice(0, 4096), link_preview_options: { is_disabled: true } };
-  if (m.kind === "text") return base;
+  if (m.kind === "text") return m.menu ? { ...base, reply_markup: { keyboard: MENU.map((row) => row.map(([label]) => ({ text: label }))), resize_keyboard: true, is_persistent: true, input_field_placeholder: "اسأل في أي درس…" } } : base;
+  if (m.kind === "quiz") return base;
   const items = m.kind === "buttons" ? m.buttons : m.rows;
   return {
     ...base,
@@ -86,8 +100,36 @@ async function call<T>(method: string, body: unknown, fetchImpl: typeof fetch = 
   return data.result as T;
 }
 
+/** A native Telegram quiz: the student taps an option and sees right/wrong and the explanation at once. */
+export function toTgPoll(chatId: string, m: Extract<OutMsg, { kind: "quiz" }>): Record<string, unknown> {
+  const clip = (t: string, n: number) => (t.length > n ? t.slice(0, n - 1) + "…" : t);
+  return {
+    chat_id: chatId,
+    question: clip(m.question, 300),
+    options: m.options.slice(0, 10).map((o) => ({ text: clip(o, 100) })),
+    type: "quiz",
+    correct_option_id: m.correct,
+    explanation: clip(m.explanation, 200),
+    is_anonymous: false,
+    ...(m.buttons?.length ? { reply_markup: { inline_keyboard: m.buttons.slice(0, 6).map((b) => [{ text: b.title.slice(0, 60), callback_data: b.id.slice(0, 64) }]) } } : {}),
+  };
+}
+
 export async function sendTelegram(chatId: string, m: OutMsg, fetchImpl: typeof fetch = fetch): Promise<string> {
   if (!tgConfigured()) throw new Error("tg_not_configured");
+  if (m.kind === "quiz") {
+    if (m.body.trim()) await call("sendMessage", { chat_id: chatId, text: m.body.slice(0, 4096) }, fetchImpl);
+    try {
+      const p = await call<{ message_id: number }>("sendPoll", toTgPoll(chatId, m), fetchImpl);
+      return `tg:${chatId}:${p.message_id}`;
+    } catch {
+      // A question Telegram can't show as a quiz (too long, odd options) still reaches the student.
+      const esc = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+      const text = `${esc(m.question)}\n${m.options.map((o, i) => `${i + 1}. ${esc(o)}`).join("\n")}\n\n✅ الإجابة (دوس عليها): <tg-spoiler>${m.correct + 1} — ${esc(m.explanation)}</tg-spoiler>`.slice(0, 4000);
+      const r = await call<{ message_id: number }>("sendMessage", { ...toTgPayload(chatId, { kind: "buttons", body: "", buttons: m.buttons ?? [] }), text, parse_mode: "HTML" }, fetchImpl);
+      return `tg:${chatId}:${r.message_id}`;
+    }
+  }
   const r = await call<{ message_id: number }>("sendMessage", toTgPayload(chatId, m), fetchImpl);
   return `tg:${chatId}:${r.message_id}`;
 }

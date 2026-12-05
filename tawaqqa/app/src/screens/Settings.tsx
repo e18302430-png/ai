@@ -2,7 +2,6 @@ import { useEffect, useState } from "react";
 import { getDeviceId } from "../lib/store";
 import type { Settings as S } from "../lib/store";
 import { useT } from "../ui/context";
-import { WhatsAppConnect } from "../ui/WhatsAppConnect";
 import { TelegramConnect } from "../ui/TelegramConnect";
 
 export function Settings(props: {
@@ -31,7 +30,6 @@ export function Settings(props: {
       </header>
 
       <TelegramConnect />
-      <WhatsAppConnect />
 
       <section className="card stack">
         <label className="field">

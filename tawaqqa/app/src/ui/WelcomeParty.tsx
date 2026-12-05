@@ -52,7 +52,7 @@ export function WelcomeParty({ name, onChoice, whatsappAvailable, courses, seed,
           <form className="guided-fields stack" onSubmit={(event) => {
             event.preventDefault(); setInterpreted(true);
             const goal = suggestion.goal;
-            if (!goal || (goal === "whatsapp" && !whatsappAvailable)) return;
+            if (!goal || (goal === "telegram" && !whatsappAvailable)) return;
             setContext({ subject: suggestion.course?.title, courseId: suggestion.course?.id,
               lesson: goal === "understand" ? suggestion.lesson : undefined });
             dispatch({ type: "select", goal });
@@ -65,7 +65,7 @@ export function WelcomeParty({ name, onChoice, whatsappAvailable, courses, seed,
             {interpreted && <p role="status">{tr("اختار أقرب هدف من الاختيارات دي عشان نكمّل.", "Choose the closest goal below to continue.")}</p>}
           </form>
           <div className="first-study-options">
-            {studyGoals.filter((id) => id !== "whatsapp" || whatsappAvailable).map((id) => (
+            {studyGoals.filter((id) => id !== "telegram" || whatsappAvailable).map((id) => (
               <button type="button" key={id} onClick={() => {
                 setInterpreted(false);
                 setContext(id === "understand" && seed ? seed : {});

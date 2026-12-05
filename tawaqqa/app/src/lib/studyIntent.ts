@@ -4,7 +4,7 @@ const normalize = (text: string) => text.toLowerCase().replace(/[أإآ]/g, "ا"
 const routes: [StudyGoal, RegExp][] = [
   ["understand", /مش فاهم|مش فاهمة|اشرح|افهم|فهمني|explain|understand/i],
   ["cards", /بطاقات|فلاش كارد|flashcards?/i],
-  ["whatsapp", /واتس|whats\s?app/i],
+  ["telegram", /تيليجرام|تليجرام|تلجرام|telegram|واتس|whats\s?app/i],
   ["qbank", /بنك (?:ال)?اسئلة|question bank/i],
   ["lecture", /محاضرة|تسجيل|lecture|recording/i],
   ["book", /كتاب|textbook|\bpdf\b/i],

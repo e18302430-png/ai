@@ -60,13 +60,16 @@ export function parseWebhook(body: unknown): { messages: Inbound[]; statuses: St
 
 /* ───────── outbound ───────── */
 export type OutMsg =
-  | { kind: "text"; body: string }
+  /** menu: show the main command keyboard (Telegram). */
+  | { kind: "text"; body: string; menu?: boolean }
+  /** A multiple-choice question: Telegram shows a native quiz; other channels get plain text. */
+  | { kind: "quiz"; body: string; question: string; options: string[]; correct: number; explanation: string; buttons?: { id: string; title: string }[] }
   | { kind: "buttons"; body: string; buttons: { id: string; title: string }[] }
   | { kind: "list"; body: string; button: string; rows: { id: string; title: string; description?: string }[] };
 
 export function toPayload(to: string, m: OutMsg): Record<string, unknown> {
   const base = { messaging_product: "whatsapp", recipient_type: "individual", to };
-  if (m.kind === "text") return { ...base, type: "text", text: { preview_url: false, body: m.body.slice(0, 4096) } };
+  if (m.kind === "text" || m.kind === "quiz") return { ...base, type: "text", text: { preview_url: false, body: m.body.slice(0, 4096) } };
   if (m.kind === "buttons")
     return { ...base, type: "interactive", interactive: { type: "button", body: { text: m.body.slice(0, 1024) }, action: { buttons: m.buttons.slice(0, 3).map((b) => ({ type: "reply", reply: { id: b.id.slice(0, 256), title: b.title.slice(0, 20) } })) } } };
   return {

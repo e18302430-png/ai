@@ -113,3 +113,26 @@ describe("coach inside the WhatsApp handler", () => {
     expect(none.sent.at(-1)).toContain("ارفع");
   });
 });
+
+describe("Telegram coach extras", () => {
+  it("«جاهزيتي» uses the student's goal and offers next-step buttons", () => {
+    const out = coachCommand("جاهزيتي", course({ goal: 85, mastery: { [result.topics[0].id]: 1 } }), NOW)!;
+    expect(out.body).toContain("🎯 هدفك 85%");
+    expect(out.buttons?.map((b) => b.id)).toEqual(expect.arrayContaining(["cmd:عايز 85", "cmd:سؤال", "cmd:بطاقة"]));
+  });
+  it("«طريقي» routes to the goal", () => {
+    expect(isCoachCommand("طريقي")).toBe(true);
+    expect(coachCommand("طريقي", course({ goal: 80 }), NOW)!.body).toContain("طريقك لـ 80%");
+  });
+  it("cards reveal with a button, and the answer offers self-rating that updates readiness", () => {
+    const card = coachCommand("بطاقة", course(), NOW)!;
+    expect(card.buttons?.[0].id).toMatch(/^cmd:اعرض \d+$/);
+    const shown = coachCommand(card.buttons![0].id.slice(4), course(), NOW)!;
+    expect(shown.buttons?.some((b) => /^cmd:(قوي|ضعيف) \d+$/.test(b.id))).toBe(true);
+  });
+  it("multiple-choice questions come with a quiz Telegram can show natively", () => {
+    const withMcq = { ...result, mock_exam: { ...result.mock_exam, questions: [{ ...result.mock_exam.questions[0], options: ["أ", "ب", "ج"], correct_option: 1, model_answer: "ب لأن…" }] } } as AnalysisResult;
+    const out = coachCommand("سؤال", course({ result: withMcq }), NOW)!;
+    expect(out.quiz).toMatchObject({ options: ["أ", "ب", "ج"], correct: 1, explanation: "ب لأن…" });
+  });
+});

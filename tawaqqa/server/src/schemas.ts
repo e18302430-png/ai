@@ -30,6 +30,8 @@ export const AnalyzeMeta = z.object({
     .max(40),
   /** Free-text the student typed: things the teacher said were important, etc. */
   hints: z.string().max(4000).optional().default(""),
+  /** Chosen by the client so it can find the saved result if the phone drops the long request. */
+  request_id: z.string().uuid().optional(),
 });
 export type AnalyzeMeta = z.infer<typeof AnalyzeMeta>;
 
