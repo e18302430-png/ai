@@ -8,6 +8,10 @@ import { studyCommand } from "./studyCommands.js";
 import { COACH_HELP, coachCommand, isCoachCommand, type CoachCourse, type Mastery } from "./coach.js";
 import * as cloud from "../cloud.js";
 import { academicTurn, listCourses, type Course, type TurnResult } from "./orchestrator.js";
+import { downloadTgFile } from "./telegram.js";
+import { solveExamUpload } from "../engine.js";
+import { tutorContext } from "../tutor.js";
+import type { SolvedUploadT } from "../schemas.js";
 import { extractCode, hashCode, isOptIn, isOptOut, sendWhatsApp, type Inbound, type OutMsg } from "./whatsapp.js";
 
 export interface Link { user_id: string; phone: string; opted_out_at: string | null; active_analysis: string | null }
@@ -28,6 +32,8 @@ export interface Deps {
   send(to: string, m: OutMsg): Promise<string>;
   logOut(id: string, phone: string, uid: string | null, status: string, error?: string): Promise<void>;
   siteUrl: string;
+  /** Telegram: solve a photographed / PDF exam the student sent. Returns the reply parts. */
+  solveMedia?(uid: string, file: { id: string; mime: string; size: number }, note: string, analysisId: string | null): Promise<string>;
   /** Which app this conversation is on — only changes the wording. Default: WhatsApp. */
   channel?: "whatsapp" | "telegram";
 }
@@ -44,6 +50,7 @@ const TG_WELCOME = [
   "🏆 «تحدّي 5 أسئلة» ← واعرف نتيجتك فورًا",
   "🔮 «إيه اللي هييجي؟» ← أكتر المواضيع احتمالًا",
   "🍅 «جلسة تركيز 25» ← جلسة جاهزة خطوة بخطوة",
+  "📸 صوّر أي امتحان وابعته ← أحلّه سؤال سؤال زي المصحّح",
   "💬 واسألني في أي درس بكلامك وأنا أشرحلك",
   "",
   "👇 القائمة تحت الشات. ابدأ بـ «📚 موادي» عشان تختار المادة.",
@@ -157,6 +164,21 @@ export async function handleInbound(d: Deps, m: Inbound): Promise<string> {
     await reply(d, m.from, link.user_id, { kind: "text", body: HELP(d.siteUrl, appName(d)), menu: true });
     return "help";
   }
+  const media = (m as Inbound & { file?: { id: string; mime: string; size: number } }).file;
+  if (media && d.solveMedia && (m.type === "image" || m.type === "document")) {
+    if (!/^(image\/(jpeg|png|webp)|application\/pdf)$/.test(media.mime)) {
+      await reply(d, m.from, link.user_id, { kind: "text", body: "ابعتلي الامتحان كصورة 📸 أو ملف PDF، وأنا أحلّه سؤال سؤال." });
+      return "media_unsupported";
+    }
+    if (media.size > 19 * 1024 * 1024) {
+      await reply(d, m.from, link.user_id, { kind: "text", body: "الملف أكبر من 20 ميجا 😅 صوّر الصفحات صور، أو ارفعه من الموقع." });
+      return "media_too_big";
+    }
+    await reply(d, m.from, link.user_id, { kind: "text", body: "📥 استلمت! بحلّ كل سؤال زي المصحّح بالظبط… ⏳ (دقيقة تقريبًا)" });
+    const body = await d.solveMedia(link.user_id, media, m.text, link.active_analysis);
+    for (const part of split(body)) await reply(d, m.from, link.user_id, { kind: "text", body: part });
+    return "media_solved";
+  }
   if (m.type !== "text" && m.type !== "interactive" && m.type !== "button") {
     await reply(d, m.from, link.user_id, { kind: "text", body: `استلمت 👍 تحليل الصور والملفات والفويس من ${appName(d)} جاي قريب. دلوقتي ارفعها من الموقع، واسألني هنا كتابة.` });
     return "media_not_yet";
@@ -265,7 +287,7 @@ export async function handleInbound(d: Deps, m: Inbound): Promise<string> {
     quota_exceeded: `خلص رصيد الأسئلة النهارده. المشتركين بياخدوا 15 سؤال في اليوم — اشترك من ${d.siteUrl}`,
     no_material: `لسه مفيش مواد محللة في حسابك. حلّل أول مادة على ${d.siteUrl} وبعدها اسألني هنا.`,
     not_found: "المادة دي مش موجودة تاني. ابعت «مواد» واختار من جديد.",
-    ai_error: "حصلت مشكلة عندنا، جرّب تاني كمان دقيقة.",
+    ai_error: "المدرّس اتأخر في الرد المرة دي 🙏 ابعت سؤالك تاني بشكل أقصر، أو جرّب «📝 اختبرني بسؤال» من القائمة.",
   };
   if (r.error === "choose_course" && r.courses?.length) await reply(d, m.from, link.user_id, courseList(r.courses));
   else await reply(d, m.from, link.user_id, { kind: "text", body: msg[r.error] ?? msg.ai_error });
@@ -366,8 +388,37 @@ export function tgDeps(siteUrl: string, sender: (to: string, message: OutMsg) =>
       await db.from("telegram_links").update(patch).eq("user_id", uid);
     },
     turn: (uid, text, analysisId, providerId) => academicTurn({ uid, channel: "telegram", text, analysisId, providerId }),
+    async solveMedia(uid, file, note, analysisId) {
+      // Same quota as a tutor question; refunded if nothing comes back.
+      let kind: "tutor" | "tutor_daily" | null = null;
+      if (await cloud.consume(uid, "tutor")) kind = "tutor";
+      else if (await cloud.consume(uid, "tutor_daily")) kind = "tutor_daily";
+      if (!kind) return `خلص رصيد الأسئلة النهارده 🙏 اشترك من ${siteUrl} وخد حلول بلا حدود.`;
+      try {
+        const buffer = await downloadTgFile(file.id);
+        let context = "";
+        if (analysisId && !analysisId.startsWith("subj:")) {
+          const { data } = await db.from("analyses").select("result").eq("user_id", uid).eq("id", analysisId).maybeSingle();
+          if (data?.result) context = tutorContext(data.result);
+        }
+        const out = await solveExamUpload([{ buffer, mimetype: file.mime, originalname: "telegram" }], note, context);
+        return formatSolved(out);
+      } catch (e) {
+        console.error("telegram solve failed", (e as Error).message);
+        await cloud.refund(uid, kind);
+        return "معرفتش أقرا الصورة دي كويس 😕 صوّرها تاني في نور كويس والورقة كلها في الكادر، أو ابعتها PDF. (ورجّعتلك الرصيد)";
+      }
+    },
     async logOut(id, chat, uid, status, error) {
       await db.from("telegram_events").insert({ id, direction: "out", chat_id: chat, user_id: uid, kind: "text", status, error: error ?? null });
     },
   };
+}
+
+/** The solved paper as chat messages: number, the question, then the answer. */
+export function formatSolved(s: SolvedUploadT): string {
+  if (!s.questions.length) return `🤔 مش لاقي أسئلة في الصورة دي.${s.tip ? `\n${s.tip}` : ""}\nابعتلي صورة امتحان أو سؤال واضحة وأنا أحلّه.`;
+  const head = `🧾 حل الامتحان${s.subject ? ` — ${s.subject}` : ""} (${s.questions.length} ${s.questions.length === 1 ? "سؤال" : "أسئلة"})`;
+  const body = s.questions.map((q) => `━━━━━━━━━━\n❓ سؤال ${q.label}: ${q.question}\n\n✅ ${q.answer}`).join("\n\n");
+  return `${head}\n\n${body}${s.tip ? `\n\n💡 نصيحة: ${s.tip}` : ""}\n\n📌 حاول تحل الأول قبل ما تبص على الحل — كده بتتعلم أسرع.`;
 }

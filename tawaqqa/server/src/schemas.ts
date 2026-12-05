@@ -369,3 +369,15 @@ export const PracticeSet = z.object({
   coverage_note: z.string().describe("one line: what this quiz covers and that it is general practice, not the official exam"),
 });
 export type PracticeSet = z.infer<typeof PracticeSet>;
+
+/** Telegram: a photographed / PDF exam (or one question) solved like an expert examiner. */
+export const SolvedUpload = z.object({
+  subject: z.string().describe("the subject this paper looks like, in a few words"),
+  questions: z.array(z.object({
+    label: z.string().describe("the question number as printed, e.g. «1», «2-ب», «Q3»"),
+    question: z.string().describe("the question, shortened to at most two lines"),
+    answer: z.string().describe("the expert model answer"),
+  })),
+  tip: z.string().describe("one short exam tip about this paper, or empty"),
+});
+export type SolvedUploadT = z.infer<typeof SolvedUpload>;

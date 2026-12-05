@@ -62,6 +62,7 @@ export function Processing({ onCancel, launch }: { onCancel: () => void; launch?
     <main className="screen">
       <div className="process wait" aria-live="polite">
         <JourneyRoad at={1} />
+        <p className="pl-leave">👌 {ar ? "تقدر تسيب الصفحة دي وتروح أي مكان (حتى تربط تيليجرام) — هنكمّل في الخلفية، وشريط فوق هيوريك التقدّم ويبلّغك أول ما نخلص." : "You can leave this page — we keep working and a bar on top tells you when it's ready."}</p>
         {launch && (
           <section className="pl-head">
             <span className="pl-kicker">📍 {ar ? "إنت فين دلوقتي" : "Where you are now"}{launch.batch ? (ar ? ` · المادة ${launch.batch.n} من ${launch.batch.total}: ${launch.batch.subject}` : ` · subject ${launch.batch.n} of ${launch.batch.total}: ${launch.batch.subject}`) : ""}</span>

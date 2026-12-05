@@ -22,6 +22,8 @@ export function verifyTgSecret(header: string | undefined, t = token()): boolean
 }
 
 export interface TgInbound extends Inbound {
+  /** A photo (largest size) or a document the student sent — e.g. an exam to solve. */
+  file?: { id: string; mime: string; size: number };
   /** Set for a button press, so it can be acknowledged. */
   callbackId?: string;
   username?: string;
@@ -62,7 +64,7 @@ function normalise(text: string): string {
 export function parseUpdate(body: unknown): TgInbound | null {
   const u = body as {
     update_id?: number;
-    message?: { message_id: number; date: number; text?: string; caption?: string; chat?: { id: number; type: string }; from?: { username?: string; is_bot?: boolean }; photo?: unknown; document?: unknown; voice?: unknown };
+    message?: { message_id: number; date: number; text?: string; caption?: string; chat?: { id: number; type: string }; from?: { username?: string; is_bot?: boolean }; photo?: { file_id: string; file_size?: number; width?: number }[]; document?: { file_id: string; mime_type?: string; file_size?: number }; voice?: unknown };
     callback_query?: { id: string; data?: string; from?: { id: number; username?: string; is_bot?: boolean }; message?: { chat?: { id: number; type: string } } };
   } | null;
   if (!u || typeof u.update_id !== "number") return null;
@@ -78,7 +80,10 @@ export function parseUpdate(body: unknown): TgInbound | null {
   if (!m?.chat || m.chat.type !== "private" || m.from?.is_bot) return null;
   const raw = m.text ?? m.caption ?? "";
   const type = m.text !== undefined ? "text" : m.photo ? "image" : m.voice ? "audio" : m.document ? "document" : "other";
-  return { id: `tg:${u.update_id}`, from: String(m.chat.id), type, text: normalise(raw), timestamp: m.date, username: m.from?.username };
+  const big = m.photo?.length ? [...m.photo].sort((a, b) => (b.file_size ?? b.width ?? 0) - (a.file_size ?? a.width ?? 0))[0] : null;
+  const file = big ? { id: big.file_id, mime: "image/jpeg", size: big.file_size ?? 0 }
+    : m.document ? { id: m.document.file_id, mime: m.document.mime_type ?? "application/octet-stream", size: m.document.file_size ?? 0 } : undefined;
+  return { id: `tg:${u.update_id}`, from: String(m.chat.id), type, text: m.text !== undefined ? normalise(raw) : raw.trim(), timestamp: m.date, username: m.from?.username, ...(file ? { file } : {}) };
 }
 
 /** OutMsg → sendMessage payload: buttons and lists become an inline keyboard (one button per row). */
@@ -190,4 +195,13 @@ export async function setupWebhook(siteUrl: string, fetchImpl: typeof fetch = fe
 
 export async function webhookInfo(fetchImpl: typeof fetch = fetch) {
   return call<{ url: string; pending_update_count: number; last_error_date?: number; last_error_message?: string }>("getWebhookInfo", {}, fetchImpl);
+}
+
+/** Downloads a file the student sent (bots may fetch up to 20 MB). */
+export async function downloadTgFile(fileId: string, fetchImpl: typeof fetch = fetch): Promise<Buffer> {
+  const f = await call<{ file_path?: string; file_size?: number }>("getFile", { file_id: fileId }, fetchImpl);
+  if (!f.file_path) throw new Error("tg_no_file");
+  const r = await fetchImpl(`https://api.telegram.org/file/bot${token()}/${f.file_path}`, { signal: AbortSignal.timeout(20_000) });
+  if (!r.ok) throw new Error(`tg_download_${r.status}`);
+  return Buffer.from(await r.arrayBuffer());
 }

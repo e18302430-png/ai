@@ -4,7 +4,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Learn } from "./screens/Learn";
 import { App as CapApp } from "@capacitor/app";
 import { dict } from "./lib/i18n";
-import { analyze, ApiError, getQuota, health, sendWelcome, type AnalyzeInput } from "./lib/api";
+import { analyze, ApiError, fetchSaved, getQuota, health, sendWelcome, type AnalyzeInput } from "./lib/api";
+import { loadPending, savePending, PENDING_MAX_MS, type PendingJob } from "./lib/pending";
+import { JobBanner } from "./ui/JobBanner";
 import * as store from "./lib/store";
 import { cloud, consumeEmailLink, loadProfile, signOut, supabase, updateProfile, type Profile } from "./lib/supabase";
 import type { Lang, QuotaStatus, SavedAnalysis } from "./lib/types";
@@ -116,6 +118,12 @@ export default function App() {
   /** The signed-in student whose data is loaded — a repeated SIGNED_IN for the same account reloads nothing. */
   const loadedFor = useRef<string | null>(null);
   const abortRef = useRef<AbortController | null>(null);
+  // The analysis in flight survives leaving the page or a reload (see lib/pending.ts + JobBanner).
+  const [pending, setPendingState] = useState<PendingJob | null>(() => loadPending());
+  const [doneJob, setDoneJob] = useState<{ id: string; subject: string } | null>(null);
+  const inFlight = useRef(false);
+  const lastLaunch = useRef<Launch | undefined>(undefined);
+  const setPending = (job: PendingJob | null) => { savePending(job); setPendingState(job); };
 
   const t = dict[settings.lang];
   const ctx = useMemo(() => ({ lang: settings.lang, t }), [settings.lang, t]);
@@ -277,6 +285,7 @@ export default function App() {
   };
   function cancelAnalysis() {
     abortRef.current?.abort();
+    setPending(null);
     const current = routeRef.current;
     if (current.name === "processing" && current.launch) {
       setGateHidden(false);
@@ -327,8 +336,14 @@ export default function App() {
     go({ name: "processing", launch });
     const ctl = new AbortController();
     abortRef.current = ctl;
+    const requestId = crypto.randomUUID();
+    inFlight.current = true;
+    lastLaunch.current = launch;
+    setDoneJob(null);
+    setPending({ id: requestId, subject: input.subject || launch?.batch?.subject || "", startedAt: Date.now() });
     try {
-      const { result, quota } = await analyze(input, ctl.signal);
+      const { result, quota } = await analyze({ ...input, requestId }, ctl.signal);
+      setPending(null);
       const saved: SavedAnalysis = { result, mastery: {}, done: {}, examDate: input.examDate, ...(goal ? { extras: { goal } } : {}) };
       justMade.current.add(result.id);
       if (!cloud) {
@@ -347,11 +362,15 @@ export default function App() {
       setGateOpen(false);
       setGateHidden(false);
       setGateError(null);
-      // «🎉 جاهز!» first: what we made, one clear next step, and where Home is.
-      setRoute({ name: "ready", id: result.id, tab: intent ? TAB_FOR[intent] : undefined, others: launch?.batch ? launch.batch.total - 1 : 0 });
-      window.scrollTo({ top: 0 });
+      // «🎉 جاهز!» first: what we made, one clear next step, and where Home is. If the student went
+      // somewhere else meanwhile, don't yank them back — the banner says it's ready.
+      if (routeRef.current.name === "processing") {
+        setRoute({ name: "ready", id: result.id, tab: intent ? TAB_FOR[intent] : undefined, others: launch?.batch ? launch.batch.total - 1 : 0 });
+        window.scrollTo({ top: 0 });
+      } else setDoneJob({ id: result.id, subject: result.meta.subject });
       return true;
     } catch (e) {
+      setPending(null);
       if ((e as Error).name === "AbortError") return false;
       const code = e instanceof ApiError ? e.code : "generic";
       const message = (
@@ -381,8 +400,35 @@ export default function App() {
       return false;
     } finally {
       abortRef.current = null;
+      inFlight.current = false;
     }
   }
+
+  // After a reload (or the app was closed) the request is gone but the server keeps working and
+  // saves the result under our id: look for it every few seconds until it shows up.
+  useEffect(() => {
+    if (!pending || inFlight.current || !cloud) return;
+    let stop = false;
+    let timer: ReturnType<typeof setTimeout>;
+    const tick = async () => {
+      const result = await fetchSaved(pending.id);
+      if (stop) return;
+      if (result) {
+        setPending(null);
+        setItems((xs) => (xs.some((x) => x.result.id === result.id) ? xs : [{ result, mastery: {}, done: {}, examDate: result.meta.examDate }, ...xs]));
+        if (routeRef.current.name === "processing") setRoute({ name: "ready", id: result.id, others: 0 });
+        else setDoneJob({ id: result.id, subject: result.meta.subject });
+        return;
+      }
+      if (Date.now() - pending.startedAt > PENDING_MAX_MS) { setPending(null); return; }
+      timer = setTimeout(tick, 5000);
+    };
+    void tick();
+    // Back from another tab/app (e.g. Telegram) → check right away instead of waiting for a throttled timer.
+    const onVisible = () => { if (document.visibilityState === "visible" && !stop) { clearTimeout(timer); void tick(); } };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => { stop = true; clearTimeout(timer); document.removeEventListener("visibilitychange", onVisible); };
+  }, [pending]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!loaded) return null;
 
@@ -471,7 +517,7 @@ export default function App() {
           exams={sched.exams}
           onSchedule={() => go({ name: "schedule" })}
           onBank={() => go({ name: "bank" })}
-          onLectures={() => startGuide("lecture")}
+          onLectures={() => go({ name: "lectures" })}
           onUpload={() => { setGateError(null); setGateOpen(true); }}
           onTour={showTour}
         />
@@ -586,10 +632,21 @@ export default function App() {
     && (cloud ? auth === "ready" && !!profile && profile.role !== "admin" : settings.onboarded);
   const gateVisible = needsMaterials || gateOpen || (gateHidden && route.name === "processing");
   return wrap(
-    <Shell active={isMain ? (route.name as MainTab) : null} showBottomNav={isMain} isAdmin={isAdmin} onNav={(tab) => tab === "lectures" ? startGuide("lecture") : go({ name: tab })} onNew={() => { setGateError(null); setGateOpen(true); }}>
+    <Shell active={isMain ? (route.name as MainTab) : null} showBottomNav={isMain} isAdmin={isAdmin} onNav={(tab) => go({ name: tab })} onNew={() => { setGateError(null); setGateOpen(true); }}>
       {formAlive && (
         <div hidden={route.name !== "new"}>
           <NewAnalysis key={formKey} onBack={goHome} onSubmit={runAnalysis} error={error} place={decodePlace(profile?.track)} />
+        </div>
+      )}
+      {((pending && route.name !== "processing") || (doneJob && !(route.name === "ready" || route.name === "result") )) && (
+        <div className="jb-wrap">
+          <JobBanner
+            running={pending && route.name !== "processing" ? pending : null}
+            done={doneJob}
+            onBack={() => go({ name: "processing", launch: inFlight.current ? lastLaunch.current : undefined })}
+            onOpen={() => { const id = doneJob!.id; setDoneJob(null); go({ name: "ready", id, others: 0 }); }}
+            onDismiss={() => setDoneJob(null)}
+          />
         </div>
       )}
       {screen}

@@ -367,6 +367,11 @@ function ExamTab({ item, paid, onUpgrade, onChange }: { item: SavedAnalysis; pai
   const score = objective.filter((q) => answers[q.n] === q.correct_option).length;
   const [bubble, setBubble] = useState(false);
   if (bubble) return <BubbleSheet questions={exam.questions} minutesPerQuestion={item.result.meta.level === "thanaweya" ? 1.5 : 2} revealAnswers={paid} onExit={() => setBubble(false)} />;
+  if (!exam.questions.length) return (
+    <div className="card" style={{ textAlign: "center", padding: 24 }}>
+      <p style={{ margin: 0 }}>{lang === "ar" ? "⏳ الامتحان التجريبي ماخلصش المرة دي عشان الوقت — باقي التحليل كامل. جرّب «📝 اختبرني» من تبويب البطاقات أو حلّل تاني بعد شوية." : "The mock exam didn't finish in time — the rest of the analysis is complete."}</p>
+    </div>
+  );
 
   return (
     <div className="stack">

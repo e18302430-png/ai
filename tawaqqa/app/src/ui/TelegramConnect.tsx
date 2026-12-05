@@ -43,8 +43,9 @@ export function TelegramConnect({ admin, onStatus }: { admin?: boolean; /** Told
     try {
       const c = await telegram.code();
       setLink({ url: c.link, bot: c.bot, code: c.code });
+      // Never navigate THIS page away: it would kill an analysis running in the background.
+      // If the browser blocked the new tab, the «افتح تيليجرام» button below opens it on tap.
       if (tab) tab.location.href = c.link;
-      else window.location.href = c.link;
     } catch {
       tab?.close();
       setErr("محصلش، جرّب تاني كمان شوية.");

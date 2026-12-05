@@ -1473,6 +1473,7 @@ textarea.input { min-height: 96px; resize: vertical; }
 .pl-bar { height: 10px; border-radius: 10px; background: var(--sunk); overflow: hidden; }
 .pl-bar i { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #2445C8, #19C39C); transition: width 1s var(--ease-out); }
 .pl-goal { font-size: 13px; font-weight: 600; color: var(--ink-2); }
+.pl-leave { margin: 6px 0 10px; padding: 8px 12px; border-radius: 12px; background: color-mix(in srgb, var(--accent, #6d5efc) 10%, transparent); font-size: 13px; font-weight: 600; color: var(--ink-2); text-align: center; }
 .pl-files { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
 .pl-files li { display: inline-flex; gap: 6px; align-items: center; max-width: 100%; padding: 4px 10px; border-radius: 999px; background: var(--card-2); border: 1px solid var(--line); font-size: 12px; transition: background .4s, border-color .4s; }
 .pl-files li span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 180px; }
