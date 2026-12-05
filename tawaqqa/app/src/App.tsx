@@ -612,6 +612,8 @@ export default function App() {
           paid={!quota || quota.paid}
           onUpgrade={upgrade}
           onNew={openNew}
+          items={items}
+          onOpen={(id) => go({ name: "result", id })}
           onBack={goHome}
           onChange={updateItem}
           onDelete={async () => {
