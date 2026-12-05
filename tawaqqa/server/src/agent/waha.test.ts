@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { classifyWahaWebhook, probeWahaSession, resolveWahaWebhook, parseWahaWebhook, sendWahaWhatsApp, verifyWahaSignature } from "./waha.js";
+import { classifyWahaWebhook, probeWahaSession, unreachableReason, resolveWahaWebhook, parseWahaWebhook, sendWahaWhatsApp, verifyWahaSignature } from "./waha.js";
 import { createHmac } from "node:crypto";
 
 describe("WAHA adapter", () => {
@@ -54,8 +54,24 @@ describe("WAHA adapter", () => {
       config: { webhooks: [{ url: webhookUrl, events: ["message"], hmac: { key: "sensitive" } }] },
     })).mockResolvedValueOnce(new Response(null, { status: 401 }));
     expect(await probeWahaSession(webhookUrl, fetcher)).toEqual({ state: "reachable", sessionStatus: "WORKING", messageWebhook: true });
-    expect(fetcher).toHaveBeenCalledWith("https://waha.example.test/api/sessions/default", expect.objectContaining({ redirect: "error" }));
+    expect(fetcher).toHaveBeenCalledWith("https://waha.example.test/api/sessions/default", expect.objectContaining({ redirect: "manual" }));
     expect(await probeWahaSession(webhookUrl, fetcher)).toEqual({ state: "http_error", httpStatus: 401 });
+  });
+
+  it("says why WAHA can't be reached", async () => {
+    vi.stubEnv("WAHA_BASE_URL", "http://waha.example.test");
+    vi.stubEnv("WAHA_API_KEY", "test-key");
+    vi.stubEnv("WAHA_WEBHOOK_SECRET", "test-secret");
+    const hook = "https://tawaqqa.example.test/api/whatsapp/waha/webhook";
+    const redirect = vi.fn<typeof fetch>().mockResolvedValue(new Response(null, { status: 301, headers: { location: "https://waha.example.test/api/sessions/default" } }));
+    expect(await probeWahaSession(hook, redirect)).toEqual({ state: "redirect", httpStatus: 301, redirectTo: "https://waha.example.test" });
+    const timeout = vi.fn<typeof fetch>().mockRejectedValue(Object.assign(new Error("t"), { name: "TimeoutError" }));
+    expect(await probeWahaSession(hook, timeout)).toEqual({ state: "unreachable", reason: "timeout" });
+    const dns = vi.fn<typeof fetch>().mockRejectedValue(Object.assign(new TypeError("fetch failed"), { cause: { code: "ENOTFOUND" } }));
+    expect(await probeWahaSession(hook, dns)).toEqual({ state: "unreachable", reason: "dns" });
+    vi.stubEnv("WAHA_BASE_URL", "http://localhost:3000");
+    expect(await probeWahaSession(hook, dns)).toEqual({ state: "unreachable", reason: "private_url" });
+    expect(unreachableReason(Object.assign(new TypeError("fetch failed"), { cause: { code: "ECONNREFUSED" } }))).toBe("refused");
   });
 
   it("verifies WAHA HMAC-SHA512 against the exact raw body", () => {

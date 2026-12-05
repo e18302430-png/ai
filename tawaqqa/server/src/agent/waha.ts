@@ -85,17 +85,39 @@ export async function resolveWahaWebhook(body: unknown, fetchImpl: typeof fetch 
   }
 }
 
+/** Why a request to WAHA never got an answer — shown on the admin «💬 واتساب» tab. */
+export function unreachableReason(err: unknown): string {
+  const e = err as { name?: string; cause?: { code?: string; message?: string }; message?: string };
+  const code = e?.cause?.code ?? "";
+  if (e?.name === "TimeoutError" || e?.name === "AbortError" || code === "UND_ERR_CONNECT_TIMEOUT" || code === "ETIMEDOUT") return "timeout";
+  if (code === "ENOTFOUND" || code === "EAI_AGAIN") return "dns";
+  if (code === "ECONNREFUSED") return "refused";
+  if (code === "ECONNRESET" || code === "UND_ERR_SOCKET") return "reset";
+  if (/CERT|SSL|TLS|SELF_SIGNED/i.test(code + " " + (e?.cause?.message ?? ""))) return "tls";
+  if (e instanceof TypeError && /invalid url|failed to parse url/i.test(e.message ?? "")) return "bad_url";
+  return code || "network";
+}
+
 /** Read-only probe from the same server and credentials used to send replies. */
 export async function probeWahaSession(webhookUrl: string, fetchImpl: typeof fetch = fetch) {
   if (!wahaConfigured()) return { state: "not_configured" };
+  const base = baseUrl();
+  if (!/^https?:\/\//i.test(base)) return { state: "unreachable", reason: "bad_url" };
+  if (/^https?:\/\/(localhost|127\.|0\.0\.0\.0|10\.|192\.168\.)/i.test(base)) return { state: "unreachable", reason: "private_url" };
   try {
-    const response = await fetchImpl(`${baseUrl()}/api/sessions/${encodeURIComponent(session())}`, {
+    const response = await fetchImpl(`${base}/api/sessions/${encodeURIComponent(session())}`, {
       headers: { "X-Api-Key": process.env.WAHA_API_KEY!, accept: "application/json" },
-      signal: AbortSignal.timeout(4000),
-      redirect: "error",
+      // A sleeping free server (Render, Railway trial) can take a while to wake up.
+      signal: AbortSignal.timeout(9000),
+      redirect: "manual", // never send the API key on to another address
     });
+    if (response.status >= 300 && response.status < 400) {
+      let to = "";
+      try { to = new URL(response.headers.get("location") ?? "", base).origin; } catch { /* unknown */ }
+      return { state: "redirect", httpStatus: response.status, redirectTo: to };
+    }
     if (!response.ok) return { state: "http_error", httpStatus: response.status };
-    const data = await response.json() as { status?: unknown; config?: { webhooks?: unknown } } | null;
+    const data = await response.json().catch(() => null) as { status?: unknown; config?: { webhooks?: unknown } } | null;
     const status = data?.status;
     if (typeof status !== "string" || !/^[A-Z_]{2,32}$/.test(status)) return { state: "invalid_response" };
     const hooks = data?.config?.webhooks;
@@ -103,8 +125,8 @@ export async function probeWahaSession(webhookUrl: string, fetchImpl: typeof fet
       hook?.url === webhookUrl && Array.isArray(hook.events) && (hook.events.includes("message") || hook.events.includes("*"))
     ) : null;
     return { state: "reachable", sessionStatus: status, messageWebhook };
-  } catch {
-    return { state: "unreachable" };
+  } catch (err) {
+    return { state: "unreachable", reason: unreachableReason(err) };
   }
 }
 
