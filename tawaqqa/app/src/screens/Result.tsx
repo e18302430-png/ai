@@ -32,9 +32,12 @@ import { qTypeLabel } from "../lib/i18n";
 import { IconExam, IconFlag, IconMap, IconMoon, IconPlan, IconShare } from "../ui/icons";
 import { fmtDate, tierColor, useT } from "../ui/context";
 
-export type Tab = "route" | "map" | "papers" | "exam" | "plan" | "lectures" | "tutor" | "qbank" | "cards" | "book" | "summary";
+export type Tab = "route" | "map" | "files" | "papers" | "exam" | "plan" | "lectures" | "tutor" | "qbank" | "cards" | "book" | "summary";
 
-const MAIN_TABS: Tab[] = ["map", "tutor", "papers", "exam", "plan"];
+const MAIN_TABS: Tab[] = ["map", "tutor", "files", "exam", "plan"];
+/** Past papers, lectures and the book live together in «📂 ملفات المادة»; the old ids still open it. */
+type FileSub = "papers" | "lectures" | "book";
+const FILE_SUBS: Tab[] = ["papers", "lectures", "book"];
 
 export function Result(props: {
   onAttempt?: (id: string) => void;
@@ -54,7 +57,11 @@ export function Result(props: {
   onDelete: () => void;
 }) {
   const { t, lang } = useT();
-  const [tab, setTab] = useState<Tab>(props.initialTab ?? "map");
+  const [tab, setTabRaw] = useState<Tab>(FILE_SUBS.includes(props.initialTab as Tab) ? "files" : props.initialTab ?? "map");
+  const [fileSub, setFileSub] = useState<FileSub | null>(FILE_SUBS.includes(props.initialTab as Tab) ? (props.initialTab as FileSub) : null);
+  const setTab = (x: Tab) => {
+    if (FILE_SUBS.includes(x)) { setFileSub(x as FileSub); setTabRaw("files"); } else setTabRaw(x);
+  };
   const { item } = props;
   const r = item.result;
   // Lectures saved before «⭐ الدكتور قال مهم» existed: build the index once and save it, so Telegram sees it too.
@@ -73,6 +80,7 @@ export function Result(props: {
 
   const tabs: { id: Tab; label: string; icon: React.ReactNode }[] = [
     { id: "map", label: t.tab_map, icon: <IconMap /> },
+    { id: "files", label: lang === "ar" ? "📂 ملفات المادة" : "📂 Files", icon: <IconExam /> },
     { id: "papers", label: lang === "ar" ? `🧾 امتحاناتك${r.examPapers?.length ? ` (${r.examPapers.length})` : ""}` : "Solved papers", icon: <IconExam /> },
     { id: "route", label: lang === "ar" ? "طريق النجاح" : "Route", icon: <IconFlag /> },
     { id: "exam", label: t.tab_exam, icon: <IconExam /> },
@@ -142,7 +150,7 @@ export function Result(props: {
             <span className="sr-only">{lang === "ar" ? "أدوات أكتر" : "More"}</span>
             <select value={MAIN_TABS.includes(tab) ? "" : tab} onChange={(e) => e.target.value && setTab(e.target.value as Tab)}>
               <option value="">{lang === "ar" ? "⋯ المزيد" : "⋯ More"}</option>
-              {tabs.filter((x) => !MAIN_TABS.includes(x.id)).map((x) => <option key={x.id} value={x.id}>{x.label}</option>)}
+              {tabs.filter((x) => !MAIN_TABS.includes(x.id) && !FILE_SUBS.includes(x.id)).map((x) => <option key={x.id} value={x.id}>{x.label}</option>)}
             </select>
           </label>
         </div>
@@ -157,14 +165,12 @@ export function Result(props: {
         </>
       )}
       {tab === "map" && <MapTab item={item} onChange={props.onChange} paid={props.paid ?? true} onUpgrade={props.onUpgrade} />}
-      {tab === "papers" && <SolvedPapers result={r} onAsk={() => { try { sessionStorage.setItem("tawaqqa.tutorStart", "explain"); } catch { /* opens anyway */ } setTab("tutor"); window.scrollTo({ top: 0, behavior: "smooth" }); }} />}
+      {tab === "files" && <FilesTab item={item} sub={fileSub} setSub={setFileSub} onChange={props.onChange} onUpgrade={props.onUpgrade} onAttempt={props.onAttempt} onAsk={() => { try { sessionStorage.setItem("tawaqqa.tutorStart", "explain"); } catch { /* opens anyway */ } setTab("tutor"); window.scrollTo({ top: 0, behavior: "smooth" }); }} />}
       {tab === "route" && <RouteTab item={item} onChange={props.onChange} paid={props.paid ?? true} onUpgrade={props.onUpgrade} />}
       {tab === "exam" && <ExamTab item={item} paid={props.paid ?? true} onUpgrade={props.onUpgrade} onChange={props.onChange} />}
       {tab === "plan" && <PlanTab taskId={props.taskId} item={item} onChange={props.onChange} paid={props.paid ?? true} onUpgrade={props.onUpgrade} />}
-      {tab === "lectures" && <LecturesTab item={item} onChange={props.onChange} onUpgrade={props.onUpgrade} />}
       {tab === "tutor" && <TutorTab item={item} onUpgrade={props.onUpgrade} />}
       {tab === "qbank" && <QBankTab item={item} onChange={props.onChange} onUpgrade={props.onUpgrade} />}
-      {tab === "book" && <BookTool onAttempt={props.onAttempt} item={item} onChange={props.onChange} onUpgrade={props.onUpgrade} />}
       {tab === "cards" && <CardsTab item={item} onChange={props.onChange} visibleOnly={props.paid === false ? visibleTopicIds(item.result) : undefined} onUpgrade={props.onUpgrade} />}
       {tab === "summary" && <SummaryTab item={item} paid={props.paid ?? true} onUpgrade={props.onUpgrade} />}
 
@@ -821,7 +827,57 @@ function GradeQuestion({ q, mode }: { q: MockQuestion; mode: Mode }) {
 }
 
 /** Lectures of THIS subject: record / upload PDF → studio, saved with the subject. */
-function LecturesTab({ item, onChange, onUpgrade }: { item: SavedAnalysis; onChange: (a: SavedAnalysis) => void; onUpgrade?: () => void }) {
+/**
+ * «📂 ملفات المادة» — one place for everything the student uploaded for this subject:
+ * what the doctor stressed first, then past exams (solved), lectures and the book.
+ */
+function FilesTab({ item, sub, setSub, onChange, onUpgrade, onAttempt, onAsk }: {
+  item: SavedAnalysis; sub: FileSub | null; setSub: (s: FileSub) => void;
+  onChange: (a: SavedAnalysis) => void; onUpgrade?: () => void; onAttempt?: (id: string) => void; onAsk: () => void;
+}) {
+  const { lang } = useT();
+  const ar = lang === "ar";
+  const r = item.result;
+  const papers = r.examPapers?.length ?? 0;
+  const lectures = item.extras?.lectures?.length ?? 0;
+  const current: FileSub = sub ?? (papers ? "papers" : "lectures");
+  const chips: { id: FileSub; icon: string; label: string; n?: number; hint: string }[] = [
+    { id: "papers", icon: "🧾", label: ar ? "امتحانات سابقة" : "Past exams", n: papers, hint: ar ? "محلولة سؤال سؤال" : "Solved, question by question" },
+    { id: "lectures", icon: "🎙️", label: ar ? "محاضرات" : "Lectures", n: lectures, hint: ar ? "ملخص + اختبار + «مهم»" : "Notes, quiz and «important»" },
+    { id: "book", icon: "📚", label: ar ? "الكتاب" : "Book", hint: ar ? "فصل فصل" : "Chapter by chapter" },
+  ];
+  return (
+    <div className="stack files-tab">
+      <section className="card files-head">
+        <div>
+          <b>📂 {ar ? `كل ملفات «${r.meta.subject}» في مكان واحد` : `Everything for “${r.meta.subject}”`}</b>
+          <small className="muted">{ar ? "اختار نوع الملف — وأي حاجة جديدة ترفعها بتتربط بالخريطة والخطة وتيليجرام لوحدها." : "Pick a type — anything new links to your map, plan and Telegram by itself."}</small>
+        </div>
+      </section>
+      <DoctorSaidStrip item={item} max={4} empty={!lectures} />
+      <div className="files-chips" role="tablist" aria-label={ar ? "نوع الملف" : "File type"}>
+        {chips.map((c) => (
+          <button key={c.id} role="tab" aria-selected={current === c.id} className={current === c.id ? "on" : ""} onClick={() => setSub(c.id)}>
+            <span aria-hidden>{c.icon}</span>
+            <b>{c.label}{c.n ? ` (${c.n})` : ""}</b>
+            <small>{c.hint}</small>
+          </button>
+        ))}
+      </div>
+      {current === "papers" && (papers ? <SolvedPapers result={r} onAsk={onAsk} /> : (
+        <section className="card files-empty">
+          <b>🧾 {ar ? "مفيش امتحانات سابقة للمادة دي لسه" : "No past exams yet"}</b>
+          <small className="muted">{ar ? "ارفع امتحان قديم من «➕ مادة جديدة» أو من الرئيسية — هنحلّه كله ونعلّي توقّعاتك بيه." : "Upload an old exam from «New» or Home — we solve it and sharpen your predictions."}</small>
+          <button className="btn" onClick={() => setSub("lectures")}>🎙️ {ar ? "ضيف محاضرة بدالها" : "Add a lecture instead"}</button>
+        </section>
+      ))}
+      {current === "lectures" && <LecturesTab item={item} onChange={onChange} onUpgrade={onUpgrade} embedded />}
+      {current === "book" && <BookTool onAttempt={onAttempt} item={item} onChange={onChange} onUpgrade={onUpgrade} />}
+    </div>
+  );
+}
+
+function LecturesTab({ item, onChange, onUpgrade, embedded }: { item: SavedAnalysis; onChange: (a: SavedAnalysis) => void; onUpgrade?: () => void; embedded?: boolean }) {
   const { lang } = useT();
   const r = item.result;
   const list = item.extras?.lectures ?? [];
@@ -842,7 +898,7 @@ function LecturesTab({ item, onChange, onUpgrade }: { item: SavedAnalysis; onCha
         />
       </section>
       {saved !== null && <LectureSavedNote subject={r.meta.subject} found={saved} onClose={() => setSaved(null)} />}
-      <DoctorSaidStrip item={item} max={6} empty />
+      {!embedded && <DoctorSaidStrip item={item} max={6} empty />}
       <LectureReview key={r.id} item={item} onChange={onChange} />
       {list.map((l) => <LectureView key={l.id} r={l} />)}
     </div>

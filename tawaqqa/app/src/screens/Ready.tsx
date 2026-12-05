@@ -2,6 +2,9 @@ import type { SavedAnalysis } from "../lib/types";
 import type { Tab } from "./Result";
 import { useT } from "../ui/context";
 import { JourneyRoad } from "../ui/JourneyRoad";
+import { useState } from "react";
+import { TelegramConnect } from "../ui/TelegramConnect";
+import { cloud } from "../lib/supabase";
 import "./ready.css";
 
 /**
@@ -84,6 +87,8 @@ export function Ready({ item, preferred, others, onOpen, onHome }: {
         </div>
       </section>
 
+      {cloud && <ReadyTelegram />}
+
       <section className="rd-map" aria-labelledby="rd-map-t">
         <h2 id="rd-map-t">🧭 {tr("إزاي هتتنقل في توقّع؟ 3 أماكن بس", "Getting around: just 3 places")}</h2>
         <ol>
@@ -94,5 +99,20 @@ export function Ready({ item, preferred, others, onOpen, onHome }: {
         <button type="button" className="btn rd-home" onClick={onHome}>🏠 {tr("خدني للرئيسية", "Take me Home")}</button>
       </section>
     </main>
+  );
+}
+
+/** After the first analysis — the moment the student has seen the value — invite them to Telegram. Hidden once linked. */
+function ReadyTelegram() {
+  const { lang } = useT();
+  const tr = (a: string, e: string) => (lang === "ar" ? a : e);
+  const [linked, setLinked] = useState<boolean | null>(null);
+  if (linked) return null;
+  return (
+    <section className="rd-tg" style={linked === null ? { display: "none" } : undefined}>
+      <b>📲 {tr("خلّي التوقّع ده يمشي معاك كل يوم", "Take this prediction with you every day")}</b>
+      <small>{tr("على تيليجرام: خطة الصبح، تحدّي 5 أسئلة، واللي الدكتور قال عليه مهم — من غير ما تفتح الموقع.", "On Telegram: a morning plan, a 5-question challenge, and what the doctor stressed.")}</small>
+      <TelegramConnect onStatus={(st) => setLinked(!!st.linked || !st.configured)} />
+    </section>
   );
 }

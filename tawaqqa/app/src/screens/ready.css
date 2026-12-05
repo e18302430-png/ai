@@ -28,3 +28,5 @@
 .rd-map li small { color: var(--muted); font-size: 13px; line-height: 1.6; }
 .rd-home { width: 100%; min-height: 50px; font-weight: 800; font-size: 16px; }
 @media (prefers-reduced-motion: reduce) { .rd-burst, .rd-made li, .rd-primary { animation: none; } }
+.rd-tg { display: grid; gap: 6px; padding: 16px; border-radius: 18px; border: 1px solid color-mix(in srgb, #229ED9 40%, var(--line)); background: linear-gradient(180deg, color-mix(in srgb, #229ED9 10%, var(--card)), var(--card)); }
+.rd-tg small { color: var(--muted); line-height: 1.6; }
