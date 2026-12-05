@@ -258,7 +258,19 @@ export async function analyze(files: UploadedFile[], meta: AnalyzeMeta, signal?:
         const unsure = ui === "ar" ? "⚠️ إجابة غير متحقق منها — المراجِع ماتفقش معاها، راجعها مع مدرسك:\n" : "⚠️ Unverified answer — the checker disagreed; confirm with your teacher:\n";
         return { ...r.data.mock_exam, questions: qs.map((q, i) => (keep.has(i) || q.correct_option === null ? q : { ...q, correct_option: null, model_answer: q.model_answer ? unsure + q.model_answer : q.model_answer })) };
       }), left(), { title: meta.subject, duration_minutes: 0, instructions: "", questions: [] }, "mock");
-    const solveP = soft(solvePapers(extraction, signal, 3, keyContext), left(), new Map() as Solved, "solve");
+    // Second chance: whatever the first pass skipped (or lost to an error) is solved again while time allows.
+    const solveP = soft(solvePapers(extraction, signal, 3, keyContext).then(async (first) => {
+      const missing = extraction.past_exams.flatMap((p, index) => p.questions.map((q, i) => ({ key: index * 1000 + i + 1, text: q.text || q.summary, type: q.type, marks: q.marks })))
+        .filter((q) => !first.get(Math.floor(q.key / 1000))?.has(q.key % 1000) && q.text.trim());
+      if (!missing.length || left() < 35_000) return first;
+      const more = await solveQuestions(missing, keyContext, signal);
+      for (const [k, v] of more) {
+        const index = Math.floor(k / 1000);
+        if (!first.has(index)) first.set(index, new Map());
+        first.get(index)!.set(k % 1000, v);
+      }
+      return first;
+    }), left(), new Map() as Solved, "solve");
     const [notesOut, mockExam, solved] = await Promise.all([notesP, examP, solveP]);
     solutions = solved;
     generation = { ...notesOut, mock_exam: mockExam };
@@ -341,6 +353,28 @@ export async function solvePapers(ex: Extraction, signal?: AbortSignal, maxCalls
       }
     } catch (e) {
       console.error("solve papers failed", (e as Error).message);
+    }
+  }));
+  return out;
+}
+
+/**
+ * Solves just the given questions (keys are the caller's), at most 25 per call, calls in parallel.
+ * Used to retry what the first pass skipped, and by «🧠 حلّ الأسئلة الناقصة» on a saved analysis.
+ */
+export async function solveQuestions(qs: { key: number; text: string; type: string; marks: number | null }[], keyContext = "", signal?: AbortSignal): Promise<Map<number, { text: string; sure: boolean }>> {
+  const out = new Map<number, { text: string; sure: boolean }>();
+  const chunks: (typeof qs)[] = [];
+  for (let i = 0; i < qs.length; i += 25) chunks.push(qs.slice(i, i + 25));
+  await Promise.all(chunks.slice(0, 4).map(async (chunk) => {
+    const listing = chunk.map((q) => `#${q.key} (${q.type}${q.marks !== null ? `, ${q.marks} marks` : ""})\n${q.text.slice(0, 2500)}`).join("\n\n");
+    try {
+      const r = await callStructured({ model: MODEL_GENERATE, task: "fast", system: SOLVE_SYSTEM, content: [{ type: "text", text: `${keyContext ? `<course_notes>\n${keyContext.slice(0, 12000)}\n</course_notes>\n\n` : ""}Answer every question; use its # number as n.\n\n${listing}` }], schema: PaperSolutions, jsonSchema: toOutputSchema(PaperSolutions), effort: "low", maxTokens: Math.min(30000, 2000 + chunk.length * 800), signal });
+      log("solve-missing", r.usage);
+      const keys = new Set(chunk.map((q) => q.key));
+      for (const a of r.data.answers) if (a.answer.trim() && keys.has(a.n)) out.set(a.n, { text: a.answer.trim(), sure: a.confidence === "high" });
+    } catch (e) {
+      console.error("solve missing failed", (e as Error).message);
     }
   }));
   return out;

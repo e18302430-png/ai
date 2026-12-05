@@ -705,6 +705,10 @@ export async function cancelAnalysisOnServer(id: string): Promise<{ status: "can
     return null;
   }
 }
+/** «🧠 حلّ الأسئلة الناقصة»: the server solves past-paper questions left without an answer and saves them. */
+export async function solveMissingAnswers(analysisId: string): Promise<{ result: AnalysisResult; solved: number; left?: number }> {
+  return call("/api/papers/solve", { method: "POST", headers: { ...(await headers()), "content-type": "application/json" }, body: JSON.stringify({ analysisId }) });
+}
 /** Support message saved → admins hear it on Telegram + email, the student gets «وصلتنا رسالتك». */
 export async function ticketSubmitted(id: string) {
   await call("/api/support/submitted", { method: "POST", headers: { ...(await headers()), "content-type": "application/json" }, body: JSON.stringify({ id }) }).catch(() => {});

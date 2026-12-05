@@ -72,3 +72,5 @@
 @keyframes ep-pulse { 50% { box-shadow: 0 0 0 10px color-mix(in srgb, var(--brand) 6%, transparent); } }
 @media (prefers-reduced-motion: reduce) { .ep-bank, .ep-next, .ep-path, .ep-lessons, .ep-path li[data-state="now"] .ep-dot { animation: none; } .ep-fill { transition: none; } }
 @media (min-width: 760px) { .ep-next { grid-template-columns: auto 1fr auto; align-items: center; } .ep-go { grid-column: auto; min-width: 190px; } }
+.ep-proof { position: relative; z-index: 1; display: grid; gap: 6px; margin-top: 12px; padding-top: 12px; border-top: 1px solid #ffffff2e; font-size: 13px; line-height: 1.7; }
+.ep-proof b { color: var(--hl); font-size: 15px; }

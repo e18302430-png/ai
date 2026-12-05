@@ -36,7 +36,7 @@ const QUICK: { id: "subject" | "lecture" | "exam" | "photo"; kind: MaterialKind 
 const MAX_SUBJECTS = 5;
 
 type Item = Material & { group: string };
-type Group = { id: string; name: string };
+type Group = { id: string; name: string; teacher?: string };
 export type AnalyzeJob = { input: AnalyzeInput; files: { name: string; kind: string; pages: number | null }[]; subject: string };
 
 type Intent = { id: StartIntent; icon: string; ar: [string, string]; en: [string, string] };
@@ -194,18 +194,18 @@ export function StartGate({ name, cloud, mandatory, hidden, error, place, onAnal
     if (intent === "book" && book) return onBook(book.file, intent, goal);
     const hints = ar ? `هدف الطالب: ${goal.target}% في الامتحان.` : `Student's target: ${goal.target}% in the exam.`;
     // Two boxes with the same subject name (any spelling) are one subject → one analysis.
-    const merged = new Map<string, { name: string; ids: string[] }>();
+    const merged = new Map<string, { name: string; teacher: string; ids: string[] }>();
     for (const g of filled) {
       const k = subjectKey(g.name) || g.id;
       const m = merged.get(k);
-      if (m) m.ids.push(g.id); else merged.set(k, { name: known(g.name) ?? g.name.trim(), ids: [g.id] });
+      if (m) { m.ids.push(g.id); m.teacher ||= (g.teacher ?? "").trim(); } else merged.set(k, { name: known(g.name) ?? g.name.trim(), teacher: (g.teacher ?? "").trim(), ids: [g.id] });
     }
     const jobs: AnalyzeJob[] = [...merged.values()].map((g) => {
       const its = items.filter((m) => g.ids.includes(m.group));
       const files: PendingFile[] = its.map((m) => ({ key: m.key, file: m.file, kind: fileKindOf(m.kind), label: m.kind === "exam" ? (/20\d\d/.exec(m.file.name)?.[0] ?? "") : "" }));
       return {
         subject: g.name,
-        input: { ...placeInput(place, lang), subject: g.name, teacher: "", examDate, lang, out: "auto", hints, files },
+        input: { ...placeInput(place, lang), subject: g.name, teacher: g.teacher.slice(0, 120), examDate, lang, out: "auto", hints, files },
         files: its.map((m) => ({ name: m.file.name, kind: fileKindOf(m.kind), pages: m.pages })),
       };
     });
@@ -398,6 +398,9 @@ export function StartGate({ name, cloud, mandatory, hidden, error, place, onAnal
                 <label className="field" key={g.id}><span>{filled.length > 1 ? tr(`اسم المادة ${n + 1}`, `Subject ${n + 1}`) : tr("اسم المادة", "Subject")} <small className="muted">· {items.filter((m) => m.group === g.id).length} {tr("ملف", "files")}</small></span>
                   <input className="input" dir="auto" maxLength={120} list={subjects.length ? "sg-known" : undefined} value={g.name} onChange={(e) => rename(g.id, e.target.value)} placeholder={tr("مثلًا: فيزياء", "e.g. Physics")} />
                   {known(g.name) && <small className="sg-joins">🔗 {tr(`هيتضاف لمادة «${known(g.name)}» — مش هتتكرر`, `Joins “${known(g.name)}” — no duplicate`)}</small>}
+                  {place?.kind === "uni" && (
+                    <input className="input sg-teacher" dir="auto" maxLength={120} value={g.teacher ?? ""} onChange={(e) => setGroups((gs) => gs.map((x) => (x.id === g.id ? { ...x, teacher: e.target.value } : x)))} placeholder={tr("اسم الدكتور (اختياري) — بندوّر على امتحاناته في بنك الدفعة", "Professor (optional) — we look for their past exams")} aria-label={tr("اسم الدكتور", "Professor")} />
+                  )}
                 </label>
               ))}
               {filled.length > 1 && <p className="sg-multi">📚 {tr(`هنحلل ${filled.length} مواد ورا بعض — كل مادة بتاخد تحليل كامل لوحدها (توقّع + خطة + امتحان + حلول امتحاناتها).`, `We'll analyse ${filled.length} subjects one after another — each gets its own full analysis.`)}</p>}

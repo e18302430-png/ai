@@ -1,5 +1,6 @@
 import { useState } from "react";
 import type { AnalysisResult } from "../lib/types";
+import { backtest } from "../lib/marks";
 import { qTypeLabel } from "../lib/i18n";
 import { useT } from "./context";
 import "./solved-papers.css";
@@ -10,7 +11,7 @@ type Marks = Record<string, "ok" | "no">;
  * «امتحاناتك محلولة» — every past paper the student uploaded, question by question, with an expert
  * model answer behind «اعرض الحل». The student tries first, reveals, then marks themself right or wrong.
  */
-export function SolvedPapers({ result, onAsk }: { result: AnalysisResult; onAsk?: (topicId: string) => void }) {
+export function SolvedPapers({ result, onAsk, onSolve }: { result: AnalysisResult; onAsk?: (topicId: string) => void; onSolve?: () => Promise<{ solved: number; left?: number }> }) {
   const { lang } = useT();
   const ar = lang === "ar";
   const tr = (a: string, e: string) => (ar ? a : e);
@@ -20,6 +21,13 @@ export function SolvedPapers({ result, onAsk }: { result: AnalysisResult; onAsk?
   const [open, setOpen] = useState<Set<number>>(new Set());
   const [marks, setMarks] = useState<Marks>(() => { try { return JSON.parse(localStorage.getItem(store) ?? "{}"); } catch { return {}; } });
   const topicName = new Map(result.topics.map((t) => [t.id, t.name]));
+  const [solving, setSolving] = useState<"idle" | "busy" | "error">("idle");
+  const unsolved = papers.reduce((n, x) => n + x.questions.filter((q) => !q.answer?.trim()).length, 0);
+  const solveNow = async () => {
+    if (!onSolve || solving === "busy") return;
+    setSolving("busy");
+    try { await onSolve(); setSolving("idle"); } catch { setSolving("error"); }
+  };
 
   if (!papers.length) return (
     <section className="sp-empty card">
@@ -40,6 +48,7 @@ export function SolvedPapers({ result, onAsk }: { result: AnalysisResult; onAsk?
   const right = p.questions.filter((_, i) => marks[key(i)] === "ok").length;
   const allOpen = open.size === p.questions.length;
   const total = p.questions.reduce((s, q) => s + (q.marks ?? 0), 0);
+  const proof = backtest(result)?.papers.find((x) => x.label === p.label);
 
   return (
     <section className="sp" aria-label={tr("امتحاناتك محلولة", "Your solved papers")}>
@@ -67,8 +76,16 @@ export function SolvedPapers({ result, onAsk }: { result: AnalysisResult; onAsk?
         </div>
       )}
 
+      {unsolved > 0 && onSolve && (
+        <div className="sp-fix" role="status">
+          <span>🧠 {tr(`${unsolved === 1 ? "سؤال واحد لسه من غير حل" : `${unsolved} سؤال لسه من غير حل`} — نحلّهولك دلوقتي من غير ما تحلل المادة تاني ومن غير ما يتخصم من رصيدك.`, `${unsolved} question(s) have no answer yet — solve them now, free, without re-analysing.`)}</span>
+          <button type="button" className="btn primary" disabled={solving === "busy"} onClick={solveNow}>{solving === "busy" ? tr("⏳ بنحل… (دقيقة تقريبًا)", "⏳ Solving… (about a minute)") : tr("حلّهم دلوقتي", "Solve them now")}</button>
+          {solving === "error" && <small>{tr("حصلت مشكلة أو الضغط عالي — جرّب تاني بعد شوية.", "Something went wrong or we're busy — try again shortly.")}</small>}
+        </div>
+      )}
+
       <div className="sp-bar">
-        <span>{tr(`${p.questions.length} سؤال`, `${p.questions.length} questions`)}{total ? tr(` · ${total} درجة`, ` · ${total} marks`) : ""}</span>
+        <span>{tr(`${p.questions.length} سؤال`, `${p.questions.length} questions`)}{total ? tr(` · ${total} درجة`, ` · ${total} marks`) : ""}{proof ? tr(` · 🎯 توقّعنا كان هيغطي ${proof.pct}% منه من غير ما يشوفه`, ` · 🎯 we'd have predicted ${proof.pct}% of it blind`) : ""}</span>
         <button type="button" className="link-btn" onClick={() => setOpen(allOpen ? new Set() : new Set(p.questions.map((_, i) => i)))}>{allOpen ? tr("اخفي كل الحلول", "Hide all") : tr("اعرض كل الحلول", "Show all answers")}</button>
       </div>
 
@@ -108,7 +125,9 @@ export function SolvedPapers({ result, onAsk }: { result: AnalysisResult; onAsk?
                   )}
                 </>
               ) : (
-                <small className="sp-old">{tr("الحل مش متاح للتحليل القديم ده — حلّل المادة تاني عشان تاخد الحلول.", "No answer for this older analysis — re-analyse to get solutions.")}</small>
+                onSolve ? (
+                  <button type="button" className="btn sp-reveal" disabled={solving === "busy"} onClick={solveNow}>{solving === "busy" ? tr("⏳ بنحل السؤال…", "⏳ Solving…") : tr("🧠 حلّ السؤال ده دلوقتي", "🧠 Solve this now")}</button>
+                ) : <small className="sp-old">{tr("الحل لسه مش جاهز للسؤال ده.", "No answer for this question yet.")}</small>
               )}
             </li>
           );

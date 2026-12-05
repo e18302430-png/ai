@@ -336,6 +336,12 @@ export async function loadAnalysis(uid: string, id: string): Promise<AnalysisRes
   return (data?.result as AnalysisResult) ?? null;
 }
 
+/** Rewrites a saved analysis's result (e.g. once missing past-paper answers are solved). */
+export async function updateResult(uid: string, id: string, result: AnalysisResult) {
+  const { error } = await admin!.from("analyses").update({ result, updated_at: new Date().toISOString() }).eq("id", id).eq("user_id", uid);
+  if (error) throw error;
+}
+
 /** «⭐ الدكتور قال مهم» saved on the subject (by the app after each lecture), for the tutor's context. */
 export async function doctorSaidFor(uid: string, id: string): Promise<{ topicId: string | null; point: string; count: number; quotes?: { quote: string }[] }[]> {
   const { data } = await admin!.from("analyses").select("doctorSaid:extras->doctorSaid").eq("id", id).eq("user_id", uid).maybeSingle();

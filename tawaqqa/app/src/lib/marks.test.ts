@@ -66,3 +66,22 @@ describe("🃏 lecture cards in spaced review", () => {
     expect(cardsFor(item().result, [lec]).some((c) => c.id === "L-L1-d0")).toBe(true);
   });
 });
+
+import { backtest } from "./marks";
+describe("🎯 دقة التوقع (backtest)", () => {
+  it("measures how much of each hidden paper the top lessons covered", () => {
+    const a = item();
+    a.result.topics = [topic("t1", 0.9), topic("t2", 0.5), topic("t3", 0.2), topic("t4", 0.1), topic("t5", 0.1)];
+    a.result.examPapers = [
+      { label: "2023", questions: [{ summary: "", topic_ids: ["t1"], type: "mcq", marks: 3 }, { summary: "", topic_ids: ["t5"], type: "mcq", marks: 1 }], withoutPaper: [{ id: "t1", rank: 1 }, { id: "t2", rank: 2 }, { id: "t5", rank: 5 }] },
+      { label: "2024", questions: [{ summary: "", topic_ids: ["t2"], type: "mcq", marks: 2 }], withoutPaper: [{ id: "t2", rank: 1 }] },
+    ];
+    const b = backtest(a.result)!;
+    expect(b.k).toBe(3);
+    expect(b.papers).toEqual([{ label: "2023", pct: 75 }, { label: "2024", pct: 100 }]);
+    expect(b.pct).toBe(88);
+  });
+  it("needs a paper to test against", () => {
+    expect(backtest(item().result)).toBeNull();
+  });
+});

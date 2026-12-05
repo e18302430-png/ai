@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { examPath, marksBank, type MarkLesson } from "../lib/marks";
+import { backtest, examPath, marksBank, type MarkLesson } from "../lib/marks";
 import { nextStep, type StepTab } from "../lib/nextStep";
 import type { SavedAnalysis } from "../lib/types";
 import type { Tab } from "../screens/Result";
@@ -32,6 +32,9 @@ export function ExamPath({ item, onOpen }: { item: SavedAnalysis; onOpen: (tab: 
   const step = nextStep(item, lang);
   const [allLessons, setAllLessons] = useState(false);
   const best = bank.lessons[0];
+  const proof = backtest(item.result);
+  const fromBank = item.result.bankUsed ?? [];
+  const papersN = item.result.examPapers?.length ?? 0;
   const here = path.stations[path.current];
 
   const lesson = (l: MarkLesson): Action => ({
@@ -78,6 +81,13 @@ export function ExamPath({ item, onOpen }: { item: SavedAnalysis; onOpen: (tab: 
             : goal !== null && bank.toGoal.reachable ? tr(`فاضلك ${goal - bank.now} درجة لهدفك — في ${bank.toGoal.count} ${bank.toGoal.count === 1 ? "درس" : "دروس"} بس (حوالي ${fmtMin(bank.toGoal.minutes, ar)}).`, `${goal - bank.now} marks to your goal — just ${bank.toGoal.count} lessons (~${fmtMin(bank.toGoal.minutes, ar)}).`)
             : tr(`فيه ${bank.available} درجة مستنياك في الدروس اللي لسه مش قوي فيها.`, `${bank.available} marks are waiting in lessons you're not strong in yet.`)}
         </p>
+        {(proof || fromBank.length > 0 || papersN < 2) && (
+          <div className="ep-proof">
+            {proof && <span>🎯 {tr(`جرّبنا التوقع على امتحاناتك القديمة: لو ذاكرت أهم ${proof.k} دروس بس، كان هيغطي `, `Tested on your past papers: studying just the top ${proof.k} lessons would have covered `)}<b><bdi dir="ltr">{proof.pct}%</bdi></b>{tr(" من درجات الامتحان — من غير ما يشوفه.", " of the marks — without seeing the paper.")}</span>}
+            {fromBank.length > 0 && <span>🔎 {tr(`ضفنا ${fromBank.length} ${fromBank.length === 1 ? "امتحان" : "امتحانات"} لنفس المادة من بنك الدفعة`, `Added ${fromBank.length} same-subject paper(s) from the batch bank`)}{fromBank.some((b) => b.sameProfessor) ? tr(` (${fromBank.filter((b) => b.sameProfessor).length} لنفس الدكتور)`, ` (${fromBank.filter((b) => b.sameProfessor).length} by your professor)`) : ""}.</span>}
+            {papersN < 2 && <span>💡 {tr("كل امتحان سنة فاتت بترفعه بيعلّي الدقة — ومن تاني امتحان هنقيسهالك بالأرقام.", "Every past paper you add sharpens it — from the 2nd paper we measure it for you.")}</span>}
+          </div>
+        )}
       </section>
 
       {/* 2 · ⚡ الخطوة الجاية — one button */}
