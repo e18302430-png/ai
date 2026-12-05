@@ -29,6 +29,7 @@ import { Checkout } from "./screens/Checkout";
 import { AdminPanel } from "./screens/AdminPanel";
 import { decodePlace, placeLabel } from "./lib/studentProfile";
 import { installCopyFingerprint } from "./lib/fingerprint";
+import { installProblemTracking, trackVisit } from "./lib/track";
 import { SUPPORT_WHATSAPP, waLink } from "./lib/config";
 import { Watermark } from "./ui/Watermark";
 import { ChallengePage } from "./screens/ChallengePage";
@@ -141,6 +142,12 @@ export default function App() {
 
   const t = dict[settings.lang];
   const ctx = useMemo(() => ({ lang: settings.lang, t }), [settings.lang, t]);
+  // «📈 الزيارات»: one visit per page per session (signed in or not), and app crashes for the admin.
+  useEffect(() => { installProblemTracking(); }, []);
+  useEffect(() => {
+    if (auth === "loading") return;
+    trackVisit(auth === "ready" ? route.name : auth === "signed_out" ? "landing" : auth);
+  }, [auth, route.name]);
   // One entry per subject (newest upload) for lists, plans and progress; older uploads stay openable.
   const current = useMemo(() => currentVersions(items), [items]);
 

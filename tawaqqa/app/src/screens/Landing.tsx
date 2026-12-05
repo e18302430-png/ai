@@ -18,6 +18,7 @@ import { IconLogo } from "../ui/icons";
 import { useT } from "../ui/context";
 import type { Lang } from "../lib/types";
 import "./landing/landing.css";
+import { FightPrivate } from "../ui/FightPrivate";
 
 type Stage = "school" | "azhar" | "uni";
 const STAGE_KEY = "tawaqqa.landingStage";
@@ -302,6 +303,8 @@ export function Landing({ onLang, onLocalStart, onStudy }: { onLang: (l: Lang) =
         </section>
       )}
 
+      <FightPrivate onStart={start} />
+
       <section className="wx-section" id="pricing">
         <div className="lp-wrap">
           <span className="wx-kicker">{tr("السعر", "Pricing")}</span>
@@ -372,6 +375,7 @@ export function Landing({ onLang, onLocalStart, onStudy }: { onLang: (l: Lang) =
             <span className="logo lp-sheet-logo"><IconLogo /></span>
             <h2>{tr("ابدأ مجانًا", "Start free")}</h2>
             <p className="lp-sub">{tr("ادخل في ثانية — من غير باسورد ومن غير فيزا.", "Sign in in seconds — no password, no card.")}</p>
+            <FightPrivate variant="mini" />
             {cloud ? (
               <div className="lp-sheet-body" id="start">
                 {GOOGLE_LOGIN && (

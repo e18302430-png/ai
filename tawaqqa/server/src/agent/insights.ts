@@ -1,0 +1,131 @@
+/**
+ * «📈 الزيارات ومشاكل الطلاب» — who visits (signed in or not), how many sign up and analyse, and every
+ * problem students hit (failed analyses, server errors, app crashes, open tickets), each explained in
+ * plain Egyptian Arabic with what to do about it. Events live in app_events (migration 0026).
+ */
+import * as cloud from "../cloud.js";
+
+export type EventKind = "visit" | "problem";
+export interface TrackIn { kind: EventKind; visitor: string; path?: string; code?: string; detail?: Record<string, unknown>; device?: string }
+
+/** Missing table (0026 not run) → silently skipped. */
+export async function recordEvent(e: TrackIn, userId: string | null): Promise<boolean> {
+  if (!cloud.cloudMode) return false;
+  const { error } = await cloud.admin!.from("app_events").insert({
+    kind: e.kind, visitor: e.visitor.slice(0, 64), user_id: userId, path: (e.path ?? "").slice(0, 120), code: (e.code ?? "").slice(0, 60),
+    detail: Object.fromEntries(Object.entries(e.detail ?? {}).slice(0, 8).map(([k, v]) => [k.slice(0, 30), String(v).slice(0, 300)])), device: (e.device ?? "").slice(0, 20),
+  });
+  return !error;
+}
+
+/** What each problem means and what to do — shown to the admin. */
+export const PROBLEMS: Record<string, { ar: string; fix: string; tone: "bad" | "warn" | "info" }> = {
+  timeout: { ar: "التحليل أخد وقت أطول من اللازم واتلغى (والرصيد رجع)", fix: "غالبًا ملفات كتير أو كتاب كبير مرة واحدة — الطالب يرفع على دفعتين.", tone: "bad" },
+  internal: { ar: "خطأ من السيرفر", fix: "افتح سجلات Vercel للوقت ده، أو ابعتلي الكود.", tone: "bad" },
+  upstream: { ar: "الذكاء الاصطناعي ماردش", fix: "اتأكد من مفاتيح Gemini/Claude ورصيدها من «فحص الخدمات».", tone: "bad" },
+  bad_output: { ar: "رد الذكاء الاصطناعي كان ناقص", fix: "بيحصل نادرًا — لو اتكرر كتير بلغني.", tone: "warn" },
+  network: { ar: "النت فصل عند الطالب", fix: "مش مشكلة عندنا — التطبيق بيكمّل لوحده لما النت يرجع.", tone: "info" },
+  busy: { ar: "ضغط عالي على الذكاء الاصطناعي", fix: "لو بيتكرر كل يوم: ارفع حدود الـAPI أو ضيف مفتاح احتياطي.", tone: "warn" },
+  rate_limited: { ar: "الطالب عمل طلبات كتير ورا بعض", fix: "حماية طبيعية من الإساءة.", tone: "info" },
+  global_limit: { ar: "وصلنا الحد اليومي للمنصة كلها", fix: "ارفع الحد اليومي من الإعدادات أو رصيد الـAPI.", tone: "bad" },
+  ip_limit: { ar: "أجهزة كتير من نفس الشبكة", fix: "غالبًا سكن طلبة أو نت جامعة — طبيعي.", tone: "info" },
+  quota_exceeded: { ar: "رصيد الطالب خلص", fix: "💰 فرصة: دول طلاب عايزين يكمّلوا — ابعتلهم عرض اشتراك.", tone: "warn" },
+  unreadable: { ar: "ملف مش مقروء (صورة مش واضحة أو PDF متشفّر)", fix: "اطلب من الطالب صورة أوضح أو PDF تاني.", tone: "warn" },
+  no_material: { ar: "الطالب ماحطّش ملفات كفاية", fix: "طبيعي.", tone: "info" },
+  too_large: { ar: "الملفات أكبر من الحد", fix: "الكتب الكبيرة تتحلل من «لخّص الكتاب».", tone: "warn" },
+  unsupported_type: { ar: "نوع ملف مش مدعوم (Word/PowerPoint…)", fix: "لو بيتكرر: فكّر ندعم Word — قولّي.", tone: "warn" },
+  refused: { ar: "الذكاء الاصطناعي رفض المحتوى", fix: "راجع الملف لو الطالب اشتكى.", tone: "warn" },
+  cancelled: { ar: "الطالب لغى التحليل بنفسه", fix: "لو كتير: التحليل بطيء عليهم.", tone: "info" },
+  device_limit: { ar: "حساب اتفتح من أجهزة كتير", fix: "ممكن مشاركة حساب — أو غيّر موبايله.", tone: "warn" },
+  suspended: { ar: "حساب موقوف حاول يدخل", fix: "—", tone: "info" },
+  unauthorized: { ar: "الجلسة خلصت ومحتاج يسجل دخول تاني", fix: "طبيعي.", tone: "info" },
+  need_profile: { ar: "حساب من غير بيانات (رقم/اسم)", fix: "طبيعي — بيكمّلها في التسجيل.", tone: "info" },
+  js_error: { ar: "التطبيق وقع عند الطالب (خطأ في الصفحة)", fix: "ابعتلي الرسالة اللي ظاهرة تحت وأصلحها.", tone: "bad" },
+  generic: { ar: "خطأ مش معروف", fix: "لو بيتكرر ابعتلي التفاصيل.", tone: "warn" },
+};
+
+const cairoDay = (d: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Cairo", year: "numeric", month: "2-digit", day: "2-digit" }).format(d);
+
+export interface Insights {
+  ready: boolean;
+  days: { day: string; visits: number; visitors: number; signups: number; analyses: number }[];
+  today: { visitors: number; signedIn: number; now: number };
+  range: { visitors: number; signedIn: number; signups: number; analysed: number; visits: number };
+  devices: { name: string; n: number }[];
+  pages: { name: string; n: number }[];
+  problems: { code: string; ar: string; fix: string; tone: string; count: number; students: number; last: string; sample: string }[];
+  tickets: { category: string; open: number }[];
+}
+
+/** Pure: builds the dashboard from raw rows (unit-tested). */
+export function buildInsights(input: {
+  events: { kind: string; visitor: string; user_id: string | null; path: string; code: string; detail: Record<string, unknown> | null; device: string; created_at: string }[];
+  jobs: { user_id: string; status: string; error: string | null; created_at: string }[];
+  signups: { created_at: string }[];
+  analyses: { user_id: string; created_at: string }[];
+  tickets: { category: string; status: string }[];
+  days: number;
+  now: Date;
+  ready: boolean;
+}): Insights {
+  const { events, jobs, signups, analyses, tickets, days, now } = input;
+  const dayKeys = Array.from({ length: days }, (_, i) => cairoDay(new Date(now.getTime() - (days - 1 - i) * 86_400_000)));
+  const series = new Map(dayKeys.map((d) => [d, { day: d, visits: 0, visitors: new Set<string>(), signups: 0, analyses: 0 }]));
+  const visits = events.filter((e) => e.kind === "visit");
+  for (const v of visits) {
+    const s = series.get(cairoDay(new Date(v.created_at)));
+    if (s) { s.visits++; s.visitors.add(v.visitor); }
+  }
+  for (const u of signups) { const s = series.get(cairoDay(new Date(u.created_at))); if (s) s.signups++; }
+  for (const a of analyses) { const s = series.get(cairoDay(new Date(a.created_at))); if (s) s.analyses++; }
+  const today = cairoDay(now);
+  const todayV = visits.filter((v) => cairoDay(new Date(v.created_at)) === today);
+  const count = <T,>(xs: T[], key: (x: T) => string) => {
+    const m = new Map<string, number>();
+    for (const x of xs) m.set(key(x), (m.get(key(x)) ?? 0) + 1);
+    return [...m].map(([name, n]) => ({ name, n })).sort((a, b) => b.n - a.n);
+  };
+  // Problems: what the app reported + analyses that failed on the server.
+  const raw: { code: string; who: string; at: string; sample: string }[] = [
+    ...events.filter((e) => e.kind === "problem").map((e) => ({ code: e.code || "generic", who: e.user_id ?? e.visitor, at: e.created_at, sample: String((e.detail as { message?: string; where?: string } | null)?.message ?? (e.detail as { where?: string } | null)?.where ?? e.path ?? "") })),
+    ...jobs.filter((j) => j.status === "failed" || j.status === "refunded").map((j) => ({ code: j.error || (j.status === "refunded" ? "timeout" : "internal"), who: j.user_id, at: j.created_at, sample: j.status === "refunded" ? "اتعمله استرداد تلقائي" : "تحليل فشل على السيرفر" })),
+  ];
+  const byCode = new Map<string, { count: number; who: Set<string>; last: string; sample: string }>();
+  for (const p of raw) {
+    const g = byCode.get(p.code) ?? { count: 0, who: new Set<string>(), last: "", sample: "" };
+    g.count++; g.who.add(p.who);
+    if (p.at > g.last) { g.last = p.at; g.sample = p.sample.slice(0, 160); }
+    byCode.set(p.code, g);
+  }
+  const tone = { bad: 0, warn: 1, info: 2 } as Record<string, number>;
+  const problems = [...byCode].map(([code, g]) => {
+    const info = PROBLEMS[code] ?? PROBLEMS.generic;
+    return { code, ar: info.ar, fix: info.fix, tone: info.tone, count: g.count, students: g.who.size, last: g.last, sample: g.sample };
+  }).sort((a, b) => tone[a.tone] - tone[b.tone] || b.students - a.students || b.count - a.count);
+  return {
+    ready: input.ready,
+    days: [...series.values()].map((s) => ({ day: s.day, visits: s.visits, visitors: s.visitors.size, signups: s.signups, analyses: s.analyses })),
+    today: { visitors: new Set(todayV.map((v) => v.visitor)).size, signedIn: new Set(todayV.filter((v) => v.user_id).map((v) => v.user_id)).size, now: new Set(visits.filter((v) => now.getTime() - new Date(v.created_at).getTime() < 5 * 60_000).map((v) => v.visitor)).size },
+    range: { visitors: new Set(visits.map((v) => v.visitor)).size, signedIn: new Set(visits.filter((v) => v.user_id).map((v) => v.user_id)).size, signups: signups.length, analysed: new Set(analyses.map((a) => a.user_id)).size, visits: visits.length },
+    devices: count(visits, (v) => v.device || "—").slice(0, 4),
+    pages: count(visits, (v) => v.path || "—").slice(0, 8),
+    problems,
+    tickets: count(tickets.filter((t) => t.status === "open"), (t) => t.category).map((x) => ({ category: x.name, open: x.n })),
+  };
+}
+
+export async function insights(days = 14, now = new Date()): Promise<Insights> {
+  const db = cloud.admin!;
+  const since = new Date(now.getTime() - days * 86_400_000).toISOString();
+  const [ev, jobs, signups, analyses, tickets] = await Promise.all([
+    db.from("app_events").select("kind,visitor,user_id,path,code,detail,device,created_at").gte("created_at", since).order("created_at", { ascending: false }).limit(20000),
+    db.from("analysis_jobs").select("user_id,status,error,created_at").gte("created_at", since).limit(5000),
+    db.from("profiles").select("created_at").gte("created_at", since).limit(10000),
+    db.from("analyses").select("user_id,created_at").gte("created_at", since).limit(10000),
+    db.from("tickets").select("category,status").eq("status", "open").limit(1000),
+  ]);
+  return buildInsights({
+    events: (ev.data ?? []) as never, jobs: (jobs.data ?? []) as never, signups: (signups.data ?? []) as never, analyses: (analyses.data ?? []) as never, tickets: (tickets.data ?? []) as never,
+    days, now, ready: !ev.error,
+  });
+}

@@ -13,6 +13,7 @@ import { mockTranscript, sttConfigured, transcribe, SttError, type Transcript } 
 import type { Mode } from "./langmode.js";
 import { podcastChars, podcastKey, synthesize, ttsConfigured, ttsProvider } from "./tts.js";
 import * as bank from "./bank.js";
+import { insights, recordEvent } from "./agent/insights.js";
 import * as quota from "./quota.js";
 import * as guard from "./guard.js";
 import * as cloud from "./cloud.js";
@@ -901,6 +902,37 @@ app.post("/api/qbank", json, async (req, res, next) => {
     }
     if (!context) return res.status(400).json({ error: "no_material" });
     await runCharged(res, who, "qbank", async () => generateQBank({ context, level, track, count: body.data.count, topicIds: body.data.topicIds, lang: body.data.lang }));
+  } catch (e) {
+    next(e);
+  }
+});
+
+/* ───────── «📈 الزيارات ومشاكل الطلاب» ───────── */
+const TrackBody = z.object({
+  kind: z.enum(["visit", "problem"]),
+  visitor: z.string().regex(/^[A-Za-z0-9_-]{4,64}$/),
+  path: z.string().max(120).optional(),
+  code: z.string().max(60).optional(),
+  device: z.string().max(20).optional(),
+  detail: z.record(z.string(), z.unknown()).optional(),
+});
+app.post("/api/track", express.json({ limit: "8kb" }), async (req, res) => {
+  // Never fails the app: analytics are best-effort.
+  try {
+    const body = TrackBody.safeParse(req.body);
+    if (!body.success || !guard.allow(`track:${ipOf(req)}`, 300)) return res.status(204).end();
+    const user = cloud.cloudMode ? await cloud.userFrom(req).catch(() => null) : null;
+    await recordEvent(body.data, user?.id ?? null);
+  } catch (e) {
+    console.error("track", (e as Error).message);
+  }
+  res.status(204).end();
+});
+app.get("/api/admin/insights", async (req, res, next) => {
+  try {
+    if (!(await requireAdmin(req, res))) return;
+    const days = Math.min(60, Math.max(1, Number(req.query.days) || 14));
+    res.json(await insights(days));
   } catch (e) {
     next(e);
   }

@@ -112,8 +112,8 @@ export function SolvedPapers({ result, onAsk, onSolve }: { result: AnalysisResul
                       {q.answer_source === "paper"
                         ? <b>✅ {tr("الحل من ورقة الامتحان نفسها", "Answer printed on the paper")}</b>
                         : q.answer_sure === false
-                          ? <b className="sp-unsure">⚠️ {tr("حل مقترح — غير مؤكد. السؤال مش واضح أو فيه أكتر من رأي، راجعه مع مدرسك.", "Suggested answer — not certain. Check it with your teacher.")}</b>
-                          : <b>💡 {tr("حل مقترح من خبير (مش نموذج إجابة رسمي)", "Suggested expert answer (not an official key)")}</b>}
+                          ? <b className="sp-unsure">⚠️ {tr("حل مقترح — غير مؤكد: المراجِع صحّحه أو السؤال مش واضح أو فيه أكتر من رأي. راجعه مع مدرسك.", "Suggested answer — not certain: the checker corrected it, or the question is unclear. Check it with your teacher.")}</b>
+                          : <b>✅ {tr("حلّه خبير وراجعه خبير تاني مستقل واتفقوا عليه (مش نموذج إجابة رسمي)", "Solved by one expert, independently checked by a second — they agree (not an official key)")}</b>}
                       <p dir="auto">{q.answer}</p>
                       <div className="sp-self">
                         <span>{tr("إنت حليته صح؟", "Did you get it?")}</span>

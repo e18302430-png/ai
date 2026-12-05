@@ -1,0 +1,119 @@
+import { useEffect, useState } from "react";
+import { adminApi, type AdminInsights } from "../lib/api";
+import type { AdminSection } from "../screens/AdminHome";
+import "./admin-insights.css";
+
+const PAGE: Record<string, string> = {
+  landing: "صفحة البداية (مش مسجل)", home: "الرئيسية", result: "صفحة المادة", processing: "بيحلل", ready: "التحليل جاهز", plan: "الخطة",
+  progress: "التقدم", settings: "الإعدادات", support: "الدعم", tools: "الأدوات", learn: "ذاكر من غير رفع", lectures: "المحاضرات", bank: "مكتبة المادة",
+  schedule: "الجدول", checkout: "الدفع", admin: "الإدارة", need_profile: "بيكمّل التسجيل", suspended: "حساب موقوف", new: "تحليل جديد",
+};
+const DEVICE: Record<string, string> = { mobile: "📱 موبايل (متصفح)", desktop: "💻 كمبيوتر", app: "🤖 تطبيق أندرويد" };
+const TICKET: Record<string, string> = { bug: "🐞 مشكلة في الموقع", payment: "💰 الدفع", analysis: "🔮 التحليل", content_report: "🚩 بلاغ عن محتوى", suggestion: "💡 اقتراح", other: "💬 تاني" };
+const ago = (iso: string) => {
+  const m = Math.round((Date.now() - new Date(iso).getTime()) / 60_000);
+  return m < 60 ? `من ${Math.max(1, m)} دقيقة` : m < 1440 ? `من ${Math.round(m / 60)} ساعة` : `من ${Math.round(m / 1440)} يوم`;
+};
+const pct = (a: number, b: number) => (b > 0 ? Math.round((a / b) * 100) : 0);
+
+/** «📈 الزيارات ومشاكل الطلاب» — who comes, who signs up and analyses, and what goes wrong for them. */
+export function AdminInsightsCard({ go }: { go: (s: AdminSection) => void }) {
+  const [days, setDays] = useState(14);
+  const [d, setD] = useState<AdminInsights | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const [hover, setHover] = useState<number | null>(null);
+  useEffect(() => {
+    let live = true;
+    const load = () => adminApi.insights(days).then((x) => { if (live) { setD(x); setErr(null); } }).catch((e: Error) => live && setErr(e.message));
+    void load();
+    const t = setInterval(load, 60_000);
+    return () => { live = false; clearInterval(t); };
+  }, [days]);
+
+  const max = Math.max(1, ...(d?.days.map((x) => x.visitors) ?? [1]));
+  const h = hover !== null ? d?.days[hover] : null;
+  return (
+    <section className="ah-card ai">
+      <div className="ai-head">
+        <h3>📈 الزيارات والطلاب</h3>
+        <div className="ai-range" role="tablist" aria-label="الفترة">
+          {[7, 14, 30].map((n) => <button key={n} role="tab" aria-selected={days === n} onClick={() => setDays(n)}>{n} يوم</button>)}
+        </div>
+      </div>
+      {err && <p className="error small">{err}</p>}
+      {d && !d.ready && <p className="ai-setup">⚙️ عشان الزيارات والمشاكل تتسجل: شغّل ملف <b>0026_app_events.sql</b> في Supabase ← SQL Editor (مرة واحدة). أرقام التسجيل والتحليل شغالة من دلوقتي.</p>}
+      {!d ? <p className="muted small">بنحمّل…</p> : (
+        <>
+          <div className="ai-tiles">
+            <div className="ai-tile live"><b>{d.today.now}</b><small>🟢 فاتحين دلوقتي</small></div>
+            <div className="ai-tile"><b>{d.today.visitors}</b><small>👀 زوار النهارده</small></div>
+            <div className="ai-tile"><b>{d.today.signedIn}</b><small>🔑 طلاب دخلوا النهارده</small></div>
+            <div className="ai-tile"><b>{d.range.visitors}</b><small>👥 زوار آخر {days} يوم</small></div>
+          </div>
+
+          {/* Funnel: visitors → sign-ups → analysed */}
+          <div className="ai-funnel" aria-label="من زيارة لتحليل">
+            {[
+              { k: "👥 زاروا", n: d.range.visitors, base: d.range.visitors },
+              { k: "✍️ سجّلوا", n: d.range.signups, base: d.range.visitors },
+              { k: "📤 حللوا مادة", n: d.range.analysed, base: d.range.signups },
+            ].map((f, i) => (
+              <div key={f.k} className="ai-step">
+                <span>{f.k}</span>
+                <b>{f.n}</b>
+                {i > 0 && <small>{pct(f.n, f.base)}% من اللي قبلهم</small>}
+              </div>
+            ))}
+          </div>
+
+          {/* Visitors per day — one series, hover for the day's numbers */}
+          <div className="ai-chart-wrap">
+            <div className="ai-tip" aria-live="polite">{h ? <>📅 <b>{h.day.slice(5)}</b> · {h.visitors} زائر · {h.visits} زيارة · {h.signups} تسجيل · {h.analyses} تحليل</> : <span className="muted">عدد الزوار كل يوم — حط صباعك على أي يوم</span>}</div>
+            <div className="ai-chart" role="img" aria-label={`الزوار في آخر ${days} يوم`} onMouseLeave={() => setHover(null)}>
+              {d.days.map((x, i) => (
+                <button key={x.day} type="button" className={hover === i ? "on" : ""} onMouseEnter={() => setHover(i)} onFocus={() => setHover(i)} onClick={() => setHover(i)} aria-label={`${x.day}: ${x.visitors} زائر، ${x.signups} تسجيل`}>
+                  <i style={{ height: `${Math.max(2, (x.visitors / max) * 100)}%` }} />
+                </button>
+              ))}
+            </div>
+            <div className="ai-axis"><span>{d.days[0]?.day.slice(5)}</span><span>النهارده</span></div>
+          </div>
+
+          <div className="ai-split">
+            <div>
+              <h4>📍 بيدخلوا فين</h4>
+              {d.pages.length ? <ul className="ai-bars">{d.pages.map((p) => <li key={p.name}><span>{PAGE[p.name] ?? p.name}</span><b>{p.n}</b><i style={{ width: `${pct(p.n, d.pages[0].n)}%` }} /></li>)}</ul> : <p className="muted small">لسه مفيش زيارات متسجلة.</p>}
+            </div>
+            <div>
+              <h4>📱 من إيه</h4>
+              {d.devices.length ? <ul className="ai-bars">{d.devices.map((p) => <li key={p.name}><span>{DEVICE[p.name] ?? p.name}</span><b>{pct(p.n, d.range.visits)}%</b><i style={{ width: `${pct(p.n, d.range.visits)}%` }} /></li>)}</ul> : <p className="muted small">—</p>}
+            </div>
+          </div>
+
+          {/* What goes wrong for students, worst first, each with what to do */}
+          <h4 className="ai-h">🩺 مشاكل واجهت الطلاب <small>آخر {days} يوم — الأخطر الأول</small></h4>
+          {d.problems.length ? (
+            <ul className="ai-problems">
+              {d.problems.map((p) => (
+                <li key={p.code} data-tone={p.tone}>
+                  <div className="ai-p-top">
+                    <b>{p.tone === "bad" ? "🔴" : p.tone === "warn" ? "🟠" : "⚪"} {p.ar}</b>
+                    <span>{p.students} {p.students === 1 ? "طالب" : "طلاب"} · {p.count} مرة · {ago(p.last)}</span>
+                  </div>
+                  <small className="ai-fix">👈 {p.fix}</small>
+                  {p.sample && <code dir="ltr">{p.sample}</code>}
+                </li>
+              ))}
+            </ul>
+          ) : <p className="ah-clear">✅ مفيش مشاكل متسجلة في الفترة دي.</p>}
+
+          {d.tickets.length > 0 && (
+            <button type="button" className="ai-tickets" onClick={() => go("support")}>
+              🎧 رسايل دعم مفتوحة: {d.tickets.map((t) => `${TICKET[t.category] ?? t.category} (${t.open})`).join(" · ")} <i>←</i>
+            </button>
+          )}
+        </>
+      )}
+    </section>
+  );
+}

@@ -25,6 +25,7 @@ with need(part, obj, kind, file) as (values
   ('رصيد التحليل الآمن',               'public.analysis_jobs',     'table', '0025_jobs_settings_automation.sql'),
   ('إعدادات اللوحة (رقم فودافون كاش)', 'public.app_settings',      'table', '0025_jobs_settings_automation.sql'),
   ('حدود المحاولات',                   'public.rate_hits',         'table', '0025_jobs_settings_automation.sql'),
+  ('الزيارات ومشاكل الطلاب',          'public.app_events',        'table', '0026_app_events.sql'),
   ('دالة الأدمن',                      'is_admin',                 'func',  '0001_init.sql'),
   ('تفعيل من اللوحة',                  'approve_term_payment',     'func',  '0002_single_plan_tutor_schedule.sql'),
   ('حفظ إجابات التعلّم',               'record_learning_answer',   'func',  '0016_atomic_learning_answers.sql'),
