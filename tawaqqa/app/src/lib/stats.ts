@@ -1,4 +1,5 @@
 import { buildPlan, toISODate, daysUntil, type PlanDay, type PlanTask } from "./plan";
+import { boostOf, doctorSaidOf } from "./doctorSaid";
 import type { SavedAnalysis } from "./types";
 import type { FocusSession } from "./focus";
 
@@ -20,7 +21,8 @@ export function planFor(a: SavedAnalysis, today = new Date()): PlanDay[] {
   const created = new Date(a.result.created_at);
   const fallback = toISODate(new Date(created.getFullYear(), created.getMonth(), created.getDate() + 14));
   const exam = a.examDate || (daysUntil(fallback, today) >= 3 ? fallback : isoDaysAgo(-3, today));
-  return buildPlan(a.result.topics, a.mastery, exam, today, a.done);
+  const boost = Object.fromEntries(doctorSaidOf(a).filter((d) => d.topicId).map((d) => [d.topicId!, boostOf(d)]));
+  return buildPlan(a.result.topics, a.mastery, exam, today, a.done, boost);
 }
 
 /** Everything scheduled for today across all subjects with an upcoming exam. */

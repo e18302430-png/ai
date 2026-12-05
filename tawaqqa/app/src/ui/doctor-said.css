@@ -1,0 +1,22 @@
+.ds { display: grid; gap: 10px; padding: 14px; border-radius: 20px; border: 1px solid color-mix(in srgb, var(--hl) 60%, var(--line)); background: linear-gradient(180deg, var(--hl-soft), var(--card) 75%); }
+.ds header { display: grid; gap: 2px; }
+.ds header b { font: 800 16px var(--f-display); display: flex; align-items: center; gap: 6px; }
+.ds header em { font-style: normal; font-size: 12px; padding: 1px 8px; border-radius: 99px; background: var(--hl); color: var(--ink-fixed); }
+.ds header small { color: var(--muted); font-size: 12.5px; }
+.ds ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.ds li > button, .ds li > div { width: 100%; display: grid; gap: 4px; padding: 10px 12px; border-radius: 14px; border: 1px solid var(--line); background: var(--card); color: var(--ink); font: inherit; text-align: start; }
+.ds li > button { cursor: pointer; }
+.ds li > button:hover { border-color: var(--hl); }
+.ds-point { font-weight: 800; font-size: 14.5px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.ds-point i { font-style: normal; font-size: 11.5px; padding: 1px 8px; border-radius: 99px; background: color-mix(in srgb, var(--t-very) 14%, transparent); color: var(--t-very); }
+.ds q { font-size: 13.5px; color: var(--ink-2); quotes: "«" "»"; }
+.ds li small { color: var(--muted); font-size: 12px; }
+.ds-empty small { color: var(--muted); font-size: 13px; line-height: 1.7; }
+.ds-saved { display: flex; align-items: flex-start; gap: 10px; padding: 12px 14px; border-radius: 16px; background: color-mix(in srgb, var(--ok) 12%, var(--card)); border: 1px solid color-mix(in srgb, var(--ok) 35%, var(--line)); animation: ds-in .4s var(--ease-out); }
+.ds-saved p { margin: 0; flex: 1; font-size: 14px; line-height: 1.7; }
+.ds-saved button { border: 0; background: none; font-size: 20px; cursor: pointer; color: var(--muted); }
+@keyframes ds-in { from { opacity: 0; transform: translateY(-6px); } }
+.ds-badge { display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px; border-radius: 99px; background: var(--hl-soft); color: var(--ink-fixed); font-size: 12px; font-weight: 800; border: 1px solid color-mix(in srgb, var(--hl) 70%, transparent); }
+.ds-quote { display: grid; gap: 6px; padding: 10px 12px; border-radius: 14px; background: var(--hl-soft); color: var(--ink-fixed); font-size: 13.5px; }
+.ds-quote q { quotes: "«" "»"; font-weight: 600; }
+.ds-quote small { opacity: .75; font-size: 12px; }

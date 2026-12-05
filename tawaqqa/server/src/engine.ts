@@ -648,14 +648,14 @@ export async function gradeAnswer(args: { files: UploadedFile[]; question: strin
 /** «استوديو المحاضرة»: a recording transcript and/or lecture files (PDF, photos) → full study pack. */
 export async function lectureNotes(
   src: { transcript?: Transcript; files?: UploadedFile[]; audio?: UploadedFile },
-  args: { subject: string; level: string; track: string; lang: Mode },
+  args: { subject: string; level: string; track: string; lang: Mode; topics?: { id: string; name: string }[] },
 ): Promise<LectureNotes> {
   if (isMockMode()) return mockLecture(baseLang(args.lang), src.transcript);
   const content: Anthropic.Beta.BetaContentBlockParam[] = src.files?.length ? fileBlocks(src.files, "Lecture file") : [];
   const style = facultyStyle(args.level, args.track);
   content.push({
     type: "text",
-    text: `Subject: ${args.subject || "not given"}\nLevel/faculty: ${args.level} — ${args.track || "not given"}\nHow this field is examined (for quiz & likely questions): ${style.instructions}\n${langDirective(args.lang, "notes")}${src.transcript ? `\n\n<transcript>\n${timestamped(src.transcript)}\n</transcript>` : ""}${src.audio ? "\n\nThe attached audio is the RECORDED LECTURE itself: listen to all of it (speech, tone, repetition, pauses). Use mm:ss timestamps from the recording for emphasis and sections." : ""}\n\nBuild the study pack for this lecture.`,
+    text: `Subject: ${args.subject || "not given"}\nLevel/faculty: ${args.level} — ${args.track || "not given"}\nHow this field is examined (for quiz & likely questions): ${style.instructions}\n${langDirective(args.lang, "notes")}${args.topics?.length ? `\n\n<course_topics>\n${args.topics.map((t) => `${t.id}: ${t.name}`).join("\n")}\n</course_topics>\nFor every emphasis moment set topic_id to the id of the topic it belongs to (exact id from the list) or "" if none fits.` : ""}${src.transcript ? `\n\n<transcript>\n${timestamped(src.transcript)}\n</transcript>` : ""}${src.audio ? "\n\nThe attached audio is the RECORDED LECTURE itself: listen to all of it (speech, tone, repetition, pauses). Use mm:ss timestamps from the recording for emphasis and sections." : ""}\n\nBuild the study pack for this lecture.`,
   });
   const res = await callStructured({
     model: MODEL_EXTRACT,
@@ -672,7 +672,9 @@ export async function lectureNotes(
   let quiz = res.data.quiz.filter((q) => q.options.length >= 2 && q.correct >= 0 && q.correct < q.options.length);
   const keep = await verifyMcqKeys(quiz.map((q) => ({ stem: q.question, options: q.options, correct: q.correct })), src.transcript ? timestamped(src.transcript, 15000) : JSON.stringify(res.data.sections ?? []));
   quiz = quiz.filter((_, i) => keep.has(i));
-  return { ...res.data, quiz };
+  const ids = new Set((args.topics ?? []).map((t) => t.id));
+  const emphasis = res.data.emphasis.map((e) => ({ ...e, topic_id: ids.has(e.topic_id) ? e.topic_id : "" }));
+  return { ...res.data, quiz, emphasis };
 }
 
 /**

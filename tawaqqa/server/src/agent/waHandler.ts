@@ -339,11 +339,11 @@ export function waDeps(siteUrl: string, sender: (to: string, message: OutMsg) =>
     },
     courses: (uid) => listCourses(uid),
     async course(uid, id) {
-      const { data, error } = await db.from("analyses").select("id,result,mastery,exam_date,extras").eq("user_id", uid).eq("id", id).maybeSingle();
+      const { data, error } = await db.from("analyses").select("id,result,mastery,exam_date,goal:extras->goal,doctorSaid:extras->doctorSaid").eq("user_id", uid).eq("id", id).maybeSingle();
       if (error) throw error;
       if (!data) return null;
-      const goal = (data.extras as { goal?: { target?: unknown } } | null)?.goal?.target;
-      return { id: data.id, result: data.result, mastery: data.mastery ?? {}, examDate: data.exam_date ?? null, goal: typeof goal === "number" ? goal : null } as CoachCourse;
+      const goal = (data.goal as { target?: unknown } | null)?.target;
+      return { id: data.id, result: data.result, mastery: data.mastery ?? {}, examDate: data.exam_date ?? null, goal: typeof goal === "number" ? goal : null, doctorSaid: Array.isArray(data.doctorSaid) ? data.doctorSaid : null } as CoachCourse;
     },
     async saveMastery(uid, id, mastery) {
       const { error } = await db.from("analyses").update({ mastery }).eq("user_id", uid).eq("id", id);

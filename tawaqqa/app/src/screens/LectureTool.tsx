@@ -43,6 +43,8 @@ export function LectureRecorder(props: {
   level: "thanaweya" | "university";
   track: string;
   mode: Mode;
+  /** The subject's map topics — each «مهم» moment comes back tied to one of them. */
+  topics?: { id: string; name: string }[];
   onDone: (r: LectureResult) => void;
   onUpgrade?: () => void;
   compact?: boolean;
@@ -181,7 +183,7 @@ export function LectureRecorder(props: {
     try {
       const files = await Promise.all(Array.from(list).slice(0, 20).map((file) => prepareDocument(file)));
       setBusy(tr("بنرفع الملفات ونحلّل المحاضرة…", "Uploading files and analysing the lecture…"));
-      props.onDone(await lectureFromDocs(files, { subject: props.subject, level: props.level, track: props.track, lang: props.mode }));
+      props.onDone(await lectureFromDocs(files, { subject: props.subject, level: props.level, track: props.track, lang: props.mode, topics: props.topics }));
     } catch (e) {
       const code = e instanceof ApiError ? e.code : "";
       setErr(code === "quota_exceeded" ? tr("خلص رصيد تحليل الملفات.", "Your file-analysis quota is used up.")
@@ -203,7 +205,7 @@ export function LectureRecorder(props: {
     for (let i = 0; i < parts.length; i++) {
       setBusy(parts.length > 1 ? tr(`بنكتب الجزء ${i + 1} من ${parts.length}…`, `Transcribing part ${i + 1}/${parts.length}…`) : tr("بنسمع المحاضرة ونكتبها…", "Listening and transcribing…"));
       try {
-        const r = await lectureFromAudio(parts[i], { subject: props.subject, level: props.level, track: props.track, lang: props.mode, consent: true });
+        const r = await lectureFromAudio(parts[i], { subject: props.subject, level: props.level, track: props.track, lang: props.mode, consent: true, topics: props.topics });
         props.onDone(r);
         setParts((p) => p.slice(1));
       } catch (e) {

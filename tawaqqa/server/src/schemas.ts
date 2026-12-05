@@ -320,7 +320,7 @@ export const LectureNotes = z.object({
     .describe("the lecture re-organised into clean study sections, in teaching order"),
   key_points: z.array(z.string()),
   emphasis: z
-    .array(z.object({ time: z.string().describe("mm:ss for recordings or 'ص 12' for documents"), quote: z.string().describe("what the lecturer said / wrote, short"), point: z.string() }))
+    .array(z.object({ time: z.string().describe("mm:ss for recordings or 'ص 12' for documents"), quote: z.string().describe("what the lecturer said / wrote, short"), point: z.string(), topic_id: z.string().describe("id of the matching topic from <course_topics>, or empty string if none matches / no list given") }))
     .describe("what the lecturer stressed: 'مهم', 'هييجي في الامتحان', repeated, 'اكتبوا دي', boxed/starred/bold, 'I will ask about this'"),
   terms: z.array(z.object({ term: z.string(), meaning: z.string() })).describe("term exactly as in the course + meaning; for English terms add the Arabic word in the meaning"),
   formulas: z.array(z.object({ name: z.string(), formula: z.string(), when: z.string().describe("when/how to use it") })),
