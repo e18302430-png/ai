@@ -16,7 +16,6 @@ import { CardsTab } from "./CardsTab";
 import { BubbleSheet } from "./BubbleSheet";
 import { QBankTab } from "./QBankTab";
 import { RouteTab } from "./RouteTab";
-import { JourneyBar } from "../ui/JourneyBar";
 import { BookTool } from "./BookTool";
 import { GradeBox } from "./GradeBox";
 import { NextStepCard } from "../ui/NextStepCard";
@@ -27,7 +26,7 @@ import { LectureRecorder, LectureView } from "./LectureTool";
 import { waShare } from "../lib/config";
 import { submitFeedback } from "../lib/cloudData";
 import { cloud } from "../lib/supabase";
-import { qTypeLabel, tierLabel } from "../lib/i18n";
+import { qTypeLabel } from "../lib/i18n";
 import { IconExam, IconFlag, IconMap, IconMoon, IconPlan, IconShare } from "../ui/icons";
 import { fmtDate, tierColor, useT } from "../ui/context";
 
@@ -37,6 +36,9 @@ const MAIN_TABS: Tab[] = ["map", "tutor", "papers", "exam", "plan"];
 
 export function Result(props: {
   onAttempt?: (id: string) => void;
+  /** All the student's subjects → a switcher at the top, so a 2nd/3rd upload never gets lost. */
+  items?: SavedAnalysis[];
+  onOpen?: (id: string) => void;
   item: SavedAnalysis;
   initialTab?: Tab;
   taskId?: string;
@@ -90,26 +92,37 @@ export function Result(props: {
         </span>
       </header>
 
-      <section className="result-head">
-        <span className="muted small">{r.meta.track}{r.meta.teacher ? ` · ${r.meta.teacher}` : ""}</span>
-        <h2>{r.meta.subject}</h2>
-        <div className="row wrap">
-          <span className={r.confidence === "high" ? "pill brand" : "pill"}>
-            {t.confidence}: {r.confidence === "high" ? t.conf_high : r.confidence === "medium" ? t.conf_medium : t.conf_low}
-          </span>
-          <span className="pill">{t.disclaimer_short}</span>
-          {r.meta.mode && <span className="pill" title={lang === "ar" ? "لغة المحتوى" : "Content language"}>🌐 {r.meta.mode === "mixed" ? (lang === "ar" ? "إنجليزي + شرح عربي" : "English + Arabic notes") : r.meta.mode === "en" ? "English" : "العربية"}</span>}
-          {item.examDate && <span className="pill">{t.days_left(daysUntil(item.examDate))}</span>}
+      {(props.items?.length ?? 0) > 1 && props.onOpen && (
+        <nav className="subj-switch" aria-label={lang === "ar" ? "موادك" : "Your subjects"}>
+          {props.items!.map((x) => (
+            <button key={x.result.id} className={x.result.id === r.id ? "on" : ""} aria-current={x.result.id === r.id ? "page" : undefined} onClick={() => x.result.id !== r.id && props.onOpen!(x.result.id)} dir="auto">
+              📚 {x.result.meta.subject}
+            </button>
+          ))}
+          {props.onNew && <button className="add" onClick={props.onNew}>➕ {lang === "ar" ? "مادة جديدة" : "New"}</button>}
+        </nav>
+      )}
+
+      <section className="result-head rh">
+        <div className="rh-title">
+          <h2 dir="auto">{r.meta.subject}</h2>
+          {item.examDate && <span className="rh-days">⏳ {t.days_left(daysUntil(item.examDate))}</span>}
         </div>
-        {!!r.detectedFiles?.length && <DetectedFiles files={r.detectedFiles} />}
+        <details className="rh-more">
+          <summary>{lang === "ar" ? "ℹ️ تفاصيل التحليل" : "ℹ️ Analysis details"}</summary>
+          <div className="row wrap" style={{ gap: 6 }}>
+            {r.meta.track && <span className="pill">{r.meta.track}{r.meta.teacher ? ` · ${r.meta.teacher}` : ""}</span>}
+            <span className={r.confidence === "high" ? "pill brand" : "pill"}>
+              {t.confidence}: {r.confidence === "high" ? t.conf_high : r.confidence === "medium" ? t.conf_medium : t.conf_low}
+            </span>
+            <span className="pill">{t.disclaimer_short}</span>
+            {r.meta.mode && <span className="pill">🌐 {r.meta.mode === "mixed" ? (lang === "ar" ? "إنجليزي + شرح عربي" : "English + Arabic notes") : r.meta.mode === "en" ? "English" : "العربية"}</span>}
+          </div>
+          {!!r.detectedFiles?.length && <DetectedFiles files={r.detectedFiles} />}
+        </details>
         {props.demo && <div className="banner">{t.demo_banner}</div>}
       </section>
 
-      <p className="res-crumb" aria-label={lang === "ar" ? "إنت فين" : "You are here"}>
-        <button type="button" onClick={props.onBack}>🏠 {lang === "ar" ? "الرئيسية" : "Home"}</button>
-        <span aria-hidden>‹</span><span>📚 {r.meta.subject}</span>
-        <span aria-hidden>‹</span><b>{tabs.find((x) => x.id === tab)?.label}</b>
-      </p>
       <div className="result-tabs">
         {/* Five tabs a student needs every day; the rest live under «المزيد» so nothing gets lost. */}
         <div className="seg block res-main" role="tablist">
@@ -131,11 +144,9 @@ export function Result(props: {
       {/* Guidance lives on the overview tab only, so every other tab opens straight on its content. */}
       {tab === "map" && (
         <>
-          <JourneyBar item={item} />
-          <div style={{ marginBottom: 16 }}>
+          <div style={{ marginBottom: 14 }}>
             <NextStepCard item={item} onGo={(x) => { setTab(x); window.scrollTo({ top: 0, behavior: "smooth" }); }} />
           </div>
-          <Workflows item={item} tab={tab} onTab={setTab} compact />
         </>
       )}
       {tab === "map" && <MapTab item={item} onChange={props.onChange} paid={props.paid ?? true} onUpgrade={props.onUpgrade} />}
@@ -151,6 +162,12 @@ export function Result(props: {
       {tab === "summary" && <SummaryTab item={item} paid={props.paid ?? true} onUpgrade={props.onUpgrade} />}
 
       {tab === "map" && (
+        <details className="map-why" style={{ marginTop: 14 }}>
+          <summary>🚀 {lang === "ar" ? "مش عارف تبدأ منين؟ مسارات جاهزة خطوة بخطوة" : "Not sure where to start? Step-by-step paths"}</summary>
+          <Workflows item={item} tab={tab} onTab={setTab} compact />
+        </details>
+      )}
+      {tab === "map" && (
         <div style={{ marginTop: 28, textAlign: "center" }}>
           <button className="link-btn muted-link" onClick={props.onDelete}>{t.delete_analysis}</button>
         </div>
@@ -162,90 +179,131 @@ export function Result(props: {
 
 /* ---------------- Prediction map ---------------- */
 
+const GROUPS: { tiers: RankedTopic["tier"][]; ar: [string, string]; en: [string, string]; cls: string }[] = [
+  { tiers: ["very_likely"], ar: ["🔥 هييجي غالبًا", "ابدأ بيهم — دول قلب الامتحان"], en: ["🔥 Very likely", "Start here — the core of the exam"], cls: "hot" },
+  { tiers: ["likely"], ar: ["⚡ محتمل", "بعد ما تخلّص اللي فوق"], en: ["⚡ Likely", "Right after the ones above"], cls: "warm" },
+  { tiers: ["possible", "unlikely"], ar: ["💤 احتمال أقل", "آخر حاجة لو الوقت سمح"], en: ["💤 Less likely", "Last, if time allows"], cls: "cool" },
+];
+
 function MapTab({ item, onChange, paid, onUpgrade }: { item: SavedAnalysis; onChange: (a: SavedAnalysis) => void; paid: boolean; onUpgrade?: () => void }) {
   const { t, lang } = useT();
+  const ar = lang === "ar";
   const r = item.result;
-  const [open, setOpen] = useState<string | null>(r.topics[0]?.id ?? null);
+  const [open, setOpen] = useState<string | null>(null);
 
   const seen = r.topics[0]?.exams_seen ?? 0;
   const top = [...r.topics].sort((a, b) => b.times_asked - a.times_asked || b.probability - a.probability)[0];
-  const teacher = r.meta.teacher || (lang === "ar" ? (r.meta.level === "thanaweya" ? "الوزارة" : "مدرسك") : "your examiner");
+  const teacher = r.meta.teacher || (ar ? (r.meta.level === "thanaweya" ? "الوزارة" : "مدرسك") : "your examiner");
+  const rank = new Map(r.topics.map((tp, i) => [tp.id, i]));
+  const strong = r.topics.filter((tp) => (item.mastery[tp.id] ?? 0) === 2).length;
+  const hot = r.topics.filter((tp) => tp.tier === "very_likely");
+  const hotLeft = hot.filter((tp) => (item.mastery[tp.id] ?? 0) < 2).length;
+  const reveal = (id: string) => {
+    setOpen(id);
+    requestAnimationFrame(() => document.getElementById("ranked-topic-" + id)?.scrollIntoView({ block: "start", behavior: "smooth" }));
+  };
+  const L = !paid ? lockedSummary(r) : null;
+
   return (
-    <div className="stack">
-      {seen >= 2 && top && top.times_asked > 0 ? (
-        <div className="evidence-card">
-          <span className="ev-ico" aria-hidden>🔎</span>
-          <div>
-            <b>{lang === "ar" ? `حللنا ${seen} امتحانات لـ${teacher}.` : `We analysed ${seen} of ${teacher}'s past exams.`}</b>
-            <p>{lang === "ar" ? <>«{top.name}» اتسأل <mark>{top.times_asked} من {seen}</mark>{top.last_asked ? `، وآخر مرة ${top.last_asked}` : ""}. الترتيب ده من عدّ أسئلة ورقك أنت — مش من إحساس، ومش إجابة عامة من شات.</> : <>“{top.name}” was asked <mark>{top.times_asked} of {seen}</mark> times{top.last_asked ? `, last in ${top.last_asked}` : ""}. Counted from your own papers — not a guess.</>}</p>
-          </div>
-        </div>
-      ) : seen < 2 ? (
-        <div className="evidence-card low">
-          <span className="ev-ico" aria-hidden>💡</span>
-          <div>
-            <b>{lang === "ar" ? "عدد أوراق الامتحان القابلة للمقارنة أقل من اتنين." : "Fewer than two past papers are available for comparison."}</b>
-            <p>{lang === "ar" ? "ضيف امتحان قديم واحد أو اتنين (من «مكتبة المادة» أو صوّرهم)، والخريطة هتتحسب من أسئلة الممتحن نفسه." : "Add one or two past exams and the map will be counted from the examiner's own questions."}</p>
-          </div>
-        </div>
-      ) : null}
-      <p className="muted small">{r.confidence_reason}</p>
-      <ExamDebrief key={r.id} item={item} paid={paid} onChange={onChange} />
-      <ExamEvidence result={r} paid={paid} review={(id) => {
-        setOpen(id);
-        document.getElementById("ranked-topic-" + id)?.scrollIntoView({ block: "start" });
-      }} />
-      {r.examiner_style.summary && (
-        <div className="card stack" style={{ gap: 6 }}>
-          <b>{t.examiner}</b>
-          <p className="small">{r.examiner_style.summary}</p>
-          <ReportButton analysisId={r.id} itemRef="examiner_style" content={r.examiner_style.summary} />
-          <div className="row wrap" style={{ gap: 6 }}>
-            {r.examiner_style.type_mix.map((m) => (
-              <span key={m.type} className="pill">{qTypeLabel[lang][m.type] ?? m.type} {Math.round(m.share * 100)}%</span>
-            ))}
-          </div>
-        </div>
-      )}
-      <div className="legend">
-        {(["very_likely", "likely", "possible", "unlikely"] as const).map((k, i) => (
-          <span key={k}><i style={{ background: tierColor([0.8, 0.6, 0.4, 0.1][i]) }} />{tierLabel[lang][k]}</span>
-        ))}
+    <div className="stack map2">
+      <div className="map-sum">
+        <div className="hot"><b>{hot.length}</b><span>{ar ? "مواضيع هتيجي غالبًا" : "very likely topics"}</span></div>
+        <div className="ok"><b>{strong}<small>/{r.topics.length}</small></b><span>{ar ? "قفلتهم ✅" : "mastered"}</span></div>
+        <div><b>{hotLeft}</b><span>{ar ? "فاضلين من المهم" : "key ones left"}</span></div>
       </div>
-      <div className="topics-grid">
-      {r.topics.map((tp, i) => {
-        const locked = !paid && i >= FREE_TOPICS;
+      <p className="map-how">{ar ? "👇 المواضيع مترتبة من الأهم للأقل. دوس على أي موضوع تشوف أهم نقطه وتقيّم نفسك فيه." : "👇 Topics are ordered from most to least likely. Tap one to see its key points and rate yourself."}</p>
+
+      {GROUPS.map((g) => {
+        const list = r.topics.filter((tp) => g.tiers.includes(tp.tier));
+        if (!list.length) return null;
+        const done = list.filter((tp) => (item.mastery[tp.id] ?? 0) === 2).length;
         return (
-        <div key={tp.id} style={{ display: "contents" }}>
-        {!paid && i === FREE_TOPICS && (() => {
-          const L = lockedSummary(r);
-          return (
-            <div style={{ gridColumn: "1 / -1" }}>
-              <Paywall
-                headline={lang === "ar" ? `فاضل ${L.count} موضوع، منهم ${L.high} احتمالهم عالي ولسه ما شفتهمش` : `${L.count} more topics — ${L.high} of them high-probability`}
-                value={lang === "ar" ? `المواضيع المقفولة فيها حوالي ${L.mass}% من وزن الامتحان المتوقع. افتحها وذاكر بالترتيب الصح.` : `Locked topics hold about ${L.mass}% of the expected exam weight.`}
-                cta={lang === "ar" ? "افتح الخريطة كاملة — 250 ج للترم" : "Unlock the full map — EGP 250/term"}
-                onUpgrade={onUpgrade}
-                subject={r.meta.subject}
-              />
+          <section key={g.cls} className={`map-group ${g.cls}`}>
+            <header>
+              <div><h3>{(ar ? g.ar : g.en)[0]} <em>{list.length}</em></h3><small>{(ar ? g.ar : g.en)[1]}</small></div>
+              <span className="mg-done">{done}/{list.length} ✅</span>
+            </header>
+            <div className="topics-grid">
+              {list.map((tp) => {
+                const locked = !paid && (rank.get(tp.id) ?? 0) >= FREE_TOPICS;
+                return (
+                  <div key={tp.id} className={locked ? "locked" : undefined} aria-hidden={locked || undefined}>
+                    <TopicCard
+                      tp={tp}
+                      open={!locked && open === tp.id}
+                      onToggle={() => !locked && setOpen(open === tp.id ? null : tp.id)}
+                      mastery={item.mastery[tp.id] ?? 0}
+                      onMastery={(m) => {
+                        const mastery = { ...item.mastery, [tp.id]: m };
+                        onChange({ ...item, mastery });
+                        // «قوي» → close it and walk straight to the next topic still to study.
+                        if (m === 2) {
+                          const next = r.topics.find((x, i) => (mastery[x.id] ?? 0) < 2 && (paid || i < FREE_TOPICS));
+                          if (next) reveal(next.id); else setOpen(null);
+                        }
+                      }}
+                      analysisId={r.id}
+                    />
+                  </div>
+                );
+              })}
             </div>
-          );
-        })()}
-        <div className={locked ? "locked" : undefined} aria-hidden={locked || undefined}>
-        <TopicCard
-          key={tp.id}
-          tp={tp}
-          open={!locked && open === tp.id}
-          onToggle={() => !locked && setOpen(open === tp.id ? null : tp.id)}
-          mastery={item.mastery[tp.id] ?? 0}
-          onMastery={(m) => onChange({ ...item, mastery: { ...item.mastery, [tp.id]: m } })}
-          analysisId={r.id}
-        />
-        </div>
-        </div>
+          </section>
         );
       })}
-      </div>
+
+      {L && L.count > 0 && (
+        <Paywall
+          headline={ar ? `فاضل ${L.count} موضوع، منهم ${L.high} احتمالهم عالي ولسه ما شفتهمش` : `${L.count} more topics — ${L.high} of them high-probability`}
+          value={ar ? `المواضيع المقفولة فيها حوالي ${L.mass}% من وزن الامتحان المتوقع. افتحها وذاكر بالترتيب الصح.` : `Locked topics hold about ${L.mass}% of the expected exam weight.`}
+          cta={ar ? "افتح الخريطة كاملة — 250 ج للترم" : "Unlock the full map — EGP 250/term"}
+          onUpgrade={onUpgrade}
+          subject={r.meta.subject}
+        />
+      )}
+
+      <details className="map-why">
+        <summary>🔎 {ar ? "ليه رتبناها كده؟ (الدليل وأسلوب الممتحن)" : "Why this order? (evidence & examiner style)"}</summary>
+        <div className="stack">
+          {seen >= 2 && top && top.times_asked > 0 ? (
+            <div className="evidence-card">
+              <span className="ev-ico" aria-hidden>🔎</span>
+              <div>
+                <b>{ar ? `حللنا ${seen} امتحانات لـ${teacher}.` : `We analysed ${seen} of ${teacher}'s past exams.`}</b>
+                <p>{ar ? <>«{top.name}» اتسأل <mark>{top.times_asked} من {seen}</mark>{top.last_asked ? `، وآخر مرة ${top.last_asked}` : ""}. الترتيب ده من عدّ أسئلة ورقك أنت — مش من إحساس.</> : <>“{top.name}” was asked <mark>{top.times_asked} of {seen}</mark> times{top.last_asked ? `, last in ${top.last_asked}` : ""}. Counted from your own papers.</>}</p>
+              </div>
+            </div>
+          ) : seen < 2 ? (
+            <div className="evidence-card low">
+              <span className="ev-ico" aria-hidden>💡</span>
+              <div>
+                <b>{ar ? "عدد الامتحانات القديمة أقل من اتنين." : "Fewer than two past papers."}</b>
+                <p>{ar ? "ضيف امتحان قديم واحد أو اتنين، والخريطة هتتحسب من أسئلة الممتحن نفسه وتبقى أدق." : "Add one or two past exams and the map will be counted from the examiner's own questions."}</p>
+              </div>
+            </div>
+          ) : null}
+          {r.confidence_reason && <p className="muted small">{r.confidence_reason}</p>}
+          <ExamEvidence result={r} paid={paid} review={reveal} />
+          {r.examiner_style.summary && (
+            <div className="card stack" style={{ gap: 6 }}>
+              <b>{t.examiner}</b>
+              <p className="small">{r.examiner_style.summary}</p>
+              <div className="row wrap" style={{ gap: 6 }}>
+                {r.examiner_style.type_mix.map((m) => (
+                  <span key={m.type} className="pill">{qTypeLabel[lang][m.type] ?? m.type} {Math.round(m.share * 100)}%</span>
+                ))}
+              </div>
+              <ReportButton analysisId={r.id} itemRef="examiner_style" content={r.examiner_style.summary} />
+            </div>
+          )}
+        </div>
+      </details>
+
+      <details className="map-why">
+        <summary>🧾 {ar ? "خرجت من الامتحان؟ سجّل الأسئلة اللي افتكرتها" : "Just sat the exam? Log what you remember"}</summary>
+        <ExamDebrief key={r.id} item={item} paid={paid} onChange={onChange} />
+      </details>
+
       <FeedbackCard item={item} />
       <p className="muted small">{r.disclaimer}</p>
     </div>
@@ -273,7 +331,7 @@ function TopicCard(props: {
         <div style={{ minWidth: 0 }}>
           <h3>{tp.name}</h3>
           <div className="meta">
-            <span style={{ color, fontWeight: 700 }}>{tierLabel[lang][tp.tier]}</span>
+            {props.mastery === 2 ? <span className="tm ok">✅ {lang === "ar" ? "قفلته" : "Mastered"}</span> : props.mastery === 1 ? <span className="tm mid">🟡 {lang === "ar" ? "نص نص" : "So-so"}</span> : null}
             {tp.chapter && <span>{tp.chapter}</span>}
             {tp.exams_seen > 0 && <span>{tp.times_asked > 0 ? t.asked_x_of_y(tp.times_asked, tp.exams_seen) : t.never_asked}</span>}
           </div>
