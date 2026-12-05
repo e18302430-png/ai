@@ -147,3 +147,49 @@ export function useCycle(n: number, ms = 2400) {
   }, [n, ms]);
   return i;
 }
+
+/**
+ * Scroll progress through a tall section (0 when its top reaches the viewport top, 1 when its
+ * bottom reaches the viewport bottom). Writes --p on the element, keeps a ref for canvas loops,
+ * and re-renders only when the integer `step` (progress × steps) changes.
+ */
+export function useSectionProgress<T extends HTMLElement>(steps = 1) {
+  const ref = useRef<T>(null);
+  const progress = useRef(0);
+  const [step, setStep] = useState(0);
+  useEffect(() => {
+    let raf = 0;
+    const on = () => {
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(() => {
+        const el = ref.current;
+        if (!el) return;
+        const r = el.getBoundingClientRect();
+        const span = r.height - innerHeight;
+        const p = span > 0 ? Math.min(1, Math.max(0, -r.top / span)) : 0;
+        progress.current = p;
+        el.style.setProperty("--p", p.toFixed(4));
+        setStep(Math.min(steps - 1, Math.floor(p * steps)));
+      });
+    };
+    on();
+    addEventListener("scroll", on, { passive: true });
+    addEventListener("resize", on);
+    return () => { removeEventListener("scroll", on); removeEventListener("resize", on); cancelAnimationFrame(raf); };
+  }, [steps]);
+  return { ref, progress, step };
+}
+
+/** One-shot "is on screen" flag. */
+export function useInView<T extends HTMLElement>(threshold = 0.3) {
+  const ref = useRef<T>(null);
+  const [seen, setSeen] = useState(() => typeof IntersectionObserver === "undefined" || prefersReduced());
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || seen) return;
+    const io = new IntersectionObserver(([e]) => { if (e.isIntersecting) { setSeen(true); io.disconnect(); } }, { threshold });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [seen, threshold]);
+  return [ref, seen] as const;
+}
