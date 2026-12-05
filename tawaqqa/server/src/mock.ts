@@ -222,7 +222,7 @@ export function mockLecture(lang: "ar" | "en", t?: Transcript): LectureNotes {
       { heading: ar ? "الانقسام الميوزي Meiosis" : "Meiosis", ref: t ? "01:35" : "ص 2", points: ar ? ["بيحصل في الخلايا التناسلية", "انقسامين ورا بعض: Meiosis I وMeiosis II", "الناتج 4 خلايا n", "العبور في Prophase I"] : ["Germ cells", "Two divisions", "4 haploid cells", "Crossing over in prophase I"], simple: ar ? "تخيّل إنك بتخلط كوتشينة اتنين وبتوزع نصها بس — كل خلية بتاخد نص ومخلوط بطريقة جديدة." : "Like shuffling two decks and dealing half." },
     ],
     key_points: ar ? ["Meiosis بيحصل في الخلايا التناسلية", "الناتج 4 خلايا كل واحدة n", "Crossing over في Prophase I", "46 كروموسوم → gamete فيها 23"] : ["Meiosis occurs in germ cells", "Produces 4 haploid cells", "Crossing over in prophase I", "46 → 23 chromosomes"],
-    emphasis: (stressed.length ? stressed.map((s) => ({ time: mmss(s.start), quote: s.text.slice(0, 90) })) : [{ time: "ص 2", quote: "مهم جدًا ★" }]).map((e) => ({ ...e, point: ar ? "الدكتور قال إنها مهمة/هيسأل فيها" : "Lecturer stressed this for the exam" })),
+    emphasis: (stressed.length ? stressed.map((s) => ({ time: mmss(s.start), quote: s.text.slice(0, 90) })) : [{ time: "ص 2", quote: "مهم جدًا ★" }]).map((e) => ({ ...e, point: ar ? "الدكتور قال إنها مهمة/هيسأل فيها" : "Lecturer stressed this for the exam", topic_id: "" })),
     terms: [
       { term: "Mitosis", meaning: ar ? "انقسام غير مباشر بيدّي خليتين زي الأم بالظبط" : "Division giving two identical cells" },
       { term: "Meiosis", meaning: ar ? "انقسام اختزالي بيدّي 4 خلايا n" : "Reduction division giving four haploid cells" },

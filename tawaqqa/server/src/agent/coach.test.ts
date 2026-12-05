@@ -152,3 +152,23 @@ describe("Telegram coach extras", () => {
     expect(coachCommand("فاجئني", course(), NOW)).not.toBeNull();
   });
 });
+
+describe("«مهم» — what the doctor stressed", () => {
+  const ds = (topicId: string | null, point: string, count: number) => ({ key: point, topicId, point, count, last: "2026-12-01", quotes: [{ quote: `ده مهم: ${point}`, time: "12:30", lectureId: "l1", title: "محاضرة 3" }] });
+  it("is a coach command", () => {
+    expect(isCoachCommand("مهم")).toBe(true);
+    expect(isCoachCommand("الدكتور قال مهم؟")).toBe(true);
+  });
+  it("explains how to get it when no lecture was uploaded", () => {
+    expect(coachCommand("مهم", course())!.body).toContain("استوديو المحاضرة");
+  });
+  it("lists the doctor's own words, repeated + unmastered first", () => {
+    const t0 = result.topics[0].id;
+    const out = coachCommand("مهم", course({ mastery: { [t0]: 2 }, doctorSaid: [ds(t0, "Mastered point", 5), ds(null, "Once", 1), ds(result.topics[1].id, "Twice", 2)] }))!;
+    expect(out.body.indexOf("Twice")).toBeLessThan(out.body.indexOf("Once"));
+    expect(out.body.indexOf("Once")).toBeLessThan(out.body.indexOf("Mastered point"));
+    expect(out.body).toContain("«ده مهم: Twice»");
+    expect(out.body).toContain("قالها 2 مرات");
+    expect(out.buttons!.some((b) => b.id === "cmd:قوي 2")).toBe(true);
+  });
+});

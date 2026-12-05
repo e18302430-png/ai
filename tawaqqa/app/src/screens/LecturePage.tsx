@@ -4,18 +4,20 @@ import type { LectureResult, SavedAnalysis } from "../lib/types";
 import { modeOf } from "../lib/api";
 import { LectureRecorder, LectureView } from "./LectureTool";
 import { useT } from "../ui/context";
+import { attachLecture, topicsFor } from "../lib/doctorSaid";
+import { DoctorSaidStrip, LectureSavedNote } from "../ui/DoctorSaid";
 import "./lecture-studio.css";
 
 /** What one lecture turns into — shown before upload so the student knows exactly what they'll get. */
 const OUTPUTS: [string, string, string][] = [
   ["⚡", "المحاضرة في 3 سطور", "The lecture in 3 lines"],
   ["🗂️", "ملاحظات منظمة بشرح مبسّط", "Organised, simplified notes"],
-  ["⭐", "كل مرة الدكتور قال «مهم»", "Every «this is important»"],
+  ["⭐", "كل «مهم» قالها الدكتور — على الخريطة وفي تيليجرام", "Every «important» — on your map & Telegram"],
   ["🧠", "خريطة ذهنية", "Mind map"],
   ["📝", "اختبار على اللي اتشرح", "A quiz on what was taught"],
   ["🃏", "بطاقات مراجعة", "Flashcards"],
   ["🎧", "بودكاست بالمصري", "Egyptian-Arabic podcast"],
-  ["🔮", "تدخل في توقعات امتحانك", "Feeds your exam predictions"],
+  ["📅", "خطة مذاكرتك تتظبط على كلامه", "Your study plan adapts to it"],
 ];
 
 /**
@@ -28,6 +30,7 @@ export function LectureTool(props: { items: SavedAnalysis[]; onChange?: (a: Save
   const tr = (a: string, e: string) => (ar ? a : e);
   const [itemId, setItemId] = useState(props.items[0]?.result.id ?? "");
   const [subject, setSubject] = useState("");
+  const [saved_, setSaved] = useState<{ subject: string; found: number } | null>(null);
   // Lectures made without a saved subject survive navigation (kept on this device; wiped on sign-out).
   const [fresh, setFreshState] = useState<LectureResult[]>(() => {
     try {
@@ -54,9 +57,13 @@ export function LectureTool(props: { items: SavedAnalysis[]; onChange?: (a: Save
 
   function done(r: LectureResult) {
     if (item && props.onChange) {
-      const entry = { ...r, id: crypto.randomUUID(), created_at: new Date().toISOString() };
-      props.onChange({ ...item, extras: { ...(item.extras ?? {}), lectures: [entry, ...(item.extras?.lectures ?? [])].slice(0, 30) } });
-    } else setFresh((f) => [r, ...f]);
+      const out = attachLecture(item, r);
+      props.onChange(out.item);
+      setSaved({ subject: item.result.meta.subject, found: out.found });
+    } else {
+      setFresh((f) => [r, ...f]);
+      setSaved({ subject: subject.trim() || tr("الجهاز ده", "this device"), found: r.notes.emphasis?.length ?? 0 });
+    }
     requestAnimationFrame(() => document.getElementById("ls-library")?.scrollIntoView({ behavior: "smooth", block: "start" }));
   }
 
@@ -97,6 +104,7 @@ export function LectureTool(props: { items: SavedAnalysis[]; onChange?: (a: Save
           level={item?.result.meta.level ?? "university"}
           track={item?.result.meta.track ?? ""}
           mode={modeOf(item?.result, lang)}
+          topics={topicsFor(item)}
           onDone={done}
         />
       </section>
@@ -107,6 +115,9 @@ export function LectureTool(props: { items: SavedAnalysis[]; onChange?: (a: Save
           {OUTPUTS.map(([icon, a, e], i) => <li key={i} style={{ ["--i" as string]: i }}><span aria-hidden>{icon}</span>{tr(a, e)}</li>)}
         </ul>
       </section>
+
+      {saved_ && <LectureSavedNote subject={saved_.subject} found={saved_.found} onClose={() => setSaved(null)} />}
+      {item && <DoctorSaidStrip item={item} empty />}
 
       {item && props.onChange && <LectureReview key={item.result.id} item={item} onChange={props.onChange} />}
 

@@ -1198,6 +1198,8 @@ const LectureMeta = z.object({
   level: z.enum(["thanaweya", "university"]).optional().default("university"),
   track: z.string().max(200).optional().default(""),
   lang: z.enum(["ar", "en", "mixed"]).optional().default("ar"),
+  /** The subject's ranked topics, so every «مهم» moment can be tied to a topic on the map. */
+  topics: z.array(z.object({ id: z.string().max(80), name: z.string().max(200) })).max(40).optional(),
   /** The student confirmed the lecturer allows recording. */
   consent: z.literal(true),
 });

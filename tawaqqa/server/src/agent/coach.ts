@@ -24,6 +24,25 @@ export interface CoachCourse {
   examDate: string | null;
   /** The score the student set as their goal (percent), if any. */
   goal?: number | null;
+  /** «⭐ الدكتور قال مهم» — emphasis moments gathered from the student's lectures (built by the app). */
+  doctorSaid?: DoctorSaid[] | null;
+}
+export interface DoctorSaid {
+  key: string;
+  topicId: string | null;
+  point: string;
+  quotes: { quote: string; time: string; lectureId: string; title: string }[];
+  count: number;
+  last: string;
+}
+
+/** The doctor's emphasis worth reminding about: not yet mastered first, said most often first. */
+export function emphasisPicks(course: CoachCourse, n = 5): DoctorSaid[] {
+  const m = course.mastery ?? {};
+  return [...(course.doctorSaid ?? [])]
+    .filter((d) => d.point && d.quotes?.length)
+    .sort((a, b) => Number(!!a.topicId && m[a.topicId] === 2) - Number(!!b.topicId && m[b.topicId] === 2) || b.count - a.count || b.last.localeCompare(a.last))
+    .slice(0, n);
 }
 
 /* ───────── planning maths (mirror of app/src/lib/route.ts) ───────── */
@@ -172,6 +191,7 @@ export const COACH_HELP = [
   "📅 «خطة» ← خطة النهارده في ساعة",
   "🏆 «تحدي» ← 5 أسئلة ورا بعض وشوف نتيجتك",
   "🔮 «توقعات» ← إيه اللي هييجي في الامتحان غالبًا",
+  "⭐ «مهم» ← كل حاجة الدكتور قال عليها مهم في محاضراتك",
   "🍅 «جلسة» ← جلسة تركيز 25 دقيقة جاهزة",
   "💡 «معلومة» ← معلومة سريعة لازم تحفظها",
   "🎲 «فاجئني» ← حاجة عشوائية تذاكرها",
@@ -181,7 +201,7 @@ export const COACH_HELP = [
 /** Is this message one of the coach commands? (Cheap check before loading the course.) */
 export function isCoachCommand(message: string): boolean {
   const t = digits(message.trim());
-  return /^(?:جاهزيتي|جاهزيتى|انا فين|أنا فين|وصلت لفين|وضعي|مواضيع|المواضيع|بطاقة|بطاقه|سؤال|ورقة|ورقه|ليلة الامتحان|ملخص ليلة الامتحان|طريقي|طريقى|هدفي|هدفى|خطة|خطه|خطة النهارده|خطتي|تحدي|تحدى|تحدي 5|توقعات|التوقعات|ايه اللي هييجي|إيه اللي هييجي|جلسة|جلسه|جلسة 25|جلسة تركيز|معلومة|معلومه|فاجئني|فاجئنى)[؟?!. ]*$/.test(t)
+  return /^(?:جاهزيتي|جاهزيتى|انا فين|أنا فين|وصلت لفين|وضعي|مواضيع|المواضيع|بطاقة|بطاقه|سؤال|ورقة|ورقه|ليلة الامتحان|ملخص ليلة الامتحان|طريقي|طريقى|هدفي|هدفى|خطة|خطه|خطة النهارده|خطتي|تحدي|تحدى|تحدي 5|توقعات|التوقعات|ايه اللي هييجي|إيه اللي هييجي|جلسة|جلسه|جلسة 25|جلسة تركيز|معلومة|معلومه|فاجئني|فاجئنى|مهم|المهم|الدكتور قال|الدكتور قال مهم)[؟?!. ]*$/.test(t)
     || /^(?:قوي|قوى|متوسط|ضعيف)\s+\d{1,2}$/.test(t)
     || /^(?:عايز|عاوز|هدفي|هدفى)\s+\d{2,3}\s*%?$/.test(t)
     || /^(?:طوارئ|طوارىء|طوارئ!)(?:\s+\d{1,2}(?:\s*(?:ساعة|ساعات|ساعه))?)?[!. ]*$/.test(t)
@@ -385,6 +405,28 @@ export function coachCommand(message: string, course: CoachCourse, now = new Dat
     return {
       body: [`🔮 إيه اللي هييجي غالبًا في «${subject}»`, ``, ...lines, ``, `دي احتمالات من تحليل موادك وامتحاناتك القديمة — مش ضمان.`, weakTop ? `👈 أهم حاجة تقفلها: «${weakTop.name}».` : `🔥 قفلت أهم 5 مواضيع — برافو!`].join("\n"),
       buttons: weakTop ? [cmd("جلسة", `🍅 ذاكره دلوقتي`), cmd("سؤال", "📝 سؤال عليه")] : [cmd("تحدي", "🏆 تحدّي")],
+    };
+  }
+
+  // مهم — everything the doctor stressed in the uploaded lectures, with his own words.
+  if (/^(?:مهم|المهم|الدكتور قال|الدكتور قال مهم)$/.test(text)) {
+    const picks = emphasisPicks(course, 5);
+    if (!picks.length)
+      return { body: `⭐ لسه مفيش «مهم» من الدكتور في «${subject}».
+
+ارفع محاضرة (تسجيل صوت أو PDF أو صور الشيت) من «🎙️ استوديو المحاضرة» في الموقع، وأنا أطلّعلك كل مرة قال فيها «مهم» أو «هييجي في الامتحان» 👌`, buttons: [cmd("توقعات", "🔮 إيه اللي هييجي؟")] };
+    const lines = picks.map((d, i) => {
+      const q = d.quotes[0];
+      const t = d.topicId ? topics.find((x) => x.id === d.topicId) : undefined;
+      return `${i + 1}) ${d.point}${d.count > 1 ? ` — قالها ${d.count} مرات 🔥` : ""}${t && mastery[t.id] === 2 ? " ✅" : ""}
+   «${q.quote.slice(0, 120)}»
+   🎙️ ${q.title.slice(0, 40)}${q.time ? ` · ${q.time}` : ""}`;
+    });
+    const first = picks.find((d) => d.topicId && mastery[d.topicId] !== 2 && topics.some((x) => x.id === d.topicId));
+    const n = first ? topics.findIndex((x) => x.id === first.topicId) + 1 : 0;
+    return {
+      body: [`⭐ الدكتور قال مهم — «${subject}»`, ``, ...lines, ``, `💡 الحاجات دي الدكتور بنفسه شاورلك عليها — راجعها قبل أي حاجة تانية.`].join("\n"),
+      buttons: [cmd("سؤال", "📝 اختبرني"), ...(n ? [cmd(`قوي ${n}`, "✅ فاهم أول واحدة"), cmd(`ضعيف ${n}`, "😕 محتاج أراجعها")] : []), cmd("جلسة", "🍅 ذاكر دلوقتي")],
     };
   }
 

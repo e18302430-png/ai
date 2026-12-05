@@ -6,7 +6,7 @@ import { shareCard } from "../lib/shareCard";
 import { addMistakes } from "../lib/mistakes";
 import { planFor } from "../lib/stats";
 import { Share } from "@capacitor/share";
-import type { AnalysisResult, Mode, MockQuestion, RankedTopic, SavedAnalysis } from "../lib/types";
+import type { AnalysisResult, DoctorSaid, Mode, MockQuestion, RankedTopic, SavedAnalysis } from "../lib/types";
 import { daysUntil, toISODate, type PlanTask } from "../lib/plan";
 import { createChallenge, modeOf, recallCheck, report, ApiError, type RecallCheck } from "../lib/api";
 import { TutorTab } from "./TutorTab";
@@ -23,6 +23,8 @@ import { Workflows } from "../ui/Workflows";
 import { SolvedPapers } from "../ui/SolvedPapers";
 import "../ui/home-simple.css";
 import { LectureRecorder, LectureView } from "./LectureTool";
+import { attachLecture, boostOf, doctorOn, doctorSaidOf, topicsFor } from "../lib/doctorSaid";
+import { DoctorBadge, DoctorSaidStrip, LectureSavedNote } from "../ui/DoctorSaid";
 import { waShare } from "../lib/config";
 import { submitFeedback } from "../lib/cloudData";
 import { cloud } from "../lib/supabase";
@@ -55,6 +57,11 @@ export function Result(props: {
   const [tab, setTab] = useState<Tab>(props.initialTab ?? "map");
   const { item } = props;
   const r = item.result;
+  // Lectures saved before «⭐ الدكتور قال مهم» existed: build the index once and save it, so Telegram sees it too.
+  const needsIndex = !!item.extras?.lectures?.length && !item.extras?.doctorSaid;
+  useEffect(() => {
+    if (needsIndex) props.onChange({ ...item, extras: { ...(item.extras ?? {}), doctorSaid: doctorSaidOf(item) } });
+  }, [needsIndex]); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function share() {
     try {
@@ -211,10 +218,12 @@ function MapTab({ item, onChange, paid, onUpgrade }: { item: SavedAnalysis; onCh
         <div className="ok"><b>{strong}<small>/{r.topics.length}</small></b><span>{ar ? "قفلتهم ✅" : "mastered"}</span></div>
         <div><b>{hotLeft}</b><span>{ar ? "فاضلين من المهم" : "key ones left"}</span></div>
       </div>
+      <DoctorSaidStrip item={item} max={3} onTopic={reveal} />
       <p className="map-how">{ar ? "👇 المواضيع مترتبة من الأهم للأقل. دوس على أي موضوع تشوف أهم نقطه وتقيّم نفسك فيه." : "👇 Topics are ordered from most to least likely. Tap one to see its key points and rate yourself."}</p>
 
       {GROUPS.map((g) => {
-        const list = r.topics.filter((tp) => g.tiers.includes(tp.tier));
+        // Within a tier, what the doctor stressed comes first (stable otherwise).
+        const list = r.topics.filter((tp) => g.tiers.includes(tp.tier)).map((tp, i) => ({ tp, i, b: boostOf(doctorOn(item, tp.id)) })).sort((a, b) => b.b - a.b || a.i - b.i).map((x) => x.tp);
         if (!list.length) return null;
         const done = list.filter((tp) => (item.mastery[tp.id] ?? 0) === 2).length;
         return (
@@ -230,6 +239,7 @@ function MapTab({ item, onChange, paid, onUpgrade }: { item: SavedAnalysis; onCh
                   <div key={tp.id} className={locked ? "locked" : undefined} aria-hidden={locked || undefined}>
                     <TopicCard
                       tp={tp}
+                      doctor={doctorOn(item, tp.id)}
                       open={!locked && open === tp.id}
                       onToggle={() => !locked && setOpen(open === tp.id ? null : tp.id)}
                       mastery={item.mastery[tp.id] ?? 0}
@@ -317,6 +327,7 @@ function TopicCard(props: {
   mastery: 0 | 1 | 2;
   onMastery: (m: 0 | 1 | 2) => void;
   analysisId: string;
+  doctor?: DoctorSaid | null;
 }) {
   const { t, lang } = useT();
   const { tp } = props;
@@ -331,6 +342,7 @@ function TopicCard(props: {
         <div style={{ minWidth: 0 }}>
           <h3>{tp.name}</h3>
           <div className="meta">
+            {props.doctor && <DoctorBadge count={props.doctor.count} />}
             {props.mastery === 2 ? <span className="tm ok">✅ {lang === "ar" ? "قفلته" : "Mastered"}</span> : props.mastery === 1 ? <span className="tm mid">🟡 {lang === "ar" ? "نص نص" : "So-so"}</span> : null}
             {tp.chapter && <span>{tp.chapter}</span>}
             {tp.exams_seen > 0 && <span>{tp.times_asked > 0 ? t.asked_x_of_y(tp.times_asked, tp.exams_seen) : t.never_asked}</span>}
@@ -345,6 +357,12 @@ function TopicCard(props: {
       </button>
       {props.open && (
         <div className="details">
+          {props.doctor && (
+            <div className="ds-quote">
+              <b>⭐ {lang === "ar" ? "الدكتور قال:" : "The doctor said:"}</b>
+              {props.doctor.quotes.map((q, i) => <div key={i}><q dir="auto">{q.quote}</q> <small>🎙️ {q.title}{q.time ? ` · ${q.time}` : ""}</small></div>)}
+            </div>
+          )}
           <RecallPanel tp={tp} analysisId={props.analysisId} />
           {tp.why && (
             <div><b>{t.evidence}: </b><span>{tp.why}</span></div>
@@ -807,6 +825,7 @@ function LecturesTab({ item, onChange, onUpgrade }: { item: SavedAnalysis; onCha
   const { lang } = useT();
   const r = item.result;
   const list = item.extras?.lectures ?? [];
+  const [saved, setSaved] = useState<number | null>(null);
   return (
     <div className="stack">
       <section className="card stack">
@@ -818,9 +837,12 @@ function LecturesTab({ item, onChange, onUpgrade }: { item: SavedAnalysis; onCha
           track={r.meta.track}
           mode={modeOf(r, lang)}
           onUpgrade={onUpgrade}
-          onDone={(l) => onChange({ ...item, extras: { ...(item.extras ?? {}), lectures: [{ ...l, id: crypto.randomUUID(), created_at: new Date().toISOString() }, ...list].slice(0, 30) } })}
+          topics={topicsFor(item)}
+          onDone={(l) => { const out = attachLecture(item, l); onChange(out.item); setSaved(out.found); }}
         />
       </section>
+      {saved !== null && <LectureSavedNote subject={r.meta.subject} found={saved} onClose={() => setSaved(null)} />}
+      <DoctorSaidStrip item={item} max={6} empty />
       <LectureReview key={r.id} item={item} onChange={onChange} />
       {list.map((l) => <LectureView key={l.id} r={l} />)}
     </div>

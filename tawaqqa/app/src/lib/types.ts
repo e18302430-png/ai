@@ -150,7 +150,8 @@ export interface LectureNotes {
   podcast?: { speaker: "A" | "B"; line: string }[];
   connections?: string[];
   key_points: string[];
-  emphasis: { time: string; quote: string; point: string }[];
+  /** topic_id: the map topic the moment belongs to ("" / absent = matched on the device). */
+  emphasis: { time: string; quote: string; point: string; topic_id?: string }[];
   terms: { term: string; meaning: string }[];
   examples: string[];
   assignments: string[];
@@ -171,11 +172,22 @@ export interface LectureExcerpt {
   text: string;
   speaker: "unknown" | "lecturer" | "student";
 }
+export interface DoctorSaid {
+  key: string;
+  topicId: string | null;
+  point: string;
+  quotes: { quote: string; time: string; lectureId: string; title: string }[];
+  /** How many times (across lectures) the doctor stressed it. */
+  count: number;
+  last: string;
+}
 export interface Extras {
   meetingQuestions?: { id: string; when: string; question: string; source: LectureExcerpt }[];
   lectureComparisons?: { id: string; topic: string; first: LectureExcerpt; second: LectureExcerpt; conclusion: string }[];
   recalledQuestions?: { id: string; question: string; topicId: string | null }[];
   lectures?: (LectureResult & { id: string; created_at: string })[];
+  /** «⭐ الدكتور قال مهم»: every emphasis moment from the lectures, merged per point — feeds map, plan and Telegram. */
+  doctorSaid?: DoctorSaid[];
   qbank?: QSet[];
   books?: (BookGuide & { id: string; created_at: string })[];
   grades?: { id: string; created_at: string; question: string; result: GradeResult }[];

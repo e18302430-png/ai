@@ -530,7 +530,8 @@ export async function gradeAnswer(files: File[], question: string, modelAnswer: 
 
 /* ---------- «سجّل المحاضرة» ---------- */
 export const MAX_AUDIO_MB = 25;
-export async function lectureFromAudio(audio: File, meta: { subject: string; level: "thanaweya" | "university"; track: string; lang: Mode; consent: true }, signal?: AbortSignal): Promise<LectureResult> {
+type LecTopics = { topics?: { id: string; name: string }[] };
+export async function lectureFromAudio(audio: File, meta: { subject: string; level: "thanaweya" | "university"; track: string; lang: Mode; consent: true } & LecTopics, signal?: AbortSignal): Promise<LectureResult> {
   if (cloud) {
     const [file] = await uploadToStorage([audio]);
     return call<LectureResult>("/api/lecture", { method: "POST", headers: { ...(await headers()), "content-type": "application/json" }, body: JSON.stringify({ file, meta }) }, signal);
@@ -542,7 +543,7 @@ export async function lectureFromAudio(audio: File, meta: { subject: string; lev
 }
 
 /** «استوديو المحاضرة» from a PDF / slides / photos. */
-export async function lectureFromDocs(files: File[], meta: { subject: string; level: "thanaweya" | "university"; track: string; lang: Mode }, signal?: AbortSignal): Promise<LectureResult> {
+export async function lectureFromDocs(files: File[], meta: { subject: string; level: "thanaweya" | "university"; track: string; lang: Mode } & LecTopics, signal?: AbortSignal): Promise<LectureResult> {
   return { notes: (await postFiles<{ notes: LectureResult["notes"] }>("/api/lecture-doc", files, meta, signal)).notes };
 }
 

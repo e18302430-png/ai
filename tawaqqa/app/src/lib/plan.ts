@@ -37,8 +37,9 @@ export function daysUntil(examDate: string, today = new Date()): number {
   return Math.round((exam - start) / DAY);
 }
 
-export function priorityOf(t: RankedTopic, mastery: 0 | 1 | 2 = 0) {
-  return t.probability * WEAKNESS[mastery];
+/** boost: «⭐ الدكتور قال مهم» (0…0.45, capped) — the doctor's own emphasis moves a topic up, never to the top alone. */
+export function priorityOf(t: RankedTopic, mastery: 0 | 1 | 2 = 0, boost = 0) {
+  return t.probability * WEAKNESS[mastery] * (1 + boost);
 }
 
 export function buildPlan(
@@ -48,6 +49,8 @@ export function buildPlan(
   today = new Date(),
   /** Ticked tasks: id → ISO date it was done (or legacy `true`). Makes the plan continue from real progress. */
   done: Record<string, string | boolean> = {},
+  /** topic id → doctor-emphasis boost (see priorityOf). */
+  boost: Record<string, number> = {},
 ): PlanDay[] {
   const todayIso = toISODate(today);
   /** Day offset (≤ 0) when a task was ticked; null if not done. */
@@ -64,7 +67,7 @@ export function buildPlan(
   const days: PlanDay[] = dates.map((date) => ({ date, tasks: [] }));
   const finalDay = days[D - 1];
 
-  const order = [...topics].sort((a, b) => priorityOf(b, mastery[b.id]) - priorityOf(a, mastery[a.id]));
+  const order = [...topics].sort((a, b) => priorityOf(b, mastery[b.id], boost[b.id]) - priorityOf(a, mastery[a.id], boost[a.id]));
 
   if (D <= 2) {
     // Crunch mode: quick reviews of everything by priority, then mock.
