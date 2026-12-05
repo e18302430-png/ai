@@ -84,8 +84,11 @@ export async function myPayments(): Promise<Payment[]> {
 /* ---------- support ---------- */
 export async function createTicket(category: string, message: string, context: Record<string, unknown> = {}) {
   const id = await uid();
-  const { error } = await supabase!.from("tickets").insert({ user_id: id, category, message, context });
+  const { data, error } = await supabase!.from("tickets").insert({ user_id: id, category, message, context }).select("id").maybeSingle();
   if (error) throw error;
+  // Admins get it on Telegram + email right away; the student gets «وصلتنا رسالتك».
+  const tid = (data as { id: string } | null)?.id;
+  if (tid) void import("./api").then((m) => m.ticketSubmitted(tid)).catch(() => {});
 }
 export async function myTickets(): Promise<Ticket[]> {
   const id = await uid();

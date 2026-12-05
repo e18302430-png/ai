@@ -1,0 +1,236 @@
+/**
+ * «مركز الإشعارات» — every event that matters reaches everyone who needs it, at the same time:
+ *   admins  → Telegram (every linked admin) + email (every admin account)
+ *   student → Telegram (if linked) + email
+ * Events: payment received, payment approved/rejected, account activated/suspended/…,
+ * support ticket received, support ticket answered.
+ * Nothing here ever throws: a failed channel never blocks the others or the request.
+ */
+import * as cloud from "../cloud.js";
+import { announcementEmail, noticeEmail, sendEmail, type NoticeKind } from "../reminders.js";
+import { adminChats, adminStats, cairoDay, egp, reportText, tellStudent } from "./automation.js";
+import { sendTelegram, tgConfigured } from "./telegram.js";
+import type { OutMsg } from "./whatsapp.js";
+
+type Profile = NonNullable<Awaited<ReturnType<typeof cloud.emailProfile>>>;
+const siteUrl = (appUrl?: string) => (appUrl || process.env.APP_URL || "").replace(/\/$/, "");
+const nameOf = (p: { full_name?: string | null; email?: string | null } | null | undefined, fallback = "طالب") =>
+  p?.full_name?.trim() || p?.email || fallback;
+const dateAr = (iso?: string | null) =>
+  iso ? new Date(iso).toLocaleDateString("ar-EG", { timeZone: "Africa/Cairo", day: "numeric", month: "long", year: "numeric" }) : "";
+
+async function adminProfiles(): Promise<Profile[]> {
+  const { data } = await cloud.admin!.from("profiles").select("id,email,full_name,lang,email_lectures,email_exams,email_daily,email_weekly").eq("role", "admin");
+  return (data ?? []) as Profile[];
+}
+
+/** Every admin: Telegram + email. `skipChat` = the admin who did it from Telegram already got a reply. */
+export async function tellAdmins(ev: { subject: string; text: string; appUrl?: string; tg?: OutMsg; cta?: { label: string; url: string }; skipChat?: string; emailOnly?: boolean }): Promise<{ tg: number; email: number }> {
+  const out = { tg: 0, email: 0 };
+  if (!cloud.cloudMode) return out;
+  const url = siteUrl(ev.appUrl);
+  await Promise.all([
+    (async () => {
+      if (!tgConfigured() || ev.emailOnly) return;
+      for (const c of await adminChats().catch(() => [])) {
+        if (c.chat === ev.skipChat) continue;
+        await sendTelegram(c.chat, ev.tg ?? { kind: "text", body: ev.text }).then(() => out.tg++, (e: Error) => console.error("admin tg", e.message));
+      }
+    })(),
+    (async () => {
+      for (const a of await adminProfiles().catch(() => [])) {
+        if (!a.email) continue;
+        const m = announcementEmail({ ...a, lang: "ar" }, ev.subject, ev.text, url, ev.cta ?? { label: "افتح لوحة الإدارة", url: `${url}/` });
+        await sendEmail(a.email, m.subject, m.html).then((ok) => ok && out.email++, (e: Error) => console.error("admin email", e.message));
+      }
+    })(),
+  ]);
+  return out;
+}
+
+/** One student: Telegram (if linked) + email. */
+export async function tellStudentEverywhere(uid: string, ev: { subject: string; text: string; appUrl?: string; tg?: OutMsg; html?: { subject: string; html: string } }): Promise<{ tg: boolean; email: boolean }> {
+  const out = { tg: false, email: false };
+  if (!cloud.cloudMode) return out;
+  const url = siteUrl(ev.appUrl);
+  await Promise.all([
+    tellStudent(uid, ev.tg ?? { kind: "text", body: ev.text }).then((ok) => { out.tg = ok; }),
+    (async () => {
+      const p = await cloud.emailProfile(uid).catch(() => null);
+      if (!p?.email) return;
+      const m = ev.html ?? announcementEmail(p, ev.subject, ev.text, url);
+      out.email = await sendEmail(p.email, m.subject, m.html).catch(() => false);
+    })(),
+  ]);
+  return out;
+}
+
+const METHOD: Record<string, string> = { vodafone_cash: "فودافون كاش", instapay: "InstaPay" };
+
+/** A receipt arrived: the student is told «استلمنا طلبك», every admin gets an email (the Telegram alert with ✅/❌ is sent by alertNewPayment). */
+export async function paymentReceived(paymentId: string, uid: string, appUrl?: string): Promise<void> {
+  const { data } = await cloud.admin!.from("payments").select("amount_egp,method,sender_phone,reference,status").eq("id", paymentId).eq("user_id", uid).maybeSingle();
+  const p = data as { amount_egp: number; method: string; sender_phone: string; reference: string | null; status: string } | null;
+  if (!p) return;
+  const who = await cloud.emailProfile(uid).catch(() => null);
+  await Promise.all([
+    tellAdmins({
+      appUrl,
+      subject: `💰 طلب اشتراك جديد — ${nameOf(who)} (${egp(p.amount_egp)})`,
+      text: `وصل طلب اشتراك جديد مستني تأكيدك.\n\nالطالب: ${nameOf(who)}${who?.email ? ` (${who.email})` : ""}\nالمبلغ: ${egp(p.amount_egp)} · ${METHOD[p.method] ?? p.method}\nمن رقم: ${p.sender_phone}${p.reference ? `\nرقم العملية: ${p.reference}` : ""}\n\nاتأكد إن المبلغ وصل، وبعدين فعّله من لوحة الإدارة ← الفلوس، أو بزرار ✅ في تيليجرام.`,
+      cta: { label: "راجع الدفع", url: `${siteUrl(appUrl)}/` },
+      emailOnly: true, // the Telegram alert (with ✅/❌) goes out from alertNewPayment
+    }).catch(() => null),
+    tellStudentEverywhere(uid, {
+      appUrl,
+      subject: "📩 استلمنا طلب اشتراكك في توقّع",
+      text: `استلمنا طلب اشتراكك (${egp(p.amount_egp)} · ${METHOD[p.method] ?? p.method}) ✅\n\nبنراجع التحويل دلوقتي، وأول ما يتأكد هيوصلك إشعار هنا وعلى الإيميل إن اشتراكك اتفعّل.`,
+    }).catch(() => null),
+  ]);
+}
+
+const KIND_AR: Record<NoticeKind, { icon: string; done: string; student: (until: string, note: string) => string }> = {
+  activated: { icon: "✅", done: "اتفعّل", student: (u) => `🎉 اشتراكك اتفعّل${u ? ` لحد ${u}` : ""}!\n\nكل حاجة اتفتحت: الخريطة كاملة، الامتحانات، المدرّس من غير حدود. ابدأ دلوقتي 👇` },
+  rejected: { icon: "❌", done: "اترفض دفعه", student: (_u, n) => `⚠️ مقدرناش نأكد التحويل.${n ? `\nالسبب: ${n}` : ""}\n\nلو حوّلت فعلًا، ابعت إيصال تاني واضح من صفحة «اشترك» في الموقع وهنراجعه على طول 🙏` },
+  suspended: { icon: "⛔", done: "اتوقف حسابه مؤقتًا", student: (_u, n) => `⛔ حسابك في توقّع اتوقف مؤقتًا.${n ? `\nالسبب: ${n}` : ""}\n\nلو شايف إن ده غلط، ابعتلنا من «الدعم» في الموقع.` },
+  unsuspended: { icon: "🔓", done: "رجع حسابه شغال", student: () => `✅ حسابك رجع شغال عادي، وكل تحليلاتك موجودة. كمّل من مكان ما وقفت 💪` },
+  deactivated: { icon: "⏹️", done: "اتلغى اشتراكه", student: () => `اشتراكك في توقّع وقف. تحليلاتك محفوظة، وتقدر تجدد في أي وقت من «اشتراكي».` },
+};
+
+/**
+ * Any change to a student's account (approve/reject payment, activate, suspend…), from the panel or Telegram:
+ * the student gets Telegram + email, and every admin gets a confirmation on Telegram + email.
+ */
+export async function accountChanged(uid: string, kind: NoticeKind, opts: { appUrl?: string; byAdmin?: string | null; via: "panel" | "telegram"; note?: string | null; skipChat?: string; amount?: number | null }): Promise<{ student: { tg: boolean; email: boolean }; admins: { tg: number; email: number } }> {
+  const [p, by] = await Promise.all([
+    cloud.emailProfile(uid).catch(() => null),
+    opts.byAdmin ? cloud.emailProfile(opts.byAdmin).catch(() => null) : Promise.resolve(null),
+  ]);
+  const until = kind === "activated" ? ((await cloud.profileOf(uid).catch(() => null))?.paid_until as string | null) ?? null : null;
+  const k = KIND_AR[kind];
+  const url = siteUrl(opts.appUrl);
+  const studentMsg = k.student(dateAr(until), opts.note ?? "");
+  const student = await tellStudentEverywhere(uid, {
+    appUrl: url,
+    subject: "",
+    text: studentMsg,
+    tg: { kind: "text", menu: kind === "activated", body: studentMsg },
+    html: p ? noticeEmail(p, kind, url, { until, note: opts.note ?? null }) : undefined,
+  });
+  const told = [student.tg ? "تيليجرام" : "", student.email ? "الإيميل" : ""].filter(Boolean);
+  const admins = await tellAdmins({
+    appUrl: url,
+    skipChat: opts.skipChat,
+    subject: `${k.icon} ${nameOf(p)} ${k.done}`,
+    text: [
+      `${k.icon} ${nameOf(p)} ${k.done}${until ? ` لحد ${dateAr(until)}` : ""}.`,
+      p?.email ? `الإيميل: ${p.email}` : "",
+      opts.amount ? `المبلغ: ${egp(opts.amount)}` : "",
+      opts.note ? `ملاحظة: ${opts.note}` : "",
+      `بواسطة: ${nameOf(by, "مشرف")} — من ${opts.via === "telegram" ? "تيليجرام" : "لوحة الإدارة"}.`,
+      told.length ? `📨 الطالب اتبلّغ على: ${told.join(" + ")}.` : `⚠️ الطالب مش مربوط بتيليجرام والإيميل ماتبعتش — بلّغه بنفسك.`,
+    ].filter(Boolean).join("\n"),
+  }).catch(() => ({ tg: 0, email: 0 }));
+  return { student, admins };
+}
+
+/** A support ticket arrived (website or bot): admins get it on Telegram + email, the student gets «وصلتنا رسالتك». */
+export async function ticketReceived(ticketId: string, appUrl?: string): Promise<void> {
+  const { data } = await cloud.admin!.from("tickets").select("id,user_id,category,message,status").eq("id", ticketId).maybeSingle();
+  const t = data as { id: string; user_id: string; category: string; message: string; status: string } | null;
+  if (!t) return;
+  const who = await cloud.emailProfile(t.user_id).catch(() => null);
+  await Promise.all([
+    tellAdmins({
+      appUrl,
+      subject: `🎧 رسالة دعم جديدة من ${nameOf(who)}`,
+      text: `🎧 رسالة دعم جديدة\n\nمن: ${nameOf(who)}${who?.email ? ` (${who.email})` : ""}\nالنوع: ${t.category}\n\n«${t.message.slice(0, 1500)}»\n\nرد عليها من لوحة الإدارة ← الدعم، والرد هيوصل للطالب على تيليجرام والإيميل.`,
+      cta: { label: "رد على الرسالة", url: `${siteUrl(appUrl)}/` },
+    }).catch(() => null),
+    tellStudentEverywhere(t.user_id, {
+      appUrl,
+      subject: "📩 وصلتنا رسالتك — فريق توقّع",
+      text: `وصلتنا رسالتك ✅ وهنرد عليك في أسرع وقت. الرد هيوصلك هنا وعلى الإيميل.\n\nرسالتك: «${t.message.slice(0, 300)}»`,
+    }).catch(() => null),
+  ]);
+}
+
+/** The admin answered a ticket: the reply reaches the student on Telegram + email; the other admins see it was handled. */
+export async function ticketAnswered(ticketId: string, opts: { appUrl?: string; byAdmin?: string | null }): Promise<{ tg: boolean; email: boolean } | null> {
+  const { data } = await cloud.admin!.from("tickets").select("id,user_id,message,admin_reply,status").eq("id", ticketId).maybeSingle();
+  const t = data as { id: string; user_id: string; message: string; admin_reply: string | null; status: string } | null;
+  if (!t?.admin_reply) return null;
+  const [who, by] = await Promise.all([cloud.emailProfile(t.user_id).catch(() => null), opts.byAdmin ? cloud.emailProfile(opts.byAdmin).catch(() => null) : null]);
+  const [student] = await Promise.all([
+    tellStudentEverywhere(t.user_id, {
+      appUrl: opts.appUrl,
+      subject: "💬 رد فريق توقّع على رسالتك",
+      text: `💬 رد فريق توقّع على رسالتك:\n\n${t.admin_reply}\n\n— رسالتك كانت: «${t.message.slice(0, 200)}»`,
+    }),
+    tellAdmins({
+      appUrl: opts.appUrl,
+      subject: `✅ اتردّ على رسالة دعم ${nameOf(who)}`,
+      text: `✅ ${nameOf(by, "مشرف")} رد على رسالة ${nameOf(who)}:\n\n${t.admin_reply.slice(0, 800)}`,
+    }).catch(() => null),
+  ]);
+  return student;
+}
+
+/* ---------------- the admin talking to the bot ---------------- */
+
+/** Is this Telegram chat linked to an admin account? Returns the admin's id. */
+export async function adminOfChat(chat: string): Promise<string | null> {
+  if (!cloud.cloudMode) return null;
+  const { data } = await cloud.admin!.from("telegram_links").select("user_id").eq("chat_id", chat).is("opted_out_at", null).maybeSingle();
+  const uid = (data as { user_id: string } | null)?.user_id;
+  if (!uid) return null;
+  return (await cloud.profileOf(uid).catch(() => null))?.role === "admin" ? uid : null;
+}
+
+const ADMIN_WORDS: Record<string, "menu" | "report" | "pending" | "tickets"> = {
+  "/admin": "menu", admin: "menu", "ادمن": "menu", "أدمن": "menu", "الادمن": "menu", "لوحة": "menu", "لوحه": "menu", "الاداره": "menu", "الإدارة": "menu",
+  "/report": "report", "تقرير": "report", "التقرير": "report",
+  "/pending": "pending", "مستني": "pending", "المدفوعات": "pending", "الدفع": "pending",
+  "/tickets": "tickets", "تذاكر": "tickets", "الدعم": "tickets", "دعم": "tickets",
+};
+export const ADMIN_BUTTON = /^adm:(menu|report|pending|tickets)$/;
+
+/** What an admin typed (or tapped) → admin answer, or null to let the normal student bot handle it. */
+export function adminIntent(text: string, replyId?: string): "menu" | "report" | "pending" | "tickets" | null {
+  const b = replyId ? ADMIN_BUTTON.exec(replyId) : null;
+  if (b) return b[1] as "menu";
+  const t = text.trim().toLowerCase().replace(/^[^\p{L}/]+/u, "");
+  return ADMIN_WORDS[t] ?? null;
+}
+
+const MENU_BUTTONS = [
+  { id: "adm:report", title: "📊 تقرير دلوقتي" },
+  { id: "adm:pending", title: "💰 المدفوعات المستنية" },
+  { id: "adm:tickets", title: "🎧 رسائل الدعم المفتوحة" },
+];
+
+export async function adminReply(adminId: string, what: "menu" | "report" | "pending" | "tickets"): Promise<OutMsg[]> {
+  const db = cloud.admin!;
+  if (what === "menu") {
+    const me = await cloud.emailProfile(adminId).catch(() => null);
+    return [{ kind: "buttons", body: `👑 أهلًا يا ${nameOf(me, "مدير")} — إنت متسجّل هنا كـ «أدمن» في توقّع ✅\n\nهيوصلك هنا لوحده:\n• 💰 كل طلب اشتراك جديد بزرار ✅ فعّل / ❌ ارفض\n• ✅ تأكيد كل تفعيل أو رفض (منك أو من مشرف تاني)\n• 🎧 كل رسالة دعم جديدة\n• 📊 تقرير يومي\n\nونفس الكلام بيوصلك على الإيميل كمان.\nاكتب «ادمن» في أي وقت عشان القايمة دي.`, buttons: MENU_BUTTONS }];
+  }
+  if (what === "report") return [{ kind: "buttons", body: reportText(await adminStats(), cairoDay()), buttons: MENU_BUTTONS.slice(1) }];
+  if (what === "pending") {
+    const { data } = await db.from("payments").select("id,user_id,amount_egp,method,sender_phone,reference,created_at").eq("status", "pending").order("created_at", { ascending: true }).limit(5);
+    const rows = (data ?? []) as { id: string; user_id: string; amount_egp: number; method: string; sender_phone: string; reference: string | null }[];
+    if (!rows.length) return [{ kind: "text", body: "✅ مفيش أي دفع مستني تأكيدك دلوقتي." }];
+    const out: OutMsg[] = [{ kind: "text", body: `💰 ${rows.length === 5 ? "أقدم 5" : rows.length} مدفوعات مستنية:` }];
+    for (const r of rows) {
+      const who = await cloud.emailProfile(r.user_id).catch(() => null);
+      out.push({ kind: "buttons", body: `👤 ${nameOf(who)}\n💵 ${egp(r.amount_egp)} · ${METHOD[r.method] ?? r.method}\n📱 من: ${r.sender_phone}${r.reference ? ` · ${r.reference}` : ""}`, buttons: [{ id: `pay:ok:${r.id}`, title: "✅ وصل — فعّل" }, { id: `pay:no:${r.id}`, title: "❌ موصلش — ارفض" }] });
+    }
+    return out;
+  }
+  const { data } = await db.from("tickets").select("id,user_id,category,message,created_at").eq("status", "open").order("created_at", { ascending: true }).limit(5);
+  const rows = (data ?? []) as { id: string; user_id: string; category: string; message: string }[];
+  if (!rows.length) return [{ kind: "text", body: "✅ مفيش رسائل دعم مفتوحة." }];
+  const lines = await Promise.all(rows.map(async (r, i) => `${i + 1}. ${nameOf(await cloud.emailProfile(r.user_id).catch(() => null))} — «${r.message.slice(0, 160)}»`));
+  return [{ kind: "text", body: `🎧 رسائل الدعم المفتوحة:\n\n${lines.join("\n\n")}\n\nرد عليها من لوحة الإدارة ← الدعم، والرد بيوصل للطالب على تيليجرام والإيميل لوحده.` }];
+}
+

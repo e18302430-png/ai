@@ -319,9 +319,10 @@ export async function loadAnalysis(uid: string, id: string): Promise<AnalysisRes
   return (data?.result as AnalysisResult) ?? null;
 }
 
-export async function insertTicket(uid: string, category: string, message: string, context: Record<string, unknown>) {
-  const { error } = await admin!.from("tickets").insert({ user_id: uid, category, message, context });
+export async function insertTicket(uid: string, category: string, message: string, context: Record<string, unknown>): Promise<string | null> {
+  const { data, error } = await admin!.from("tickets").insert({ user_id: uid, category, message, context }).select("id").maybeSingle();
   if (error) throw error;
+  return (data as { id: string } | null)?.id ?? null;
 }
 
 function cairoMonth() {
