@@ -382,15 +382,27 @@ export async function sendBatch(msgs: { to: string; subject: string; html: strin
     return msgs.length;
   }
   let sent = 0;
+  lastBatchError = null;
   for (let i = 0; i < msgs.length; i += 100) {
-    const chunk = msgs.slice(i, i + 100).map((m) => ({
+    const part = msgs.slice(i, i + 100);
+    const chunk = part.map((m) => ({
       from, to: [m.to], subject: m.subject, html: m.html, text: htmlToText(m.html),
       ...(m.unsubscribeUrl ? { headers: { "List-Unsubscribe": `<${m.unsubscribeUrl}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" } } : {}),
       ...(process.env.EMAIL_REPLY_TO ? { reply_to: process.env.EMAIL_REPLY_TO } : {}),
     }));
     const r = await fetch("https://api.resend.com/emails/batch", { method: "POST", headers: { authorization: `Bearer ${key}`, "content-type": "application/json" }, body: JSON.stringify(chunk) });
-    if (r.ok) sent += chunk.length;
-    else console.error("batch email failed", r.status, (await r.text()).slice(0, 200));
+    if (r.ok) {
+      sent += chunk.length;
+      continue;
+    }
+    lastBatchError = `${r.status}: ${(await r.text()).slice(0, 300)}`;
+    console.error("batch email failed", lastBatchError);
+    // The batch endpoint refused: fall back to one-by-one so the announcement still goes out.
+    for (const m of part) if (await sendEmail(m.to, m.subject, m.html, { unsubscribeUrl: m.unsubscribeUrl }).catch(() => false)) sent++;
+    if (sent) lastBatchError = null;
+    else lastBatchError = lastEmailError ?? lastBatchError;
   }
   return sent;
 }
+/** Resend's error from the last failed batch (shown in the panel). */
+export let lastBatchError: string | null = null;

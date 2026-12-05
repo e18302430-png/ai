@@ -244,16 +244,39 @@ export async function analysisRefunded(uid: string, appUrl?: string): Promise<vo
   }).catch(() => null);
 }
 
-/** Admin announcement → every linked student on Telegram as well (the emails go out in a batch). */
-export async function broadcastTelegram(uids: string[], subject: string, text: string, appUrl?: string): Promise<number> {
-  if (!tgConfigured() || !uids.length) return 0;
-  const { data } = await cloud.admin!.from("telegram_links").select("user_id,chat_id").in("user_id", uids).is("opted_out_at", null);
-  const chats = ((data ?? []) as { chat_id: string }[]).map((l) => l.chat_id);
+/**
+ * Admin announcement on Telegram: every linked student in the audience (independent of email settings),
+ * or only the admin's own chat for a test.
+ */
+export async function broadcastTelegram(target: { audience: "all" | "paid" | "free" } | { onlyUser: string }, subject: string, text: string, appUrl?: string): Promise<{ sent: number; total: number }> {
+  if (!tgConfigured()) return { sent: 0, total: 0 };
+  const db = cloud.admin!;
+  let chats: string[] = [];
+  if ("onlyUser" in target) {
+    const { data } = await db.from("telegram_links").select("chat_id").eq("user_id", target.onlyUser).is("opted_out_at", null);
+    chats = ((data ?? []) as { chat_id: string }[]).map((l) => l.chat_id);
+  } else {
+    const { data } = await db.from("telegram_links").select("user_id,chat_id").is("opted_out_at", null).limit(5000);
+    const links = (data ?? []) as { user_id: string; chat_id: string }[];
+    if (links.length) {
+      const now = new Date().toISOString();
+      const allowed = new Set<string>();
+      for (let i = 0; i < links.length; i += 500) {
+        const { data: ps } = await db.from("profiles").select("id,paid_until,status").in("id", links.slice(i, i + 500).map((l) => l.user_id));
+        for (const p of (ps ?? []) as { id: string; paid_until: string | null; status: string | null }[]) {
+          if (p.status && p.status !== "active") continue;
+          const paid = !!p.paid_until && p.paid_until > now;
+          if (target.audience === "all" || (target.audience === "paid" ? paid : !paid)) allowed.add(p.id);
+        }
+      }
+      chats = links.filter((l) => allowed.has(l.user_id)).map((l) => l.chat_id);
+    }
+  }
   const body = `📣 ${subject}\n\n${text}${siteUrl(appUrl) ? `\n\n${siteUrl(appUrl)}` : ""}`.slice(0, 4000);
   let sent = 0;
   for (let i = 0; i < chats.length; i += 10) {
     const r = await Promise.allSettled(chats.slice(i, i + 10).map((c) => sendTelegram(c, { kind: "text", body })));
     sent += r.filter((x) => x.status === "fulfilled").length;
   }
-  return sent;
+  return { sent, total: chats.length };
 }

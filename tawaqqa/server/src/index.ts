@@ -30,7 +30,7 @@ import { sendMornings } from "./agent/tgMorning.js";
 import { answerCallback, botUsername, parseUpdate, sendTelegram, sendTyping, setupWebhook, tgConfigured, verifyTgSecret, webhookInfo } from "./agent/telegram.js";
 import { probeWahaSession, resolveWahaWebhook, sendWahaWhatsApp, verifyWahaSignature, wahaConfigured, wahaPublicNumber } from "./agent/waha.js";
 import { inExamBlackout, type Kind } from "./limits.js";
-import { announcementEmail, computeDue, emailToTelegram, lastEmailError, noticeEmail, sendBatch, sendEmail, testEmail, unsubscribeUrl, verifyUnsubscribe, welcomeEmail, type NoticeKind, type ProfileRow } from "./reminders.js";
+import { announcementEmail, computeDue, emailToTelegram, lastBatchError, lastEmailError, noticeEmail, sendBatch, sendEmail, testEmail, unsubscribeUrl, verifyUnsubscribe, welcomeEmail, type NoticeKind, type ProfileRow } from "./reminders.js";
 
 /**
  * One Express app, two modes:
@@ -1670,13 +1670,16 @@ app.post("/api/admin/broadcast", json, async (req, res, next) => {
     const msgs = list.filter((p) => p.email).map((p) => ({ to: p.email!, ...announcementEmail(p, b.data.subject, b.data.text, appUrl), unsubscribeUrl: unsubscribeUrl(appUrl, p.id) }));
     // Login codes share the same Resend quota (free plan: 100/day). Never let an announcement starve sign-in.
     const cap = Number(process.env.BROADCAST_MAX || 60);
-    if (!b.data.test && msgs.length > cap) return res.status(400).json({ error: "over_cap", total: msgs.length, cap });
-    const [sent, telegram] = await Promise.all([
+    // Over the daily cap: email the first `cap` students now (Telegram still reaches everyone) instead of refusing.
+    const capped = !b.data.test && msgs.length > cap;
+    const allEmails = msgs.length;
+    if (capped) msgs.splice(cap);
+    const [sent, tg] = await Promise.all([
       sendBatch(msgs),
-      broadcastTelegram(list.map((p) => p.id), b.data.subject, b.data.text, appUrl).catch(() => 0),
+      broadcastTelegram(b.data.test ? { onlyUser: me.id } : { audience: b.data.audience }, b.data.subject, b.data.text, appUrl).catch((e: Error) => { console.error("broadcast tg", e.message); return { sent: 0, total: 0 }; }),
     ]);
-    if (!b.data.test) cloud.logActivity(me.id, "admin:broadcast", { subject: b.data.subject, audience: b.data.audience, sent, telegram });
-    res.json({ ok: true, sent, telegram, total: msgs.length, configured: !!process.env.RESEND_API_KEY });
+    if (!b.data.test) cloud.logActivity(me.id, "admin:broadcast", { subject: b.data.subject, audience: b.data.audience, sent, telegram: tg.sent });
+    res.json({ ok: true, sent, total: allEmails, capped: capped ? cap : 0, telegram: tg.sent, telegramTotal: tg.total, configured: !!process.env.RESEND_API_KEY, telegramConfigured: tgConfigured(), emailError: sent < msgs.length ? lastBatchError : null });
   } catch (e) {
     next(e);
   }
