@@ -1,5 +1,6 @@
 import { SessionBudget } from "../ui/SessionBudget";
 import { StudyJourney } from "./StudyJourney";
+import { DailyBoost } from "../ui/DailyBoost";
 import type { LearnQuizHistoryItem } from "../lib/api";
 import type { QuotaStatus, SavedAnalysis } from "../lib/types";
 import { countdown, nextLecture, type Exam, type Lecture } from "../lib/schedule";
@@ -143,6 +144,9 @@ export function Home(props: {
         </section>
       )}
 
+      {/* 2b · «سؤال اليوم» + «🔥 سلسلة المذاكرة» — a reason to come back every day. */}
+      {focus && <DailyBoost key={focus.result.id} item={focus} onOpen={() => props.onOpen(focus.result.id, "map")} />}
+
       {/* 3 · «عايز تعمل إيه النهارده؟» — every action is one tap. */}
       {focus && <section className="hm-actions" aria-labelledby="hm-actions-title">
         <h2 id="hm-actions-title">{lang === "ar" ? "عايز تعمل إيه النهارده؟" : "What do you want to do today?"}</h2>
@@ -179,7 +183,7 @@ export function Home(props: {
       <details className="hm-more">
         <summary>🧰 {lang === "ar" ? "أدوات أكتر" : "More tools"} <small>{lang === "ar" ? "الجدول، المكتبة، استوديو المحاضرة، خطة النهارده…" : "Schedule, library, lecture studio, today's plan…"}</small></summary>
         <div className="stack-lg">
-          <SessionBudget items={items} tasks={today} dates={Object.fromEntries(items.map((item) => [item.result.id, item.examDate]))} open={(id, taskId) => props.onOpen(id, "plan", taskId)} />
+          <SessionBudget items={items} tasks={today} open={(id, taskId) => props.onOpen(id, "plan", taskId)} />
           <UpNext lectures={props.lectures} exams={props.exams} onOpen={props.onSchedule} />
           {groups.length > 0 && (
             <section className="stack">

@@ -1,0 +1,38 @@
+.dy { display: grid; gap: 12px; }
+@media (min-width: 760px) { .dy { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); align-items: start; } }
+.dy-streak, .dy-q { display: grid; gap: 10px; padding: 14px 16px; border-radius: var(--r); border: 1px solid var(--line); background: var(--card); }
+.dy-streak { background: linear-gradient(150deg, color-mix(in srgb, #ff8a00 12%, var(--card)), var(--card) 70%); }
+.dy-flame { display: flex; align-items: baseline; gap: 8px; }
+.dy-flame span { font-size: 28px; align-self: center; }
+.dy-flame b { font: 800 30px/1 var(--f-display); }
+.dy-flame small { color: var(--muted); font-weight: 700; }
+.dy-week { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+.dy-week li { display: grid; justify-items: center; gap: 3px; }
+.dy-week i { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; font-style: normal; font-size: 13px; font-weight: 800; background: var(--sunk); color: #fff; border: 2px solid transparent; }
+.dy-week li[data-on] i { background: linear-gradient(135deg, #ffb347, #ff6a00); }
+.dy-week li[data-today] i { border-color: var(--brand); }
+.dy-week small { font-size: 11px; color: var(--muted); }
+.dy-streak p { margin: 0; font-size: 13px; line-height: 1.7; color: var(--ink-2); }
+.dy-q-head { display: flex; align-items: center; gap: 8px; }
+.dy-q-head span { font-size: 20px; }
+.dy-q-head b { font: 800 15.5px var(--f-display); }
+.dy-q-head small { margin-inline-start: auto; color: var(--muted); font-size: 12px; max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dy-prompt { margin: 0; font-weight: 600; line-height: 1.8; overflow-wrap: anywhere; }
+.dy-opts { display: grid; gap: 8px; }
+.dy-opts button { display: flex; gap: 10px; align-items: center; text-align: start; min-height: 46px; padding: 10px 12px; border-radius: 12px; border: 1.5px solid var(--line-strong); background: var(--card); color: var(--ink); font: inherit; cursor: pointer; transition: border-color .2s, background .2s, transform .1s; overflow-wrap: anywhere; }
+.dy-opts button:not(:disabled):active { transform: scale(.98); }
+.dy-opts button:not(:disabled):hover { border-color: var(--brand); }
+.dy-opts em { flex: none; width: 26px; height: 26px; border-radius: 8px; display: grid; place-items: center; font-style: normal; font-weight: 800; font-size: 13px; background: var(--sunk); }
+.dy-opts button:disabled { cursor: default; }
+.dy-opts .right { border-color: var(--ok); background: color-mix(in srgb, var(--ok) 12%, var(--card)); }
+.dy-opts .right em { background: var(--ok); color: #fff; }
+.dy-opts .wrong { border-color: var(--bad); background: color-mix(in srgb, var(--bad) 10%, var(--card)); }
+.dy-opts .dim { opacity: .55; }
+.dy-fb { display: grid; gap: 6px; padding: 12px; border-radius: 12px; animation: dy-in .35s var(--ease-out); }
+.dy-fb.ok { background: color-mix(in srgb, var(--ok) 12%, var(--card)); }
+.dy-fb.no { background: var(--hl-soft); }
+.dy-fb p { margin: 0; line-height: 1.7; font-size: 14px; }
+.dy-fb .link-btn { justify-self: start; }
+.dy-hint { color: var(--muted); font-size: 12px; }
+@keyframes dy-in { from { opacity: 0; transform: translateY(6px); } }
+@media (prefers-reduced-motion: reduce) { .dy-fb { animation: none; } }

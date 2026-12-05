@@ -1,0 +1,18 @@
+.db { padding: 0; overflow: hidden; }
+.db > summary { list-style: none; cursor: pointer; display: flex; gap: 12px; align-items: center; padding: 14px 16px; }
+.db > summary::-webkit-details-marker { display: none; }
+.db > summary > span:first-child { font-size: 26px; }
+.db > summary > span:last-child { display: grid; gap: 2px; }
+.db > summary b { font: 800 15.5px var(--f-display); }
+.db > summary small { color: var(--muted); font-size: 12.5px; }
+.db-body { display: grid; gap: 10px; padding: 0 16px 16px; }
+.db-confirm { display: grid; gap: 10px; padding: 12px; border-radius: 12px; background: var(--card-2); }
+.db-v { justify-self: start; padding: 4px 10px; border-radius: 99px; font-size: 13px; font-weight: 700; line-height: 1.6; }
+.db-v.hit { background: color-mix(in srgb, var(--ok) 14%, var(--card)); color: var(--ok); }
+.db-v.low { background: var(--hl-soft); color: var(--ink-2); }
+.db-v.out { background: var(--sunk); color: var(--muted); }
+.db-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.db-list li { position: relative; display: grid; gap: 6px; padding: 12px 40px 12px 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--card); }
+[dir="rtl"] .db-list li { padding: 12px 12px 12px 40px; }
+.db-list p { margin: 0; line-height: 1.7; overflow-wrap: anywhere; }
+.db-x { position: absolute; top: 6px; inset-inline-end: 6px; width: 32px; height: 32px; border: 0; border-radius: 8px; background: transparent; color: var(--muted); font-size: 20px; cursor: pointer; }
