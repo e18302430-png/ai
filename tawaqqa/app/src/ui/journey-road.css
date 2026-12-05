@@ -1,0 +1,10 @@
+.jr { list-style: none; margin: 0 0 14px; padding: 0; display: grid; grid-template-columns: repeat(4, 1fr); position: relative; }
+.jr::before { content: ""; position: absolute; top: 17px; inset-inline: 12.5%; height: 3px; border-radius: 99px; background: var(--line); }
+.jr li { position: relative; display: grid; justify-items: center; gap: 4px; text-align: center; }
+.jr span { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; font-size: 16px; font-weight: 800; background: var(--card); border: 2px solid var(--line-strong); }
+.jr b { font-size: 12px; font-weight: 700; color: var(--muted); }
+.jr [data-state="done"] span { background: var(--ok); border-color: var(--ok); color: #fff; }
+.jr [data-state="now"] span { background: var(--brand); border-color: var(--brand); color: #fff; box-shadow: 0 0 0 5px var(--brand-soft); animation: jr-pulse 1.8s infinite; }
+.jr [data-state="now"] b { color: var(--ink); }
+@keyframes jr-pulse { 50% { box-shadow: 0 0 0 9px transparent; } }
+@media (prefers-reduced-motion: reduce) { .jr [data-state="now"] span { animation: none; } }

@@ -1,0 +1,98 @@
+import type { SavedAnalysis } from "../lib/types";
+import type { Tab } from "./Result";
+import { useT } from "../ui/context";
+import { JourneyRoad } from "../ui/JourneyRoad";
+import "./ready.css";
+
+/**
+ * «🎉 جاهز!» — the screen between «we analysed it» and the app. Says plainly what we found and
+ * made, gives ONE obvious next step (fitting what was uploaded), and explains the three places the
+ * student will ever need — so nobody wonders where the home page is.
+ */
+export function Ready({ item, preferred, others, onOpen, onHome }: {
+  item: SavedAnalysis;
+  /** The tab the student asked for at upload, if any. */
+  preferred?: Tab;
+  /** Other subjects analysed in the same upload. */
+  others: number;
+  onOpen: (tab: Tab) => void;
+  onHome: () => void;
+}) {
+  const { lang } = useT();
+  const ar = lang === "ar";
+  const tr = (a: string, e: string) => (ar ? a : e);
+  const r = item.result;
+  const papers = r.examPapers ?? [];
+  const questions = papers.reduce((n, p) => n + p.questions.length, 0);
+  const solved = papers.reduce((n, p) => n + p.questions.filter((q) => q.answer).length, 0);
+  const files = r.detectedFiles ?? [];
+  const lectures = files.filter((f) => f.kind === "lecture").length;
+  const top = r.topics[0];
+  const subject = r.meta.subject;
+
+  // One clear next step: what they asked for, else what they uploaded.
+  const main: Tab = preferred ?? (papers.length ? "papers" : lectures ? "tutor" : "map");
+  const ACTIONS: Record<string, { icon: string; t: string; d: string }> = {
+    papers: { icon: "🧾", t: tr("شوف امتحانك محلول", "See your exam solved"), d: tr(`${solved || questions} سؤال بحل نموذجي — حاول الأول وبعدين اعرض الحل`, `${solved || questions} questions with model answers`) },
+    tutor: { icon: "🧑‍🏫", t: tr("اشرحلي الدرس", "Explain the lesson"), d: tr("المدرّس يشرحلك من موادك ويسألك لحد ما تفهم", "The tutor explains from your files") },
+    map: { icon: "🎯", t: tr("شوف إيه اللي هييجي", "See what will come up"), d: top ? tr(`أعلى موضوع: «${top.name}» (${Math.round(top.probability * 100)}%)`, `Top: “${top.name}”`) : "" },
+    exam: { icon: "📝", t: tr("امتحن نفسك", "Test yourself"), d: tr(`امتحان تجريبي ${r.mock_exam.questions.length} سؤال بأسلوب الممتحن`, `${r.mock_exam.questions.length}-question mock exam`) },
+    plan: { icon: "📅", t: tr("خطتي يوم بيوم", "My day-by-day plan"), d: tr("جدول لحد يوم الامتحان", "A schedule to exam day") },
+    route: { icon: "🛣️", t: tr("طريقي لهدفي", "Route to my goal"), d: tr("أقل مواضيع توصلك لهدفك", "Fewest topics to your goal") },
+    qbank: { icon: "✍️", t: tr("اتدرّب بأسئلة", "Practise"), d: tr("أسئلة على كل موضوع وتصحيح فوري", "Questions per topic") },
+    cards: { icon: "🃏", t: tr("بطاقات المراجعة", "Flashcards"), d: tr(`${r.flashcards?.length ?? 0} بطاقة`, `${r.flashcards?.length ?? 0} cards`) },
+    summary: { icon: "🌙", t: tr("ورقة المراجعة", "Revision sheet"), d: tr("كل المهم في صفحة", "Everything on one page") },
+  };
+  const primary = ACTIONS[main] ?? ACTIONS.map;
+  const alts = (["map", "tutor", "exam", "papers"] as Tab[]).filter((x) => x !== main && (x !== "papers" || papers.length)).slice(0, 3);
+
+  const made: [string, string][] = [
+    ...(papers.length ? [["🧾", tr(`حلّينا ${solved || questions} سؤال من ${papers.length === 1 ? "امتحانك" : `${papers.length} امتحانات`}`, `Solved ${solved || questions} questions from ${papers.length} paper(s)`)] as [string, string]] : []),
+    ["🔮", tr(`توقّعنا احتمال ${r.topics.length} موضوع`, `Ranked ${r.topics.length} topics`)],
+    ["📝", tr(`امتحان تجريبي ${r.mock_exam.questions.length} سؤال`, `A ${r.mock_exam.questions.length}-question mock`)],
+    ...(r.flashcards?.length ? [["🃏", tr(`${r.flashcards.length} بطاقة مراجعة`, `${r.flashcards.length} flashcards`)] as [string, string]] : []),
+  ];
+
+  return (
+    <main className="screen rd">
+      <JourneyRoad at={2} />
+      <section className="rd-hero">
+        <span className="rd-burst" aria-hidden>🎉</span>
+        <h1>{tr(`خلّصنا «${subject}»!`, `“${subject}” is ready!`)}</h1>
+        {files.length > 0 && (
+          <p className="rd-found">
+            {tr("اتعرّفنا على: ", "We recognised: ")}
+            {files.slice(0, 4).map((f, i) => <span key={i}>{f.kind === "past_exam" ? "🧾" : f.kind === "lecture" ? "🎓" : f.kind === "book" ? "📚" : "📄"} {f.title}</span>)}
+            {files.length > 4 && <span>+{files.length - 4}</span>}
+          </p>
+        )}
+        <ul className="rd-made">{made.map(([i, t]) => <li key={t}><span aria-hidden>{i}</span>{t}</li>)}</ul>
+        {others > 0 && <p className="rd-others">✅ {tr(`و${others === 1 ? "مادة تانية اتحللت" : ` ${others} مواد تانية اتحللوا`} — هتلاقيهم في الرئيسية.`, `${others} more subject(s) are on Home.`)}</p>}
+      </section>
+
+      <section className="rd-next" aria-labelledby="rd-next-t">
+        <h2 id="rd-next-t">{tr("👇 ابدأ من هنا", "👇 Start here")}</h2>
+        <button type="button" className="rd-primary" onClick={() => onOpen(main)}>
+          <span aria-hidden>{primary.icon}</span>
+          <span><b>{primary.t}</b><small>{primary.d}</small></span>
+          <span aria-hidden>{ar ? "←" : "→"}</span>
+        </button>
+        <div className="rd-alts">
+          {alts.map((x) => (
+            <button key={x} type="button" onClick={() => onOpen(x)}><span aria-hidden>{ACTIONS[x].icon}</span>{ACTIONS[x].t}</button>
+          ))}
+        </div>
+      </section>
+
+      <section className="rd-map" aria-labelledby="rd-map-t">
+        <h2 id="rd-map-t">🧭 {tr("إزاي هتتنقل في توقّع؟ 3 أماكن بس", "Getting around: just 3 places")}</h2>
+        <ol>
+          <li><span aria-hidden>🏠</span><div><b>{tr("الرئيسية", "Home")}</b><small>{tr("مكانك كل يوم: بتقولك تذاكر إيه النهارده في كل موادك، وفيها سؤال اليوم.", "Your daily place: what to study today across all subjects.")}</small></div></li>
+          <li><span aria-hidden>📚</span><div><b>{tr(`صفحة المادة («${subject}»)`, `The subject page (“${subject}”)`)}</b><small>{tr("كل أدوات المادة في تبويبات: التوقّع، امتحاناتك المحلولة، المدرّس، الامتحان التجريبي، الخطة. توصلها بدوسة على المادة من الرئيسية.", "All the subject's tools in tabs. Tap the subject on Home to get here.")}</small></div></li>
+          <li><span aria-hidden>➕</span><div><b>{tr("زرار الرفع", "The upload button")}</b><small>{tr("ضيف امتحان أو محاضرة أو مادة جديدة في أي وقت — من «ارفع حاجة جديدة» في الرئيسية أو زرار ➕ تحت.", "Add an exam, lecture or subject any time from Home or the ➕ button.")}</small></div></li>
+        </ol>
+        <button type="button" className="btn rd-home" onClick={onHome}>🏠 {tr("خدني للرئيسية", "Take me Home")}</button>
+      </section>
+    </main>
+  );
+}

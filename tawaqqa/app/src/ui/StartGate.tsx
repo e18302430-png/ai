@@ -228,7 +228,7 @@ export function StartGate({ name, cloud, mandatory, hidden, error, place, onAnal
             </li>
           ))}
         </ol>
-        <p className="sg-why">{tr("كل حاجة في توقّع بتتعلم من موادك إنت: التوقع، والخطة، والامتحان، ومساعد تيليجرام.", "Everything in Tawaqqa learns from YOUR material: predictions, plan, mock and the Telegram assistant.")}</p>
+        <p className="sg-why">{tr("🧭 بعد ما ترفع: بنحلل (دقيقتين تقريبًا) ← نوريك النتيجة وتبدأ منها ← وبعدها كل حاجة هتلاقيها في 🏠 الرئيسية.", "🧭 After you upload: we analyse (about 2 min) → we show you the result → then everything lives on 🏠 Home.")}</p>
         {!mandatory && onClose && <button type="button" className="link-btn sg-close" onClick={onClose}>{tr("إغلاق", "Close")}</button>}
       </div>
 

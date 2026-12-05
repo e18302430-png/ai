@@ -28,7 +28,7 @@ import { waShare } from "../lib/config";
 import { submitFeedback } from "../lib/cloudData";
 import { cloud } from "../lib/supabase";
 import { qTypeLabel, tierLabel } from "../lib/i18n";
-import { IconBack, IconExam, IconFlag, IconMap, IconMoon, IconPlan, IconShare } from "../ui/icons";
+import { IconExam, IconFlag, IconMap, IconMoon, IconPlan, IconShare } from "../ui/icons";
 import { fmtDate, tierColor, useT } from "../ui/context";
 
 export type Tab = "route" | "map" | "papers" | "exam" | "plan" | "lectures" | "tutor" | "qbank" | "cards" | "book" | "summary";
@@ -79,8 +79,8 @@ export function Result(props: {
   return (
     <main className="screen wide">
       <header className="topbar">
-        <button className="icon-btn" onClick={props.onBack} aria-label={t.back}>
-          <IconBack rtl={lang === "ar"} />
+        <button className="btn res-home" onClick={props.onBack}>
+          🏠 {lang === "ar" ? "الرئيسية" : "Home"}
         </button>
         <span className="row" style={{ gap: 8 }}>
           <button className="btn story-btn" onClick={() => shareCard(r, lang)}>📸 {lang === "ar" ? "ستوري" : "Story"}</button>
@@ -105,12 +105,11 @@ export function Result(props: {
         {props.demo && <div className="banner">{t.demo_banner}</div>}
       </section>
 
-      <JourneyBar item={item} />
-      <Workflows item={item} tab={tab} onTab={setTab} compact />
-      <div style={{ marginBottom: 16 }}>
-        <NextStepCard item={item} onGo={(x) => { setTab(x); window.scrollTo({ top: 0, behavior: "smooth" }); }} />
-      </div>
-
+      <p className="res-crumb" aria-label={lang === "ar" ? "إنت فين" : "You are here"}>
+        <button type="button" onClick={props.onBack}>🏠 {lang === "ar" ? "الرئيسية" : "Home"}</button>
+        <span aria-hidden>‹</span><span>📚 {r.meta.subject}</span>
+        <span aria-hidden>‹</span><b>{tabs.find((x) => x.id === tab)?.label}</b>
+      </p>
       <div className="result-tabs">
         {/* Five tabs a student needs every day; the rest live under «المزيد» so nothing gets lost. */}
         <div className="seg block res-main" role="tablist">
@@ -129,6 +128,16 @@ export function Result(props: {
         </div>
       </div>
 
+      {/* Guidance lives on the overview tab only, so every other tab opens straight on its content. */}
+      {tab === "map" && (
+        <>
+          <JourneyBar item={item} />
+          <div style={{ marginBottom: 16 }}>
+            <NextStepCard item={item} onGo={(x) => { setTab(x); window.scrollTo({ top: 0, behavior: "smooth" }); }} />
+          </div>
+          <Workflows item={item} tab={tab} onTab={setTab} compact />
+        </>
+      )}
       {tab === "map" && <MapTab item={item} onChange={props.onChange} paid={props.paid ?? true} onUpgrade={props.onUpgrade} />}
       {tab === "papers" && <SolvedPapers result={r} onAsk={() => { try { sessionStorage.setItem("tawaqqa.tutorStart", "explain"); } catch { /* opens anyway */ } setTab("tutor"); window.scrollTo({ top: 0, behavior: "smooth" }); }} />}
       {tab === "route" && <RouteTab item={item} onChange={props.onChange} paid={props.paid ?? true} onUpgrade={props.onUpgrade} />}
