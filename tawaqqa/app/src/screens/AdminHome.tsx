@@ -8,9 +8,10 @@ import "./admin-home.css";
 
 export type AdminSection = "home" | "money" | "students" | "support" | "reach" | "content" | "safety";
 
-const AUTOMATIONS: { key: keyof AutomationFlags; icon: string; title: string; how: string; run?: "report" | "expiry" | "sweep"; runLabel?: string }[] = [
+const AUTOMATIONS: { key: keyof AutomationFlags; icon: string; title: string; how: string; run?: "report" | "expiry" | "sweep" | "weekly"; runLabel?: string }[] = [
   { key: "admin_payment_alerts", icon: "💰", title: "إشعار فوري بأي دفع جديد", how: "أول ما طالب يبعت إيصال، يوصلك على تيليجرام بالإيصال وزرارين: ✅ فعّل · ❌ ارفض. الطالب بيتفعّل ويتبلّغ لوحده." },
   { key: "daily_admin_report", icon: "📊", title: "تقرير يومي على تيليجرام", how: "كل يوم: الطلاب الجداد، التحليلات، الفلوس، واللي مستنيك.", run: "report", runLabel: "ابعت التقرير دلوقتي" },
+  { key: "weekly_digest", icon: "📊", title: "ملخص أسبوعي للطلاب (كل جمعة)", how: "كل جمعة الصبح كل طالب مربوط بتيليجرام بيوصله: درجته المتوقعة في كل مادة، فاضله كام لهدفه، وأغلى درس يذاكره الأسبوع الجاي.", run: "weekly", runLabel: "ابعته دلوقتي" },
   { key: "expiry_reminders", icon: "⏳", title: "تذكير التجديد قبل الانتهاء", how: "قبل ما اشتراك أي طالب يخلص بـ 3 أيام، بيوصله تذكير لطيف على تيليجرام.", run: "expiry", runLabel: "شغّله دلوقتي" },
   { key: "auto_refund_stuck", icon: "↩️", title: "رجّع الرصيد لوحده لو تحليل وقع", how: "أي تحليل وقف في النص (السيرفر اتقفل) بيرجع رصيده للطالب تلقائي.", run: "sweep", runLabel: "افحص دلوقتي" },
 ];

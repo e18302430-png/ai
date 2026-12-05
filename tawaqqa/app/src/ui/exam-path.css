@@ -1,0 +1,74 @@
+/* «مسار الامتحان» — 💰 بنك الدرجات + ⚡ الخطوة الجاية + 5 محطات + أغلى الدروس */
+.ep { display: grid; gap: 14px; }
+.ep-kicker { font: 600 12.5px var(--f-body); letter-spacing: .2px; opacity: .85; }
+
+/* 1 · bank */
+.ep-bank {
+  position: relative; overflow: hidden; border-radius: 24px; padding: 18px 18px 16px; color: #fff;
+  background: radial-gradient(120% 140% at 100% 0%, #3A5BE0 0%, transparent 55%), linear-gradient(135deg, var(--hero-a), var(--hero-b));
+  box-shadow: 0 18px 40px -22px #14204Fcc;
+  animation: ep-in .5s var(--ease-out) both;
+}
+.ep-bank::after { content: ""; position: absolute; inset: auto -40px -60px auto; width: 180px; height: 180px; border-radius: 50%; background: #FFD23F22; filter: blur(2px); }
+.ep-bank-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; flex-wrap: wrap; }
+.ep-score { display: grid; grid-template-columns: auto auto; align-items: baseline; column-gap: 4px; text-align: end; }
+.ep-score b { font: 800 46px/1 var(--f-display); letter-spacing: -1px; color: var(--hl); }
+.ep-score span { font: 600 16px var(--f-display); opacity: .8; }
+.ep-score small { grid-column: 1 / -1; font-size: 12.5px; opacity: .85; }
+.ep-meter { position: relative; height: 14px; margin: 14px 0 22px; border-radius: 999px; background: #ffffff26; }
+.ep-fill { position: absolute; inset-block: 0; inset-inline-start: 0; border-radius: inherit; background: linear-gradient(90deg, #FFD23F, #FFE98A); box-shadow: 0 0 18px #FFD23F88; transition: width .9s var(--ease-out); }
+.ep-goal { position: absolute; top: -5px; width: 2px; height: 24px; background: #fff; border-radius: 2px; translate: 50% 0; }
+[dir="ltr"] .ep-goal { translate: -50% 0; }
+.ep-goal span { position: absolute; top: 26px; inset-inline-start: 50%; translate: 50% 0; white-space: nowrap; font: 700 12px var(--f-body); background: #ffffff22; padding: 1px 7px; border-radius: 999px; }
+[dir="ltr"] .ep-goal span { translate: -50% 0; }
+.ep-goal.met { background: #6CF0B0; }
+.ep-bank-line { margin: 0; font-size: 14.5px; line-height: 1.7; position: relative; z-index: 1; }
+
+/* 2 · next step */
+.ep-next {
+  display: grid; grid-template-columns: auto 1fr; gap: 12px; align-items: start; padding: 16px; border-radius: 22px;
+  background: var(--card); border: 2px solid var(--brand); box-shadow: 0 0 0 5px color-mix(in srgb, var(--brand) 12%, transparent), var(--shadow-1, 0 6px 18px -12px #0003);
+  animation: ep-in .5s .08s var(--ease-out) both;
+}
+.ep-next-emoji { font-size: 32px; line-height: 1; padding-top: 4px; }
+.ep-next-body { display: grid; gap: 4px; min-width: 0; }
+.ep-next-body .ep-kicker { color: var(--brand); opacity: 1; }
+.ep-next-body b { font: 700 18px/1.4 var(--f-display); }
+.ep-why { color: var(--muted); font-size: 14px; line-height: 1.6; }
+.ep-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+.ep-tags span { font: 600 12.5px var(--f-body); padding: 3px 10px; border-radius: 999px; background: var(--bg-2); }
+.ep-tags .ep-plus { background: #E3F7EC; color: var(--ok); }
+.ep-tags .ep-doc { background: var(--hl-soft); color: #7a5a00; }
+.ep-go { grid-column: 1 / -1; min-height: 52px; font-size: 16px; border-radius: 16px; }
+
+/* 3 · path */
+.ep-path, .ep-lessons { padding: 16px; border-radius: 22px; background: var(--card); border: 1px solid var(--line); animation: ep-in .5s .16s var(--ease-out) both; }
+.ep-path h2, .ep-lessons h2 { margin: 0 0 12px; font: 700 16px var(--f-display); display: flex; justify-content: space-between; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.ep-path h2 small, .ep-lessons h2 small { font: 500 12.5px var(--f-body); color: var(--muted); }
+.ep-path ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 0; }
+.ep-path li { position: relative; display: grid; grid-template-columns: 34px 1fr auto; gap: 10px; align-items: center; padding: 9px 0; }
+.ep-path li:not(:last-child)::before { content: ""; position: absolute; inset-inline-start: 16px; top: 40px; bottom: -8px; width: 2px; background: var(--line); }
+.ep-path li[data-state="done"]:not(:last-child)::before { background: var(--ok); }
+.ep-dot { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; font: 700 14px var(--f-display); background: var(--bg-2); color: var(--muted); border: 2px solid var(--line); position: relative; z-index: 1; }
+.ep-path li[data-state="done"] .ep-dot { background: var(--ok); border-color: var(--ok); color: #fff; }
+.ep-path li[data-state="now"] .ep-dot { background: var(--brand); border-color: var(--brand); color: #fff; box-shadow: 0 0 0 6px color-mix(in srgb, var(--brand) 18%, transparent); animation: ep-pulse 2s infinite; }
+.ep-path li b { display: block; font: 600 15px var(--f-display); }
+.ep-path li small { display: block; color: var(--muted); font-size: 13px; line-height: 1.5; }
+.ep-path li[data-state="next"] b { color: var(--muted); }
+.ep-here { font: 700 11.5px var(--f-body); padding: 3px 9px; border-radius: 999px; background: var(--brand-soft); color: var(--brand); white-space: nowrap; }
+
+/* 4 · lessons */
+.ep-lessons ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.ep-lessons li button { width: 100%; display: grid; grid-template-columns: 28px 1fr auto; gap: 10px; align-items: center; padding: 11px 12px; border-radius: 14px; border: 1px solid var(--line); background: var(--card-2); cursor: pointer; text-align: start; transition: transform .15s, border-color .15s; font: inherit; color: inherit; }
+.ep-lessons li button:hover { transform: translateY(-1px); border-color: var(--brand); }
+.ep-rank { width: 28px; height: 28px; border-radius: 9px; display: grid; place-items: center; font: 700 13px var(--f-display); background: var(--brand-soft); color: var(--brand); }
+.ep-l-name { font-weight: 600; font-size: 14.5px; line-height: 1.45; min-width: 0; }
+.ep-l-name i { font-style: normal; }
+.ep-l-meta { display: grid; justify-items: end; line-height: 1.2; }
+.ep-l-meta b { font: 800 17px var(--f-display); color: var(--ok); }
+.ep-l-meta small { font-size: 11.5px; color: var(--muted); }
+
+@keyframes ep-in { from { opacity: 0; transform: translateY(8px); } }
+@keyframes ep-pulse { 50% { box-shadow: 0 0 0 10px color-mix(in srgb, var(--brand) 6%, transparent); } }
+@media (prefers-reduced-motion: reduce) { .ep-bank, .ep-next, .ep-path, .ep-lessons, .ep-path li[data-state="now"] .ep-dot { animation: none; } .ep-fill { transition: none; } }
+@media (min-width: 760px) { .ep-next { grid-template-columns: auto 1fr auto; align-items: center; } .ep-go { grid-column: auto; min-width: 190px; } }

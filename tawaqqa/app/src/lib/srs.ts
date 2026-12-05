@@ -1,4 +1,5 @@
-import type { AnalysisResult, SavedAnalysis } from "./types";
+import type { AnalysisResult, LectureResult, SavedAnalysis } from "./types";
+import { matchTopic } from "./doctorSaid";
 import { toISODate } from "./plan";
 
 /**
@@ -16,8 +17,34 @@ export interface Card {
   probability: number;
 }
 
-/** Cards from the AI (new analyses) or derived from key points (older analyses). Likely topics first. */
-export function cardsFor(r: AnalysisResult): Card[] {
+type SavedLecture = LectureResult & { id: string; created_at: string };
+
+/**
+ * Every lecture feeds spaced review by itself: its flashcards, its key terms, and every moment the
+ * doctor said «مهم» (those come first) — each linked to the map topic it belongs to.
+ */
+export function lectureCards(r: AnalysisResult, lectures: SavedLecture[] = []): Card[] {
+  const topics = new Map(r.topics.map((t) => [t.id, t]));
+  const link = (text: string, given?: string) => {
+    const id = (given && topics.has(given) ? given : null) ?? matchTopic(text, r.topics);
+    const t = id ? topics.get(id) : undefined;
+    return { topicId: t?.id ?? `lecture`, topicName: t?.name ?? "", probability: t?.probability ?? 0.5 };
+  };
+  return lectures.flatMap((l) => {
+    const n = l.notes;
+    const title = n.title || "";
+    const doctor = (n.emphasis ?? []).filter((e) => e.point?.trim()).slice(0, 8).map((e, i) => {
+      const t = link(`${e.point} ${e.quote}`, e.topic_id);
+      return { id: `L-${l.id}-d${i}`, front: `⭐ الدكتور قال مهم${title ? ` (${title})` : ""}: إيه هي النقطة دي؟\n«${(e.quote || "").slice(0, 140)}»`, back: e.point, ...t, probability: Math.min(0.98, t.probability + 0.25) };
+    });
+    const flash = (n.flashcards ?? []).slice(0, 15).map((c, i) => ({ id: `L-${l.id}-f${i}`, front: c.front, back: c.back, ...link(`${c.front} ${c.back}`) }));
+    const terms = (n.terms ?? []).slice(0, 10).map((t, i) => ({ id: `L-${l.id}-t${i}`, front: `يعني إيه «${t.term}»؟`, back: t.meaning, ...link(`${t.term} ${t.meaning}`) }));
+    return [...doctor, ...flash, ...terms];
+  });
+}
+
+/** Cards from the AI (new analyses) or derived from key points (older analyses), plus every lecture's cards. Likely topics first. */
+export function cardsFor(r: AnalysisResult, lectures?: SavedLecture[]): Card[] {
   const topics = new Map(r.topics.map((t) => [t.id, t]));
   const ai = (r.flashcards ?? []).map((c, i) => {
     const t = topics.get(c.topic_id);
@@ -31,7 +58,7 @@ export function cardsFor(r: AnalysisResult): Card[] {
           return { id: `k-${t.id}-${j}`, front: m ? m[1] : t.name, back: m ? m[2] : k, topicId: t.id, topicName: t.name, probability: t.probability };
         }),
       );
-  return cards.sort((a, b) => b.probability - a.probability);
+  return [...cards, ...lectureCards(r, lectures)].sort((a, b) => b.probability - a.probability);
 }
 
 /**
@@ -40,7 +67,7 @@ export function cardsFor(r: AnalysisResult): Card[] {
  */
 export function dueCards(a: SavedAnalysis, today = new Date()): Card[] {
   const iso = toISODate(today);
-  const due = cardsFor(a.result).filter((c) => (a.srs?.[c.id]?.due ?? iso) <= iso);
+  const due = cardsFor(a.result, a.extras?.lectures).filter((c) => (a.srs?.[c.id]?.due ?? iso) <= iso);
   const seen = (c: Card) => a.srs?.[c.id]?.seen ?? 0;
   const fresh = due.filter((c) => !seen(c) || toISODate(new Date(seen(c))) !== iso);
   const missedToday = due.filter((c) => !fresh.includes(c)).sort((x, y) => seen(x) - seen(y));
@@ -60,7 +87,7 @@ export function review(a: SavedAnalysis, cardId: string, knew: boolean, today = 
 }
 
 export function srsStats(a: SavedAnalysis) {
-  const cards = cardsFor(a.result);
+  const cards = cardsFor(a.result, a.extras?.lectures);
   const boxes = [0, 0, 0, 0, 0];
   for (const c of cards) boxes[(a.srs?.[c.id]?.box ?? 1) - 1]++;
   return { total: cards.length, mastered: boxes[3] + boxes[4], boxes };

@@ -224,7 +224,23 @@ export async function startJob(uid: string, id: string): Promise<JobStart> {
   return "untracked";
 }
 export async function finishJob(id: string, status: "done" | "failed" | "refunded", error?: string) {
-  await admin!.from("analysis_jobs").update({ status, error: error?.slice(0, 200) ?? null, updated_at: new Date().toISOString() }).eq("id", id).then(() => {}, () => {});
+  // Only a running job moves on: a cancelled (or swept) job keeps its final state.
+  await admin!.from("analysis_jobs").update({ status, error: error?.slice(0, 200) ?? null, updated_at: new Date().toISOString() }).eq("id", id).eq("status", "running").then(() => {}, () => {});
+}
+/** «إلغاء» from the student: stop the job and give the credit back — once. */
+export async function cancelJob(uid: string, id: string): Promise<"cancelled" | "done" | "not_found"> {
+  const { data } = await admin!.from("analysis_jobs").update({ status: "failed", error: "cancelled", updated_at: new Date().toISOString() }).eq("id", id).eq("user_id", uid).eq("status", "running").select("id");
+  if (data?.length) {
+    await refund(uid, "analysis").catch((e) => console.error("cancel refund failed", e));
+    logActivity(uid, "analysis_cancelled", { job: id });
+    return "cancelled";
+  }
+  const { data: row } = await admin!.from("analysis_jobs").select("status").eq("id", id).eq("user_id", uid).maybeSingle();
+  return row ? "done" : "not_found";
+}
+export async function jobCancelled(id: string): Promise<boolean> {
+  const { data } = await admin!.from("analysis_jobs").select("status,error").eq("id", id).maybeSingle();
+  return (data as { status: string; error: string | null } | null)?.error === "cancelled";
 }
 /** Retried request whose job failed earlier → let it run again. */
 export async function restartJob(id: string) {
@@ -318,6 +334,13 @@ export async function saveAnalysis(uid: string, result: AnalysisResult, examDate
 export async function loadAnalysis(uid: string, id: string): Promise<AnalysisResult | null> {
   const { data } = await admin!.from("analyses").select("result").eq("id", id).eq("user_id", uid).maybeSingle();
   return (data?.result as AnalysisResult) ?? null;
+}
+
+/** «⭐ الدكتور قال مهم» saved on the subject (by the app after each lecture), for the tutor's context. */
+export async function doctorSaidFor(uid: string, id: string): Promise<{ topicId: string | null; point: string; count: number; quotes?: { quote: string }[] }[]> {
+  const { data } = await admin!.from("analyses").select("doctorSaid:extras->doctorSaid").eq("id", id).eq("user_id", uid).maybeSingle();
+  const list = (data as { doctorSaid?: unknown } | null)?.doctorSaid;
+  return Array.isArray(list) ? (list as { topicId: string | null; point: string; count: number }[]).filter((d) => d && typeof d.point === "string") : [];
 }
 
 export async function insertTicket(uid: string, category: string, message: string, context: Record<string, unknown>): Promise<string | null> {

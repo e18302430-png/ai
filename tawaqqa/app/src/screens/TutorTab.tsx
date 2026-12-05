@@ -32,6 +32,16 @@ export function TutorTab({ item, onUpgrade }: { item: SavedAnalysis; onUpgrade?:
       return null;
     }
   });
+  // «💎 أغلى الدروس» / «⚡ الخطوة الجاية» → the tutor opens teaching exactly that lesson.
+  const [startTopic] = useState<string | null>(() => {
+    try {
+      const v = sessionStorage.getItem("tawaqqa.tutorTopic");
+      sessionStorage.removeItem("tawaqqa.tutorTopic");
+      return v;
+    } catch {
+      return null;
+    }
+  });
   const [style, setStyle] = useState<TutorStyle>(autoStart ?? "explain");
   const end = useRef<HTMLDivElement>(null);
   const [fromWa, setFromWa] = useState<Map<number, string>>(new Map());
@@ -102,9 +112,9 @@ export function TutorTab({ item, onUpgrade }: { item: SavedAnalysis; onUpgrade?:
 
   const started = useRef(false);
   useEffect(() => {
-    if (!autoStart || started.current || turns.length) return;
+    if (!autoStart || started.current || (turns.length && !startTopic)) return;
     started.current = true;
-    const lesson = item.result.topics[0]?.name ?? "";
+    const lesson = startTopic || (item.result.topics[0]?.name ?? "");
     void send(autoStart === "feynman"
       ? tr(`عايز أشرحلك «${lesson}» بكلامي. ابدأ اسألني وقولّي أبدأ منين، وبعدين صحّحلي واديني درجة من 10.`, `I want to explain "${lesson}" in my own words. Tell me where to start, then correct me and score me /10.`)
       : tr(`اشرحلي «${lesson}» من الأول خطوة بخطوة بأمثلة من موادي، وفي الآخر اسألني سؤال أتأكد بيه إني فهمت.`, `Explain "${lesson}" from scratch, step by step with examples from my material, then ask me one question to check I understood.`));

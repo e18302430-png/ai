@@ -11,8 +11,8 @@ import { nextExam, tip, todayItems } from "../lib/stats";
 import { Mascot } from "../ui/art";
 import { IconBook, IconChevron, IconClock, IconRepeat, IconTarget } from "../ui/icons";
 import { Ring } from "../ui/Ring";
-import { NextStepCard } from "../ui/NextStepCard";
-import { JourneyBar } from "../ui/JourneyBar";
+import { ExamPath } from "../ui/ExamPath";
+import { marksBank } from "../lib/marks";
 import type { Tab } from "./Result";
 import { HomeFlows } from "../ui/HomeFlows";
 import { TelegramConnect } from "../ui/TelegramConnect";
@@ -123,48 +123,32 @@ export function Home(props: {
         <div className="hm-subjects" role="tablist" aria-label={lang === "ar" ? "مادتك" : "Your subject"}>
           {items.map((x, n) => (
             <button key={x.result.id} type="button" role="tab" aria-selected={x.result.id === focus?.result.id} onClick={() => setFocusId(x.result.id)}>
-              <i style={{ background: subjectColor(n) }} aria-hidden />{x.result.meta.subject}
+              <i style={{ background: subjectColor(n) }} aria-hidden />{x.result.meta.subject}<small className="hm-subj-mark">{marksBank(x).now}</small>
             </button>
           ))}
         </div>
       )}
 
-      {/* 2 · The one thing to do now. */}
+      {/* 2 · «مسار الامتحان»: بنك الدرجات + الخطوة الجاية + المحطات + أغلى الدروس. */}
       {focus ? (
-        <section className="hm-now">
-          <JourneyBar item={focus} subject />
-          <NextStepCard item={focus} showSubject hide={["date"]} onGo={(tab) => props.onOpen(focus.result.id, tab)} />
-        </section>
+        <ExamPath key={focus.result.id} item={focus} onOpen={(tab) => props.onOpen(focus.result.id, tab)} />
       ) : (
         <section className="hm-empty">
           <span aria-hidden>📤</span>
           <h1>{lang === "ar" ? `يلا يا ${display.split(/\s+/)[0]}، نبدأ بموادك` : "Let's start with your material"}</h1>
-          <p>{lang === "ar" ? "ارفع مادة، محاضرة أو امتحان — وتوقّع يعملك كل حاجة منها." : "Upload a subject, lecture or exam — Tawaqqa builds everything from it."}</p>
+          <p>{lang === "ar" ? "ارفع مادة، محاضرة أو امتحان — وتوقّع يحسبلك درجتك المتوقعة ويرسملك الطريق لحد يوم الامتحان." : "Upload a subject, lecture or exam — Tawaqqa works out your expected mark and maps the way to exam day."}</p>
           <button className="btn primary" onClick={props.onUpload}>{lang === "ar" ? "📤 ارفع موادك" : "📤 Upload"}</button>
         </section>
       )}
 
-      {/* 2b · «سؤال اليوم» + «🔥 سلسلة المذاكرة» — a reason to come back every day. */}
-      {focus && <DailyBoost key={focus.result.id} item={focus} onOpen={() => props.onOpen(focus.result.id, "map")} />}
-
-      {/* 3 · «عايز تعمل إيه النهارده؟» — every action is one tap. */}
-      {focus && <section className="hm-actions" aria-labelledby="hm-actions-title">
-        <h2 id="hm-actions-title">{lang === "ar" ? "عايز تعمل إيه النهارده؟" : "What do you want to do today?"}</h2>
+      {/* 3 · Two quiet doors: upload something new, or every tool. */}
+      {focus && (
         <button type="button" className="hm-upload" onClick={props.onUpload}>
           <span aria-hidden>📤</span>
-          <span><b>{lang === "ar" ? "ارفع حاجة جديدة" : "Upload something new"}</b><small>{lang === "ar" ? "مادة جديدة، محاضرة، امتحان، أو صور — لمادة أو أكتر" : "A new subject, lecture, exam or photos"}</small></span>
+          <span><b>{lang === "ar" ? "ارفع حاجة جديدة" : "Upload something new"}</b><small>{lang === "ar" ? "محاضرة، امتحان قديم، أو مادة تانية — وكلها بتتربط بدرجتك" : "A lecture, past paper or another subject — all linked to your mark"}</small></span>
           <span aria-hidden>＋</span>
         </button>
-        {(
-          <div className="hm-grid">
-            {actions.map((a) => (
-              <button key={a.id} type="button" onClick={a.go}>
-                <span aria-hidden>{a.icon}</span><b>{a.t}</b><small>{a.d}</small>
-              </button>
-            ))}
-          </div>
-        )}
-      </section>}
+      )}
 
       {props.isAdmin && props.onAdmin && (
         <button className="card nafas-card admin-entry" onClick={props.onAdmin}>
@@ -174,15 +158,23 @@ export function Home(props: {
       )}
       {paywall}
 
-      {/* 4 · Complete workflows for this subject. */}
-      {focus && <HomeFlows key={focus.result.id} items={[focus]} firstId={focus.result.id} onOpen={(id, tab) => props.onOpen(id, tab)} />}
-
       {/* 5 · Telegram, then everything else folded away. */}
       <TelegramConnect admin={props.isAdmin} />
 
       <details className="hm-more">
-        <summary>🧰 {lang === "ar" ? "أدوات أكتر" : "More tools"} <small>{lang === "ar" ? "الجدول، المكتبة، استوديو المحاضرة، خطة النهارده…" : "Schedule, library, lecture studio, today's plan…"}</small></summary>
+        <summary>🧰 {lang === "ar" ? "كل الأدوات" : "All tools"} <small>{lang === "ar" ? "اختبرني، امتحاناتي محلولة، بطاقات، الجدول، استوديو المحاضرة…" : "Test me, solved papers, cards, schedule, lecture studio…"}</small></summary>
         <div className="stack-lg">
+          {focus && (
+            <div className="hm-grid">
+              {actions.map((a) => (
+                <button key={a.id} type="button" onClick={a.go}>
+                  <span aria-hidden>{a.icon}</span><b>{a.t}</b><small>{a.d}</small>
+                </button>
+              ))}
+            </div>
+          )}
+          {focus && <DailyBoost key={focus.result.id} item={focus} onOpen={() => props.onOpen(focus.result.id, "map")} />}
+          {focus && <HomeFlows key={`f-${focus.result.id}`} items={[focus]} firstId={focus.result.id} onOpen={(id, tab) => props.onOpen(id, tab)} />}
           <SessionBudget items={items} tasks={today} open={(id, taskId) => props.onOpen(id, "plan", taskId)} />
           <UpNext lectures={props.lectures} exams={props.exams} onOpen={props.onSchedule} />
           {groups.length > 0 && (

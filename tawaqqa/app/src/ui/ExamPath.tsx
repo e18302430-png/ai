@@ -1,0 +1,145 @@
+import { useState } from "react";
+import { examPath, marksBank, type MarkLesson } from "../lib/marks";
+import { nextStep, type StepTab } from "../lib/nextStep";
+import type { SavedAnalysis } from "../lib/types";
+import type { Tab } from "../screens/Result";
+import { useT } from "./context";
+import "./exam-path.css";
+
+/** Opens the tutor already teaching this lesson. */
+function teach(topic: string) {
+  try {
+    sessionStorage.setItem("tawaqqa.tutorStart", "explain");
+    sessionStorage.setItem("tawaqqa.tutorTopic", topic);
+  } catch { /* opens anyway */ }
+}
+
+interface Action { emoji: string; title: string; why: string; cta: string; marks?: number; minutes?: number; doctor?: boolean; go: () => void }
+
+/**
+ * «مسار الامتحان» — the home of one subject, built to be understood in 3 seconds:
+ *   1. 💰 بنك الدرجات: your expected mark now, your goal, the marks still on the table.
+ *   2. ⚡ الخطوة الجاية: ONE big button, with how many marks it buys and how long it takes.
+ *   3. The five stations from upload to exam day — where you are, what's left.
+ *   4. The most valuable lessons, priced in marks.
+ */
+export function ExamPath({ item, onOpen }: { item: SavedAnalysis; onOpen: (tab: Tab) => void }) {
+  const { lang } = useT();
+  const ar = lang === "ar";
+  const tr = (x: string, y: string) => (ar ? x : y);
+  const bank = marksBank(item);
+  const path = examPath(item, lang);
+  const step = nextStep(item, lang);
+  const [allLessons, setAllLessons] = useState(false);
+  const best = bank.lessons[0];
+  const here = path.stations[path.current];
+
+  const lesson = (l: MarkLesson): Action => ({
+    emoji: l.doctor ? "⭐" : "🧑‍🏫",
+    title: tr(`ذاكر «${l.topic.name}»`, `Study "${l.topic.name}"`),
+    why: l.doctor ? tr("الدكتور قال عليه مهم، وهو أغلى درس عندك دلوقتي.", "The doctor stressed it — your most valuable lesson now.") : tr("أغلى درس عندك دلوقتي: أكتر درجات في أقل وقت.", "Your most valuable lesson: most marks for the least time."),
+    cta: tr("ابدأ الدرس", "Start the lesson"),
+    marks: l.marks, minutes: l.minutes, doctor: l.doctor,
+    go: () => { teach(l.topic.name); onOpen("tutor"); },
+  });
+  const fromStep = (): Action => ({ emoji: step.emoji, title: step.title, why: step.why, cta: step.cta, go: () => onOpen(step.tab as StepTab as Tab) });
+
+  // Time-critical steps (exam eve, mock week, missing date, due cards once reviewing started) win; otherwise follow the path.
+  const action: Action =
+    ["lastnight", "mock", "date"].includes(step.id) || (step.id === "cards" && Object.keys(item.srs ?? {}).length > 0) ? fromStep()
+    : here.id === "map" ? { emoji: "🔮", title: tr("شوف هييجي إيه وقيّم نفسك", "See what's coming and rate yourself"), why: tr("دقيقتين: تعلّم على كل درس ضعيف/متوسط/قوي، وبعدها كل حاجة تتظبط عليك.", "Two minutes: mark each lesson weak/ok/strong and everything adapts to you."), cta: tr("افتح الخريطة", "Open the map"), go: () => onOpen("map") }
+    : here.id === "learn" && best ? lesson(best)
+    : here.id === "test" ? { emoji: "📝", title: tr("امتحان تجريبي بأسلوب الدكتور", "A mock in the examiner's style"), why: tr("ذاكرت الدروس الغالية — دلوقتي اختبر نفسك وشوف درجتك الحقيقية.", "You've studied the key lessons — now test yourself."), cta: tr("ابدأ الامتحان", "Start the mock"), go: () => onOpen("exam") }
+    : here.id === "ready" && (bank.days ?? 99) <= 2 ? { emoji: "🌙", title: tr("ورقة ليلة الامتحان", "The night-before sheet"), why: tr("كل المهم في صفحة واحدة، بالترتيب.", "Everything that matters on one page."), cta: tr("افتحها", "Open it"), go: () => onOpen("summary") }
+    : best ? lesson(best) : fromStep();
+
+  const goal = bank.goal;
+  const met = goal !== null && bank.now >= goal;
+  const shown = allLessons ? bank.lessons.slice(0, 8) : bank.lessons.slice(0, 3);
+
+  return (
+    <div className="ep">
+      {/* 1 · 💰 بنك الدرجات */}
+      <section className="ep-bank" aria-label={tr("بنك الدرجات", "Marks bank")}>
+        <div className="ep-bank-top">
+          <span className="ep-kicker">💰 {tr("بنك الدرجات", "Marks bank")}{bank.days !== null && bank.days >= 0 ? ` · ⏳ ${tr(`فاضل ${bank.days} يوم`, `${bank.days} days left`)}` : ""}</span>
+          <div className="ep-score">
+            <b>{bank.now}</b><span>/100</span>
+            <small>{tr("درجتك المتوقعة دلوقتي", "your expected mark now")}</small>
+          </div>
+        </div>
+        <div className="ep-meter" role="img" aria-label={tr(`درجتك ${bank.now} من 100${goal !== null ? `، وهدفك ${goal}` : ""}`, `${bank.now}/100${goal !== null ? `, goal ${goal}` : ""}`)}>
+          <i className="ep-fill" style={{ width: `${bank.now}%` }} />
+          {goal !== null && <em className={met ? "ep-goal met" : "ep-goal"} style={{ insetInlineStart: `${goal}%` }}><span>🎯 {goal}</span></em>}
+        </div>
+        <p className="ep-bank-line">
+          {met ? tr(`🎉 وصلت هدفك! فيه كمان ${bank.available} درجة لو حبيت تعلّي.`, `🎉 Goal reached! ${bank.available} more marks available.`)
+            : bank.available <= 0 ? tr("إنت قوي في كل الدروس — حافظ عليها بالمراجعة.", "Strong everywhere — keep it with reviews.")
+            : goal !== null && bank.toGoal.reachable ? tr(`فاضلك ${goal - bank.now} درجة لهدفك — في ${bank.toGoal.count} ${bank.toGoal.count === 1 ? "درس" : "دروس"} بس (حوالي ${fmtMin(bank.toGoal.minutes, ar)}).`, `${goal - bank.now} marks to your goal — just ${bank.toGoal.count} lessons (~${fmtMin(bank.toGoal.minutes, ar)}).`)
+            : tr(`فيه ${bank.available} درجة مستنياك في الدروس اللي لسه مش قوي فيها.`, `${bank.available} marks are waiting in lessons you're not strong in yet.`)}
+        </p>
+      </section>
+
+      {/* 2 · ⚡ الخطوة الجاية — one button */}
+      <section className="ep-next" aria-label={tr("الخطوة الجاية", "Next step")}>
+        <span className="ep-next-emoji" aria-hidden>{action.emoji}</span>
+        <div className="ep-next-body">
+          <span className="ep-kicker">⚡ {tr("الخطوة الجاية", "Next step")}</span>
+          <b dir="auto">{action.title}</b>
+          <span className="ep-why">{action.why}</span>
+          {(action.marks || action.minutes) && (
+            <span className="ep-tags">
+              {action.marks ? <span className="ep-plus"><bdi dir="ltr">+{action.marks}</bdi> {tr("درجة", "marks")}</span> : null}
+              {action.minutes ? <span>⏱️ {fmtMin(action.minutes, ar)}</span> : null}
+              {action.doctor ? <span className="ep-doc">⭐ {tr("الدكتور قال مهم", "Doctor said")}</span> : null}
+            </span>
+          )}
+        </div>
+        <button className="btn primary ep-go" onClick={action.go}>{action.cta} ←</button>
+      </section>
+
+      {/* 3 · The five stations */}
+      <section className="ep-path" aria-label={tr("مسار الامتحان", "Exam path")}>
+        <h2>🗺️ {tr("مسارك لحد الامتحان", "Your path to the exam")} <small>{tr(`محطة ${path.current + 1} من ${path.stations.length}`, `Station ${path.current + 1} of ${path.stations.length}`)}</small></h2>
+        <ol>
+          {path.stations.map((s, i) => (
+            <li key={s.id} data-state={s.state} aria-current={s.state === "now" ? "step" : undefined}>
+              <span className="ep-dot" aria-hidden>{s.state === "done" ? "✓" : i + 1}</span>
+              <div>
+                <b>{s.icon} {s.title}</b>
+                <small>{s.line}</small>
+              </div>
+              {s.state === "now" && <span className="ep-here">{tr("إنت هنا", "You're here")}</span>}
+            </li>
+          ))}
+        </ol>
+      </section>
+
+      {/* 4 · The most valuable lessons, priced in marks */}
+      {bank.lessons.length > 0 && (
+        <section className="ep-lessons" aria-label={tr("أغلى الدروس", "Most valuable lessons")}>
+          <h2>💎 {tr("أغلى الدروس عندك", "Your most valuable lessons")} <small>{tr("كل درس بيكسّبك كام درجة", "marks each lesson earns you")}</small></h2>
+          <ul>
+            {shown.map((l, i) => (
+              <li key={l.topic.id}>
+                <button onClick={() => { teach(l.topic.name); onOpen("tutor"); }}>
+                  <span className="ep-rank" aria-hidden>{i + 1}</span>
+                  <span className="ep-l-name" dir="auto">{l.topic.name}{l.doctor && <i title={tr("الدكتور قال مهم", "Doctor said")}> ⭐</i>}</span>
+                  <span className="ep-l-meta"><b dir="ltr">+{l.marks}</b><small>{fmtMin(l.minutes, ar)}</small></span>
+                </button>
+              </li>
+            ))}
+          </ul>
+          {bank.lessons.length > 3 && <button className="link-btn small" onClick={() => setAllLessons(!allLessons)}>{allLessons ? tr("أقل", "Less") : tr(`شوف ${Math.min(8, bank.lessons.length) - 3} كمان`, `${Math.min(8, bank.lessons.length) - 3} more`)}</button>}
+        </section>
+      )}
+    </div>
+  );
+}
+
+function fmtMin(m: number, ar: boolean) {
+  if (m < 60) return ar ? `${m} دقيقة` : `${m} min`;
+  const h = Math.floor(m / 60);
+  const r = m % 60;
+  return ar ? `${h} ساعة${r ? ` و${r} د` : ""}` : `${h}h${r ? ` ${r}m` : ""}`;
+}
