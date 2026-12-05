@@ -115,7 +115,7 @@ export function buildPlan(
   return days;
 }
 
-function minutesFor(t: RankedTopic, mastery: 0 | 1 | 2, kind: "learn" | "review") {
+export function minutesFor(t: RankedTopic, mastery: 0 | 1 | 2, kind: "learn" | "review") {
   const base = kind === "learn" ? 30 + 60 * t.probability : 15 + 15 * t.probability;
   const factor = mastery === 2 ? 0.5 : mastery === 1 ? 0.75 : 1;
   return Math.max(10, Math.round((base * factor) / 5) * 5);
