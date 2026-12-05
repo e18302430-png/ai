@@ -7,16 +7,17 @@ import { countdown, nextLecture, type Exam, type Lecture } from "../lib/schedule
 import { Paywall } from "../ui/Paywall";
 import { lockedSummary } from "../lib/paywall";
 import { daysUntil } from "../lib/plan";
-import { nextExam, tip, todayItems } from "../lib/stats";
+import { tip, todayItems } from "../lib/stats";
 import { Mascot } from "../ui/art";
 import { IconBook, IconChevron, IconClock, IconRepeat, IconTarget } from "../ui/icons";
 import { Ring } from "../ui/Ring";
 import { ExamPath } from "../ui/ExamPath";
-import { marksBank } from "../lib/marks";
+import { buildLibrary } from "../lib/library";
+import { SubjectBoard, SubjectShelf } from "../ui/SubjectBoard";
 import type { Tab } from "./Result";
 import { HomeFlows } from "../ui/HomeFlows";
 import { TelegramConnect } from "../ui/TelegramConnect";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import "../ui/home-simple.css";
 import { subjectColor, tierColor, useT } from "../ui/context";
 
@@ -40,20 +41,23 @@ export function Home(props: {
   onBank: () => void;
   onLectures: () => void;
   /** Opens «ارفع موادك» straight away (new subject, lecture, exam…). */
-  onUpload: () => void;
+  onUpload: (subject?: string) => void;
   onTour?: () => void;
   isAdmin?: boolean;
   onAdmin?: () => void;
   placeText?: string;
 }) {
   const { t, lang } = useT();
-  const { items, quota } = props;
+  const { quota } = props;
+  // One entry per subject however many times it was uploaded; ordered by today's priority.
+  const subjects = useMemo(() => buildLibrary(props.items), [props.items]);
+  const items = useMemo(() => subjects.map((s) => s.main), [subjects]);
+  const colorOf = (s: { main: SavedAnalysis }) => subjectColor(Math.max(0, props.items.indexOf(s.main)));
   const hour = new Date().getHours();
   const greeting = hour < 15 ? t.greet_morning : t.greet_evening;
   const display = props.name || t.student;
 
   const today = todayItems(items);
-  const next = nextExam(items);
   const advice = tip(items);
 
   // Group today's tasks by subject.
@@ -64,16 +68,17 @@ export function Home(props: {
     })
     .filter((g) => g.tasks.length > 0);
 
-  // One subject in focus: the next exam's, unless the student picked another.
-  const [focusId, setFocusId] = useState<string | undefined>();
-  const focus = items.find((x) => x.result.id === focusId) ?? next ?? items[0];
+  // One subject in focus: today's priority, unless the student picked another.
+  const [focusKey, setFocusKey] = useState<string | undefined>();
+  const focusSubject = subjects.find((x) => x.key === focusKey) ?? subjects[0];
+  const focus = focusSubject?.main;
   const fid = focus?.result.id ?? "";
   const ar = lang === "ar";
   const hasPapers = !!focus?.result.examPapers?.length;
   const actions = [
     { id: "tutor", icon: "🧑‍🏫", t: ar ? "اشرحلي درس" : "Explain a lesson", d: ar ? "مدرّس خاص من موادك" : "A tutor from your files", go: () => props.onOpen(fid, "tutor") },
     { id: "exam", icon: "📝", t: ar ? "اختبرني" : "Test me", d: ar ? "امتحان بأسلوب الممتحن" : "A mock in the examiner's style", go: () => props.onOpen(fid, "exam") },
-    { id: "papers", icon: "🧾", t: ar ? "امتحاناتي محلولة" : "Solved papers", d: hasPapers ? (ar ? "كل سؤال بحلّه" : "Every question solved") : (ar ? "ارفع امتحان ونحلّه" : "Upload a paper"), go: () => (hasPapers ? props.onOpen(fid, "papers") : props.onUpload()) },
+    { id: "papers", icon: "🧾", t: ar ? "امتحاناتي محلولة" : "Solved papers", d: hasPapers ? (ar ? "كل سؤال بحلّه" : "Every question solved") : (ar ? "ارفع امتحان ونحلّه" : "Upload a paper"), go: () => (hasPapers ? props.onOpen(fid, "papers") : props.onUpload(focus?.result.meta.subject)) },
     { id: "route", icon: "🎯", t: ar ? "طريقي لهدفي" : "Route to my goal", d: ar ? "أقل مواضيع، أعلى درجة" : "Fewest topics, top score", go: () => props.onOpen(fid, "route") },
     { id: "cards", icon: "🃏", t: ar ? "راجع بسرعة" : "Quick review", d: ar ? "بطاقات قبل ما تنسى" : "Cards before you forget", go: () => props.onOpen(fid, "cards") },
     { id: "summary", icon: "🌙", t: ar ? "ليلة الامتحان" : "Night before", d: ar ? "كل المهم في صفحة" : "Essentials on one page", go: () => props.onOpen(fid, "summary") },
@@ -118,16 +123,8 @@ export function Home(props: {
         </div>
       </header>
 
-      {/* 1 · Which subject — everything below follows it. */}
-      {items.length > 1 && (
-        <div className="hm-subjects" role="tablist" aria-label={lang === "ar" ? "مادتك" : "Your subject"}>
-          {items.map((x, n) => (
-            <button key={x.result.id} type="button" role="tab" aria-selected={x.result.id === focus?.result.id} onClick={() => setFocusId(x.result.id)}>
-              <i style={{ background: subjectColor(n) }} aria-hidden />{x.result.meta.subject}<small className="hm-subj-mark">{marksBank(x).now}</small>
-            </button>
-          ))}
-        </div>
-      )}
+      {/* 1 · Every subject, today's priority first — everything below follows the one picked. */}
+      {subjects.length > 1 && focusSubject && <SubjectBoard subjects={subjects} focus={focusSubject.key} onFocus={setFocusKey} colorOf={colorOf} />}
 
       {/* 2 · «مسار الامتحان»: بنك الدرجات + الخطوة الجاية + المحطات + أغلى الدروس. */}
       {focus ? (
@@ -137,15 +134,18 @@ export function Home(props: {
           <span aria-hidden>📤</span>
           <h1>{lang === "ar" ? `يلا يا ${display.split(/\s+/)[0]}، نبدأ بموادك` : "Let's start with your material"}</h1>
           <p>{lang === "ar" ? "ارفع مادة، محاضرة أو امتحان — وتوقّع يحسبلك درجتك المتوقعة ويرسملك الطريق لحد يوم الامتحان." : "Upload a subject, lecture or exam — Tawaqqa works out your expected mark and maps the way to exam day."}</p>
-          <button className="btn primary" onClick={props.onUpload}>{lang === "ar" ? "📤 ارفع موادك" : "📤 Upload"}</button>
+          <button className="btn primary" onClick={() => props.onUpload()}>{lang === "ar" ? "📤 ارفع موادك" : "📤 Upload"}</button>
         </section>
       )}
 
-      {/* 3 · Two quiet doors: upload something new, or every tool. */}
+      {/* 3 · Everything uploaded for this subject, organised — and «➕» adds to THIS subject. */}
+      {focusSubject && <SubjectShelf key={focusSubject.key} subject={focusSubject} onOpen={(id, tab) => props.onOpen(id, tab)} onAdd={() => props.onUpload(focusSubject.name)} />}
+
+      {/* 4 · A whole new subject, or every tool. */}
       {focus && (
-        <button type="button" className="hm-upload" onClick={props.onUpload}>
+        <button type="button" className="hm-upload" onClick={() => props.onUpload()}>
           <span aria-hidden>📤</span>
-          <span><b>{lang === "ar" ? "ارفع حاجة جديدة" : "Upload something new"}</b><small>{lang === "ar" ? "محاضرة، امتحان قديم، أو مادة تانية — وكلها بتتربط بدرجتك" : "A lecture, past paper or another subject — all linked to your mark"}</small></span>
+          <span><b>{lang === "ar" ? "ضيف مادة جديدة" : "Add a new subject"}</b><small>{lang === "ar" ? "أو أكتر من مادة مرة واحدة — كل مادة ليها مسارها ورفّها" : "Or several at once — each gets its own path and shelf"}</small></span>
           <span aria-hidden>＋</span>
         </button>
       )}

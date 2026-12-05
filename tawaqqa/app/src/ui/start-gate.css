@@ -206,3 +206,4 @@
   .sg-goal-row { grid-template-columns: repeat(2, 1fr); }
 }
 .sg-more { text-align: center; margin: 10px 0 0; line-height: 1.7; }
+.sg-joins { display: block; margin: 6px 0 4px; padding: 7px 11px; border-radius: 12px; background: var(--brand-soft); color: var(--brand); font-size: 12.5px; line-height: 1.6; font-weight: 600; }

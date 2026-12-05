@@ -43,6 +43,7 @@ import { StartGate, type StartIntent } from "./ui/StartGate";
 import { BrandIntro } from "./ui/BrandIntro";
 import { shouldPlayIntro } from "./lib/intro";
 import { lastGoal, makeGoal, rememberGoal } from "./lib/goal";
+import { carryOver, currentVersions, existingSubject, priorHints } from "./lib/library";
 import type { StudyTarget } from "./lib/types";
 import type { StudyGoal, StudyContext } from "./lib/studyFlow";
 import { ensureExamFromAnalysis, listExams, listLectures, type Exam, type Lecture } from "./lib/schedule";
@@ -86,6 +87,8 @@ export default function App() {
   const [dataLoaded, setDataLoaded] = useState(false);
   const [hasBooks, setHasBooks] = useState<boolean | null>(null);
   const [gateOpen, setGateOpen] = useState(false);
+  /** «➕ ضيف لمادة X»: the gate opens with that subject's name filled in. */
+  const [gatePreset, setGatePreset] = useState<string | undefined>();
   /** The one-time tour right after the account is created. */
   const [tour, setTour] = useState(false);
   const showTour = () => setTour(true);
@@ -138,6 +141,8 @@ export default function App() {
 
   const t = dict[settings.lang];
   const ctx = useMemo(() => ({ lang: settings.lang, t }), [settings.lang, t]);
+  // One entry per subject (newest upload) for lists, plans and progress; older uploads stay openable.
+  const current = useMemo(() => currentVersions(items), [items]);
 
   const refreshSchedule = useCallback(async () => setSched({ lectures: await listLectures(), exams: await listExams() }), []);
   const refreshData = useCallback(async () => {
@@ -362,15 +367,19 @@ export default function App() {
     setDoneJob(null);
     markStarted();
     setPending({ id: requestId, subject: input.subject || launch?.batch?.subject || "", startedAt: Date.now() });
+    // Same subject as one the student already has → the new upload extends it (its lessons go along to
+    // the analysis) and every bit of progress moves over: one subject, one place.
+    const prev = existingSubject(items, input.subject);
     try {
-      const { result, quota } = await analyze({ ...input, requestId }, ctl.signal);
+      const { result, quota } = await analyze({ ...input, hints: prev ? priorHints(prev.main, input.hints) : input.hints, requestId }, ctl.signal);
       setPending(null);
-      const saved: SavedAnalysis = { result, mastery: {}, done: {}, examDate: input.examDate, ...(goal ? { extras: { goal } } : {}) };
+      const fresh: SavedAnalysis = { result, mastery: {}, done: {}, examDate: input.examDate, ...(goal ? { extras: { goal } } : {}) };
+      const saved = prev ? carryOver(prev.main, fresh) : fresh;
       justMade.current.add(result.id);
       if (!cloud) {
         await store.saveAnalysis(saved); // cloud: the server already stored it (and the exam date)
         await ensureExamFromAnalysis(result.meta.subject, input.examDate);
-      } else if (goal) void store.saveAnalysis(saved); // adds the goal to the row the server created
+      } else if (goal || prev) void store.saveAnalysis(saved); // adds the goal / carried progress to the row the server created
       refreshSchedule();
       setItems((xs) => [saved, ...xs.filter((x) => x.result.id !== result.id)]);
       setQuota(quota);
@@ -541,7 +550,7 @@ export default function App() {
           onSchedule={() => go({ name: "schedule" })}
           onBank={() => go({ name: "bank" })}
           onLectures={() => go({ name: "lectures" })}
-          onUpload={() => { setGateError(null); setGateOpen(true); }}
+          onUpload={(subject?: string) => { setGateError(null); setGatePreset(subject); setGateOpen(true); }}
           onTour={showTour}
         />
       );
@@ -559,13 +568,13 @@ export default function App() {
       screen = <Suggestions name={displayName} />;
       break;
     case "schedule":
-      screen = <Schedule key={route.name} items={items} />;
+      screen = <Schedule key={route.name} items={current} />;
       break;
     case "plan":
-      screen = <PlanAll items={items} onToggle={toggleTask} onNew={openNew} />;
+      screen = <PlanAll items={current} onToggle={toggleTask} onNew={openNew} />;
       break;
     case "progress":
-      screen = <Progress items={items} openQuiz={attemptId => go({ name: "learn", attemptId })} openPlan={id => go({ name: "result", id, tab: "plan" })} />;
+      screen = <Progress items={current} openQuiz={attemptId => go({ name: "learn", attemptId })} openPlan={id => go({ name: "result", id, tab: "plan" })} />;
       break;
     case "tools":
       screen = (
@@ -635,7 +644,7 @@ export default function App() {
           paid={!quota || quota.paid}
           onUpgrade={upgrade}
           onNew={openNew}
-          items={items}
+          items={current}
           onOpen={(id) => go({ name: "result", id })}
           onBack={goHome}
           onChange={updateItem}
@@ -658,7 +667,7 @@ export default function App() {
     && (cloud ? auth === "ready" && !!profile && profile.role !== "admin" : settings.onboarded);
   const gateVisible = needsMaterials || gateOpen || (gateHidden && route.name === "processing");
   return wrap(
-    <Shell active={isMain ? (route.name as MainTab) : null} showBottomNav={isMain} isAdmin={isAdmin} onNav={(tab) => go({ name: tab })} onNew={() => { setGateError(null); setGateOpen(true); }}>
+    <Shell active={isMain ? (route.name as MainTab) : null} showBottomNav={isMain} isAdmin={isAdmin} onNav={(tab) => go({ name: tab })} onNew={() => { setGateError(null); setGatePreset(undefined); setGateOpen(true); }}>
       {formAlive && (
         <div hidden={route.name !== "new"}>
           <NewAnalysis key={formKey} onBack={goHome} onSubmit={runAnalysis} error={error} place={decodePlace(profile?.track)} />
@@ -681,6 +690,9 @@ export default function App() {
         <WelcomeTour name={displayName} goal={lastGoal()?.target ?? null} onDone={endTour} />
       ) : gateVisible ? (
         <StartGate
+          key={gatePreset ?? ""}
+          subjects={current.map((x) => x.result.meta.subject)}
+          preset={gatePreset}
           name={displayName}
           cloud={cloud}
           mandatory={needsMaterials}
@@ -714,7 +726,7 @@ export default function App() {
         />
       ) : welcome && (
         <WelcomeParty initialGoal={guideGoal ?? (route.name === "learn" && route.draft ? "understand" : undefined)} name={displayName} onChoice={chooseFirstStudy} onClose={() => { setWelcome(false); setGuideGoal(undefined); }} whatsappAvailable={cloud}
-          courses={items.map((item) => ({ id: item.result.id, title: item.result.meta.subject }))}
+          courses={current.map((item) => ({ id: item.result.id, title: item.result.meta.subject }))}
           seed={route.name === "learn" ? route.draft : undefined} />
       )}
     </Shell>,
