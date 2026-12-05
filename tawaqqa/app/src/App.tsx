@@ -90,11 +90,22 @@ export default function App() {
   const [tour, setTour] = useState(false);
   const showTour = () => setTour(true);
   const tourKey = `tawaqqa.tour.v1:${profile?.id ?? "local"}`;
+  /**
+   * Remembered on the ACCOUNT (Supabase user metadata), not only in this browser: a second login,
+   * another phone or a cleared cache never shows the tour again or forces «ارفع موادك» again.
+   * null = not read yet (nothing is forced until we know).
+   */
+  const [account, setAccount] = useState<{ tour: boolean; started: boolean } | null>(cloud ? null : { tour: false, started: false });
   const [, bumpTour] = useState(0);
-  const endTour = () => { setTour(false); try { localStorage.setItem(tourKey, "1"); } catch { /* private mode */ } bumpTour((n) => n + 1); };
-  // Every account sees the tour once — including accounts made before it existed.
-  const tourSeen = (() => { try { return !!localStorage.getItem(tourKey); } catch { return true; } })();
-  const tourOpen = tour || (!tourSeen && (cloud ? auth === "ready" && !!profile : settings.onboarded));
+  const markStarted = useCallback(() => {
+    try { localStorage.setItem(`tawaqqa.started.v1:${loadedFor.current ?? "local"}`, "1"); } catch { /* private mode */ }
+    setAccount((a) => (a?.started ? a : { tour: false, ...(a ?? {}), started: true }));
+    if (cloud) supabase?.auth.updateUser({ data: { tawaqqa_started: true } }).catch(() => {});
+  }, []);
+  const endTour = () => { setTour(false); try { localStorage.setItem(tourKey, "1"); } catch { /* private mode */ } setAccount((a) => ({ started: false, ...(a ?? {}), tour: true })); if (cloud) supabase?.auth.updateUser({ data: { tawaqqa_tour: true } }).catch(() => {}); bumpTour((n) => n + 1); };
+  // The tour is for brand-new accounts only: anyone who already has a subject (or saw it anywhere) skips it.
+  const tourSeen = (() => { try { return !!localStorage.getItem(tourKey); } catch { return true; } })() || !!account?.tour || items.length > 0 || !!account?.started;
+  const tourOpen = tour || (!tourSeen && !!account && dataLoaded && (cloud ? auth === "ready" && !!profile : settings.onboarded));
   const [intro, setIntro] = useState(shouldPlayIntro);
   const [gateHidden, setGateHidden] = useState(false);
   const [gateError, setGateError] = useState<string | null>(null);
@@ -147,11 +158,14 @@ export default function App() {
       return [...current.filter((x) => justMade.current.has(x.result.id) && !known.has(x.result.id)), ...fresh];
     });
     setDataLoaded(true);
+    if (fresh.length) markStarted();
     if (cloud && supabase) {
+      // Anything ever sent for analysis (even one that failed) means the student already started: never force the gate again.
+      supabase.from("analysis_jobs").select("id", { count: "exact", head: true }).then(({ count, error }) => { if (!error && (count ?? 0) > 0) markStarted(); });
       // A student who only uploaded a whole book has materials too.
       supabase.from("book_jobs").select("id", { count: "exact", head: true }).then(({ count, error }) => setHasBooks(error ? true : (count ?? 0) > 0));
     } else setHasBooks(false);
-  }, [refreshSchedule]);
+  }, [refreshSchedule, markStarted]);
 
   /* ---------- boot ---------- */
   useEffect(() => {
@@ -169,15 +183,18 @@ export default function App() {
       setProfile(p);
       if (!p) {
         loadedFor.current = null;
+        // Forget the previous account completely, so the next one never inherits its «already started».
+        setAccount(null); setDataLoaded(false); setHasBooks(null); setItems([]);
         return setAuth("signed_out");
       }
       if ((p as Profile & { status?: string }).status === "suspended") return setAuth("suspended");
       installCopyFingerprint(p.id);
+      const meta = (await supabase!.auth.getUser().catch(() => null))?.data.user?.user_metadata ?? {};
       // A new device: bring back the goal the student chose at sign-up.
-      if (!lastGoal()) {
-        const g = (await supabase!.auth.getUser().catch(() => null))?.data.user?.user_metadata?.tawaqqa_goal;
-        if (typeof g === "number") rememberGoal(makeGoal(g));
-      }
+      if (!lastGoal() && typeof meta.tawaqqa_goal === "number") rememberGoal(makeGoal(meta.tawaqqa_goal));
+      let localStarted = false;
+      try { localStarted = !!localStorage.getItem(`tawaqqa.started.v1:${p.id}`) || !!localStorage.getItem(`tawaqqa.tour.v1:${p.id}`); } catch { /* private mode */ }
+      setAccount({ tour: !!meta.tawaqqa_tour || localStarted, started: !!meta.tawaqqa_started || localStarted });
       if (!p.whatsapp || !decodePlace(p.track)) return setAuth("need_profile");
       setAuth("ready");
       if (loadedFor.current === p.id) return;
@@ -340,6 +357,7 @@ export default function App() {
     inFlight.current = true;
     lastLaunch.current = launch;
     setDoneJob(null);
+    markStarted();
     setPending({ id: requestId, subject: input.subject || launch?.batch?.subject || "", startedAt: Date.now() });
     try {
       const { result, quota } = await analyze({ ...input, requestId }, ctl.signal);
@@ -633,6 +651,7 @@ export default function App() {
   const isMain = BOTTOM_NAV.includes(route.name);
   // «ابدأ بموادك» is the only way in until the student has uploaded something.
   const needsMaterials = dataLoaded && hasBooks === false && items.length === 0 && route.name !== "processing" && !challengeId && !entryLink
+    && !!account && !account.started && !pending
     && (cloud ? auth === "ready" && !!profile && profile.role !== "admin" : settings.onboarded);
   const gateVisible = needsMaterials || gateOpen || (gateHidden && route.name === "processing");
   return wrap(
@@ -686,6 +705,7 @@ export default function App() {
             setGateError(null);
             setGateOpen(false);
             setHasBooks(true);
+            markStarted();
             go({ name: "tools", tool: "book", bookFile: file });
           }}
         />

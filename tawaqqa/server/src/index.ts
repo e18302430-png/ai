@@ -1958,6 +1958,29 @@ app.post("/api/welcome", async (req, res, next) => {
   }
 });
 
+/** Admin: «🔔 جرّب الإشعارات» — one test on BOTH channels to yourself, with the exact result of each. */
+app.post("/api/admin/test-notify", async (req, res, next) => {
+  try {
+    const me = await requireAdmin(req, res);
+    if (!me) return;
+    const p = await cloud.emailProfile(me.id);
+    const appUrl = appUrlOf(req);
+    const emailOk = p?.email ? await sendEmail(p.email, ...((m) => [m.subject, m.html] as const)(testEmail(p, appUrl))).catch(() => false) : false;
+    const { data: link } = await cloud.admin!.from("telegram_links").select("chat_id").eq("user_id", me.id).is("opted_out_at", null).maybeSingle();
+    let tg: "sent" | "not_linked" | "not_configured" | "failed" = "not_linked";
+    let tgError: string | null = null;
+    if (!tgConfigured()) tg = "not_configured";
+    else if (link) {
+      tg = await sendTelegram((link as { chat_id: string }).chat_id, { kind: "text", body: "🔔 تجربة إشعارات توقّع\n\nلو الرسالة دي وصلتك، يبقى كل إشعارات الأدمن (الدفع، التفعيل، الدعم، التقرير) هتوصلك هنا ✅" }).then(() => "sent" as const, (e: Error) => { tgError = e.message.slice(0, 200); return "failed" as const; });
+    }
+    res.json({
+      email: { to: p?.email ?? null, ok: emailOk, configured: !!process.env.RESEND_API_KEY, from: process.env.EMAIL_FROM ?? null, error: emailOk ? null : lastEmailError },
+      telegram: { status: tg, error: tgError },
+    });
+  } catch (e) {
+    next(e);
+  }
+});
 /** Admin: send a delivery test to yourself (checks SPF/DKIM/DMARC end to end). */
 app.post("/api/admin/test-email", async (req, res, next) => {
   try {

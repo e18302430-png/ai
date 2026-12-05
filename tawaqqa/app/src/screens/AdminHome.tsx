@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { adminApi, type AdminOverview, type AutomationFlags } from "../lib/api";
+import { adminApi, type AdminOverview, type AutomationFlags, type NotifyTest } from "../lib/api";
 import { admin, paySettings, type PaySettings } from "../lib/cloudData";
 import { PAY_INSTAPAY, PAY_VODAFONE_CASH } from "../lib/config";
 import { normalizeEgyptPhone } from "../lib/supabase";
@@ -68,6 +68,8 @@ export function AdminHome({ go }: { go: (s: AdminSection) => void }) {
         ) : <p className="ah-clear">✅ مفيش حاجة مستنياك. الدفع والتذكيرات والتقارير شغالين أوتوماتيك.</p>}
       </section>
 
+      <NotifyCard go={go} />
+
       <PaymentNumbers />
 
       <section className="ah-card">
@@ -96,6 +98,43 @@ export function AdminHome({ go }: { go: (s: AdminSection) => void }) {
         </details>
       )}
     </div>
+  );
+}
+
+/** «📨 الإشعارات» — test both channels on yourself in one tap, and reach every student. */
+function NotifyCard({ go }: { go: (s: AdminSection) => void }) {
+  const [busy, setBusy] = useState(false);
+  const [r, setR] = useState<NotifyTest | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const tgText = r && ({
+    sent: "✅ اتبعتت — بُص على تيليجرام",
+    not_linked: "⚠️ حسابك مش مربوط بتيليجرام — اربطه من «⚙️ الأوتوماتيك» تحت",
+    not_configured: "⚠️ البوت مش متضبط على السيرفر (TELEGRAM_BOT_TOKEN)",
+    failed: `❌ ماتبعتتش: ${r.telegram.error ?? ""}`,
+  } as const)[r.telegram.status];
+  return (
+    <section className="ah-card ah-notify">
+      <h3>📨 الإشعارات</h3>
+      <p className="muted small" style={{ marginTop: -4 }}>كل دفع وتفعيل ورسالة دعم بيوصلك إنت والطالب على الإيميل وتيليجرام مع بعض. جرّب دلوقتي إنها شغّالة:</p>
+      <div className="row wrap" style={{ gap: 8 }}>
+        <button className="btn primary" disabled={busy} onClick={async () => {
+          setBusy(true); setErr(null); setR(null);
+          try { setR(await adminApi.testNotify()); } catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
+        }}>{busy ? "…" : "🔔 ابعت تجربة لنفسي (إيميل + تيليجرام)"}</button>
+        <button className="btn" onClick={() => go("reach")}>📣 ابعت إعلان لكل الطلاب</button>
+      </div>
+      {err && <div className="error small">{err}</div>}
+      {r && (
+        <ul className="ah-test">
+          <li className={r.email.ok && r.email.configured ? "ok" : "bad"}>
+            <b>✉️ الإيميل:</b>{" "}
+            {!r.email.to ? "حسابك مالوش إيميل" : !r.email.configured ? "⚠️ السيرفر مش شايف RESEND_API_KEY — اتأكد إنه متحط في Production وبعدين اعمل Redeploy" : r.email.ok ? <>✅ اتبعت لـ <span dir="ltr">{r.email.to}</span> — بُص على الـ Inbox (والـ Spam)</> : <>❌ Resend رفض: <code dir="ltr">{r.email.error ?? "?"}</code></>}
+            {r.email.from && <small className="muted" dir="ltr"> · from: {r.email.from}</small>}
+          </li>
+          <li className={r.telegram.status === "sent" ? "ok" : "bad"}><b>✈️ تيليجرام:</b> {tgText}</li>
+        </ul>
+      )}
+    </section>
   );
 }
 
