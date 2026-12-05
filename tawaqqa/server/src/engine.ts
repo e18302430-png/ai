@@ -1,6 +1,6 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { randomUUID } from "node:crypto";
-import { BLIND_SYSTEM, BOOK_SYSTEM, SOLVE_SYSTEM, GENERAL_SYSTEM, EXTRACT_SYSTEM, GENERATE_SYSTEM, GRADE_SYSTEM, LECTURE_SYSTEM, QBANK_SYSTEM, SCAN_SYSTEM, TUTOR_STYLES, TUTOR_SYSTEM, type TutorStyle, extractUserText, generateUserText } from "./prompts.js";
+import { BLIND_SYSTEM, BOOK_SYSTEM, CHECK_SYSTEM, SOLVE_SYSTEM, GENERAL_SYSTEM, EXTRACT_SYSTEM, GENERATE_SYSTEM, GRADE_SYSTEM, LECTURE_SYSTEM, QBANK_SYSTEM, SCAN_SYSTEM, TUTOR_STYLES, TUTOR_SYSTEM, type TutorStyle, extractUserText, generateUserText } from "./prompts.js";
 import { baseLang, langDirective, resolveMode, type Mode } from "./langmode.js";
 import { timestamped, type Transcript } from "./stt.js";
 import { geminiChat, geminiConfigured, geminiStructured, GeminiError, type GPart, type GTask } from "./ai-gemini.js";
@@ -17,6 +17,7 @@ import {
   Generation,
   GenerationNotes,
   PaperSolutions,
+  AnswerChecks,
   SolvedUpload,
   type SolvedUploadT,
   Grade,
@@ -334,49 +335,78 @@ export function soft<T>(p: Promise<T>, ms: number, fallback: T, step = "step"): 
  * once (free-tier rate limits), each question keyed as paper × 1000 + number.
  */
 export type Solved = Map<number, Map<number, { text: string; sure: boolean }>>;
-export async function solvePapers(ex: Extraction, signal?: AbortSignal, maxCalls = 3, keyContext = ""): Promise<Solved> {
+export async function solvePapers(ex: Extraction, signal?: AbortSignal, _maxCalls = 3, keyContext = ""): Promise<Solved> {
   const out: Solved = new Map();
-  const papers = ex.past_exams.map((p, index) => ({ p, index })).filter(({ p }) => p.questions.length > 0);
-  const groups: (typeof papers)[] = Array.from({ length: Math.min(maxCalls, papers.length) }, () => []);
-  papers.forEach((x, k) => groups[k % groups.length].push(x));
-  await Promise.all(groups.map(async (group) => {
-    const count = group.reduce((n, { p }) => n + p.questions.length, 0);
-    const listing = group.map(({ p, index }) => `=== Paper: ${p.label} ===\n` + p.questions.map((q, i) => `#${index * 1000 + i + 1} (${q.type}${q.marks !== null ? `, ${q.marks} marks` : ""})\n${(q.text || q.summary).slice(0, 2500)}`).join("\n\n")).join("\n\n");
-    try {
-      const r = await callStructured({ model: MODEL_GENERATE, task: "fast", system: SOLVE_SYSTEM, content: [{ type: "text", text: `${keyContext ? `<course_notes>\n${keyContext.slice(0, 12000)}\n</course_notes>\n\n` : ""}Answer every question; use its # number as n.\n\n${listing}` }], schema: PaperSolutions, jsonSchema: toOutputSchema(PaperSolutions), effort: "low", maxTokens: Math.min(40000, 2000 + count * 700), signal });
-      log("solve", r.usage);
-      for (const a of r.data.answers) {
-        if (!a.answer.trim()) continue;
-        const index = Math.floor(a.n / 1000), n = a.n % 1000;
-        if (!out.has(index)) out.set(index, new Map());
-        out.get(index)!.set(n, { text: a.answer.trim(), sure: a.confidence === "high" });
-      }
-    } catch (e) {
-      console.error("solve papers failed", (e as Error).message);
-    }
-  }));
+  const qs = ex.past_exams.flatMap((p, index) => p.questions.map((q, i) => ({ key: index * 1000 + i + 1, text: q.text || q.summary, type: q.type, marks: q.marks })))
+    .filter((q) => q.text.trim());
+  const got = await solveQuestions(qs, keyContext, signal);
+  for (const [k, v] of got) {
+    const index = Math.floor(k / 1000);
+    if (!out.has(index)) out.set(index, new Map());
+    out.get(index)!.set(k % 1000, v);
+  }
   return out;
 }
 
+/** Runs async jobs with at most `limit` at once. */
+async function pool<T>(items: T[], limit: number, fn: (x: T) => Promise<void>) {
+  let next = 0;
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, async () => {
+    while (next < items.length) await fn(items[next++]);
+  }));
+}
+
 /**
- * Solves just the given questions (keys are the caller's), at most 25 per call, calls in parallel.
- * Used to retry what the first pass skipped, and by «🧠 حلّ الأسئلة الناقصة» on a saved analysis.
+ * Every question solved — 100 as easily as 5: small groups (8 questions) all running at once, so no answer
+ * is ever cut off by a length limit; a failed group is retried once. Then «🔍 المراجِع»: an independent
+ * second expert re-solves each group and checks every answer — agreed = sure, corrected = the fix is kept
+ * but flagged «راجعها», unclear = flagged. Used by the analysis and by «🧠 حلّ الأسئلة الناقصة».
  */
 export async function solveQuestions(qs: { key: number; text: string; type: string; marks: number | null }[], keyContext = "", signal?: AbortSignal): Promise<Map<number, { text: string; sure: boolean }>> {
   const out = new Map<number, { text: string; sure: boolean }>();
+  if (!qs.length) return out;
+  const notes = keyContext ? `<course_notes>\n${keyContext.slice(0, 12000)}\n</course_notes>\n\n` : "";
   const chunks: (typeof qs)[] = [];
-  for (let i = 0; i < qs.length; i += 25) chunks.push(qs.slice(i, i + 25));
-  await Promise.all(chunks.slice(0, 4).map(async (chunk) => {
-    const listing = chunk.map((q) => `#${q.key} (${q.type}${q.marks !== null ? `, ${q.marks} marks` : ""})\n${q.text.slice(0, 2500)}`).join("\n\n");
-    try {
-      const r = await callStructured({ model: MODEL_GENERATE, task: "fast", system: SOLVE_SYSTEM, content: [{ type: "text", text: `${keyContext ? `<course_notes>\n${keyContext.slice(0, 12000)}\n</course_notes>\n\n` : ""}Answer every question; use its # number as n.\n\n${listing}` }], schema: PaperSolutions, jsonSchema: toOutputSchema(PaperSolutions), effort: "low", maxTokens: Math.min(30000, 2000 + chunk.length * 800), signal });
-      log("solve-missing", r.usage);
-      const keys = new Set(chunk.map((q) => q.key));
-      for (const a of r.data.answers) if (a.answer.trim() && keys.has(a.n)) out.set(a.n, { text: a.answer.trim(), sure: a.confidence === "high" });
-    } catch (e) {
-      console.error("solve missing failed", (e as Error).message);
+  for (let i = 0; i < qs.length; i += 8) chunks.push(qs.slice(i, i + 8));
+  const listingOf = (chunk: typeof qs) => chunk.map((q) => `#${q.key} (${q.type}${q.marks !== null ? `, ${q.marks} marks` : ""})\n${q.text.slice(0, 2500)}`).join("\n\n");
+  const solve = async (chunk: typeof qs) => {
+    const r = await callStructured({ model: MODEL_GENERATE, task: "fast", system: SOLVE_SYSTEM, content: [{ type: "text", text: `${notes}Answer every question; use its # number as n.\n\n${listingOf(chunk)}` }], schema: PaperSolutions, jsonSchema: toOutputSchema(PaperSolutions), effort: "low", maxTokens: Math.min(16000, 2500 + chunk.length * 1200), signal });
+    log("solve", r.usage);
+    const keys = new Set(chunk.map((q) => q.key));
+    const got = new Map<number, { text: string; sure: boolean }>();
+    for (const a of r.data.answers) if (a.answer.trim() && keys.has(a.n)) got.set(a.n, { text: a.answer.trim(), sure: a.confidence === "high" });
+    return got;
+  };
+  const check = async (chunk: typeof qs, got: Map<number, { text: string; sure: boolean }>) => {
+    const items = chunk.filter((q) => got.has(q.key));
+    if (!items.length || signal?.aborted) return;
+    const listing = items.map((q) => `#${q.key} (${q.type})\nQUESTION:\n${q.text.slice(0, 2500)}\nSUGGESTED ANSWER:\n${got.get(q.key)!.text.slice(0, 2500)}`).join("\n\n");
+    const r = await callStructured({ model: MODEL_GENERATE, task: "fast", system: CHECK_SYSTEM, content: [{ type: "text", text: `${notes}Check every answer; use its # number as n.\n\n${listing}` }], schema: AnswerChecks, jsonSchema: toOutputSchema(AnswerChecks), effort: "low", maxTokens: Math.min(12000, 1500 + items.length * 700), signal });
+    log("check", r.usage);
+    const seen = new Set<number>();
+    for (const c of r.data.checks) {
+      const a = got.get(c.n);
+      if (!a || seen.has(c.n)) continue;
+      seen.add(c.n);
+      if (c.verdict === "correct") got.set(c.n, { text: a.text, sure: true });
+      else if (c.verdict === "wrong" && c.fix.trim()) got.set(c.n, { text: c.fix.trim(), sure: false });
+      else got.set(c.n, { text: a.text, sure: false });
     }
-  }));
+    // Not checked → never shown as certain.
+    for (const q of items) if (!seen.has(q.key)) got.set(q.key, { ...got.get(q.key)!, sure: false });
+  };
+  await pool(chunks, 6, async (chunk) => {
+    let got: Map<number, { text: string; sure: boolean }> | null = null;
+    for (let attempt = 0; attempt < 2 && !got && !signal?.aborted; attempt++) {
+      got = await solve(chunk).catch((e: Error) => { console.error("solve group failed", attempt, e.message); return null; });
+    }
+    if (!got) return;
+    await check(chunk, got).catch((e: Error) => {
+      console.error("check group failed", e.message);
+      for (const [k, v] of got!) got!.set(k, { ...v, sure: false });
+    });
+    for (const [k, v] of got) out.set(k, v);
+  });
   return out;
 }
 

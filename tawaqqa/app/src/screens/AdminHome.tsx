@@ -1,3 +1,4 @@
+import { AdminInsightsCard } from "../ui/AdminInsights";
 import { useCallback, useEffect, useState } from "react";
 import { adminApi, type AdminOverview, type AutomationFlags, type NotifyTest } from "../lib/api";
 import { admin, paySettings, type PaySettings } from "../lib/cloudData";
@@ -68,6 +69,8 @@ export function AdminHome({ go }: { go: (s: AdminSection) => void }) {
           </ul>
         ) : <p className="ah-clear">✅ مفيش حاجة مستنياك. الدفع والتذكيرات والتقارير شغالين أوتوماتيك.</p>}
       </section>
+
+      <AdminInsightsCard go={go} />
 
       <NotifyCard go={go} />
 

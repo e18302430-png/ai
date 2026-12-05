@@ -1,3 +1,4 @@
+import { trackProblem } from "./track";
 import type { AnalysisResult, BookGuide, GradeResult, Lang, LectureResult, Mode, OutMode, QItem, QuotaStatus } from "./types";
 import { getDeviceId } from "./store";
 import { accessToken, cloud, getSession, supabase } from "./supabase";
@@ -43,6 +44,7 @@ export class ApiError extends Error {
   code: string;
   constructor(code: string) {
     super(code);
+    this.name = "ApiError";
     this.code = code;
   }
 }
@@ -107,11 +109,15 @@ async function call<T>(path: string, init: RequestInit, signal?: AbortSignal): P
     r = await fetch(`${API_URL}${path}`, { ...init, signal });
   } catch (e) {
     if ((e as Error).name === "AbortError") throw e;
+    trackProblem("network", path);
     throw new ApiError("network");
   }
   if (!r.ok) {
     const body = await r.json().catch(() => ({}));
-    throw new ApiError(body.error || "generic");
+    const code = body.error || (r.status >= 500 ? "internal" : "generic");
+    // Admin dashboard «مشاكل الطلاب» (server-side analysis failures are counted from analysis_jobs instead).
+    if (path !== "/api/analyze") trackProblem(code, path);
+    throw new ApiError(code);
   }
   return r.json();
 }
@@ -737,6 +743,7 @@ export const adminApi = {
   act: async (id: string, body: { action: string; reason?: string; days?: number; n?: number; confirm?: string }) =>
     call<{ ok: boolean; paid_until?: string }>(`/api/admin/students/${id}`, { method: "POST", headers: { ...(await headers()), "content-type": "application/json" }, body: JSON.stringify(body) }),
   overview: async () => call<AdminOverview>("/api/admin/overview", { headers: await headers() }),
+  insights: async (days = 14) => call<AdminInsights>(`/api/admin/insights?days=${days}`, { headers: await headers() }),
   saveAutomation: async (patch: Partial<AutomationFlags>) =>
     call<{ automation: AutomationFlags }>("/api/admin/automation", { method: "POST", headers: { ...(await headers()), "content-type": "application/json" }, body: JSON.stringify(patch) }),
   runAutomation: async (what: "report" | "expiry" | "sweep" | "weekly") =>
@@ -754,3 +761,15 @@ export const adminApi = {
     call<{ configured: boolean; tier?: string; tiers?: { task: string; configured: string; served: string | null; ms: number; error: string | null }[]; voice?: { ok: boolean; ms: number; error: string | null; provider: string | null } }>("/api/admin/ai-selftest", { method: "POST", headers: await headers() }),
   trace: async (prefix: string) => (await call<{ items: { id: string; email: string | null; full_name: string | null; whatsapp: string | null; track: string | null; created_at: string }[] }>("/api/admin/trace", { method: "POST", headers: { ...(await headers()), "content-type": "application/json" }, body: JSON.stringify({ prefix }) })).items,
 };
+
+/** «📈 الزيارات ومشاكل الطلاب» (server: agent/insights.ts). */
+export interface AdminInsights {
+  ready: boolean;
+  days: { day: string; visits: number; visitors: number; signups: number; analyses: number }[];
+  today: { visitors: number; signedIn: number; now: number };
+  range: { visitors: number; signedIn: number; signups: number; analysed: number; visits: number };
+  devices: { name: string; n: number }[];
+  pages: { name: string; n: number }[];
+  problems: { code: string; ar: string; fix: string; tone: "bad" | "warn" | "info"; count: number; students: number; last: string; sample: string }[];
+  tickets: { category: string; open: number }[];
+}

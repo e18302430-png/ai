@@ -128,6 +128,15 @@ export const PaperSolutions = z.object({
   })),
 });
 
+/** «🔍 المراجِع»: an independent second expert checks every suggested answer. */
+export const AnswerChecks = z.object({
+  checks: z.array(z.object({
+    n: z.number().describe("the question number given"),
+    verdict: z.enum(["correct", "wrong", "unsure"]).describe("correct = you worked it out yourself and reached the same result; wrong = the answer is incorrect or misses what the examiner expects; unsure = the question is unclear or experts could disagree"),
+    fix: z.string().describe("only when wrong: the corrected model answer; otherwise empty"),
+  })),
+});
+
 /** Generation split in two parallel calls: study notes, and the mock exam. */
 export const GenerationNotes = z.object({
   topic_notes: z.array(z.object({ topic_id: z.string(), why: z.string(), likely_question_forms: z.array(z.string()) })),
