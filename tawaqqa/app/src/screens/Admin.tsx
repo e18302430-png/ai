@@ -673,6 +673,31 @@ function AiSelfTest() {
 }
 
 /** WhatsApp integration health — booleans and last 4 digits only, never tokens. */
+/** What to fix when the Tawaqqa server can't talk to WAHA. */
+function wahaHint(c: { state: string; httpStatus?: number; reason?: string; redirectTo?: string; sessionStatus?: string; messageWebhook?: boolean | null }): string | null {
+  if (c.state === "reachable") {
+    if (c.sessionStatus === "SCAN_QR_CODE") return "WAHA شغال بس الرقم مش مربوط: افتح لوحة WAHA وامسح كود QR من موبايل رقم توقّع.";
+    if (c.sessionStatus && c.sessionStatus !== "WORKING") return `جلسة WAHA حالتها ${c.sessionStatus}: افتح لوحة WAHA واعمل Start للجلسة، ولو طلب QR امسحه.`;
+    if (c.messageWebhook === false) return "WAHA شغال بس مش باعت الرسايل لتوقّع: في إعدادات الجلسة ← Webhooks حط عنوان الـ webhook اللي فوق بالظبط، واختار event «message»، وHMAC key = WAHA_WEBHOOK_SECRET.";
+    return null;
+  }
+  if (c.state === "redirect") return `WAHA_BASE_URL بيتحوّل لعنوان تاني${c.redirectTo ? ` (${c.redirectTo})` : ""}. حط العنوان النهائي بالظبط في Vercel (غالبًا https بدل http، ومن غير /dashboard)، واعمل Redeploy.`;
+  if (c.state === "http_error" && (c.httpStatus === 401 || c.httpStatus === 403)) return "WAHA رفض المفتاح: WAHA_API_KEY في Vercel مش زي WAHA_API_KEY اللي WAHA شغال بيه. وحّدهم واعمل Redeploy.";
+  if (c.state === "http_error" && c.httpStatus === 404) return "الجلسة مش موجودة: اعمل جلسة في لوحة WAHA بنفس اسم WAHA_SESSION (default)، أو العنوان فيه مسار زيادة زي /dashboard.";
+  if (c.state === "http_error" && c.httpStatus && c.httpStatus >= 500) return "خادم WAHA نفسه فيه مشكلة أو لسه بيقوم. افتح سجلات (Logs) الخدمة اللي شغّال عليها WAHA.";
+  if (c.state === "invalid_response") return "العنوان بيرد بس مش WAHA: غالبًا WAHA_BASE_URL بيشاور على صفحة تانية. حط عنوان خدمة WAHA الأساسي بس (من غير /dashboard أو /api).";
+  if (c.state !== "unreachable") return null;
+  return ({
+    timeout: "WAHA ما ردّش خلال 9 ثواني. لو شغّال على Render أو Railway مجاني فهو غالبًا نايم: افتح عنوانه في المتصفح عشان يصحى، أو شغّله على خطة ما بتنامش. واتأكد إن الخدمة شغالة (Running).",
+    dns: "العنوان مش موجود على الإنترنت: راجع كتابة WAHA_BASE_URL حرف حرف (مثلًا https://waha-xxxx.up.railway.app).",
+    refused: "السيرفر موجود بس ما فيش حاجة شغالة على البورت ده: اتأكد إن WAHA شغّال، وإن الدومين العام متوصّل بالبورت 3000.",
+    reset: "الاتصال اتقفل في النص: غالبًا البورت غلط أو WAHA بيعيد التشغيل. راجع Logs الخدمة.",
+    tls: "شهادة HTTPS بتاعة WAHA مش سليمة. استخدم الدومين اللي المنصة بتديهولك (اللي فيه https جاهز).",
+    bad_url: "WAHA_BASE_URL مكتوب غلط: لازم يبدأ بـ https:// ومن غير مسافات.",
+    private_url: "WAHA_BASE_URL عنوان داخلي (localhost أو IP محلي). Vercel ما يقدرش يوصله: لازم رابط https عام.",
+  } as Record<string, string>)[c.reason ?? ""] ?? "Vercel مش قادر يوصل لـ WAHA. افتح WAHA_BASE_URL/api/server/status في المتصفح وشوف بيرد ولا لأ.";
+}
+
 function WhatsAppAdmin() {
   const [d, setD] = useState<Awaited<ReturnType<typeof adminApi.whatsapp>> | null>(null);
   const [err, setErr] = useState(false);
@@ -692,10 +717,11 @@ function WhatsAppAdmin() {
         {d.connection && (
           <>
             {row("وصول خادم توقّع إلى WAHA", ({
-              reachable: "متاح", http_error: `HTTP ${d.connection.httpStatus}`,
+              reachable: "متاح", http_error: `HTTP ${d.connection.httpStatus}`, redirect: `تحويل ${d.connection.httpStatus}`,
               unreachable: "تعذّر الاتصال", invalid_response: "استجابة غير متوقعة", not_configured: "الإعدادات ناقصة",
             } as Record<string, string>)[d.connection.state] ?? d.connection.state)}
             {d.connection.sessionStatus && row("حالة جلسة WAHA", d.connection.sessionStatus)}
+            {wahaHint(d.connection) && <p className="small" style={{ margin: 0, padding: "8px 10px", borderRadius: 10, background: "var(--hl-soft)" }}>💡 {wahaHint(d.connection)}</p>}
             {d.connection.state === "reachable" && row("استقبال رسائل على عنوان توقّع", d.connection.messageWebhook ?? "غير معروف")}
           </>
         )}
