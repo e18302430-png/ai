@@ -16,6 +16,7 @@ import { FREE_TOPICS, lockedSummary, visibleTopicIds } from "../lib/paywall";
 import { CardsTab } from "./CardsTab";
 import { BubbleSheet } from "./BubbleSheet";
 import { QBankTab } from "./QBankTab";
+import { RouteTab } from "./RouteTab";
 import { BookTool } from "./BookTool";
 import { GradeBox } from "./GradeBox";
 import { NextStepCard } from "../ui/NextStepCard";
@@ -27,7 +28,7 @@ import { qTypeLabel, tierLabel } from "../lib/i18n";
 import { IconBack, IconExam, IconFlag, IconMap, IconMoon, IconPlan, IconShare } from "../ui/icons";
 import { fmtDate, tierColor, useT } from "../ui/context";
 
-export type Tab = "map" | "exam" | "plan" | "lectures" | "tutor" | "qbank" | "cards" | "book" | "summary";
+export type Tab = "route" | "map" | "exam" | "plan" | "lectures" | "tutor" | "qbank" | "cards" | "book" | "summary";
 
 export function Result(props: {
   onAttempt?: (id: string) => void;
@@ -59,6 +60,7 @@ export function Result(props: {
 
   const tabs: { id: Tab; label: string; icon: React.ReactNode }[] = [
     { id: "map", label: t.tab_map, icon: <IconMap /> },
+    { id: "route", label: lang === "ar" ? "طريق النجاح" : "Route", icon: <IconFlag /> },
     { id: "exam", label: t.tab_exam, icon: <IconExam /> },
     { id: "plan", label: t.tab_plan, icon: <IconPlan /> },
     { id: "lectures", label: lang === "ar" ? "المحاضرات" : "Lectures", icon: <IconPlan /> },
@@ -127,6 +129,7 @@ export function Result(props: {
       </div>
 
       {tab === "map" && <MapTab item={item} onChange={props.onChange} paid={props.paid ?? true} onUpgrade={props.onUpgrade} />}
+      {tab === "route" && <RouteTab item={item} onChange={props.onChange} paid={props.paid ?? true} onUpgrade={props.onUpgrade} />}
       {tab === "exam" && <ExamTab item={item} paid={props.paid ?? true} onUpgrade={props.onUpgrade} onChange={props.onChange} />}
       {tab === "plan" && <PlanTab taskId={props.taskId} item={item} onChange={props.onChange} paid={props.paid ?? true} onUpgrade={props.onUpgrade} />}
       {sample && ["lectures", "tutor", "qbank", "book"].includes(tab) && <SampleOnly onNew={props.onNew} />}
