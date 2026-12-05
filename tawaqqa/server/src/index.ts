@@ -23,7 +23,7 @@ import { tutorContext } from "./tutor.js";
 import { academicTurn } from "./agent/orchestrator.js";
 import { conversationFor, history as convHistory } from "./agent/store.js";
 import { sendWeeklyDigests } from "./agent/weekly.js";
-import { accountChanged, adminIntent, adminOfChat, adminReply, analysisRefunded, broadcastTelegram, paymentReceived, ticketAnswered, ticketReceived } from "./agent/notify.js";
+import { accountChanged, adminIntent, adminOfChat, adminReply, analysisRefunded, broadcastTelegram, paymentReceived, tellAdmins, tellStudentEverywhere, ticketAnswered, ticketReceived } from "./agent/notify.js";
 import { adminChats, adminStats, alertNewPayment, automation, dailyAdminReport, expiryReminders, handleAdminCallback, tellPaymentResult, tellStudent } from "./agent/automation.js";
 import { hashCode, newLinkCode, parseWebhook, probeMeta, verifySignature, waConfigured, waPublicNumber } from "./agent/whatsapp.js";
 import { handleInbound, tgDeps, waDeps } from "./agent/waHandler.js";
@@ -298,6 +298,17 @@ app.post("/api/analyze", async (req, res, next) => {
           if (tracked) await cloud.finishJob(jobId!, "failed", code);
           return res.status(code === "too_large" ? 413 : code === "unsupported_type" ? 415 : 400).json({ error: code });
         }
+        // «📚 شارك مع دفعتك»: the student's own past exams go to the bank for admin review (in parallel).
+        const own = files.map((f, i) => ({ f, info: meta.files[i] })).filter((x) => x.info?.kind === "past_exam");
+        const shareP = meta.share_exams && own.length
+          ? bank.shareFromAnalysis(who.id, meta, own.map((x) => ({ buffer: x.f.buffer, mimetype: x.f.mimetype, label: x.info.label })))
+            .then(async (n) => {
+              if (!n) return;
+              const p = await cloud.emailProfile(who.id).catch(() => null);
+              await tellAdmins({ subject: `📚 ${n} امتحان جديد لبنك الدفعة`, text: `📚 ${p?.full_name || "طالب"} شارك ${n} ${n === 1 ? "امتحان" : "امتحانات"} «${meta.subject}»${meta.teacher ? ` — ${meta.teacher}` : ""} مع الدفعة.\nراجعهم من لوحة الإدارة ← بنك الامتحانات: الموافقة بتفيد الدفعة كلها وبتدّي الطالب تحليل هدية.`, appUrl: "/" });
+            })
+            .catch((e: Error) => console.error("share exams", e.message))
+          : Promise.resolve();
         // «🔎 بحث الدفعة»: the same subject's approved past exams from the batch bank join as evidence.
         const used = await bank.similarExams(
           { level: meta.level, university: meta.university_id, faculty: meta.faculty_id, subject: meta.subject, professor: meta.teacher, skipYears: meta.files.map((f) => /(?:19|20)\d\d/.exec(f.label)?.[0] ?? "").filter(Boolean) },
@@ -317,6 +328,7 @@ app.post("/api/analyze", async (req, res, next) => {
             cancelled: tracked ? () => cloud.jobCancelled(jobId!) : undefined,
           }, startedAt);
         } finally {
+          await shareP;
           await cloud.removeUploads(who.id, refs).catch((e) => console.error("cleanup failed", e)); // files never kept
         }
       });
@@ -889,6 +901,28 @@ app.post("/api/qbank", json, async (req, res, next) => {
     }
     if (!context) return res.status(400).json({ error: "no_material" });
     await runCharged(res, who, "qbank", async () => generateQBank({ context, level, track, count: body.data.count, topicIds: body.data.topicIds, lang: body.data.lang }));
+  } catch (e) {
+    next(e);
+  }
+});
+
+/* ───────── «📚 بنك الدفعة»: an admin approved a student's shared exam → thank them + a gift analysis ───────── */
+app.post("/api/admin/bank-approved", json, async (req, res, next) => {
+  try {
+    const me = await requireAdmin(req, res);
+    if (!me) return;
+    const body = z.object({ id: z.string().uuid() }).safeParse(req.body);
+    if (!body.success) return res.status(400).json({ error: "bad_meta" });
+    const { data: row } = await cloud.admin!.from("exam_bank").select("uploader_id,status,subject,year").eq("id", body.data.id).maybeSingle();
+    const r = row as { uploader_id: string | null; status: string; subject: string; year: string } | null;
+    if (!r || r.status !== "approved" || !r.uploader_id || r.uploader_id === me.id) return res.json({ rewarded: false });
+    // Once per paper, however many times the button is pressed.
+    const { error: dup } = await cloud.admin!.from("telegram_events").insert({ id: `bankreward:${body.data.id}`, direction: "out", user_id: r.uploader_id, kind: "bank_reward", status: "queued" });
+    if (dup) return res.json({ rewarded: false, already: true });
+    const gift = await cloud.giftAnalysis(r.uploader_id).catch(() => false);
+    const text = `🎉 امتحان «${r.subject}» (${r.year}) اللي شاركته اتقبل في بنك الدفعة!\nدلوقتي بيساعد زمايلك في نفس المادة يتوقعوا الامتحان أدق.${gift ? "\n🎁 وهديتك: تحليل إضافي اتضاف لرصيدك." : "\n🙏 شكرًا ليك — كل امتحان بتشاركه بيعلّي دقة توقعاتك إنت كمان."}`;
+    const sent = await tellStudentEverywhere(r.uploader_id, { subject: "🎉 امتحانك اتقبل في بنك الدفعة", text, appUrl: "/" });
+    res.json({ rewarded: true, gift, sent });
   } catch (e) {
     next(e);
   }

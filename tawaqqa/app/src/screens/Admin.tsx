@@ -549,7 +549,7 @@ function BankAdmin() {
               <button className="btn" onClick={async () => { const u = await admin.bankFileUrl(b.storage_path); if (u) window.open(u, "_blank", "noopener"); }}>{tr("افتح الملف", "Open file")}</button>
               <label className="check" style={{ color: "var(--ink)" }}><input type="checkbox" checked={b.official} onChange={(e) => admin.updateBank(b.id, { official: e.target.checked }).then(load)} /><span>{tr("رسمي (وزارة)", "Official")}</span></label>
             </div>
-            {b.status !== "approved" && <button className="btn primary" onClick={() => admin.updateBank(b.id, { status: "approved" }).then(load)}>{tr("وافق — يظهر للدفعة", "Approve")}</button>}
+            {b.status !== "approved" && <button className="btn primary" onClick={() => admin.updateBank(b.id, { status: "approved" }).then(() => (b.uploader_id ? adminApi.bankApproved(b.id).catch(() => null) : null)).then(load)}>{tr("وافق — يظهر للدفعة", "Approve")}</button>}
             {b.status !== "rejected" && <button className="btn danger" onClick={() => admin.updateBank(b.id, { status: "rejected" }).then(load)}>{tr("ارفض", "Reject")}</button>}
           </article>
         ))}
