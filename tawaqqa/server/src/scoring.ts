@@ -48,11 +48,16 @@ export function tierFor(p: number): Tier {
 }
 
 /** Map a 0..1 score to a probability with a logistic curve, clamped to [0.05, 0.95]. */
-export function scoreToProbability(score: number, hasExams: boolean): number {
+/** Honest ceiling: no past exams → at most 65%; fewer than 3 → at most 80% (docs/experts/26 #4). */
+export function probabilityCap(examCount: number): number {
+  return examCount === 0 ? 0.65 : examCount < 3 ? 0.8 : 0.95;
+}
+
+export function scoreToProbability(score: number, hasExams: boolean, examCount = hasExams ? 3 : 0): number {
   const mid = hasExams ? 0.32 : 0.4;
   const k = hasExams ? 9 : 6; // flatter curve when we have less evidence
   const p = 1 / (1 + Math.exp(-k * (score - mid)));
-  return Math.round(Math.min(0.95, Math.max(0.05, p)) * 100) / 100;
+  return Math.round(Math.min(probabilityCap(examCount), Math.max(0.05, p)) * 100) / 100;
 }
 
 /** How much consecutive exams overlap in topics (0 = full rotation, 1 = same every year). */
@@ -188,7 +193,7 @@ export function rankTopics({ extraction, notes, level = "university" }: ScoreInp
       W.coverage * signals.coverage +
       W.gap_bonus * signals.gap_bonus;
 
-    const probability = scoreToProbability(score, hasExams);
+    const probability = scoreToProbability(score, hasExams, n);
     const note = notes?.get(t.id);
 
     return {

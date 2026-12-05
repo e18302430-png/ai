@@ -2,7 +2,7 @@ process.env.MOCK_AI = "1"; // demo AI for every test in this file (independent o
 // Unit tests with FAKE deps / demo AI — they prove the logic, not a live Meta or Gemini integration.
 import { describe, expect, it, beforeEach } from "vitest";
 import { createHmac } from "node:crypto";
-import { extractCode, hashCode, isOptOut, parseWebhook, toPayload, verifySignature } from "./whatsapp.js";
+import { extractCode, hashCode, isOptOut, newLinkCode, parseWebhook, toPayload, verifySignature } from "./whatsapp.js";
 import { handleInbound, type Deps, type Link } from "./waHandler.js";
 import { academicTurn, resolveCourse } from "./orchestrator.js";
 import { _resetMemory, conversationFor, history } from "./store.js";
@@ -42,6 +42,9 @@ describe("Meta webhook security", () => {
     expect(extractCode("الكود TQ-482913 لو سمحت")).toBe("TQ-482913");
     expect(extractCode("tq 482913")).toBe("TQ-482913");
     expect(extractCode("482913")).toBeNull();
+    expect(extractCode("/start TQ-7KQ2M9XB")).toBe("TQ-7KQ2M9XB");
+    expect(extractCode("tq-7kq2m9xb")).toBe("TQ-7KQ2M9XB");
+    expect(newLinkCode()).toMatch(/^TQ-[2-9A-HJ-NP-Z]{8}$/);
     expect(isOptOut("إيقاف")).toBe(true);
     expect(isOptOut("إيقاف الشرح ده")).toBe(false);
   });
@@ -93,6 +96,14 @@ describe("WhatsApp inbound flow (fake deps)", () => {
     expect(await handleInbound(d, msg("1", "TQ-111111"))).toBe("linked");
     expect(links.get("student-A")?.phone).toBe("201001234567");
     expect(await handleInbound(d, msg("2", "TQ-111111", "201009999999"))).toBe("bad_code");
+  });
+  it("locks a chat out after too many wrong codes", async () => {
+    let tries = 0;
+    const { d, sent } = fakeDeps({ allowCodeTry: async () => ++tries <= 2 });
+    expect(await handleInbound(d, msg("1", "TQ-999999"))).toBe("bad_code");
+    expect(await handleInbound(d, msg("2", "TQ-999998"))).toBe("bad_code");
+    expect(await handleInbound(d, msg("3", "TQ-111111"))).toBe("code_locked");
+    expect(sent.at(-1)?.body).toContain("محاولات كتير");
   });
   it("drops duplicate webhook deliveries", async () => {
     const { d } = fakeDeps();

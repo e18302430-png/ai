@@ -46,7 +46,7 @@ export function SolvedPapers({ result, onAsk }: { result: AnalysisResult; onAsk?
       <header className="sp-head">
         <div>
           <span className="sp-kicker">🧾 {tr("امتحاناتك محلولة", "Your papers, solved")}</span>
-          <h3>{tr(`${papers.length === 1 ? "امتحان واحد" : papers.length === 2 ? "امتحانين" : `${papers.length} امتحانات`} — كل سؤال وحلّه النموذجي`, `${papers.length} paper(s) — every question with a model answer`)}</h3>
+          <h3>{tr(`${papers.length === 1 ? "امتحان واحد" : papers.length === 2 ? "امتحانين" : `${papers.length} امتحانات`} — كل سؤال وحلّه المقترح`, `${papers.length} paper(s) — every question with a suggested answer`)}</h3>
           <p>{tr("حل السؤال الأول في دماغك أو على ورقة، وبعدين اعرض الحل وقيّم نفسك.", "Try each question first, then reveal the answer and mark yourself.")}</p>
         </div>
         {tried > 0 && (
@@ -92,7 +92,11 @@ export function SolvedPapers({ result, onAsk }: { result: AnalysisResult; onAsk?
                   </button>
                   {shown && (
                     <div className="sp-answer">
-                      <b>✅ {tr("الحل النموذجي", "Model answer")}</b>
+                      {q.answer_source === "paper"
+                        ? <b>✅ {tr("الحل من ورقة الامتحان نفسها", "Answer printed on the paper")}</b>
+                        : q.answer_sure === false
+                          ? <b className="sp-unsure">⚠️ {tr("حل مقترح — غير مؤكد. السؤال مش واضح أو فيه أكتر من رأي، راجعه مع مدرسك.", "Suggested answer — not certain. Check it with your teacher.")}</b>
+                          : <b>💡 {tr("حل مقترح من خبير (مش نموذج إجابة رسمي)", "Suggested expert answer (not an official key)")}</b>}
                       <p dir="auto">{q.answer}</p>
                       <div className="sp-self">
                         <span>{tr("إنت حليته صح؟", "Did you get it?")}</span>
