@@ -24,8 +24,8 @@ export async function automation(): Promise<Automation> {
   return { ...AUTOMATION_DEFAULTS, ...(s ?? {}) };
 }
 
-const egp = (n: number) => `${n.toLocaleString("en-US")} ج`;
-const cairoDay = (d = new Date()) => new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Cairo" }).format(d);
+export const egp = (n: number) => `${n.toLocaleString("en-US")} ج`;
+export const cairoDay = (d = new Date()) => new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Cairo" }).format(d);
 
 /** Claim a one-time send; false if it was already sent. */
 async function claim(id: string, chat: string | null, uid: string | null, kind: string): Promise<boolean> {
@@ -107,7 +107,7 @@ export async function tellPaymentResult(uid: string, approved: boolean, note?: s
 const REJECT_NOTE = "المبلغ موصلش أو الإيصال مش واضح";
 
 /** An admin tapped ✅/❌ under a payment alert. Returns the reply for that admin. */
-export async function handleAdminCallback(chat: string, data: string): Promise<string | null> {
+export async function handleAdminCallback(chat: string, data: string, after?: (uid: string, approve: boolean, adminId: string, note: string | null) => Promise<unknown>): Promise<string | null> {
   const m = /^pay:(ok|no):([0-9a-f-]{36})$/.exec(data);
   if (!m) return null;
   const { data: link } = await cloud.admin!.from("telegram_links").select("user_id").eq("chat_id", chat).maybeSingle();
@@ -117,9 +117,10 @@ export async function handleAdminCallback(chat: string, data: string): Promise<s
   const { data: uid, error } = await cloud.admin!.rpc("review_payment_as", { p_id: m[2], p_admin: adminId, p_approve: approve, p_note: approve ? null : REJECT_NOTE });
   if (error) return `⚠️ ماقدرتش أنفّذ: ${error.message.slice(0, 120)}`;
   if (!uid) return "ℹ️ الدفع ده اتراجع قبل كده (من مشرف تاني أو من اللوحة).";
-  await tellPaymentResult(uid as string, approve, approve ? null : REJECT_NOTE);
+  if (after) await after(uid as string, approve, adminId, approve ? null : REJECT_NOTE).catch((e: Error) => console.error("after review", e.message));
+  else await tellPaymentResult(uid as string, approve, approve ? null : REJECT_NOTE);
   cloud.logActivity(uid as string, approve ? "payment_approved_tg" : "payment_rejected_tg", { by: adminId });
-  return approve ? "✅ تمام — الطالب اتفعّل واتبلّغ." : "❌ اترفض والطالب اتبلّغ يبعت إيصال تاني.";
+  return approve ? "✅ تمام — الطالب اتفعّل، واتبلّغ على تيليجرام والإيميل. والمشرفين التانيين وصلهم تأكيد." : "❌ اترفض، والطالب اتبلّغ على تيليجرام والإيميل يبعت إيصال تاني.";
 }
 
 /** Numbers for the panel's overview and the daily Telegram report. */
@@ -145,19 +146,14 @@ export async function adminStats(now = new Date()) {
   return { students, newToday, paidNow, analysesToday, pending, openTickets, tgLinked, revenueMonth, revenueToday, refundedToday: refunded ?? 0 };
 }
 
-/** «تقرير اليوم» to every admin on Telegram, once a day. */
-export async function dailyAdminReport(now = new Date(), force = false): Promise<number> {
-  if (!tgConfigured() || (!force && !(await automation()).daily_admin_report)) return 0;
-  const day = cairoDay(now);
-  const chats = await adminChats();
-  if (!chats.length) return 0;
-  const s = await adminStats(now);
+/** The report text (also answered on demand when an admin types «تقرير» to the bot). */
+export function reportText(s: Awaited<ReturnType<typeof adminStats>>, day: string): string {
   const todo = [
     s.pending ? `💰 ${s.pending} دفع مستني تأكيدك` : "",
     s.openTickets ? `🎧 ${s.openTickets} رسالة دعم مفتوحة` : "",
     s.refundedToday ? `↩️ ${s.refundedToday} تحليل وقع ورجّعنا رصيده لوحده` : "",
   ].filter(Boolean);
-  const body = [
+  return [
     `📊 تقرير توقّع — ${day}`,
     ``,
     `👥 الطلاب: ${s.students} (جديد النهارده ${s.newToday})`,
@@ -168,6 +164,15 @@ export async function dailyAdminReport(now = new Date(), force = false): Promise
     ``,
     todo.length ? `👈 محتاج منك:\n${todo.map((t) => `• ${t}`).join("\n")}` : `✅ مفيش حاجة مستنياك — كل حاجة ماشية لوحدها.`,
   ].join("\n");
+}
+
+/** «تقرير اليوم» to every admin on Telegram, once a day. */
+export async function dailyAdminReport(now = new Date(), force = false): Promise<number> {
+  if (!tgConfigured() || (!force && !(await automation()).daily_admin_report)) return 0;
+  const day = cairoDay(now);
+  const chats = await adminChats();
+  if (!chats.length) return 0;
+  const body = reportText(await adminStats(now), day);
   let sent = 0;
   for (const c of chats) {
     if (!force && !(await claim(`adminreport:${c.uid}:${day}`, c.chat, c.uid, "admin_report"))) continue;

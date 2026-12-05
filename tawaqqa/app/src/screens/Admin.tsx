@@ -168,10 +168,10 @@ function PaymentCard({ p, who, onDone }: { p: Payment; who?: ProfileLite; onDone
         <>
           <input className="input" placeholder={tr("ملاحظة للطالب (اختياري للقبول، مطلوبة للرفض)", "Note to student (required to reject)")} value={note} onChange={(e) => setNote(e.target.value)} />
           <div className="row" style={{ gap: 8 }}>
-            <button className="btn primary" style={{ flex: 1 }} disabled={busy} onClick={() => act(async () => { await admin.approveTerm(p.id, note); void adminApi.notify(p.user_id, "activated"); })}>
+            <button className="btn primary" style={{ flex: 1 }} disabled={busy} onClick={() => act(async () => { await admin.approveTerm(p.id, note); void adminApi.notify(p.user_id, "activated", undefined, p.amount_egp); })}>
               {tr(`فعّل لحد ${termEnd().toLocaleDateString("ar-EG", { day: "numeric", month: "short" })}`, `Approve until ${termEnd().toLocaleDateString("en-GB", { day: "numeric", month: "short" })}`)}
             </button>
-            <button className="btn danger" style={{ flex: 1 }} disabled={busy || note.trim().length < 3} onClick={() => act(async () => { await admin.reject(p.id, note); void adminApi.notify(p.user_id, "rejected", note); })}>{tr("ارفض", "Reject")}</button>
+            <button className="btn danger" style={{ flex: 1 }} disabled={busy || note.trim().length < 3} onClick={() => act(async () => { await admin.reject(p.id, note); void adminApi.notify(p.user_id, "rejected", note, p.amount_egp); })}>{tr("ارفض", "Reject")}</button>
           </div>
         </>
       )}
@@ -218,6 +218,8 @@ function TicketCard({ t, who, onDone }: { t: Ticket; who?: ProfileLite; onDone: 
     setBusy(true);
     try {
       await admin.reply(t.id, reply.trim(), status);
+      // The reply reaches the student on Telegram + email.
+      if (reply.trim()) await adminApi.ticketReplied(t.id);
       onDone();
     } finally {
       setBusy(false);

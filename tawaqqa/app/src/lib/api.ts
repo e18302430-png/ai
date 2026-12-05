@@ -696,7 +696,13 @@ export interface AdminOverview {
 export async function paymentSubmitted(id: string) {
   await call("/api/payments/submitted", { method: "POST", headers: { ...(await headers()), "content-type": "application/json" }, body: JSON.stringify({ id }) }).catch(() => {});
 }
+/** Support message saved → admins hear it on Telegram + email, the student gets «وصلتنا رسالتك». */
+export async function ticketSubmitted(id: string) {
+  await call("/api/support/submitted", { method: "POST", headers: { ...(await headers()), "content-type": "application/json" }, body: JSON.stringify({ id }) }).catch(() => {});
+}
 export const adminApi = {
+  ticketReplied: async (id: string) =>
+    call<{ ok: boolean; tg?: boolean; email?: boolean }>("/api/admin/ticket-replied", { method: "POST", headers: { ...(await headers()), "content-type": "application/json" }, body: JSON.stringify({ id }) }).catch(() => ({ ok: false })),
   knowledgeSources: async (status = "") =>
     (await call<{ items: KnowledgeSourceRow[] }>(`/api/admin/knowledge/sources?${new URLSearchParams(status ? { status } : {})}`, { headers: await headers() })).items,
   createKnowledgeSource: async (body: KnowledgeSourceCreate) =>
@@ -712,8 +718,8 @@ export const adminApi = {
     call<{ automation: AutomationFlags }>("/api/admin/automation", { method: "POST", headers: { ...(await headers()), "content-type": "application/json" }, body: JSON.stringify(patch) }),
   runAutomation: async (what: "report" | "expiry" | "sweep") =>
     call<Record<string, number>>("/api/admin/automation/run", { method: "POST", headers: { ...(await headers()), "content-type": "application/json" }, body: JSON.stringify({ what }) }),
-  notify: async (userId: string, kind: "activated" | "rejected", note?: string) =>
-    call<{ ok: boolean }>("/api/admin/notify", { method: "POST", headers: { ...(await headers()), "content-type": "application/json" }, body: JSON.stringify({ userId, kind, note }) }).catch(() => ({ ok: false })),
+  notify: async (userId: string, kind: "activated" | "rejected", note?: string, amount?: number) =>
+    call<{ ok: boolean }>("/api/admin/notify", { method: "POST", headers: { ...(await headers()), "content-type": "application/json" }, body: JSON.stringify({ userId, kind, note, amount }) }).catch(() => ({ ok: false })),
   broadcast: async (b: { subject: string; text: string; audience: "all" | "paid" | "free"; test: boolean }) =>
     call<{ ok: boolean; sent: number; total: number; configured: boolean }>("/api/admin/broadcast", { method: "POST", headers: { ...(await headers()), "content-type": "application/json" }, body: JSON.stringify(b) }),
   telegram: async () =>

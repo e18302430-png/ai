@@ -22,6 +22,7 @@ import * as learning from "./learning.js";
 import { tutorContext } from "./tutor.js";
 import { academicTurn } from "./agent/orchestrator.js";
 import { conversationFor, history as convHistory } from "./agent/store.js";
+import { accountChanged, adminIntent, adminOfChat, adminReply, paymentReceived, ticketAnswered, ticketReceived } from "./agent/notify.js";
 import { adminChats, adminStats, alertNewPayment, automation, dailyAdminReport, expiryReminders, handleAdminCallback, tellPaymentResult } from "./agent/automation.js";
 import { hashCode, newLinkCode, parseWebhook, probeMeta, verifySignature, waConfigured, waPublicNumber } from "./agent/whatsapp.js";
 import { handleInbound, tgDeps, waDeps } from "./agent/waHandler.js";
@@ -595,10 +596,25 @@ app.post("/api/telegram/webhook", express.json({ limit: "1mb" }), async (req, re
   if (m.replyId?.startsWith("pay:")) {
     const fresh = await cloud.admin!.from("telegram_events").insert({ id: m.id, direction: "in", chat_id: m.from, kind: "admin_pay" });
     if (!fresh.error) {
-      const out = await handleAdminCallback(m.from, m.replyId).catch((e: Error) => `⚠️ ${e.message.slice(0, 120)}`);
+      const out = await handleAdminCallback(m.from, m.replyId, (uid, approve, adminId, note) =>
+        accountChanged(uid, approve ? "activated" : "rejected", { appUrl: siteUrlOf(req), byAdmin: adminId, via: "telegram", note, skipChat: m.from }),
+      ).catch((e: Error) => `⚠️ ${e.message.slice(0, 120)}`);
       if (out) await sendTelegram(m.from, { kind: "text", body: out }).catch(() => {});
     }
     return res.sendStatus(200);
+  }
+  // The admin talking to the bot: «ادمن» / «تقرير» / «مستني» / «تذاكر» (and their buttons) get admin answers.
+  const wantsAdmin = adminIntent(m.text ?? "", m.replyId);
+  const isStart = /^\/start$/i.test((m.text ?? "").trim());
+  if (wantsAdmin || isStart) {
+    const adminId = await adminOfChat(m.from).catch(() => null);
+    if (adminId && (wantsAdmin || isStart)) {
+      const fresh = await cloud.admin!.from("telegram_events").insert({ id: m.id, direction: "in", chat_id: m.from, user_id: adminId, kind: "admin_cmd" });
+      if (!fresh.error) {
+        for (const out of await adminReply(adminId, wantsAdmin ?? "menu").catch((e: Error) => [{ kind: "text" as const, body: `⚠️ ${e.message.slice(0, 120)}` }])) await sendTelegram(m.from, out).catch(() => {});
+      }
+      return res.sendStatus(200);
+    }
   }
   void sendTyping(m.from);
   try {
@@ -1518,19 +1534,14 @@ app.post("/api/admin/students/:id", json, async (req, res, next) => {
     // The student hears about it instantly by email.
     const notice: Partial<Record<string, NoticeKind>> = { activate: "activated", suspend: "suspended", unsuspend: "unsuspended", deactivate: "deactivated" };
     const kind = notice[a.action];
-    if (kind) await notifyStudent(req, id, kind, { until: (out.paid_until as string) ?? null, note: a.reason ?? null }).catch((e) => console.error("notice email", e));
+    // …and on Telegram; every admin gets a confirmation on Telegram + email.
+    if (kind) out.notified = await accountChanged(id, kind, { appUrl: appUrlOf(req), byAdmin: me.id, via: "panel", note: a.reason ?? null }).catch((e) => { console.error("notice", e); return null; });
     res.json(out);
   } catch (e) {
     next(e);
   }
 });
 const appUrlOf = (req: express.Request) => (process.env.APP_URL || `https://${req.header("host")}`).replace(/\/$/, "");
-async function notifyStudent(req: express.Request, id: string, kind: NoticeKind, extra: { until?: string | null; note?: string | null }) {
-  const p = await cloud.emailProfile(id);
-  if (!p?.email) return false;
-  const m = noticeEmail(p, kind, appUrlOf(req), extra);
-  return sendEmail(p.email, m.subject, m.html);
-}
 /** The student just sent a receipt → admins get it on Telegram with one-tap ✅/❌ (automation). */
 app.post("/api/payments/submitted", json, async (req, res, next) => {
   try {
@@ -1539,7 +1550,39 @@ app.post("/api/payments/submitted", json, async (req, res, next) => {
     if (!cloud.cloudMode) return res.json({ ok: false });
     const id = String(req.body?.id ?? "");
     if (!uuidOk(id)) return res.status(400).json({ error: "bad_meta" });
-    res.json({ ok: true, alerted: await alertNewPayment(id, who.id).catch(() => 0) });
+    const [alerted] = await Promise.all([alertNewPayment(id, who.id).catch(() => 0), paymentReceived(id, who.id, appUrlOf(req)).catch((e) => console.error("payment received", e))]);
+    res.json({ ok: true, alerted });
+  } catch (e) {
+    next(e);
+  }
+});
+
+/** The student just sent a support message (inserted from the browser) → admins on Telegram + email, «وصلتنا رسالتك» to the student. */
+app.post("/api/support/submitted", json, async (req, res, next) => {
+  try {
+    const who = await identify(req, res, { needProfile: true });
+    if (!who) return;
+    if (!cloud.cloudMode) return res.json({ ok: false });
+    const id = String(req.body?.id ?? "");
+    if (!uuidOk(id)) return res.status(400).json({ error: "bad_meta" });
+    const { data } = await cloud.admin!.from("tickets").select("user_id").eq("id", id).maybeSingle();
+    if ((data as { user_id: string } | null)?.user_id !== who.id) return res.status(404).json({ error: "not_found" });
+    if (!guard.allow(`ticketnote:${who.id}`, 10)) return res.json({ ok: false });
+    await ticketReceived(id, appUrlOf(req));
+    res.json({ ok: true });
+  } catch (e) {
+    next(e);
+  }
+});
+/** The admin answered a ticket from the panel → the student gets the reply on Telegram + email. */
+app.post("/api/admin/ticket-replied", json, async (req, res, next) => {
+  try {
+    const me = await requireAdmin(req, res);
+    if (!me) return;
+    const id = String(req.body?.id ?? "");
+    if (!uuidOk(id)) return res.status(400).json({ error: "bad_meta" });
+    const r = await ticketAnswered(id, { appUrl: appUrlOf(req), byAdmin: me.id });
+    res.json({ ok: !!r && (r.tg || r.email), ...(r ?? {}) });
   } catch (e) {
     next(e);
   }
@@ -1588,14 +1631,15 @@ app.post("/api/admin/automation/run", json, async (req, res, next) => {
 /** Called by the admin panel right after approving/rejecting a payment (those run as RPCs from the browser). */
 app.post("/api/admin/notify", json, async (req, res, next) => {
   try {
-    if (!(await requireAdmin(req, res))) return;
+    const me = await requireAdmin(req, res);
+    if (!me) return;
     const id = String(req.body?.userId ?? "");
     const kind = req.body?.kind as NoticeKind;
     if (!uuidOk(id) || !["activated", "rejected"].includes(kind)) return res.status(400).json({ error: "bad_meta" });
-    const until = kind === "activated" ? ((await cloud.profileOf(id))?.paid_until as string | null) ?? null : null;
     const note = typeof req.body?.note === "string" ? req.body.note.slice(0, 500) : null;
-    await tellPaymentResult(id, kind === "activated", note).catch(() => {});
-    res.json({ ok: await notifyStudent(req, id, kind, { until, note }) });
+    const amount = typeof req.body?.amount === "number" ? req.body.amount : null;
+    const r = await accountChanged(id, kind, { appUrl: appUrlOf(req), byAdmin: me.id, via: "panel", note, amount });
+    res.json({ ok: r.student.email || r.student.tg, ...r });
   } catch (e) {
     next(e);
   }
@@ -1958,7 +2002,8 @@ app.post("/api/report", json, async (req, res, next) => {
     if (cloud.cloudMode) {
       const who = await identify(req, res);
       if (!who) return;
-      await cloud.insertTicket(who.id, "content_report", entry.reason || "—", entry);
+      const tid = await cloud.insertTicket(who.id, "content_report", entry.reason || "—", entry);
+      if (tid) await ticketReceived(tid, appUrlOf(req)).catch(() => {});
     } else {
       fs.mkdirSync(path.dirname(REPORTS_FILE), { recursive: true });
       fs.appendFileSync(REPORTS_FILE, JSON.stringify({ at: new Date().toISOString(), ...entry }) + "\n");
