@@ -3,7 +3,7 @@
  * right order (explain → check → practise → remember …), remembers where the student stopped, and
  * moves them to the next tool when a step is done.
  */
-export type FlowTab = "route" | "map" | "exam" | "plan" | "tutor" | "qbank" | "cards" | "summary";
+export type FlowTab = "route" | "map" | "papers" | "exam" | "plan" | "tutor" | "qbank" | "cards" | "summary";
 
 export interface FlowStep { tab: FlowTab; icon: string; ar: [title: string, what: string]; en: [title: string, what: string] }
 export interface Workflow { id: string; icon: string; ar: [string, string]; en: [string, string]; minutes: number; steps: FlowStep[] }
@@ -17,14 +17,15 @@ const S = {
   exam: { tab: "exam", icon: "📝", ar: ["امتحن نفسك", "امتحان تجريبي بأسلوب الممتحن — اعرف مستواك الحقيقي."], en: ["Test yourself", "A mock in the examiner's style — see your real level."] },
   route: { tab: "route", icon: "🛣️", ar: ["طريقك لهدفك", "شوف أقل مواضيع توصلك لهدفك، وعلّم اللي خلصته."], en: ["Route to your goal", "The fewest topics that reach your goal."] },
   plan: { tab: "plan", icon: "📅", ar: ["خطتك يوم بيوم", "حط ميعاد الامتحان وخلّي الجدول يتظبط لوحده."], en: ["Day-by-day plan", "Set the exam date and let the schedule build itself."] },
+  papers: { tab: "papers", icon: "🧾", ar: ["حل امتحاناتك القديمة", "حل كل سؤال الأول، وبعدين اعرض الحل النموذجي وقيّم نفسك."], en: ["Solve past papers", "Try each question, then reveal the model answer."] },
   summary: { tab: "summary", icon: "🌙", ar: ["ورقة المراجعة", "اقرا ورقة ليلة الامتحان — كل المهم في صفحة."], en: ["Revision sheet", "Read the night-before sheet."] },
 } satisfies Record<string, FlowStep>;
 
 export const WORKFLOWS: Workflow[] = [
   { id: "lesson", icon: "🧠", minutes: 45, ar: ["ذاكر درس من الصفر", "تفهم ← تتأكد ← تتدرّب ← تثبّت"], en: ["Master a lesson", "Understand → check → practise → lock in"], steps: [S.map, S.tutor, S.qbank, S.teach, S.cards] },
-  { id: "week", icon: "🎯", minutes: 60, ar: ["جاهز للامتحان في أسبوع", "خطة كاملة لحد يوم الامتحان"], en: ["Exam-ready in a week", "A full plan up to exam day"], steps: [S.map, S.route, S.plan, S.tutor, S.exam, S.summary] },
-  { id: "goal", icon: "🏆", minutes: 40, ar: ["أوصل لهدفي بأقل مجهود", "أقل مواضيع، أعلى درجة"], en: ["Reach my goal, least effort", "Fewest topics, highest score"], steps: [S.route, S.tutor, S.qbank, S.exam] },
-  { id: "night", icon: "🚨", minutes: 30, ar: ["ليلة الامتحان", "أهم حاجة بس، في أقل وقت"], en: ["Night before the exam", "Only what matters, fast"], steps: [S.summary, S.map, S.cards, S.exam] },
+  { id: "week", icon: "🎯", minutes: 60, ar: ["جاهز للامتحان في أسبوع", "خطة كاملة لحد يوم الامتحان"], en: ["Exam-ready in a week", "A full plan up to exam day"], steps: [S.map, S.route, S.plan, S.tutor, S.papers, S.exam, S.summary] },
+  { id: "goal", icon: "🏆", minutes: 40, ar: ["أوصل لهدفي بأقل مجهود", "أقل مواضيع، أعلى درجة"], en: ["Reach my goal, least effort", "Fewest topics, highest score"], steps: [S.route, S.papers, S.tutor, S.qbank, S.exam] },
+  { id: "night", icon: "🚨", minutes: 30, ar: ["ليلة الامتحان", "أهم حاجة بس، في أقل وقت"], en: ["Night before the exam", "Only what matters, fast"], steps: [S.summary, S.map, S.papers, S.cards] },
   { id: "review", icon: "🔁", minutes: 20, ar: ["مراجعة سريعة ذكية", "رجّع اللي بتنساه"], en: ["Smart quick review", "Bring back what you forget"], steps: [S.cards, S.qbank, S.teach] },
 ];
 

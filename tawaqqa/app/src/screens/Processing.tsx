@@ -4,6 +4,7 @@ import { IconLogo } from "../ui/icons";
 import type { Launch } from "../App";
 
 const GOAL: Record<string, [string, string]> = {
+  papers: ["حل امتحاناتي القديمة سؤال سؤال", "Solve my past papers"],
   map: ["أعرف هييجي إيه في الامتحان", "Know what will come up"],
   route: ["أوصل لدرجة معينة بأقل مجهود", "Reach a target score"],
   rescue: ["خطة طوارئ ساعة بساعة", "An hour-by-hour emergency plan"],
@@ -52,7 +53,8 @@ export function Processing({ onCancel, launch }: { onCancel: () => void; launch?
 
   const mm = `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, "0")}`;
   const ar = lang === "ar";
-  const stages = t.processing.length;
+  const labels = stageLabels(launch, ar) ?? t.processing;
+  const stages = labels.length;
   // Honest progress: the stages advance on a timer (one upload can't stream progress); it never shows 100% before the result.
   const percent = Math.min(95, Math.round(((step + Math.min(1, (sec % 9) / 9)) / stages) * 100));
   return (
@@ -60,8 +62,8 @@ export function Processing({ onCancel, launch }: { onCancel: () => void; launch?
       <div className="process wait" aria-live="polite">
         {launch && (
           <section className="pl-head">
-            <span className="pl-kicker">📍 {ar ? "إنت فين دلوقتي" : "Where you are now"}</span>
-            <b>{ar ? `المرحلة ${step + 1} من ${stages}: ${t.processing[step].replace(/…$/, "")}` : `Stage ${step + 1} of ${stages}: ${t.processing[step].replace(/…$/, "")}`}</b>
+            <span className="pl-kicker">📍 {ar ? "إنت فين دلوقتي" : "Where you are now"}{launch.batch ? (ar ? ` · المادة ${launch.batch.n} من ${launch.batch.total}: ${launch.batch.subject}` : ` · subject ${launch.batch.n} of ${launch.batch.total}: ${launch.batch.subject}`) : ""}</span>
+            <b>{ar ? `المرحلة ${step + 1} من ${stages}: ${labels[step].replace(/…$/, "")}` : `Stage ${step + 1} of ${stages}: ${labels[step].replace(/…$/, "")}`}</b>
             <div className="pl-bar" role="progressbar" aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100}><i style={{ width: `${percent}%` }} /></div>
             <span className="pl-goal">🎯 {ar ? "هدفك:" : "Your goal:"} {GOAL[launch.intent]?.[ar ? 0 : 1] ?? ""}</span>
             <ul className="pl-files">
@@ -77,7 +79,7 @@ export function Processing({ onCancel, launch }: { onCancel: () => void; launch?
         </div>
         <div className="wait-clock" dir="ltr">{mm}</div>
         <ul className="steps">
-          {t.processing.map((label, i) => (
+          {labels.map((label, i) => (
             <li key={label} className={i < step ? "done" : i === step ? "on" : ""}>
               <i /> {label}
             </li>
@@ -93,4 +95,24 @@ export function Processing({ onCancel, launch }: { onCancel: () => void; launch?
       </div>
     </main>
   );
+}
+
+/** Stages that match what was uploaded: exams are analysed AND solved, lectures are read. */
+function stageLabels(launch: Launch | undefined, ar: boolean): string[] | null {
+  if (!launch) return null;
+  const exams = launch.files.filter((f) => f.kind === "past_exam").length;
+  const lectures = launch.files.filter((f) => f.kind === "lecture").length;
+  return ar ? [
+    "🔎 بنتعرّف على كل ملف: امتحان ولا محاضرة ولا مذكرة…",
+    lectures ? `🎓 بنقرا ${lectures === 1 ? "المحاضرة" : `${lectures} محاضرات`} ونطلّع المواضيع…` : "📖 بنقرا المادة ونطلّع المواضيع…",
+    exams ? `🧾 بنحلل ${exams === 1 ? "الامتحان" : `${exams} امتحانات`} ونحلّ كل سؤال فيها…` : "🧾 بندوّر على أي امتحانات في ملفاتك ونحلّها…",
+    "🎯 بنكتشف نمط الممتحن ونحسب احتمال كل موضوع…",
+    "📝 بنكتب امتحان تجريبي بأسلوبه…",
+  ] : [
+    "🔎 Recognising each file: exam, lecture or notes…",
+    lectures ? `🎓 Reading ${lectures} lecture(s)…` : "📖 Reading the material…",
+    exams ? `🧾 Analysing ${exams} past paper(s) and solving every question…` : "🧾 Looking for past papers in your files…",
+    "🎯 Detecting the examiner's pattern…",
+    "📝 Writing a mock in their style…",
+  ];
 }

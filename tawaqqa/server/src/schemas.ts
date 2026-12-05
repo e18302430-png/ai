@@ -50,6 +50,8 @@ export const QuestionType = z.enum([
 ]);
 export const Bloom = z.enum(["remember", "understand", "apply", "analyze", "evaluate", "create"]);
 
+export const FileDetected = z.enum(["past_exam", "lecture", "notes", "book", "solutions", "other"]);
+
 export const Extraction = z.object({
   course_title: z.string(),
   detected_language: z.enum(["ar", "en", "mixed"]).describe("main language of the material; mixed = English terms inside Arabic text or vice versa"),
@@ -81,10 +83,17 @@ export const Extraction = z.object({
           type: QuestionType,
           bloom: Bloom,
           marks: z.number().nullable(),
+          text: z.string().optional().describe("the full question as printed (with its options for mcq), cleaned up"),
+          answer: z.string().optional().describe("an expert model answer: the correct option and why, or the worked solution step by step"),
         }),
       ),
     }),
   ),
+  files: z.array(z.object({
+    index: z.number().describe("1-based position in the uploaded files list"),
+    kind: FileDetected,
+    title: z.string().describe("what this file is, in a few words, e.g. «امتحان دور أول 2023» or «محاضرة 3: الدوائر الكهربية»"),
+  })).optional().describe("what each uploaded file REALLY is, judged from its content"),
   examiner_style: z.object({
     summary: z.string().describe("2-3 sentences on how this examiner writes exams"),
     type_mix: z.array(z.object({ type: QuestionType, share: z.number() })),
@@ -94,6 +103,15 @@ export const Extraction = z.object({
   }),
 });
 export type Extraction = z.infer<typeof Extraction>;
+
+/** What the AI must return: the same shape, with file detection and exam solutions required. */
+const PastQ = Extraction.shape.past_exams.element.shape.questions.element;
+export const ExtractionOut = Extraction.extend({
+  past_exams: z.array(Extraction.shape.past_exams.element.extend({
+    questions: z.array(PastQ.extend({ text: z.string().describe(PastQ.shape.text.description ?? ""), answer: z.string().describe(PastQ.shape.answer.description ?? "") })),
+  })),
+  files: z.array(Extraction.shape.files.unwrap().element),
+});
 
 /* ---------- Step 3: generation (Claude → JSON) ---------- */
 
@@ -159,12 +177,14 @@ export interface RankedTopic {
 
 export interface ExamPaperEvidence {
   label: string;
-  questions: { summary: string; topic_ids: string[]; type: z.infer<typeof QuestionType>; marks: number | null }[];
+  questions: { summary: string; topic_ids: string[]; type: z.infer<typeof QuestionType>; marks: number | null; text?: string; answer?: string }[];
   withoutPaper: { id: string; rank: number }[];
 }
 
 export interface AnalysisResult {
   examPapers?: ExamPaperEvidence[];
+  /** What the AI recognised each uploaded file to be. */
+  detectedFiles?: { name: string; kind: z.infer<typeof FileDetected>; title: string }[];
   id: string;
   created_at: string;
   meta: Omit<AnalyzeMeta, "files"> & { file_count: number; /** resolved output mode every follow-up tool reuses */ mode?: "ar" | "en" | "mixed"; detected_language?: "ar" | "en" | "mixed" };

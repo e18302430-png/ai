@@ -62,8 +62,11 @@ export function mockExtraction(meta: AnalyzeMeta): Extraction {
         type: ti % 3 === 0 ? ("problem" as const) : ("mcq" as const),
         bloom: "apply" as const,
         marks: ti % 3 === 0 ? 4 : 2,
+        text: meta.lang === "ar" ? `سؤال عن «${rows[ti][0]}» كما ورد في امتحان ${p.label}.` : `A question on "${rows[ti][0]}" from the ${p.label} paper.`,
+        answer: meta.lang === "ar" ? `الحل النموذجي: ${rows[ti][4][0]} — ثم طبّق القاعدة خطوة بخطوة واكتب الوحدة.` : `Model answer: ${rows[ti][4][0]} — then apply it step by step with units.`,
       })),
     })),
+    files: meta.files.map((f, i) => ({ index: i + 1, kind: f.kind === "past_exam" ? ("past_exam" as const) : f.kind === "lecture" ? ("lecture" as const) : ("notes" as const), title: f.label || f.kind })),
     examiner_style: {
       summary:
         meta.lang === "ar"

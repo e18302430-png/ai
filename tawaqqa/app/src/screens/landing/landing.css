@@ -196,7 +196,14 @@
 @media (min-width: 960px) { .wx-wa { padding-block: 132px; } }
 @media (max-width: 600px) { .wx-wa { padding-block: 64px; } }
 .wx-wa-grid { display: grid; gap: 40px; align-items: center; }
-@media (min-width: 960px) { .wx-wa-grid { grid-template-columns: 1.05fr .95fr; gap: 72px; } }
+.wx-wa-head { display: grid; gap: 14px; min-width: 0; }
+@media (max-width: 959px) { .wx-wa-grid { gap: 28px; } }
+@media (min-width: 960px) {
+  .wx-wa-grid { grid-template-columns: 1.05fr .95fr; grid-template-areas: "head phone" "copy phone"; column-gap: 72px; row-gap: 24px; align-items: start; }
+  .wx-wa-head { grid-area: head; }
+  .wx-wa-copy { grid-area: copy; }
+  .wx-wa-phone { grid-area: phone; align-self: center; position: sticky; top: 96px; }
+}
 .wx-wa-copy { display: grid; gap: 18px; min-width: 0; }
 .wx-wa-lede { color: #B9D3EA; font-size: 17px; line-height: 1.85; max-width: 54ch; margin: 0; }
 @media (max-width: 600px) { .wx-wa-lede { font-size: 15.5px; } }

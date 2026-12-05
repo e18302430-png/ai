@@ -44,11 +44,11 @@ import type { StudyGoal, StudyContext } from "./lib/studyFlow";
 import { ensureExamFromAnalysis, listExams, listLectures, type Exam, type Lecture } from "./lib/schedule";
 
 /** What the student launched from «ابدأ بموادك» — shown live while the pipeline runs. */
-export interface Launch { intent: StartIntent; files: { name: string; kind: string; pages: number | null }[] }
+export interface Launch { intent: StartIntent; files: { name: string; kind: string; pages: number | null }[]; /** Several subjects uploaded at once: which one this is. */ batch?: { n: number; total: number; subject: string } }
 
 /** Where each «عايز تعمل إيه؟» choice lands once the material is understood. */
 const TAB_FOR: Record<StartIntent, Tab | undefined> = {
-  explain: "tutor", teach: "tutor", practice: "qbank", cards: "cards", summary: "summary",
+  papers: "papers", explain: "tutor", teach: "tutor", practice: "qbank", cards: "cards", summary: "summary",
   map: "map", exam: "exam", rescue: "route", route: "route", plan: "plan", book: undefined,
 };
 
@@ -310,7 +310,8 @@ export default function App() {
     );
   }, []);
 
-  async function runAnalysis(input: AnalyzeInput, intent?: StartIntent, launch?: Launch, goal?: StudyTarget) {
+  /** Returns whether it worked. final=false: one subject of several — save it and stay on «processing». */
+  async function runAnalysis(input: AnalyzeInput, intent?: StartIntent, launch?: Launch, goal?: StudyTarget, final = true): Promise<boolean> {
     setError(null);
     go({ name: "processing", launch });
     const ctl = new AbortController();
@@ -326,6 +327,7 @@ export default function App() {
       refreshSchedule();
       setItems((xs) => [saved, ...xs.filter((x) => x.result.id !== result.id)]);
       setQuota(quota);
+      if (!final) return true;
       try {
         if (intent === "rescue") sessionStorage.setItem("tawaqqa.routeMode", "rescue");
         // «اشرحلي الدروس» / «أشرح أنا وتصححلي» open the tutor already explaining the first lesson.
@@ -335,8 +337,9 @@ export default function App() {
       setGateHidden(false);
       setGateError(null);
       setRoute({ name: "result", id: result.id, tab: intent ? TAB_FOR[intent] : undefined });
+      return true;
     } catch (e) {
-      if ((e as Error).name === "AbortError") return;
+      if ((e as Error).name === "AbortError") return false;
       const code = e instanceof ApiError ? e.code : "generic";
       const message = (
         code === "quota_exceeded" ? t.err_quota
@@ -351,15 +354,18 @@ export default function App() {
         : code === "timeout" ? (settings.lang === "ar" ? "التحليل أخد وقت أطول من اللازم، ورجّعنالك الرصيد. جرّب بملفات أقل (مثلًا امتحانات + محاضرتين) وبعدين ضيف الباقي." : "The analysis took too long — your credit was refunded. Try fewer files.")
         : t.err_generic
       );
+      const b = launch?.batch;
+      const where = b && b.n > 1 ? (settings.lang === "ar" ? `✅ أول ${b.n - 1} ${b.n - 1 === 1 ? "مادة اتحللت" : "مواد اتحللوا"} وتلاقيهم في الرئيسية. «${b.subject}» وقفت: ` : `✅ The first ${b.n - 1} subject(s) are done. “${b.subject}” stopped: `) : "";
       if (launch) {
         // Back to «ابدأ بموادك» with the same files, so the student can fix it and retry.
-        setGateError(message);
+        setGateError(where + message);
         setGateHidden(false);
         setRoute({ name: "home" });
       } else {
         setError(message);
         setRoute({ name: "new" });
       }
+      return false;
     } finally {
       abortRef.current = null;
     }
@@ -523,7 +529,7 @@ export default function App() {
       );
       break;
     case "processing":
-      screen = <Processing onCancel={cancelAnalysis} launch={route.launch} />;
+      screen = <Processing key={route.launch?.batch?.n ?? 0} onCancel={cancelAnalysis} launch={route.launch} />;
       break;
     case "result": {
       const item = items.find((x) => x.result.id === route.id);
@@ -577,12 +583,19 @@ export default function App() {
           error={gateError}
           place={decodePlace(profile?.track)}
           onClose={needsMaterials ? undefined : () => { setGateOpen(false); setGateError(null); }}
-          onAnalyze={(input, intent, goal) => {
+          onAnalyze={(jobs, intent, goal) => {
             finishGuide();
             rememberGoal(goal);
             setGateError(null);
             setGateHidden(true);
-            void runAnalysis(input, intent, { intent, files: input.files.map((f) => ({ name: f.file.name, kind: f.kind, pages: null })) }, goal);
+            void (async () => {
+              // Several subjects: analysed one after the other; the last one opens.
+              for (const [n, job] of jobs.entries()) {
+                const batch = jobs.length > 1 ? { n: n + 1, total: jobs.length, subject: job.subject } : undefined;
+                const ok = await runAnalysis(job.input, intent, { intent, files: job.files, batch }, goal, n === jobs.length - 1);
+                if (!ok) break;
+              }
+            })();
           }}
           onBook={(file, _intent, goal) => {
             finishGuide();

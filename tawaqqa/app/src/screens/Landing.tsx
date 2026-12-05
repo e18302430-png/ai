@@ -212,10 +212,14 @@ export function Landing({ onLang, onLocalStart, onStudy }: { onLang: (l: Lang) =
       {/* ── Telegram ── */}
       <section className="wx-wa" id="telegram">
         <div className="lp-wrap wx-wa-grid">
-          <div className="wx-wa-copy">
+          <div className="wx-wa-head">
             <span className="wx-kicker light">{tr("مساعد توقّع على تيليجرام", "Tawaqqa on Telegram")}</span>
             <Split className="wx-h2 light" text={tr("مدرّسك الخاص في جيبك.. 24 ساعة، ومجاني.", "Your private tutor in your pocket — 24/7, free.")} />
             <span className="wx-wa-free">✈️ {tr("مجاني تمامًا · رسمي · من غير ما تسيب رقمك", "Completely free · official · no phone number needed")}</span>
+          </div>
+          {/* The demo plays first; the details follow it. */}
+          <div className="wx-wa-phone"><TelegramDemo ar={ar} /></div>
+          <div className="wx-wa-copy">
             <p className="wx-wa-lede">{tr("نفس المخ اللي على الموقع، بنفس موادك وتاريخك. اسأل في أي درس وإنت في المواصلات، اختبر نفسك بأسئلة بتتصحح في ثانية، وراجع ببطاقات بتعرف إمتى تفكّرك.", "The same brain as the website, with your material and history. Ask about any lesson on the bus, test yourself with instantly-marked questions, and review with cards that know when to remind you.")}</p>
             <ul className="wx-wa-list">
               <li><b>{tr("ربط بضغطة واحدة", "Linked in one tap")}</b><span>{tr("من الإعدادات دوس «افتح تيليجرام واربط» ← Start ← خلاص. من غير كود ولا باسورد.", "Settings → «Open Telegram & link» → Start. No code, no password.")}</span></li>
@@ -227,7 +231,6 @@ export function Landing({ onLang, onLocalStart, onStudy }: { onLang: (l: Lang) =
             </ul>
             <button className="btn wx-wa-btn" data-magnet onClick={start}><Ico d={I.chat} size={18} /> {tr("ابدأ واربط تيليجرام", "Start & link Telegram")}</button>
           </div>
-          <div className="wx-wa-phone"><TelegramDemo ar={ar} /></div>
         </div>
       </section>
 

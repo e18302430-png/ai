@@ -15,7 +15,7 @@ import type { StudyTarget } from "../lib/types";
 import { useT } from "./context";
 import "./start-gate.css";
 
-export type StartIntent = "explain" | "teach" | "practice" | "cards" | "summary" | "map" | "exam" | "rescue" | "route" | "plan" | "book";
+export type StartIntent = "papers" | "explain" | "teach" | "practice" | "cards" | "summary" | "map" | "exam" | "rescue" | "route" | "plan" | "book";
 
 const KIND_LABEL: Record<MaterialKind, [string, string, string]> = {
   book: ["📚", "كتاب كامل", "Whole book"],
@@ -25,13 +25,18 @@ const KIND_LABEL: Record<MaterialKind, [string, string, string]> = {
   photo: ["📸", "صورة صفحة", "Page photo"],
 };
 
-/** What the student is uploading — sets how new files are read, and the hint under the drop zone. */
-type UploadMode = "subject" | "exam" | "exams";
-const MODES: { id: UploadMode; icon: string; ar: [string, string]; en: [string, string] }[] = [
-  { id: "subject", icon: "📘", ar: ["مادة أو درس", "كتاب، ملزمة، محاضرة، أو صور من الكشكول"], en: ["A subject or lesson", "Book, handout, lecture or notebook photos"] },
-  { id: "exam", icon: "🧾", ar: ["امتحان واحد", "امتحان قديم أو نموذج — PDF أو صور"], en: ["One exam", "A past paper or model — PDF or photos"] },
-  { id: "exams", icon: "🗂️", ar: ["كذا امتحان", "امتحانات سنين مختلفة = توقّع أدق بكتير"], en: ["Several exams", "Papers from several years = far sharper prediction"] },
+/** First choice: what to upload. Each one opens the picker; the AI still checks what every file really is. */
+const QUICK: { id: "subject" | "lecture" | "exam" | "photo"; kind: MaterialKind | null; icon: string; ar: [string, string]; en: [string, string] }[] = [
+  { id: "subject", kind: null, icon: "📚", ar: ["مادة كاملة", "كتاب، ملزمة أو مذكرة"], en: ["A whole subject", "Book, handout or notes"] },
+  { id: "lecture", kind: "lecture", icon: "🎓", ar: ["محاضرات", "محاضرة أو أكتر — PDF أو صور"], en: ["Lectures", "One or more — PDF or photos"] },
+  { id: "exam", kind: "exam", icon: "🧾", ar: ["امتحانات", "امتحان أو أكتر — وهنحلّها كلها"], en: ["Past exams", "One or more — we solve them all"] },
+  { id: "photo", kind: null, icon: "📸", ar: ["صوّر صفحة", "من الكتاب أو الكشكول"], en: ["Snap a page", "From a book or notebook"] },
 ];
+const MAX_SUBJECTS = 5;
+
+type Item = Material & { group: string };
+type Group = { id: string; name: string };
+export type AnalyzeJob = { input: AnalyzeInput; files: { name: string; kind: string; pages: number | null }[]; subject: string };
 
 type Intent = { id: StartIntent; icon: string; ar: [string, string]; en: [string, string] };
 /** Studying comes first: Tawaqqa is where the student learns the lessons, then gets ready for the exam. */
@@ -49,6 +54,7 @@ const GROUPS: { ar: string; en: string; items: Intent[] }[] = [
   {
     ar: "🎯 استعد للامتحان", en: "🎯 Get ready for the exam",
     items: [
+      { id: "papers", icon: "🧾", ar: ["حل امتحاناتي القديمة", "كل سؤال في امتحاناتك بحلّه النموذجي، وتقيّم نفسك"], en: ["Solve my past papers", "Every question with a model answer; mark yourself"] },
       { id: "map", icon: "🎯", ar: ["أعرف هييجي إيه في الامتحان", "كل موضوع ونسبة إنه ييجي، والسبب من موادك"], en: ["Know what will come up", "Every topic, its chance and why — from your files"] },
       { id: "exam", icon: "📝", ar: ["امتحان تجريبي بأسلوب الممتحن", "أسئلة شبه الامتحان وتصحيح فوري"], en: ["A mock exam in the examiner's style", "Exam-like questions, marked instantly"] },
       { id: "rescue", icon: "🚨", ar: ["الامتحان قرّب جدًا", "جدول طوارئ ساعة بساعة بأهم حاجة"], en: ["The exam is very close", "An hour-by-hour emergency plan"] },
@@ -87,7 +93,8 @@ export function StartGate({ name, cloud, mandatory, hidden, error, place, onAnal
   hidden?: boolean;
   error?: string | null;
   place?: StudyPlace | null;
-  onAnalyze: (input: AnalyzeInput, intent: StartIntent, goal: StudyTarget) => void;
+  /** One job per subject: several subjects are analysed one after the other. */
+  onAnalyze: (jobs: AnalyzeJob[], intent: StartIntent, goal: StudyTarget) => void;
   onBook: (file: File, intent: StartIntent, goal: StudyTarget) => void;
   onClose?: () => void;
 }) {
@@ -99,13 +106,15 @@ export function StartGate({ name, cloud, mandatory, hidden, error, place, onAnal
   const pick = useRef<HTMLInputElement>(null);
   const cam = useRef<HTMLInputElement>(null);
   const [step, setStep] = useState<0 | 1 | 2>(0);
-  const [items, setItems] = useState<Material[]>([]);
+  const [items, setItems] = useState<Item[]>([]);
+  const [groups, setGroups] = useState<Group[]>(() => [{ id: "g1", name: "" }]);
+  const [active, setActive] = useState("g1");
+  /** Where the next picked files go, and what the student said they are. */
+  const pending = useRef<{ group: string; kind: MaterialKind | null }>({ group: "g1", kind: null });
   const [reading, setReading] = useState(0);
   const [fileError, setFileError] = useState<string | null>(null);
   const [drag, setDrag] = useState(false);
   const [intent, setIntent] = useState<StartIntent | null>(null);
-  const [mode, setMode] = useState<UploadMode>("subject");
-  const [subject, setSubject] = useState("");
   const [examDate, setExamDate] = useState("");
   const [agreed, setAgreed] = useState(false);
   // «هدفك» was chosen at sign-up: it's shown here, not asked again (only asked if it's missing).
@@ -128,10 +137,25 @@ export function StartGate({ name, cloud, mandatory, hidden, error, place, onAnal
   const totalPages = items.reduce((s, m) => s + (m.pages ?? (m.kind === "photo" ? 1 : 0)), 0);
   const plan = book?.pages ? bookPlan(book.pages, book.file.size) : null;
 
-  async function add(list: FileList | File[] | null) {
+  const openPick = (group: string, kind: MaterialKind | null = null) => { pending.current = { group, kind }; setActive(group); pick.current?.click(); };
+  const openCam = (group: string) => { pending.current = { group, kind: null }; setActive(group); cam.current?.click(); };
+  const newSubject = () => {
+    const id = `g${Date.now()}`;
+    setGroups((gs) => [...gs, { id, name: "" }]);
+    return id;
+  };
+  const rename = (id: string, name: string) => setGroups((gs) => gs.map((g) => (g.id === id ? { ...g, name } : g)));
+  const dropSubject = (id: string) => {
+    setItems((xs) => xs.filter((m) => m.group !== id));
+    setGroups((gs) => { const rest = gs.filter((g) => g.id !== id); if (active === id) setActive(rest[0]?.id ?? "g1"); return rest.length ? rest : [{ id: "g1", name: "" }]; });
+  };
+
+  async function add(list: FileList | File[] | null, to = pending.current) {
     if (!list) return;
     const picked = Array.from(list).slice(0, Math.max(0, 40 - items.length));
     if (!picked.length) return;
+    const { group, kind: said } = to;
+    pending.current = { group, kind: null };
     setFileError(null);
     setReading((n) => n + picked.length);
     const errors: string[] = [];
@@ -140,15 +164,13 @@ export function StartGate({ name, cloud, mandatory, hidden, error, place, onAnal
         const pdf = isPdf(raw);
         const pages = pdf ? await pdfPages(raw) : null;
         const guessed = classify(raw, pages);
-        // In «امتحان» modes every page/photo is a paper, unless it's clearly a whole book.
-        const kind: MaterialKind = mode !== "subject" && guessed !== "book" ? "exam" : guessed;
+        // What the student tapped (lecture / exam) wins over the name guess, unless it's clearly a whole book.
+        const kind: MaterialKind = said && guessed !== "book" ? said : guessed;
         // Photos are compressed on the device; PDFs go as they are (a whole book is split on the server).
         const file = pdf ? raw : await prepareDocument(raw);
-        setItems((current) => [...current, { key: crypto.randomUUID(), file, kind, pages }]);
-        if (!subject) {
-          const guess = guessSubject(raw.name);
-          if (guess) setSubject((s) => s || guess);
-        }
+        setItems((current) => [...current, { key: crypto.randomUUID(), file, kind, pages, group }]);
+        const guess = guessSubject(raw.name);
+        if (guess) setGroups((gs) => gs.map((g) => (g.id === group && !g.name ? { ...g, name: guess } : g)));
       } catch {
         errors.push(raw.name);
       } finally {
@@ -161,11 +183,13 @@ export function StartGate({ name, cloud, mandatory, hidden, error, place, onAnal
   const setKind = (key: string, kind: MaterialKind) => setItems((xs) => xs.map((m) => (m.key === key ? { ...m, kind } : m)));
   const remove = (key: string) => setItems((xs) => xs.filter((m) => m.key !== key));
 
+  const filled = groups.filter((g) => items.some((m) => m.group === g.id));
+  const unnamed = filled.some((g) => !g.name.trim());
   const needsDate = intent === "rescue" || intent === "plan";
-  const ready = !!intent && !problem && agreed && target !== null && (intent === "book" || subject.trim().length > 0) && (!needsDate || !!examDate);
+  const ready = !!intent && !problem && agreed && target !== null && (intent === "book" || !unnamed) && (!needsDate || !!examDate);
   const missing = !intent ? null
     : target === null ? tr("اختار هدفك الأول — عايز تجيب كام؟", "Pick your goal first — what score are you aiming for?")
-    : intent !== "book" && !subject.trim() ? tr("اكتب اسم المادة.", "Type the subject name.")
+    : intent !== "book" && unnamed ? tr(filled.length > 1 ? "اكتب اسم كل مادة." : "اكتب اسم المادة.", "Name every subject.")
     : needsDate && !examDate ? tr("حدد ميعاد الامتحان عشان نعمل الجدول.", "Set the exam date so we can build the schedule.")
     : !agreed ? tr("وافق على التعهّد تحت عشان نبدأ.", "Tick the pledge below to start.")
     : null;
@@ -175,8 +199,17 @@ export function StartGate({ name, cloud, mandatory, hidden, error, place, onAnal
     const goal = makeGoal(target);
     rememberGoal(goal);
     if (intent === "book" && book) return onBook(book.file, intent, goal);
-    const files: PendingFile[] = items.map((m) => ({ key: m.key, file: m.file, kind: fileKindOf(m.kind), label: m.kind === "exam" ? (/20\d\d/.exec(m.file.name)?.[0] ?? "") : "" }));
-    onAnalyze({ ...placeInput(place, lang), subject: subject.trim(), teacher: "", examDate, lang, out: "auto", hints: ar ? `هدف الطالب: ${goal.target}% في الامتحان.` : `Student's target: ${goal.target}% in the exam.`, files }, intent, goal);
+    const hints = ar ? `هدف الطالب: ${goal.target}% في الامتحان.` : `Student's target: ${goal.target}% in the exam.`;
+    const jobs: AnalyzeJob[] = filled.map((g) => {
+      const its = items.filter((m) => m.group === g.id);
+      const files: PendingFile[] = its.map((m) => ({ key: m.key, file: m.file, kind: fileKindOf(m.kind), label: m.kind === "exam" ? (/20\d\d/.exec(m.file.name)?.[0] ?? "") : "" }));
+      return {
+        subject: g.name.trim(),
+        input: { ...placeInput(place, lang), subject: g.name.trim(), teacher: "", examDate, lang, out: "auto", hints, files },
+        files: its.map((m) => ({ name: m.file.name, kind: fileKindOf(m.kind), pages: m.pages })),
+      };
+    });
+    onAnalyze(jobs, intent, goal);
   }
 
   const steps = [tr("ارفع موادك", "Upload your material"), tr("عايز تعمل إيه؟", "What do you want?"), tr("ابدأ", "Launch")];
@@ -204,11 +237,11 @@ export function StartGate({ name, cloud, mandatory, hidden, error, place, onAnal
         {step === 0 && (
           <>
             <h1 id="sg-title" ref={heading} tabIndex={-1}>{first ? tr(`يلا يا ${first}، ارفع موادك`, `Let's go, ${first} — upload your material`) : tr("ارفع موادك عشان نبدأ", "Upload your material to start")}</h1>
-            <p className="sg-lead">{tr("لازم ترفع حاجة واحدة على الأقل — كل اللي في توقّع بيتبني عليها. اختار إنت رافع إيه:", "Upload at least one thing — everything in Tawaqqa is built on it. What are you uploading?")}</p>
-            <div className="sg-modes" role="radiogroup" aria-label={tr("نوع اللي هترفعه", "What you're uploading")}>
-              {MODES.map((x, i) => (
-                <button key={x.id} type="button" role="radio" aria-checked={mode === x.id} style={{ ["--i" as string]: i }} onClick={() => { setMode(x.id); if (x.id !== "subject") setItems((xs) => xs.map((m) => (m.kind === "book" ? m : { ...m, kind: "exam" }))); }}>
-                  <span aria-hidden>{x.icon}</span><b>{(ar ? x.ar : x.en)[0]}</b><small>{(ar ? x.ar : x.en)[1]}</small>
+            <p className="sg-lead">{tr("ارفع أي حاجة — مادة كاملة، محاضرات، امتحانات أو صور — لمادة واحدة أو لكذا مادة مع بعض. توقّع بيتعرّف على كل ملف لوحده، وأي امتحان بيتحل سؤال سؤال.", "Upload anything — a whole subject, lectures, exams or photos — for one subject or several. Tawaqqa recognises every file, and every exam gets solved.")}</p>
+            <div className="sg-quick" aria-label={tr("ارفع إيه؟", "Upload what?")}>
+              {QUICK.map((q, i) => (
+                <button key={q.id} type="button" style={{ ["--i" as string]: i }} onClick={() => (q.id === "photo" ? openCam(active) : openPick(active, q.kind))}>
+                  <span aria-hidden>{q.icon}</span><b>{(ar ? q.ar : q.en)[0]}</b><small>{(ar ? q.ar : q.en)[1]}</small>
                 </button>
               ))}
             </div>
@@ -216,48 +249,79 @@ export function StartGate({ name, cloud, mandatory, hidden, error, place, onAnal
               className={`sg-drop ${drag ? "drag" : ""} ${items.length ? "has" : ""}`}
               onDragOver={(e) => { e.preventDefault(); setDrag(true); }}
               onDragLeave={() => setDrag(false)}
-              onDrop={(e) => { e.preventDefault(); setDrag(false); void add(e.dataTransfer.files); }}
+              onDrop={(e) => { e.preventDefault(); setDrag(false); void add(e.dataTransfer.files, { group: active, kind: null }); }}
             >
-              <div className="sg-kinds" aria-hidden>
-                {(mode === "subject" ? (["book", "photo", "notes", "lecture"] as const) : (["exam", "photo"] as const)).map((k) => <span key={k}><b>{KIND_LABEL[k][0]}</b>{KIND_LABEL[k][ar ? 1 : 2]}</span>)}
-              </div>
               <div className="sg-drop-actions">
-                <button type="button" className="btn primary" onClick={() => pick.current?.click()}>{tr("📤 اختار ملفات", "📤 Choose files")}</button>
-                <button type="button" className="btn" onClick={() => cam.current?.click()}>{tr("📸 صوّر صفحة", "📸 Snap a page")}</button>
+                <button type="button" className="btn primary" onClick={() => openPick(active)}>{tr("📤 اختار ملفات (كذا ملف مرة واحدة)", "📤 Choose files (several at once)")}</button>
               </div>
-              <span className="sg-drop-hint">{mode === "exams" ? tr("اختار كل الامتحانات مرة واحدة (لحد 40 ملف) · PDF أو صور", "Pick all the papers at once (up to 40) · PDF or images") : mode === "exam" ? tr("ملف PDF واحد أو صور صفحات الامتحان", "One PDF or photos of the paper's pages") : tr("كتاب كامل لحد 500 صفحة، أو ملفات وصور · أو اسحبها هنا", "A whole book up to 500 pages, or files and photos · or drag here")}</span>
+              <span className="sg-drop-hint">{tr("أو اسحب الملفات وحطها هنا · PDF أو صور · لحد 40 ملف", "or drag files here · PDF or images · up to 40 files")}</span>
               <input ref={pick} type="file" accept="application/pdf,image/*" multiple hidden onChange={(e) => { void add(e.target.files); e.target.value = ""; }} />
               <input ref={cam} type="file" accept="image/*" capture="environment" hidden onChange={(e) => { void add(e.target.files); e.target.value = ""; }} />
             </div>
 
             {(items.length > 0 || reading > 0) && (
-              <ul className="sg-files" aria-live="polite">
-                {items.map((m, i) => (
-                  <li key={m.key} style={{ ["--i" as string]: i }} data-kind={m.kind}>
-                    <span className="sg-file-icon" aria-hidden>{KIND_LABEL[m.kind][0]}</span>
-                    <div className="sg-file-main">
-                      <b dir="auto">{m.file.name}</b>
-                      <span>
-                        {m.pages ? pagesLabel(m.pages, ar) + " · " : ""}{m.file.size < 1024 * 1024 ? `${Math.max(1, Math.round(m.file.size / 1024))} KB` : `${(m.file.size / 1024 / 1024).toFixed(1)} MB`}
-                        {m.kind === "book" && m.pages ? " · " + tr(`هيتقرا في ${bookPlan(m.pages, m.file.size).ranges} أجزاء، ${BOOK_LANES} مع بعض`, `read in ${bookPlan(m.pages, m.file.size).ranges} ranges, ${BOOK_LANES} at once`) : ""}
-                      </span>
-                    </div>
-                    <label className="sg-kind">
-                      <select value={m.kind} onChange={(e) => setKind(m.key, e.target.value as MaterialKind)} aria-label={tr("نوع الملف", "File type")}>
-                        {(Object.keys(KIND_LABEL) as MaterialKind[]).filter((k) => (k === "book" ? isPdf(m.file) : k === "photo" ? !isPdf(m.file) : true)).map((k) => <option key={k} value={k}>{KIND_LABEL[k][0]} {KIND_LABEL[k][ar ? 1 : 2]}</option>)}
-                      </select>
-                    </label>
-                    <button type="button" className="sg-x" onClick={() => remove(m.key)} aria-label={tr("شيل الملف", "Remove file")}>×</button>
-                  </li>
-                ))}
-                {Array.from({ length: reading }, (_, i) => <li key={"r" + i} className="sg-reading"><span className="sg-file-icon" aria-hidden>🔎</span><div className="sg-file-main"><b>{tr("بنتعرّف على الملف…", "Recognising the file…")}</b><span className="sg-shimmer" /></div></li>)}
-              </ul>
+              <div className="sg-subjects" aria-live="polite">
+                {groups.map((g, gi) => {
+                  const its = items.filter((m) => m.group === g.id);
+                  if (!its.length && !(reading > 0 && g.id === active) && groups.length === 1) return null;
+                  const exams = its.filter((m) => m.kind === "exam").length;
+                  return (
+                    <section key={g.id} className="sg-subject" data-active={g.id === active} style={{ ["--i" as string]: gi }} onClick={() => setActive(g.id)}>
+                      <header>
+                        <span className="sg-subject-n" aria-hidden>{gi + 1}</span>
+                        <label className="sg-subject-name">
+                          <span className="sr-only">{tr("اسم المادة", "Subject name")}</span>
+                          <input dir="auto" maxLength={120} value={g.name} onChange={(e) => rename(g.id, e.target.value)} placeholder={tr("اسم المادة (مثلًا: فيزياء)", "Subject name (e.g. Physics)")} aria-invalid={!!its.length && !g.name.trim()} />
+                        </label>
+                        <span className="sg-subject-count">{its.length === 1 ? tr("ملف", "1 file") : tr(`${its.length} ملفات`, `${its.length} files`)}</span>
+                        {groups.length > 1 && <button type="button" className="sg-x" onClick={(e) => { e.stopPropagation(); dropSubject(g.id); }} aria-label={tr("شيل المادة", "Remove subject")}>×</button>}
+                      </header>
+                      <ul className="sg-files">
+                        {its.map((m, i) => (
+                          <li key={m.key} style={{ ["--i" as string]: i }} data-kind={m.kind}>
+                            <span className="sg-file-icon" aria-hidden>{KIND_LABEL[m.kind][0]}</span>
+                            <div className="sg-file-main">
+                              <b dir="auto">{m.file.name}</b>
+                              <span>
+                                {m.pages ? pagesLabel(m.pages, ar) + " · " : ""}{m.file.size < 1024 * 1024 ? `${Math.max(1, Math.round(m.file.size / 1024))} KB` : `${(m.file.size / 1024 / 1024).toFixed(1)} MB`}
+                                {m.kind === "book" && m.pages ? " · " + tr(`هيتقرا في ${bookPlan(m.pages, m.file.size).ranges} أجزاء، ${BOOK_LANES} مع بعض`, `read in ${bookPlan(m.pages, m.file.size).ranges} ranges, ${BOOK_LANES} at once`) : ""}
+                                {m.kind === "exam" ? " · " + tr("هيتحل سؤال سؤال ✅", "will be solved ✅") : ""}
+                              </span>
+                            </div>
+                            <label className="sg-kind">
+                              <select value={m.kind} onChange={(e) => setKind(m.key, e.target.value as MaterialKind)} aria-label={tr("نوع الملف", "File type")}>
+                                {(Object.keys(KIND_LABEL) as MaterialKind[]).filter((k) => (k === "book" ? isPdf(m.file) : k === "photo" ? !isPdf(m.file) : true)).map((k) => <option key={k} value={k}>{KIND_LABEL[k][0]} {KIND_LABEL[k][ar ? 1 : 2]}</option>)}
+                              </select>
+                            </label>
+                            <button type="button" className="sg-x" onClick={(e) => { e.stopPropagation(); remove(m.key); }} aria-label={tr("شيل الملف", "Remove file")}>×</button>
+                          </li>
+                        ))}
+                        {g.id === active && Array.from({ length: reading }, (_, i) => <li key={"r" + i} className="sg-reading"><span className="sg-file-icon" aria-hidden>🔎</span><div className="sg-file-main"><b>{tr("بنتعرّف على الملف…", "Recognising the file…")}</b><span className="sg-shimmer" /></div></li>)}
+                      </ul>
+                      <div className="sg-subject-add">
+                        <button type="button" onClick={(e) => { e.stopPropagation(); openPick(g.id, "lecture"); }}>➕ 🎓 {tr("محاضرة", "Lecture")}</button>
+                        <button type="button" onClick={(e) => { e.stopPropagation(); openPick(g.id, "exam"); }}>➕ 🧾 {tr("امتحان", "Exam")}</button>
+                        <button type="button" onClick={(e) => { e.stopPropagation(); openPick(g.id); }}>➕ 📄 {tr("ملف تاني", "Other file")}</button>
+                        <button type="button" onClick={(e) => { e.stopPropagation(); openCam(g.id); }}>➕ 📸</button>
+                      </div>
+                      {exams === 1 && <small className="sg-tip">💡 {tr("ضيف امتحانات سنين تانية للمادة دي — كل ما تزيد، نكتشف الأسئلة اللي بتتكرر أدق.", "Add other years' papers — more papers, sharper repeats.")}</small>}
+                    </section>
+                  );
+                })}
+                {!book && items.length > 0 && groups.length < MAX_SUBJECTS && (
+                  <button type="button" className="sg-add-subject" onClick={() => { const id = newSubject(); openPick(id); }}>
+                    <span aria-hidden>➕</span>
+                    <b>{tr("ضيف مادة تانية", "Add another subject")}</b>
+                    <small>{tr(`لحد ${MAX_SUBJECTS} مواد مرة واحدة — كل مادة بتتحلل لوحدها`, `Up to ${MAX_SUBJECTS} subjects — each analysed on its own`)}</small>
+                  </button>
+                )}
+              </div>
             )}
             {items.length > 0 && (
               <div className="sg-recognised" role="status">
-                <span>✨ {tr(`اتعرفنا على ${items.length === 1 ? "ملف واحد" : items.length === 2 ? "ملفين" : `${items.length} ملفات`}${totalPages ? ` · ${pagesLabel(totalPages, true)}` : ""}`, `Recognised ${items.length} file(s)${totalPages ? ` · ${totalPages} pages` : ""}`)}</span>
-                <span className="sg-tally">{(Object.keys(KIND_LABEL) as MaterialKind[]).map((k) => { const n = items.filter((m) => m.kind === k).length; return n ? <i key={k}>{KIND_LABEL[k][0]} {n}</i> : null; })}</span>
-                {mode === "exams" && items.filter((m) => m.kind === "exam").length === 1 && <small>{tr("💡 ضيف امتحانات سنين تانية عشان نكتشف الأسئلة اللي بتتكرر.", "💡 Add other years' papers so we can spot repeating questions.")}</small>}
+                <span>✨ {tr(`اتعرفنا على ${items.length === 1 ? "ملف واحد" : items.length === 2 ? "ملفين" : `${items.length} ملفات`}${filled.length > 1 ? ` في ${filled.length} مواد` : ""}${totalPages ? ` · ${pagesLabel(totalPages, true)}` : ""}`, `Recognised ${items.length} file(s)${filled.length > 1 ? ` in ${filled.length} subjects` : ""}${totalPages ? ` · ${totalPages} pages` : ""}`)}</span>
+                <span className="sg-tally">{(Object.keys(KIND_LABEL) as MaterialKind[]).map((k) => { const n = items.filter((m) => m.kind === k).length; return n ? <i key={k}>{KIND_LABEL[k][0]} {n} {KIND_LABEL[k][ar ? 1 : 2]}</i> : null; })}</span>
+                <small>{tr("🤖 وأول ما تبدأ، الذكاء الاصطناعي بيتأكد من نوع كل ملف من محتواه — حتى لو اسمه مش واضح.", "🤖 The AI double-checks every file's type from its content.")}</small>
               </div>
             )}
             {!items.length && !reading && <p className="sg-must" role="note">🔒 {tr("الخطوة دي إجبارية: ارفع ملف واحد على الأقل عشان نكمّل.", "This step is required: upload at least one file to continue.")}</p>}
@@ -272,7 +336,7 @@ export function StartGate({ name, cloud, mandatory, hidden, error, place, onAnal
         {step === 1 && (
           <>
             <h1 id="sg-title" ref={heading} tabIndex={-1}>{tr("عايز تعمل إيه بموادك؟", "What do you want to do with it?")}</h1>
-            <p className="sg-lead">{book ? tr(`كتاب «${book.file.name.replace(/\.pdf$/i, "")}»${book.pages ? ` · ${book.pages} صفحة` : ""}. الكتاب الكامل بيتحول لخريطة فصول تذاكر منها.`, `“${book.file.name}”${book.pages ? ` · ${book.pages} pages` : ""}. A whole book becomes a chapter map you study from.`) : tr(`موادك جاهزة (${items.length === 1 ? "ملف واحد" : items.length === 2 ? "ملفين" : `${items.length} ملفات`}). اختار تبدأ بإيه، وكل الباقي (الشرح، الأسئلة، الخطة، الامتحان) هيتجهز معاه.`, `${items.length} file(s) ready. Pick where to start — explanations, questions, plan and mock come with it.`)}</p>
+            <p className="sg-lead">{book ? tr(`كتاب «${book.file.name.replace(/\.pdf$/i, "")}»${book.pages ? ` · ${book.pages} صفحة` : ""}. الكتاب الكامل بيتحول لخريطة فصول تذاكر منها.`, `“${book.file.name}”${book.pages ? ` · ${book.pages} pages` : ""}. A whole book becomes a chapter map you study from.`) : filled.length > 1 ? tr(`${filled.length} مواد جاهزين (${filled.map((g) => g.name.trim() || "؟").join("، ")}). اختار تبدأ بإيه، وهنطبّقه على كل مادة لوحدها.`, `${filled.length} subjects ready. Pick where to start — it applies to each subject.`) : tr(`موادك جاهزة (${items.length === 1 ? "ملف واحد" : items.length === 2 ? "ملفين" : `${items.length} ملفات`}). اختار تبدأ بإيه، وكل الباقي (الشرح، الأسئلة، الخطة، الامتحان) هيتجهز معاه.`, `${items.length} file(s) ready. Pick where to start — explanations, questions, plan and mock come with it.`)}</p>
             {(book ? [{ ar: "", en: "", items: BOOK_INTENTS }] : GROUPS).map((g) => (
               <section className="sg-group" key={g.en || "book"}>
                 {g.en && <h2>{ar ? g.ar : g.en}</h2>}
@@ -327,11 +391,12 @@ export function StartGate({ name, cloud, mandatory, hidden, error, place, onAnal
             </fieldset>
             )}
             <div className="sg-fields">
-              {intent !== "book" && (
-                <label className="field"><span>{tr("اسم المادة", "Subject")}</span>
-                  <input className="input" dir="auto" maxLength={120} value={subject} onChange={(e) => setSubject(e.target.value)} placeholder={tr("مثلًا: فيزياء — الباب الثالث", "e.g. Physics — chapter 3")} />
+              {intent !== "book" && filled.map((g, n) => (
+                <label className="field" key={g.id}><span>{filled.length > 1 ? tr(`اسم المادة ${n + 1}`, `Subject ${n + 1}`) : tr("اسم المادة", "Subject")} <small className="muted">· {items.filter((m) => m.group === g.id).length} {tr("ملف", "files")}</small></span>
+                  <input className="input" dir="auto" maxLength={120} value={g.name} onChange={(e) => rename(g.id, e.target.value)} placeholder={tr("مثلًا: فيزياء — الباب الثالث", "e.g. Physics — chapter 3")} />
                 </label>
-              )}
+              ))}
+              {filled.length > 1 && <p className="sg-multi">📚 {tr(`هنحلل ${filled.length} مواد ورا بعض — كل مادة بتاخد تحليل كامل لوحدها (توقّع + خطة + امتحان + حلول امتحاناتها).`, `We'll analyse ${filled.length} subjects one after another — each gets its own full analysis.`)}</p>}
               <label className="field"><span>{tr("ميعاد الامتحان", "Exam date")} {needsDate ? "" : tr("(اختياري)", "(optional)")}</span>
                 <input className="input" type="date" value={examDate} onChange={(e) => setExamDate(e.target.value)} />
               </label>
@@ -344,7 +409,7 @@ export function StartGate({ name, cloud, mandatory, hidden, error, place, onAnal
             </div>
             <div className="sg-actions">
               <button type="button" className="btn" onClick={() => setStep(1)}>{tr("رجوع", "Back")}</button>
-              <button type="button" className="btn primary sg-go" disabled={!ready} onClick={launch}>{tr("🚀 ابدأ دلوقتي", "🚀 Start now")}</button>
+              <button type="button" className="btn primary sg-go" disabled={!ready} onClick={launch}>{filled.length > 1 && intent !== "book" ? tr(`🚀 حلّل الـ ${filled.length} مواد`, `🚀 Analyse ${filled.length} subjects`) : tr("🚀 ابدأ دلوقتي", "🚀 Start now")}</button>
             </div>
             {missing && <p className="sg-missing" role="status">{missing}</p>}
           </>

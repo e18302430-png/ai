@@ -42,3 +42,15 @@ describe("source-grounded quiz safety", () => {
     })).rejects.toMatchObject({ code: "upstream" });
   });
 });
+
+describe("file detection and solved past papers", () => {
+  it("returns what each file is and a model answer for every past question", async () => {
+    const { analyze } = await import("./engine.js");
+    const meta = { level: "thanaweya", track: "علمي", subject: "فيزياء", teacher: "", examDate: "", lang: "ar", university_id: "", faculty_id: "", hints: "", files: [{ kind: "past_exam", label: "2023" }, { kind: "lecture", label: "" }] } as never;
+    const files = [{ originalname: "exam-2023.pdf" }, { originalname: "lec1.pdf" }] as never;
+    const r = await analyze(files, meta, undefined, { demo: true });
+    expect(r.detectedFiles).toEqual([{ name: "exam-2023.pdf", kind: "past_exam", title: "2023" }, { name: "lec1.pdf", kind: "lecture", title: "lecture" }]);
+    expect(r.examPapers?.length).toBeGreaterThan(0);
+    expect(r.examPapers!.every((p) => p.questions.every((q) => q.answer && q.text))).toBe(true);
+  });
+});
