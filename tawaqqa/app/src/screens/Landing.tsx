@@ -1,5 +1,5 @@
 import { TutorStart, type StudyDraft } from "./TutorStart";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { perDay } from "../lib/paywall";
 import { cloud } from "../lib/supabase";
 import { GoogleButton } from "../ui/GoogleButton";
@@ -85,6 +85,9 @@ export function Landing({ onLang, onLocalStart, onStudy }: { onLang: (l: Lang) =
   useCountUp();
   useMagnets();
   const [navRef, scrolled] = useScrollProgress<HTMLElement>();
+  // The hero text waits for the word to lock in: the opening is the first thing the student feels.
+  const [introDone, setIntroDone] = useState(false);
+  const revealHero = useCallback(() => setIntroDone(true), []);
   const hero = useSectionProgress<HTMLElement>(2);
   const bentoRef = usePointerVars<HTMLDivElement>();
   const start = () => { onStudy(null); setSheet(true); };
@@ -157,10 +160,10 @@ export function Landing({ onLang, onLocalStart, onStudy }: { onLang: (l: Lang) =
       </header>
 
       {/* ── HERO: the word becomes the ranking ── */}
-      <section className="wx-hero" id="top" ref={hero.ref}>
+      <section className={`wx-hero ${introDone ? "intro-done" : ""}`} id="top" ref={hero.ref}>
         <div className="wx-hero-pin">
           <div className="wx-hero-bg" aria-hidden />
-          <Particles word={tr("توقّع", "Tawaqqa")} bars={bars} progress={hero.progress} dir={ar ? "rtl" : "ltr"} />
+          <Particles word={tr("توقّع", "Tawaqqa")} bars={bars} progress={hero.progress} dir={ar ? "rtl" : "ltr"} onLock={revealHero} />
           <div className="wx-hero-top">
             <span className="wx-pill"><i />{tr("لكل طالب في مصر — ثانوي، أزهري، بكالوريا، وكل الجامعات", "For every student in Egypt — secondary, Azhar, Baccalaureate & every university")}</span>
           </div>

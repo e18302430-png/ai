@@ -8,7 +8,14 @@ import { prefersReduced } from "./fx";
  */
 export interface Bar { pct: number; color: string }
 
-export function Particles({ word, bars, progress, dir }: { word: string; bars: Bar[]; progress: { current: number }; dir: "rtl" | "ltr" }) {
+/**
+ * Opening sequence (ms): the particles drift in as faint dust, then gather into the word one by one
+ * along the reading direction on curved paths with trails, the word locks in with a shockwave, and
+ * `onLock` fires so the page can reveal its text. Skipped for reduced motion or once the page scrolls.
+ */
+const INTRO = { dust: 500, sweep: 1150, flight: [1350, 1850] as const, wave: 1100 };
+
+export function Particles({ word, bars, progress, dir, onLock, center = 0.36 }: { word: string; bars: Bar[]; progress: { current: number }; dir: "rtl" | "ltr"; onLock?: () => void; center?: number }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
@@ -21,9 +28,15 @@ export function Particles({ word, bars, progress, dir }: { word: string; bars: B
     let running = true;
     let visible = true;
     let W = 0, H = 0, DPR = 1;
-    type P = { x: number; y: number; vx: number; vy: number; tx: number; ty: number; bx: number; by: number; c: string; s: number; bar: number };
+    type P = { x: number; y: number; vx: number; vy: number; tx: number; ty: number; bx: number; by: number; c: string; s: number; bar: number;
+      sx: number; sy: number; cx: number; cy: number; delay: number; dur: number };
     let ps: P[] = [];
     const mouse = { x: -9999, y: -9999 };
+    let t0 = 0;
+    let locked = reduced;
+    let lockAt = 0;
+    let lockFired = false;
+    const fireLock = () => { if (!lockFired) { lockFired = true; onLock?.(); } };
     const palette = ["#3B5BFF", "#6A4DFF", "#9B4DFF", "#E0459B", "#FF6A3D", "#FFB020"];
 
     const sampleWord = (count: number) => {
@@ -40,7 +53,7 @@ export function Particles({ word, bars, progress, dir }: { word: string; bars: B
       const data = o.getImageData(0, 0, ow, oh).data;
       const pts: [number, number][] = [];
       const step = Math.max(2, Math.round(Math.sqrt((ow * oh * 0.18) / count)));
-      for (let y = 0; y < oh; y += step) for (let x = 0; x < ow; x += step) if (data[(y * ow + x) * 4 + 3] > 128) pts.push([x + (W - ow) / 2, y + H * 0.36 - oh / 2]);
+      for (let y = 0; y < oh; y += step) for (let x = 0; x < ow; x += step) if (data[(y * ow + x) * 4 + 3] > 128) pts.push([x + (W - ow) / 2, y + H * center - oh / 2]);
       return pts;
     };
 
@@ -54,33 +67,104 @@ export function Particles({ word, bars, progress, dir }: { word: string; bars: B
       const pts = sampleWord(target);
       // bar-chart targets: rows of particles, widths by pct, aligned to the reading start edge
       const chartW = Math.min(W * 0.62, 640), rowH = Math.min(38, H * 0.055), gap = rowH * 0.7;
-      const top = H * 0.36 - ((rowH + gap) * bars.length) / 2;
+      const top = H * center - ((rowH + gap) * bars.length) / 2;
       const startX = dir === "rtl" ? (W + chartW) / 2 : (W - chartW) / 2;
       const total = bars.reduce((s, b) => s + b.pct, 0);
+      const xs = pts.map(([x]) => x);
+      const minX = Math.min(...xs), maxX = Math.max(...xs);
       ps = pts.map(([x, y], i) => {
         // assign particles to bars proportionally to bar length
         let acc = 0, bar = 0;
         const k = (i / pts.length) * total;
         for (let j = 0; j < bars.length; j++) { acc += bars[j].pct; if (k < acc) { bar = j; break; } }
-        const len = chartW * (bars[bar].pct / 100);
+        const len = bars.length ? chartW * (bars[bar].pct / 100) : 0;
         const along = Math.random() * len;
-        const bx = dir === "rtl" ? startX - along : startX + along;
-        const by = top + bar * (rowH + gap) + Math.random() * rowH;
+        const bx = bars.length ? (dir === "rtl" ? startX - along : startX + along) : x;
+        const by = bars.length ? top + bar * (rowH + gap) + Math.random() * rowH : y;
         const c = palette[Math.min(palette.length - 1, Math.floor((x / W) * palette.length))];
-        const sx = reduced ? x : Math.random() * W, sy = reduced ? y : Math.random() * H * 1.2 - H * 0.1;
-        return { x: sx, y: sy, vx: 0, vy: 0, tx: x, ty: y, bx, by, c, s: Math.random() * 1.2 + 1.1, bar };
+        // Start as dust around the edges; fly on a curve; the word is written in reading order.
+        const ang = Math.random() * Math.PI * 2, rad = Math.max(W, H) * (0.45 + Math.random() * 0.4);
+        const sx = W / 2 + Math.cos(ang) * rad, sy = H * center + Math.sin(ang) * rad * 0.7;
+        const mx = (sx + x) / 2, my = (sy + y) / 2, dx = x - sx, dy = y - sy;
+        const bend = (Math.random() - 0.5) * 0.7;
+        const order = maxX > minX ? (dir === "rtl" ? (maxX - x) / (maxX - minX) : (x - minX) / (maxX - minX)) : 0;
+        const delay = INTRO.dust + order * INTRO.sweep + Math.random() * 300;
+        const dur = INTRO.flight[0] + Math.random() * (INTRO.flight[1] - INTRO.flight[0]);
+        const done = locked || lockFired;
+        return { x: done ? x : sx, y: done ? y : sy, vx: 0, vy: 0, tx: x, ty: y, bx, by, c, s: Math.random() * 1.2 + 1.1, bar,
+          sx, sy, cx: mx - dy * bend, cy: my + dx * bend, delay, dur };
       });
     };
 
     const barColors = bars.map((b) => b.color);
+    const ease = (x: number) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
+    const lock = (now: number) => {
+      locked = true;
+      lockAt = now;
+      // The shockwave: a push outwards from the word's centre; the springs pull everything back in.
+      const cx = W / 2, cy = H * center;
+      for (const q of ps) {
+        q.x = q.tx; q.y = q.ty;
+        const dx = q.x - cx, dy = q.y - cy, d = Math.sqrt(dx * dx + dy * dy) || 1;
+        const f = 5.5 * (0.4 + Math.random() * 0.6);
+        q.vx = (dx / d) * f; q.vy = (dy / d) * f;
+      }
+      fireLock();
+    };
+    const introFrame = (now: number) => {
+      const el = now - t0;
+      // Fade the previous frame instead of clearing it: soft trails behind every particle.
+      ctx.globalCompositeOperation = "destination-out";
+      ctx.fillStyle = "rgba(0,0,0,0.22)";
+      ctx.fillRect(0, 0, W, H);
+      ctx.globalCompositeOperation = "source-over";
+      let last = 0;
+      for (const q of ps) {
+        const k = Math.min(1, Math.max(0, (el - q.delay) / q.dur));
+        last = Math.max(last, q.delay + q.dur);
+        const e = ease(k), u = 1 - e;
+        q.x = u * u * q.sx + 2 * u * e * q.cx + e * e * q.tx;
+        q.y = u * u * q.sy + 2 * u * e * q.cy + e * e * q.ty;
+        const dust = Math.min(1, el / INTRO.dust);
+        ctx.globalAlpha = k > 0 ? 0.35 + 0.65 * Math.min(1, k * 1.6) : 0.18 * dust;
+        ctx.fillStyle = q.c;
+        ctx.beginPath();
+        ctx.arc(q.x, q.y, q.s * (k > 0 ? 1 + (1 - k) * 0.9 : 0.7), 0, 6.2832);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+      if (el >= last) lock(now);
+    };
+    const wave = (now: number) => {
+      const k = (now - lockAt) / INTRO.wave;
+      if (k >= 1) return;
+      const cx = W / 2, cy = H * center, R = Math.max(W, H) * 0.75 * ease(k);
+      const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, Math.max(1, Math.min(W, H) * 0.45));
+      g.addColorStop(0, `rgba(120,140,255,${0.22 * (1 - k)})`);
+      g.addColorStop(1, "rgba(120,140,255,0)");
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, W, H);
+      ctx.strokeStyle = `rgba(106,77,255,${0.55 * (1 - k)})`;
+      ctx.lineWidth = 2 + 6 * (1 - k);
+      ctx.beginPath();
+      ctx.ellipse(cx, cy, R, R * 0.62, 0, 0, 6.2832);
+      ctx.stroke();
+    };
     const tick = () => {
       if (!running) return;
       raf = requestAnimationFrame(tick);
       if (!visible) return;
+      const now = performance.now();
+      if (!locked) {
+        // Scrolling away skips the opening: the word is simply there.
+        if (progress.current > 0.02) lock(now);
+        else return introFrame(now);
+      }
       const p = Math.min(1, Math.max(0, progress.current));
       const e = p < 0.5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2;
       ctx.clearRect(0, 0, W, H);
-      const t = performance.now() / 1000;
+      wave(now);
+      const t = now / 1000;
       for (const q of ps) {
         const gx = q.tx + (q.bx - q.tx) * e + Math.sin(t * 1.3 + q.ty * 0.05) * (1 - e) * 0.6;
         const gy = q.ty + (q.by - q.ty) * e + Math.cos(t * 1.1 + q.tx * 0.05) * (1 - e) * 0.6;
@@ -102,11 +186,15 @@ export function Particles({ word, bars, progress, dir }: { word: string; bars: B
     const io = typeof IntersectionObserver !== "undefined" ? new IntersectionObserver(([en]) => { visible = en.isIntersecting; }) : null;
     io?.observe(canvas);
     let resizeT = 0;
-    const onResize = () => { clearTimeout(resizeT); resizeT = window.setTimeout(build, 150); };
+    const onResize = () => { clearTimeout(resizeT); resizeT = window.setTimeout(() => { if (!locked) lock(performance.now()); build(); }, 150); };
+    // Never leave the page waiting on the opening (fonts or a hidden tab can stall it).
+    const fallback = window.setTimeout(fireLock, 6000);
 
     (document.fonts?.load(`700 120px "Readex Pro"`) ?? Promise.resolve()).catch(() => {}).finally(() => {
       if (!running) return;
       build();
+      t0 = performance.now();
+      if (locked) fireLock();
       tick();
     });
     canvas.addEventListener("pointermove", onMove);
@@ -114,13 +202,14 @@ export function Particles({ word, bars, progress, dir }: { word: string; bars: B
     addEventListener("resize", onResize);
     return () => {
       running = false;
+      clearTimeout(fallback);
       cancelAnimationFrame(raf);
       io?.disconnect();
       canvas.removeEventListener("pointermove", onMove);
       canvas.removeEventListener("pointerleave", onLeave);
       removeEventListener("resize", onResize);
     };
-  }, [word, bars, progress, dir]);
+  }, [word, bars, progress, dir, center]); // eslint-disable-line react-hooks/exhaustive-deps -- onLock is read once
 
   return <canvas ref={canvasRef} className="wx-canvas" aria-hidden />;
 }
