@@ -65,8 +65,8 @@
       }
     ],
     "subject": "Your website footer still says 2017",
-    "body": "Hi Ms. Sobieski,\n\nThirty-plus years of family-law-only practice in Knoxville is rare, and your team page shows how deep the bench is. The website, though, is underselling you.\n\nTwo things stood out: the homepage footer still reads © 2017, and the site's code still carries template placeholders like jane.doe@email.com from the original build. To someone choosing a divorce lawyer, those details read as \"not maintained\".\n\nSo I put together a free concept of what your homepage could look like, with a modern design and a confidential online consultation request:\n\n{{PREVIEW_LINK}}\n\nIf it's useful, I'd be glad to walk you through it in 15 minutes. If not, no hard feelings.",
-    "followUp": "Hi Ms. Sobieski, just floating this back up in case it got buried. The concept homepage I built for your firm is here: {{PREVIEW_LINK}}. Happy to send a short video walkthrough instead of a call if that's easier."
+    "body": "Hi Ms. Sobieski,\n\nThirty-plus years of family-law-only practice in Knoxville is rare, and your team page shows how deep the bench is. The website, though, is underselling you.\n\nTwo things stood out: the homepage footer still reads © 2017, and the site's code still carries template placeholders like jane.doe@email.com from the original build. To someone choosing a divorce lawyer, those details read as \"not maintained\".\n\nSo I put together a free concept of what your homepage could look like, with a modern design and a confidential online consultation request:\n\n{{PREVIEW_LINK}}\n\nIf you like the direction, just reply \"yes\" and I'll email you a short written proposal with the scope, timeline and price. Everything can be handled by email, with no calls or meetings needed.",
+    "followUp": "Hi Ms. Sobieski, just floating this back up in case it got buried. The concept homepage I built for your firm is here: {{PREVIEW_LINK}}. If you'd like a written proposal with scope, timeline and price, just reply \"yes\"."
   },
   {
     "id": "jim-erpenbach-dds",
@@ -135,8 +135,8 @@
       }
     ],
     "subject": "Small typo in your Google listing title",
-    "body": "Hi Dr. Erpenbach,\n\nI was reading about your biomimetic work. Training other dentists and averaging 150 hours of CE a year is not something many Knoxville practices can say. Your website doesn't show that off as well as it could.\n\nA few things I noticed: the browser title Google displays reads \"Best Dentist in Knoxxville\" (an extra x), the homepage took over 4.5 seconds to load in my test, and 12 of the 14 images have no alt text, which hurts search and accessibility.\n\nSo I built a free concept of what your homepage could look like, with a 60-second appointment request and tap-to-call up front:\n\n{{PREVIEW_LINK}}\n\nIf it's useful, I'd be happy to walk you through it in 15 minutes. If not, no worries at all.",
-    "followUp": "Hi Dr. Erpenbach, a quick follow-up on the homepage concept I built for your practice: {{PREVIEW_LINK}}. Even if you don't need us, the title typo is a two-minute fix worth making."
+    "body": "Hi Dr. Erpenbach,\n\nI was reading about your biomimetic work. Training other dentists and averaging 150 hours of CE a year is not something many Knoxville practices can say. Your website doesn't show that off as well as it could.\n\nA few things I noticed: the browser title Google displays reads \"Best Dentist in Knoxxville\" (an extra x), the homepage took over 4.5 seconds to load in my test, and 12 of the 14 images have no alt text, which hurts search and accessibility.\n\nSo I built a free concept of what your homepage could look like, with a 60-second appointment request and tap-to-call up front:\n\n{{PREVIEW_LINK}}\n\nIf you like the direction, just reply \"yes\" and I'll email you a short written proposal with the scope, timeline and price. Everything can be handled by email, with no calls or meetings needed.",
+    "followUp": "Hi Dr. Erpenbach, a quick follow-up on the homepage concept I built for your practice: {{PREVIEW_LINK}}. If you'd like a written proposal with scope, timeline and price, just reply \"yes\"."
   },
   {
     "id": "robert-kelso-dds",
@@ -197,8 +197,8 @@
       }
     ],
     "subject": "Your homepage still mentions COVID-19",
-    "body": "Hi Dr. Kelso,\n\nAn in-house savings plan plus 0% financing is a real advantage for Knoxville patients without insurance, and your reviews talk about how much time you take with people. Your website is hiding some of that.\n\nOne thing jumped out: the office-hours box on the homepage still says emergency appointments are for existing patients \"due to the COVID-19 pandemic\". A new patient could read that as \"not accepting new patients\". The same review also appears twice in a row, and none of the 17 images have alt text.\n\nSo I built a free concept of a refreshed homepage, with online appointment requests and the savings plan front and center:\n\n{{PREVIEW_LINK}}\n\nWould a 15-minute walkthrough be helpful? If not, no worries.",
-    "followUp": "Hi Dr. Kelso, following up on the homepage concept I made for your office: {{PREVIEW_LINK}}. At minimum, I'd suggest updating that COVID-19 line in your hours. It may be costing you new-patient calls."
+    "body": "Hi Dr. Kelso,\n\nAn in-house savings plan plus 0% financing is a real advantage for Knoxville patients without insurance, and your reviews talk about how much time you take with people. Your website is hiding some of that.\n\nOne thing jumped out: the office-hours box on the homepage still says emergency appointments are for existing patients \"due to the COVID-19 pandemic\". A new patient could read that as \"not accepting new patients\". The same review also appears twice in a row, and none of the 17 images have alt text.\n\nSo I built a free concept of a refreshed homepage, with online appointment requests and the savings plan front and center:\n\n{{PREVIEW_LINK}}\n\nIf you like the direction, just reply \"yes\" and I'll email you a short written proposal with the scope, timeline and price. Everything can be handled by email, with no calls or meetings needed.",
+    "followUp": "Hi Dr. Kelso, following up on the homepage concept I made for your office: {{PREVIEW_LINK}}. At minimum, I'd suggest updating that COVID-19 line in your hours. It may be costing you new-patient calls. If you'd like a written proposal with scope, timeline and price, just reply \"yes\"."
   },
   {
     "id": "richland-creek-family-dentistry",
@@ -259,8 +259,8 @@
       }
     ],
     "subject": "A homepage idea for Richland Creek",
-    "body": "Hi Dr. McNutt,\n\nYou offer cleanings, kids' care, whitening, emergencies and an in-office savings plan, which is everything a West Nashville family needs in one place. Right now the homepage doesn't make that case.\n\nA couple of specifics: the page has no main heading for Google to read, \"We Welcome New Patients\" appears twice, and the welcome copy is generic template text that could belong to any office. 8 of the 10 images also have no alt text.\n\nSo I put together a free concept of what your homepage could look like, with a clear reason to choose you and a 60-second appointment request:\n\n{{PREVIEW_LINK}}\n\nHappy to walk you through it in 15 minutes if it's useful.",
-    "followUp": "Hi Dr. McNutt, bumping this in case it slipped by. Here's the homepage concept for Richland Creek again: {{PREVIEW_LINK}}. Glad to answer any questions by email."
+    "body": "Hi Dr. McNutt,\n\nYou offer cleanings, kids' care, whitening, emergencies and an in-office savings plan, which is everything a West Nashville family needs in one place. Right now the homepage doesn't make that case.\n\nA couple of specifics: the page has no main heading for Google to read, \"We Welcome New Patients\" appears twice, and the welcome copy is generic template text that could belong to any office. 8 of the 10 images also have no alt text.\n\nSo I put together a free concept of what your homepage could look like, with a clear reason to choose you and a 60-second appointment request:\n\n{{PREVIEW_LINK}}\n\nIf you like the direction, just reply \"yes\" and I'll email you a short written proposal with the scope, timeline and price. Everything can be handled by email, with no calls or meetings needed.",
+    "followUp": "Hi Dr. McNutt, bumping this in case it slipped by. Here's the homepage concept for Richland Creek again: {{PREVIEW_LINK}}. If you'd like a written proposal with scope, timeline and price, just reply \"yes\"."
   },
   {
     "id": "roach-family-dentistry",
@@ -323,8 +323,8 @@
       }
     ],
     "subject": "Placeholder email left on your website",
-    "body": "Hi Dr. Roach,\n\nTwenty-six years in Green Hills, weekend hours and an in-office cone beam CT is a strong story, and your homepage tries hard to tell it.\n\nA few details are working against you, though. The page still contains the template address example@mysite.com (plus a mistyped \"nfo@\" version of your email), and it lists two different phone numbers, (615) 383-7801 and 615-297-2834. Patients who grab the wrong one never reach you.\n\nSo I built a free concept of a cleaner, faster homepage with one clear number, tap-to-call, and online booking up front:\n\n{{PREVIEW_LINK}}\n\nIf it's helpful, I'd be glad to walk you through it in 15 minutes.",
-    "followUp": "Hi Dr. Roach, a quick follow-up on the concept homepage I made for your practice: {{PREVIEW_LINK}}. Even on its own, removing example@mysite.com from the site is worth doing."
+    "body": "Hi Dr. Roach,\n\nTwenty-six years in Green Hills, weekend hours and an in-office cone beam CT is a strong story, and your homepage tries hard to tell it.\n\nA few details are working against you, though. The page still contains the template address example@mysite.com (plus a mistyped \"nfo@\" version of your email), and it lists two different phone numbers, (615) 383-7801 and 615-297-2834. Patients who grab the wrong one never reach you.\n\nSo I built a free concept of a cleaner, faster homepage with one clear number, tap-to-call, and online booking up front:\n\n{{PREVIEW_LINK}}\n\nIf you like the direction, just reply \"yes\" and I'll email you a short written proposal with the scope, timeline and price. Everything can be handled by email, with no calls or meetings needed.",
+    "followUp": "Hi Dr. Roach, a quick follow-up on the concept homepage I made for your practice: {{PREVIEW_LINK}}. Even on its own, removing example@mysite.com from the site is worth doing. If you'd like a written proposal with scope, timeline and price, just reply \"yes\"."
   },
   {
     "id": "brunelle-conklin",
@@ -388,8 +388,8 @@
       }
     ],
     "subject": "A homepage idea for Brunelle | Conklin",
-    "body": "Hi Ms. Conklin and Mr. Brunelle,\n\nFive attorneys covering divorce, criminal defense, probate and injury, with Spanish-speaking service, is a lot of value for Murfreesboro families. Your homepage could be bringing in more of those consultations.\n\nTwo specifics: there's no consultation form on the homepage, so anyone visiting after 5pm (often the most urgent cases) has to wait and call, and none of the 27 images have alt text, which hurts both accessibility and search.\n\nSo I built a free concept of what your homepage could look like, with a confidential 60-second consultation request in English and Spanish:\n\n{{PREVIEW_LINK}}\n\nWould a quick 15-minute walkthrough be useful?",
-    "followUp": "Hi Ms. Conklin and Mr. Brunelle, following up on the homepage concept I built for your firm: {{PREVIEW_LINK}}. Happy to share it by short video if a call is hard to fit in."
+    "body": "Hi Ms. Conklin and Mr. Brunelle,\n\nFive attorneys covering divorce, criminal defense, probate and injury, with Spanish-speaking service, is a lot of value for Murfreesboro families. Your homepage could be bringing in more of those consultations.\n\nTwo specifics: there's no consultation form on the homepage, so anyone visiting after 5pm (often the most urgent cases) has to wait and call, and none of the 27 images have alt text, which hurts both accessibility and search.\n\nSo I built a free concept of what your homepage could look like, with a confidential 60-second consultation request in English and Spanish:\n\n{{PREVIEW_LINK}}\n\nIf you like the direction, just reply \"yes\" and I'll email you a short written proposal with the scope, timeline and price. Everything can be handled by email, with no calls or meetings needed.",
+    "followUp": "Hi Ms. Conklin and Mr. Brunelle, following up on the homepage concept I built for your firm: {{PREVIEW_LINK}}. If you'd like a written proposal with scope, timeline and price, just reply \"yes\"."
   },
   {
     "id": "jones-law-firm",
@@ -449,8 +449,8 @@
       }
     ],
     "subject": "Lawyer Bill deserves a sharper homepage",
-    "body": "Hi Bill,\n\nFifteen years as \"Lawyer Bill\" on the radio and Super Lawyers every year since 2014 is serious name recognition in Memphis. Your website should be turning that into consultations.\n\nTwo things I noticed: the phone number on the homepage isn't a tap-to-call link, so people on their phones (most of your visitors) have to copy it by hand, and there's no intake form on the homepage itself, only links that take people elsewhere.\n\nSo I built a free concept of what the homepage could look like, with tap-to-call, a confidential 60-second consultation form, and the Lawyer Bill story front and center:\n\n{{PREVIEW_LINK}}\n\nIf it's useful, I'd be glad to walk you through it in 15 minutes.",
-    "followUp": "Hi Bill, just following up on the homepage concept I built for The Jones Law Firm: {{PREVIEW_LINK}}. Making the phone number tappable alone is worth a few extra calls a month."
+    "body": "Hi Bill,\n\nFifteen years as \"Lawyer Bill\" on the radio and Super Lawyers every year since 2014 is serious name recognition in Memphis. Your website should be turning that into consultations.\n\nTwo things I noticed: the phone number on the homepage isn't a tap-to-call link, so people on their phones (most of your visitors) have to copy it by hand, and there's no intake form on the homepage itself, only links that take people elsewhere.\n\nSo I built a free concept of what the homepage could look like, with tap-to-call, a confidential 60-second consultation form, and the Lawyer Bill story front and center:\n\n{{PREVIEW_LINK}}\n\nIf you like the direction, just reply \"yes\" and I'll email you a short written proposal with the scope, timeline and price. Everything can be handled by email, with no calls or meetings needed.",
+    "followUp": "Hi Bill, just following up on the homepage concept I built for The Jones Law Firm: {{PREVIEW_LINK}}. If you'd like a written proposal with scope, timeline and price, just reply \"yes\"."
   },
   {
     "id": "parham-estate-law",
@@ -512,8 +512,8 @@
       }
     ],
     "subject": "Quick note on your homepage headings",
-    "body": "Hi Mr. Parham,\n\nYour practice pages are unusually thorough: blended families, second marriages, business owners, special needs trusts. That depth is exactly what people planning an estate look for. The homepage just isn't presenting it well.\n\nTwo specifics: the heading \"Knowledgeable. Resourceful. Experienced.\" appears seven times on the homepage, and there's no meta description, so Google makes up its own snippet for your firm in search results.\n\nSo I built a free concept of what your homepage could look like, organized around the family situations you serve, with online consultation booking:\n\n{{PREVIEW_LINK}}\n\nIf it's useful, I'd be happy to walk you through it in 15 minutes.",
-    "followUp": "Hi Mr. Parham, following up on the homepage concept I made for Parham Estate Law: {{PREVIEW_LINK}}. Glad to answer questions over email if that's easier."
+    "body": "Hi Mr. Parham,\n\nYour practice pages are unusually thorough: blended families, second marriages, business owners, special needs trusts. That depth is exactly what people planning an estate look for. The homepage just isn't presenting it well.\n\nTwo specifics: the heading \"Knowledgeable. Resourceful. Experienced.\" appears seven times on the homepage, and there's no meta description, so Google makes up its own snippet for your firm in search results.\n\nSo I built a free concept of what your homepage could look like, organized around the family situations you serve, with online consultation booking:\n\n{{PREVIEW_LINK}}\n\nIf you like the direction, just reply \"yes\" and I'll email you a short written proposal with the scope, timeline and price. Everything can be handled by email, with no calls or meetings needed.",
+    "followUp": "Hi Mr. Parham, following up on the homepage concept I made for Parham Estate Law: {{PREVIEW_LINK}}. If you'd like a written proposal with scope, timeline and price, just reply \"yes\"."
   },
   {
     "id": "shipley-swain",
@@ -572,8 +572,8 @@
       }
     ],
     "subject": "A thought on your firm's email address",
-    "body": "Hi Luke and Megan,\n\nA husband-and-wife family law team with an \"Escaping Abuse\" practice says a lot about who you are, and your site's copy is warm and honest. A few details are working against that trust.\n\nThe main one: the firm's published email is a Gmail address (shipleyswainlaw@gmail.com). For someone sharing something as sensitive as a divorce or an abuse situation, a branded address feels safer. The headings are also all in capitals, and \"A DIFFERENT KIND OF LAW FIRM\" appears twice.\n\nSo I built a free concept of what your homepage could look like, calmer and more personal, with a confidential free case evaluation form:\n\n{{PREVIEW_LINK}}\n\nWould a 15-minute walkthrough be useful?",
-    "followUp": "Hi Luke and Megan, bumping this in case it got buried. Here's the homepage concept again: {{PREVIEW_LINK}}. Setting up a branded email is something we can help with on its own, too."
+    "body": "Hi Luke and Megan,\n\nA husband-and-wife family law team with an \"Escaping Abuse\" practice says a lot about who you are, and your site's copy is warm and honest. A few details are working against that trust.\n\nThe main one: the firm's published email is a Gmail address (shipleyswainlaw@gmail.com). For someone sharing something as sensitive as a divorce or an abuse situation, a branded address feels safer. The headings are also all in capitals, and \"A DIFFERENT KIND OF LAW FIRM\" appears twice.\n\nSo I built a free concept of what your homepage could look like, calmer and more personal, with a confidential free case evaluation form:\n\n{{PREVIEW_LINK}}\n\nIf you like the direction, just reply \"yes\" and I'll email you a short written proposal with the scope, timeline and price. Everything can be handled by email, with no calls or meetings needed.",
+    "followUp": "Hi Luke and Megan, bumping this in case it got buried. Here's the homepage concept again: {{PREVIEW_LINK}}. If you'd like a written proposal with scope, timeline and price, just reply \"yes\"."
   },
   {
     "id": "mountain-view-family-dental",
@@ -633,7 +633,7 @@
       }
     ],
     "subject": "Your website's squarespace.com address",
-    "body": "Hi Dr. Reisinger,\n\nYour homepage copy is genuinely good. \"Comfortable and not clinical\" is how people want to feel about a dentist, and digital impressions plus cone beam imaging back it up.\n\nOne technical thing stood out: the version of your site showing up in search results lives at mountainviewfamilydental.squarespace.com, while your email uses mtnviewfamilydental.com. That split can cost you ranking. The homepage also has two competing main headings and no links to your reviews.\n\nSo I built a free concept of what your homepage could look like on your own domain, with a spot for patient reviews and an online appointment request up front:\n\n{{PREVIEW_LINK}}\n\nHappy to walk you through it in 15 minutes if it's useful.",
-    "followUp": "Hi Dr. Reisinger, following up on the homepage concept I made for Mountain View Family Dental: {{PREVIEW_LINK}}. Glad to answer questions by email."
+    "body": "Hi Dr. Reisinger,\n\nYour homepage copy is genuinely good. \"Comfortable and not clinical\" is how people want to feel about a dentist, and digital impressions plus cone beam imaging back it up.\n\nOne technical thing stood out: the version of your site showing up in search results lives at mountainviewfamilydental.squarespace.com, while your email uses mtnviewfamilydental.com. That split can cost you ranking. The homepage also has two competing main headings and no links to your reviews.\n\nSo I built a free concept of what your homepage could look like on your own domain, with a spot for patient reviews and an online appointment request up front:\n\n{{PREVIEW_LINK}}\n\nIf you like the direction, just reply \"yes\" and I'll email you a short written proposal with the scope, timeline and price. Everything can be handled by email, with no calls or meetings needed.",
+    "followUp": "Hi Dr. Reisinger, following up on the homepage concept I made for Mountain View Family Dental: {{PREVIEW_LINK}}. If you'd like a written proposal with scope, timeline and price, just reply \"yes\"."
   }
 ]

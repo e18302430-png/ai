@@ -86,7 +86,7 @@ footer{color:var(--soft);font-size:14px}
     <label>اسمك (بالإنجليزي)<input id="s-name" class="en" placeholder="Ahmed Hassan"></label>
     <label>المسمى<input id="s-title" class="en" placeholder="Founder"></label>
     <label>عنوانك البريدي<input id="s-addr" class="en" placeholder="Street, City, State ZIP"></label>
-    <label>رابط استضافة النسخ<input id="s-base" class="en" placeholder="https://previews.yourdomain.com"></label>
+    <label>رابط استضافة النسخ<input id="s-base" class="en" placeholder="https://e18302430-png.github.io/ai/power-agent/batches/tn-01/sites"></label>
   </div>
   <div class="bar" role="group" aria-label="تصفية">
     <button class="tab" data-f="all" aria-pressed="true">الكل</button>
@@ -102,7 +102,7 @@ footer{color:var(--soft);font-size:14px}
   <h2>خطوات الإرسال</h2>
   <ol class="steps" style="margin-top:12px">
     <li>اكتب اسمك وعنوانك البريدي في الخانات بالأعلى.</li>
-    <li>ارفع مجلد <span class="en">sites/</span> على استضافة مجانية (Netlify Drop أو Vercel)، وضع الرابط في خانة «رابط استضافة النسخ». كل عميل يأخذ رابطه تلقائياً.</li>
+    <li>روابط النسخ تعمل الآن على GitHub Pages ومضافة لكل رسالة تلقائياً.</li>
     <li>اضغط «نسخ الرسالة» والصقها في إيميلك. للشركات التي ليس لها إيميل عام، أرسلها عبر فورم «Contact» في موقعهم.</li>
     <li>اضغط «تم الإرسال» حتى تعرف من أرسلت له. بعد 4 أيام، أرسل رسالة المتابعة لمن لم يرد.</li>
     <li>أرسل 3 إلى 5 رسائل يومياً في البداية، لا الكل مرة واحدة، حتى لا يُعلّم إيميلك كـ spam.</li>
@@ -121,7 +121,8 @@ const sent=store.get('sent',{});
 let filter='all';
 const fields={name:'s-name',title:'s-title',addr:'s-addr',base:'s-base'};
 for(const[k,id]of Object.entries(fields)){$(id).value=S[k]||'';$(id).addEventListener('input',e=>{S[k]=e.target.value;store.set('settings',S);render()})}
-const link=l=>S.base?S.base.replace(/\\/$/,'')+'/'+l.id+'/':'[preview link]';
+const DEF='https://e18302430-png.github.io/ai/power-agent/batches/tn-01/sites';
+const link=l=>(S.base||DEF).replace(/\\/$/,'')+'/'+l.id+'/';
 const sig=l=>'\\n\\nBest,\\n'+(S.name||'[Your name]')+'\\n'+(S.title||'Founder')+', POWER\\n\\n—\\nPOWER · '+(S.addr||'[Your postal address]')+'\\nYou are receiving this one-time note because '+l.name+"'s contact details are public on its website. Reply \\"unsubscribe\\" and we won't contact you again.";
 const body=l=>l.body.replaceAll('{{PREVIEW_LINK}}',link(l))+sig(l);
 const follow=l=>l.followUp.replaceAll('{{PREVIEW_LINK}}',link(l))+sig(l);
