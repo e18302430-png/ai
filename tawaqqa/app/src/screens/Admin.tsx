@@ -24,7 +24,7 @@ export function Admin() {
       <SetupStatus />
       <div className="seg block" role="tablist" style={{ maxWidth: 760, flexWrap: "wrap" }}>
         <button role="tab" aria-selected={tab === "students"} onClick={() => setTab("students")}>{tr("الطلاب", "Students")}</button>
-        <button role="tab" aria-selected={tab === "whatsapp"} onClick={() => setTab("whatsapp")}>💬 {tr("واتساب", "WhatsApp")}</button>
+        <button role="tab" aria-selected={tab === "whatsapp"} onClick={() => setTab("whatsapp")}>💬 {tr("واتساب وتيليجرام", "WhatsApp & Telegram")}</button>
         <button role="tab" aria-selected={tab === "broadcast"} onClick={() => setTab("broadcast")}>{tr("📣 إعلان للطلاب", "📣 Announce")}</button>
         <button role="tab" aria-selected={tab === "trace"} onClick={() => setTab("trace")}>{tr("تتبّع تسريب", "Leak trace")}</button>
         <button role="tab" aria-selected={tab === "payments"} onClick={() => setTab("payments")}>{tr("المدفوعات", "Payments")}</button>
@@ -36,7 +36,7 @@ export function Admin() {
         <button role="tab" aria-selected={tab === "admins"} onClick={() => setTab("admins")}>{tr("المشرفين", "Admins")}</button>
       </div>
       {tab === "students" && <AdminStudents />}
-      {tab === "whatsapp" && <WhatsAppAdmin />}
+      {tab === "whatsapp" && <><TelegramAdmin /><WhatsAppAdmin /></>}
       {tab === "broadcast" && <Broadcast />}
       {tab === "trace" && <LeakTrace />}
       {tab === "payments" && <Payments />}
@@ -705,6 +705,57 @@ function wahaHint(c: { state: string; httpStatus?: number; reason?: string; redi
     bad_url: "WAHA_BASE_URL مكتوب غلط: لازم يبدأ بـ https:// ومن غير مسافات.",
     private_url: "WAHA_BASE_URL عنوان داخلي (localhost أو IP محلي). Vercel ما يقدرش يوصله: لازم رابط https عام.",
   } as Record<string, string>)[c.reason ?? ""] ?? "Vercel مش قادر يوصل لـ WAHA. افتح WAHA_BASE_URL/api/server/status في المتصفح وشوف بيرد ولا لأ.";
+}
+
+/** ✈️ Telegram: free and official. One env var (TELEGRAM_BOT_TOKEN) and one click here. */
+function TelegramAdmin() {
+  const [d, setD] = useState<Awaited<ReturnType<typeof adminApi.telegram>> | null>(null);
+  const [err, setErr] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<string | null>(null);
+  const load = () => adminApi.telegram().then(setD).catch(() => setErr(true));
+  useEffect(() => { load(); }, []);
+  const row = (k: string, v: unknown) => <div key={k} className="row between small" style={{ gap: 8 }}><span className="muted">{k}</span><b dir="ltr">{v === true ? "✓" : v === false || v === null ? "✗" : String(v)}</b></div>;
+  const hint = (text: string) => <p className="small" style={{ margin: 0, padding: "8px 10px", borderRadius: 10, background: "var(--hl-soft)" }}>💡 {text}</p>;
+  async function setup() {
+    setBusy(true);
+    setMsg(null);
+    try {
+      const r = await adminApi.telegramSetup();
+      setMsg(`✅ البوت @${r.bot ?? ""} اتفعّل ومربوط بالموقع.`);
+      await load();
+    } catch {
+      setMsg("❌ التفعيل ما نفعش. اتأكد إن TELEGRAM_BOT_TOKEN صح وإنك عملت Redeploy.");
+    } finally {
+      setBusy(false);
+    }
+  }
+  if (err) return <div className="error small">مقدرناش نجيب حالة تيليجرام. جرّب تاني.</div>;
+  if (!d) return <p className="muted">…</p>;
+  const ready = d.configured && d.webhookSet && d.tables;
+  return (
+    <section className="card stack" style={{ gap: 6, borderColor: "#229ED9" }}>
+      <div className="row between wrap" style={{ gap: 8 }}>
+        <b>✈️ تيليجرام {ready ? "— شغّال ✅" : ""}</b>
+        {d.bot && <a className="small" href={`https://t.me/${d.bot}`} target="_blank" rel="noreferrer" dir="ltr">@{d.bot}</a>}
+      </div>
+      {row("TELEGRAM_BOT_TOKEN", d.token && d.configured)}
+      {d.configured && row("البوت", d.bot ? `@${d.bot}` : null)}
+      {d.configured && row("مربوط بالموقع (webhook)", !!d.webhookSet)}
+      {d.configured && row("جداول تيليجرام", !!d.tables)}
+      {d.configured && d.tables && row("طلاب ربطوا تيليجرام", d.linked ?? 0)}
+      {d.configured && d.tables && row("رسايل واردة (24 س)", d.last24h?.in ?? 0)}
+      {!!d.last24h?.failed && row("فشل إرسال (24 س)", d.last24h.failed)}
+      {!d.token && hint("افتح تيليجرام ← ابعت /newbot لـ @BotFather ← خد المفتاح وحطه في فيرسل باسم TELEGRAM_BOT_TOKEN ← Redeploy ← ارجع هنا.")}
+      {d.token && !d.configured && hint("TELEGRAM_BOT_TOKEN مكتوب غلط. انسخه تاني من @BotFather بالظبط (شكله 123456789:AA…).")}
+      {d.configured && !d.bot && hint(d.apiError?.includes("401") ? "تيليجرام رفض المفتاح: غالبًا اتلغى. ابعت /token لـ @BotFather وخد مفتاح جديد." : "مقدرناش نوصل لتيليجرام دلوقتي. جرّب تاني بعد دقيقة.")}
+      {d.configured && d.tables === false && hint("شغّل ملف supabase/migrations/0024_telegram.sql في Supabase ← SQL Editor.")}
+      {d.configured && d.bot && !d.webhookSet && hint("فاضل خطوة واحدة: دوس «فعّل البوت» تحت.")}
+      {d.lastError && hint(`آخر خطأ من تيليجرام: ${d.lastError.message}`)}
+      {d.configured && d.bot && <button className="btn primary" disabled={busy} onClick={setup}>{busy ? "…" : d.webhookSet ? "إعادة تفعيل البوت" : "🚀 فعّل البوت"}</button>}
+      {msg && <p className="small" style={{ margin: 0 }}>{msg}</p>}
+    </section>
+  );
 }
 
 function WhatsAppAdmin() {

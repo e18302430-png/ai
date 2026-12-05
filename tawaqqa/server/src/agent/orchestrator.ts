@@ -97,7 +97,7 @@ export async function academicTurn(input: TurnInput): Promise<TurnResult> {
 
   // WhatsApp stores the last conversation target in active_analysis. General
   // conversations use a synthetic key, so they must never enter the course-ID lookup.
-  if (input.channel === "whatsapp" && input.analysisId?.startsWith("subj:")) {
+  if ((input.channel === "whatsapp" || input.channel === "telegram") && input.analysisId?.startsWith("subj:")) {
     const subject = input.analysisId === "subj:general" ? "" : input.analysisId.slice(5);
     return generalTurn({ ...input, subject });
   }

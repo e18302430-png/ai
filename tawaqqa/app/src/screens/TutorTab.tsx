@@ -34,14 +34,14 @@ export function TutorTab({ item, onUpgrade }: { item: SavedAnalysis; onUpgrade?:
   });
   const [style, setStyle] = useState<TutorStyle>(autoStart ?? "explain");
   const end = useRef<HTMLDivElement>(null);
-  const [fromWa, setFromWa] = useState<Set<number>>(new Set());
+  const [fromWa, setFromWa] = useState<Map<number, string>>(new Map());
 
   // Cloud: the server owns the conversation (shared with WhatsApp) — load it once.
   useEffect(() => {
     conversation(item.result.id).then((msgs) => {
       if (!msgs || !msgs.length) return;
       setTurns(msgs.map((m) => ({ role: m.role, content: m.content })));
-      setFromWa(new Set(msgs.map((m, i) => (m.channel === "whatsapp" ? i : -1)).filter((i) => i >= 0)));
+      setFromWa(new Map(msgs.map((m, i) => [i, m.channel] as const).filter(([, c]) => c === "whatsapp" || c === "telegram")));
     });
   }, [item.result.id]);
 
@@ -133,7 +133,7 @@ export function TutorTab({ item, onUpgrade }: { item: SavedAnalysis; onUpgrade?:
         {turns.length === 0 && <p className="muted small" style={{ textAlign: "center" }}>{tr("ابدأ بسؤال، أو اختار من الاقتراحات تحت 👇", "Ask anything, or pick a suggestion below 👇")}</p>}
         {turns.map((m, i) => (
           <div key={i} className={`bubble ${m.role}`}>
-            {fromWa.has(i) && <span className="ch">💬 {tr("من واتساب", "via WhatsApp")}</span>}
+            {fromWa.has(i) && <span className="ch">{fromWa.get(i) === "telegram" ? `✈️ ${tr("من تيليجرام", "via Telegram")}` : `💬 ${tr("من واتساب", "via WhatsApp")}`}</span>}
             <div className="bubble-text">{m.content}</div>
             {m.role === "assistant" && <WrongButton analysisId={item.result.id} content={`Q: ${turns[i - 1]?.content ?? ""}\nA: ${m.content}`} />}
           </div>
@@ -164,7 +164,7 @@ export function TutorTab({ item, onUpgrade }: { item: SavedAnalysis; onUpgrade?:
         <textarea className="input" rows={2} maxLength={2000} value={q} onChange={(e) => setQ(e.target.value)} placeholder={style === "feynman" ? tr("اشرح بكلامك كأنك بتشرح لأخوك الصغير…", "Explain in your own words…") : style === "drill" || style === "socratic" ? tr("اكتب إجابتك…", "Type your answer…") : tr("اكتب سؤالك بالعامية عادي…", "Type your question…")} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(q); } }} />
         <button className="btn primary" disabled={!q.trim() || busy}>{tr("اسأل", "Ask")}</button>
       </form>
-      {turns.length > 0 && <button className="link-btn muted-link tiny" style={{ justifySelf: "start" }} onClick={async () => { if (!window.confirm(tr("تمسح المحادثة دي من الموقع وواتساب؟", "Delete this conversation everywhere?"))) return; await clearConversation(item.result.id); setTurns([]); setFromWa(new Set()); }}>🗑️ {tr("امسح المحادثة", "Delete conversation")}</button>}
+      {turns.length > 0 && <button className="link-btn muted-link tiny" style={{ justifySelf: "start" }} onClick={async () => { if (!window.confirm(tr("تمسح المحادثة دي من الموقع وواتساب؟", "Delete this conversation everywhere?"))) return; await clearConversation(item.result.id); setTurns([]); setFromWa(new Map()); }}>🗑️ {tr("امسح المحادثة", "Delete conversation")}</button>}
       {left !== null && left !== 1 && <span className="muted tiny">{tr(`فاضل ${left} سؤال`, `${left} questions left`)}</span>}
     </div>
   );

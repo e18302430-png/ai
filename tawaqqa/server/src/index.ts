@@ -23,7 +23,8 @@ import { tutorContext } from "./tutor.js";
 import { academicTurn } from "./agent/orchestrator.js";
 import { conversationFor, history as convHistory } from "./agent/store.js";
 import { hashCode, newLinkCode, parseWebhook, probeMeta, verifySignature, waConfigured, waPublicNumber } from "./agent/whatsapp.js";
-import { handleInbound, waDeps } from "./agent/waHandler.js";
+import { handleInbound, tgDeps, waDeps } from "./agent/waHandler.js";
+import { answerCallback, botUsername, parseUpdate, sendTelegram, sendTyping, setupWebhook, tgConfigured, verifyTgSecret, webhookInfo } from "./agent/telegram.js";
 import { probeWahaSession, resolveWahaWebhook, sendWahaWhatsApp, verifyWahaSignature, wahaConfigured, wahaPublicNumber } from "./agent/waha.js";
 import { inExamBlackout, type Kind } from "./limits.js";
 import { announcementEmail, computeDue, lastEmailError, noticeEmail, sendBatch, sendEmail, testEmail, unsubscribeUrl, verifyUnsubscribe, welcomeEmail, type NoticeKind, type ProfileRow } from "./reminders.js";
@@ -558,6 +559,111 @@ app.post("/api/whatsapp/unlink", async (req, res, next) => {
     next(e);
   }
 });
+/* ───────── Telegram: free, official, runs on Vercel alone ───────── */
+/** Telegram updates: the secret header (derived from the bot token) proves the call came from Telegram. */
+app.post("/api/telegram/webhook", express.json({ limit: "1mb" }), async (req, res) => {
+  if (!tgConfigured() || !verifyTgSecret(req.header("x-telegram-bot-api-secret-token"))) return res.sendStatus(401);
+  if (!cloud.cloudMode) return res.sendStatus(200);
+  const m = parseUpdate(req.body);
+  if (!m) return res.sendStatus(200);
+  if (m.callbackId) void answerCallback(m.callbackId);
+  void sendTyping(m.from);
+  try {
+    await withBudget(handleInbound(tgDeps(siteUrlOf(req), sendTelegram, m.username), m), 25_000);
+  } catch (e) {
+    console.error("telegram inbound failed", (e as Error).message);
+  }
+  res.sendStatus(200); // Telegram retries non-200s; duplicates are dropped by the update id.
+});
+
+/** Website: a one-time code inside a t.me deep link — the student taps Start and is linked. */
+app.post("/api/telegram/link-code", async (req, res, next) => {
+  try {
+    const who = await identify(req, res, { needProfile: true });
+    if (!who) return;
+    if (!cloud.cloudMode) return res.status(400).json({ error: "local_mode" });
+    if (!tgConfigured()) return res.status(503).json({ error: "telegram_unavailable" });
+    if (!guard.allow(`tglink:${who.id}`, 6)) return res.status(429).json({ error: "rate_limited" });
+    const bot = await botUsername();
+    if (!bot) return res.status(503).json({ error: "telegram_unavailable" });
+    const code = newLinkCode();
+    const { error } = await cloud.admin!.from("whatsapp_link_codes").insert({ code_hash: hashCode(code), user_id: who.id, expires_at: new Date(Date.now() + 10 * 60_000).toISOString() });
+    if (error) return res.status(503).json({ error: "telegram_unavailable" });
+    res.json({ code, expiresInMin: 10, bot, link: `https://t.me/${bot}?start=${code}` });
+  } catch (e) {
+    next(e);
+  }
+});
+app.get("/api/telegram/status", async (req, res, next) => {
+  try {
+    const who = await identify(req, res, { needProfile: true });
+    if (!who) return;
+    const configured = tgConfigured();
+    const bot = configured ? await botUsername() : null;
+    const base = { configured: configured && !!bot, bot };
+    if (!cloud.cloudMode) return res.json({ ...base, linked: false });
+    const { data, error } = await cloud.admin!.from("telegram_links").select("username, verified_at, opted_out_at").eq("user_id", who.id).maybeSingle();
+    if (error) return res.json({ ...base, linked: false, unavailable: true });
+    const l = data as { username: string | null; verified_at: string; opted_out_at: string | null } | null;
+    res.json({ ...base, linked: !!l, username: l?.username ?? null, since: l?.verified_at ?? null, optedOut: !!l?.opted_out_at });
+  } catch (e) {
+    next(e);
+  }
+});
+app.post("/api/telegram/unlink", async (req, res, next) => {
+  try {
+    const who = await identify(req, res, { needProfile: true });
+    if (!who || !cloud.cloudMode) return res.json({ ok: true });
+    await cloud.admin!.from("telegram_links").delete().eq("user_id", who.id);
+    cloud.logActivity(who.id, "telegram_unlinked", {});
+    res.json({ ok: true });
+  } catch (e) {
+    next(e);
+  }
+});
+/** Admin: Telegram health (never returns the token). */
+app.get("/api/admin/telegram", async (req, res, next) => {
+  try {
+    if (!(await requireAdmin(req, res))) return;
+    const expected = `${siteUrlOf(req)}/api/telegram/webhook`;
+    if (!tgConfigured()) return res.json({ configured: false, token: !!process.env.TELEGRAM_BOT_TOKEN, expected });
+    const db = cloud.admin!;
+    const since = new Date(Date.now() - 86_400_000).toISOString();
+    const [bot, info, links, ins, fails] = await Promise.all([
+      botUsername(),
+      webhookInfo().catch((e: Error) => ({ error: e.message })),
+      db.from("telegram_links").select("user_id", { count: "exact", head: true }),
+      db.from("telegram_events").select("id", { count: "exact", head: true }).eq("direction", "in").gte("created_at", since),
+      db.from("telegram_events").select("id", { count: "exact", head: true }).eq("status", "failed").gte("created_at", since),
+    ]);
+    const w = info as { url?: string; pending_update_count?: number; last_error_date?: number; last_error_message?: string; error?: string };
+    res.json({
+      configured: true, token: true, bot, expected,
+      webhookSet: w.url === expected, webhookUrl: w.url ?? null, pending: w.pending_update_count ?? 0,
+      lastError: w.last_error_message ? { message: w.last_error_message.slice(0, 200), at: w.last_error_date ? new Date(w.last_error_date * 1000).toISOString() : null } : null,
+      apiError: w.error ? w.error.slice(0, 120) : null,
+      tables: !links.error, linked: links.count ?? 0, last24h: { in: ins.count ?? 0, failed: fails.count ?? 0 },
+    });
+  } catch (e) {
+    next(e);
+  }
+});
+/** Admin: one click points the bot at this site (setWebhook + command menu). */
+app.post("/api/admin/telegram/setup", async (req, res, next) => {
+  try {
+    if (!(await requireAdmin(req, res))) return;
+    if (!tgConfigured()) return res.status(400).json({ error: "not_configured" });
+    try {
+      const url = await setupWebhook(siteUrlOf(req));
+      res.json({ ok: true, url, bot: await botUsername() });
+    } catch (e) {
+      res.status(502).json({ error: String((e as Error).message).slice(0, 160) });
+    }
+  } catch (e) {
+    next(e);
+  }
+});
+
 /** Admin: integration health (never returns secrets). */
 app.get("/api/admin/whatsapp", async (req, res, next) => {
   try {

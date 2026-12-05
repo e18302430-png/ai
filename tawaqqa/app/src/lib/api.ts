@@ -393,7 +393,7 @@ export async function recallCheck(a: AnalysisResult, topic: { id: string; name: 
 }
 
 /* ---------- one conversation, two channels (website + WhatsApp) ---------- */
-export interface ConvMsg { role: "user" | "assistant"; channel: "website" | "whatsapp"; content: string; created_at: string }
+export interface ConvMsg { role: "user" | "assistant"; channel: "website" | "whatsapp" | "telegram"; content: string; created_at: string }
 export async function conversation(analysisId: string): Promise<ConvMsg[] | null> {
   if (!cloud) return null;
   try {
@@ -412,6 +412,12 @@ export const whatsapp = {
   status: async () => call<WaStatus>("/api/whatsapp/status", { headers: await headers() }),
   code: async () => call<{ code: string; expiresInMin: number; number: string | null; link: string | null; configured: boolean }>("/api/whatsapp/link-code", { method: "POST", headers: await headers() }),
   unlink: async () => call<{ ok: boolean }>("/api/whatsapp/unlink", { method: "POST", headers: await headers() }),
+};
+export interface TgStatus { configured: boolean; bot: string | null; linked: boolean; username?: string | null; since?: string | null; optedOut?: boolean; unavailable?: boolean }
+export const telegram = {
+  status: async () => call<TgStatus>("/api/telegram/status", { headers: await headers() }),
+  code: async () => call<{ code: string; expiresInMin: number; bot: string; link: string }>("/api/telegram/link-code", { method: "POST", headers: await headers() }),
+  unlink: async () => call<{ ok: boolean }>("/api/telegram/unlink", { method: "POST", headers: await headers() }),
 };
 
 /* ---------- «ذاكر من غير ما ترفع حاجة» zero-upload learning ---------- */
@@ -653,6 +659,9 @@ export const adminApi = {
     call<{ ok: boolean }>("/api/admin/notify", { method: "POST", headers: { ...(await headers()), "content-type": "application/json" }, body: JSON.stringify({ userId, kind, note }) }).catch(() => ({ ok: false })),
   broadcast: async (b: { subject: string; text: string; audience: "all" | "paid" | "free"; test: boolean }) =>
     call<{ ok: boolean; sent: number; total: number; configured: boolean }>("/api/admin/broadcast", { method: "POST", headers: { ...(await headers()), "content-type": "application/json" }, body: JSON.stringify(b) }),
+  telegram: async () =>
+    call<{ configured: boolean; token: boolean; bot?: string | null; expected: string; webhookSet?: boolean; webhookUrl?: string | null; pending?: number; lastError?: { message: string; at: string | null } | null; apiError?: string | null; tables?: boolean; linked?: number; last24h?: { in: number; failed: number } }>("/api/admin/telegram", { headers: await headers() }),
+  telegramSetup: async () => call<{ ok: boolean; url: string; bot: string | null }>("/api/admin/telegram/setup", { method: "POST", headers: await headers() }),
   whatsapp: async () =>
     call<{ configured: boolean; provider?: string; env: Record<string, string | boolean | null>; webhook: string; connection?: { state: string; httpStatus?: number; sessionStatus?: string; messageWebhook?: boolean | null; reason?: string; redirectTo?: string }; tables: boolean; linked: number; last24h: { in: number; out: number; failed: number }; traces?: { trace_id: string; created_at: string; status: string; elapsed_ms: number; accepted_count: number; failed_count: number }[]; errors: { direction: string; status: string; error: string; created_at: string }[] }>("/api/admin/whatsapp", { headers: await headers() }),
   aiSelfTest: async () =>

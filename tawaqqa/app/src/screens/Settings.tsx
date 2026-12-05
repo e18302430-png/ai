@@ -3,6 +3,7 @@ import { getDeviceId } from "../lib/store";
 import type { Settings as S } from "../lib/store";
 import { useT } from "../ui/context";
 import { WhatsAppConnect } from "../ui/WhatsAppConnect";
+import { TelegramConnect } from "../ui/TelegramConnect";
 
 export function Settings(props: {
   settings: S;
@@ -29,6 +30,7 @@ export function Settings(props: {
         <h2 style={{ fontSize: 24 }}>{t.nav_profile}</h2>
       </header>
 
+      <TelegramConnect />
       <WhatsAppConnect />
 
       <section className="card stack">

@@ -5,7 +5,7 @@
 import { randomUUID } from "node:crypto";
 import * as cloud from "../cloud.js";
 
-export type Channel = "website" | "whatsapp";
+export type Channel = "website" | "whatsapp" | "telegram";
 export interface Msg {
   role: "user" | "assistant";
   channel: Channel;
