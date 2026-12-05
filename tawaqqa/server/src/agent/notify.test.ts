@@ -17,3 +17,14 @@ describe("admin talking to the bot", () => {
     expect(adminIntent("خطة")).toBeNull();
   });
 });
+
+import { emailToTelegram } from "../reminders.js";
+describe("email → Telegram copy", () => {
+  it("keeps the message and drops the unsubscribe footer", () => {
+    const html = `<p>أهلًا محمد 👋</p><p>امتحان <b>فيزياء</b> بكرة.</p><p><a href="https://x.app/">افتح خطة المادة</a></p></td></tr><tr><td>بتوصلك الرسالة دي لأنك مفعّل التذكيرات في توقّع. <a href="https://x.app/api/unsubscribe?u=1">إيقاف كل الإيميلات</a></td></tr>`;
+    const t = emailToTelegram("⏳ امتحان فيزياء", html);
+    expect(t).toContain("امتحان فيزياء بكرة");
+    expect(t).toContain("https://x.app/");
+    expect(t).not.toContain("unsubscribe");
+  });
+});

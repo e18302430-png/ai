@@ -22,15 +22,15 @@ import * as learning from "./learning.js";
 import { tutorContext } from "./tutor.js";
 import { academicTurn } from "./agent/orchestrator.js";
 import { conversationFor, history as convHistory } from "./agent/store.js";
-import { accountChanged, adminIntent, adminOfChat, adminReply, paymentReceived, ticketAnswered, ticketReceived } from "./agent/notify.js";
-import { adminChats, adminStats, alertNewPayment, automation, dailyAdminReport, expiryReminders, handleAdminCallback, tellPaymentResult } from "./agent/automation.js";
+import { accountChanged, adminIntent, adminOfChat, adminReply, analysisRefunded, broadcastTelegram, paymentReceived, ticketAnswered, ticketReceived } from "./agent/notify.js";
+import { adminChats, adminStats, alertNewPayment, automation, dailyAdminReport, expiryReminders, handleAdminCallback, tellPaymentResult, tellStudent } from "./agent/automation.js";
 import { hashCode, newLinkCode, parseWebhook, probeMeta, verifySignature, waConfigured, waPublicNumber } from "./agent/whatsapp.js";
 import { handleInbound, tgDeps, waDeps } from "./agent/waHandler.js";
 import { sendMornings } from "./agent/tgMorning.js";
 import { answerCallback, botUsername, parseUpdate, sendTelegram, sendTyping, setupWebhook, tgConfigured, verifyTgSecret, webhookInfo } from "./agent/telegram.js";
 import { probeWahaSession, resolveWahaWebhook, sendWahaWhatsApp, verifyWahaSignature, wahaConfigured, wahaPublicNumber } from "./agent/waha.js";
 import { inExamBlackout, type Kind } from "./limits.js";
-import { announcementEmail, computeDue, lastEmailError, noticeEmail, sendBatch, sendEmail, testEmail, unsubscribeUrl, verifyUnsubscribe, welcomeEmail, type NoticeKind, type ProfileRow } from "./reminders.js";
+import { announcementEmail, computeDue, emailToTelegram, lastEmailError, noticeEmail, sendBatch, sendEmail, testEmail, unsubscribeUrl, verifyUnsubscribe, welcomeEmail, type NoticeKind, type ProfileRow } from "./reminders.js";
 
 /**
  * One Express app, two modes:
@@ -1621,7 +1621,11 @@ app.post("/api/admin/automation/run", json, async (req, res, next) => {
     const what = String(req.body?.what ?? "");
     if (what === "report") return res.json({ sent: await dailyAdminReport(new Date(), true) });
     if (what === "expiry") return res.json({ sent: await expiryReminders(new Date(), appUrlOf(req)) });
-    if (what === "sweep") return res.json(await cloud.sweepStuckJobs());
+    if (what === "sweep") {
+      const r = await cloud.sweepStuckJobs();
+      await Promise.all(r.users.map((u) => analysisRefunded(u, appUrlOf(req))));
+      return res.json({ refunded: r.refunded, done: r.done });
+    }
     res.status(400).json({ error: "bad_meta" });
   } catch (e) {
     next(e);
@@ -1667,9 +1671,12 @@ app.post("/api/admin/broadcast", json, async (req, res, next) => {
     // Login codes share the same Resend quota (free plan: 100/day). Never let an announcement starve sign-in.
     const cap = Number(process.env.BROADCAST_MAX || 60);
     if (!b.data.test && msgs.length > cap) return res.status(400).json({ error: "over_cap", total: msgs.length, cap });
-    const sent = await sendBatch(msgs);
-    if (!b.data.test) cloud.logActivity(me.id, "admin:broadcast", { subject: b.data.subject, audience: b.data.audience, sent });
-    res.json({ ok: true, sent, total: msgs.length, configured: !!process.env.RESEND_API_KEY });
+    const [sent, telegram] = await Promise.all([
+      sendBatch(msgs),
+      broadcastTelegram(list.map((p) => p.id), b.data.subject, b.data.text, appUrl).catch(() => 0),
+    ]);
+    if (!b.data.test) cloud.logActivity(me.id, "admin:broadcast", { subject: b.data.subject, audience: b.data.audience, sent, telegram });
+    res.json({ ok: true, sent, telegram, total: msgs.length, configured: !!process.env.RESEND_API_KEY });
   } catch (e) {
     next(e);
   }
@@ -1833,7 +1840,9 @@ app.get("/api/cron/reminders", async (req, res, next) => {
     if (!cloud.cloudMode) return res.json({ ok: true, skipped: "local mode" });
     // Safety first: a function killed mid-analysis never keeps the student's charge.
     const auto = await automation();
-    const jobs = auto.auto_refund_stuck ? await cloud.sweepStuckJobs().catch(() => ({ refunded: 0, done: 0 })) : { refunded: 0, done: 0 };
+    const jobs = auto.auto_refund_stuck ? await cloud.sweepStuckJobs().catch(() => ({ refunded: 0, done: 0, users: [] as string[] })) : { refunded: 0, done: 0, users: [] as string[] };
+    const cronUrl = (process.env.APP_URL || `https://${req.header("host")}`).replace(/\/$/, "");
+    await Promise.all(jobs.users.map((u) => analysisRefunded(u, cronUrl)));
     // Daily AI health probe: one tiny call per model tier → stored per tier in app_meta (admin + health read it).
     if (geminiConfigured()) {
       const probes = await Promise.all((["smart", "fast", "chat"] as const).map((t) => geminiPing(t)));
@@ -1848,8 +1857,12 @@ app.get("/api/cron/reminders", async (req, res, next) => {
     // Reminders share Resend's daily quota with login codes (free plan: 100/day) — cap each run.
     // Unsent ones stay unmarked and go out on the next run. Raise REMINDERS_PER_RUN after upgrading Resend.
     for (const d of due.slice(0, Number(process.env.REMINDERS_PER_RUN || 40))) {
-      const ok = await sendEmail(emails.get(d.user_id)!, d.subject, d.html, { unsubscribeUrl: unsubscribeUrl(appUrl, d.user_id) }).catch(() => false);
-      if (ok) sent.push({ key: d.key, user_id: d.user_id });
+      // Lecture & exam reminders go to Telegram too (daily/weekly have the Telegram «صباح الخير» instead).
+      const [ok, tg] = await Promise.all([
+        sendEmail(emails.get(d.user_id)!, d.subject, d.html, { unsubscribeUrl: unsubscribeUrl(appUrl, d.user_id) }).catch(() => false),
+        d.kind === "lecture" || d.kind === "exam" ? tellStudent(d.user_id, { kind: "text", body: emailToTelegram(d.subject, d.html) }) : Promise.resolve(false),
+      ]);
+      if (ok || tg) sent.push({ key: d.key, user_id: d.user_id });
     }
     await cloud.markSent(sent);
     // Telegram «صباح الخير» — once a day (the cron also runs more often on Pro; the claim keeps it daily).
