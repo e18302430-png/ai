@@ -1,6 +1,6 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { randomUUID } from "node:crypto";
-import { BLIND_SYSTEM, BOOK_SYSTEM, GENERAL_SYSTEM, EXTRACT_SYSTEM, GENERATE_SYSTEM, GRADE_SYSTEM, LECTURE_SYSTEM, QBANK_SYSTEM, SCAN_SYSTEM, TUTOR_STYLES, TUTOR_SYSTEM, type TutorStyle, extractUserText, generateUserText } from "./prompts.js";
+import { BLIND_SYSTEM, BOOK_SYSTEM, SOLVE_SYSTEM, GENERAL_SYSTEM, EXTRACT_SYSTEM, GENERATE_SYSTEM, GRADE_SYSTEM, LECTURE_SYSTEM, QBANK_SYSTEM, SCAN_SYSTEM, TUTOR_STYLES, TUTOR_SYSTEM, type TutorStyle, extractUserText, generateUserText } from "./prompts.js";
 import { baseLang, langDirective, resolveMode, type Mode } from "./langmode.js";
 import { timestamped, type Transcript } from "./stt.js";
 import { geminiChat, geminiConfigured, geminiStructured, GeminiError, type GPart, type GTask } from "./ai-gemini.js";
@@ -15,6 +15,8 @@ import {
   Extraction,
   ExtractionOut,
   Generation,
+  GenerationNotes,
+  PaperSolutions,
   Grade,
   LectureNotes,
   QBank,
@@ -162,6 +164,11 @@ async function callStructured<T>(args: {
 export async function analyze(files: UploadedFile[], meta: AnalyzeMeta, signal?: AbortSignal, opts: { demo?: boolean } = {}): Promise<AnalysisResult> {
   // demo: the first-login sample subject — canned data, never an AI call.
   const mock = opts.demo || isMockMode();
+  const started = Date.now();
+  // Optional extras (paper solutions, the answer-key check) must never push the analysis past the
+  // function's budget: whatever isn't ready by then is skipped, the core result still returns.
+  const softBudget = Number(process.env.ANALYSIS_SOFT_MS || 230_000);
+  const left = () => Math.max(5_000, softBudget - (Date.now() - started));
 
   // ---- Step 1: read the material ----
   let extraction: Extraction;
@@ -182,8 +189,8 @@ export async function analyze(files: UploadedFile[], meta: AnalyzeMeta, signal?:
       content,
       schema: ExtractionOut,
       jsonSchema: toOutputSchema(ExtractionOut),
-      effort: "medium",
-      maxTokens: 60000,
+      effort: "low",
+      maxTokens: 40000,
       signal,
     });
     extraction = res.data;
@@ -199,8 +206,9 @@ export async function analyze(files: UploadedFile[], meta: AnalyzeMeta, signal?:
   // ---- Step 2: deterministic ranking ----
   let ranked = rankTopics({ extraction, level: meta.level });
 
-  // ---- Step 3: explanations + mock exam ----
+  // ---- Step 3: explanations + mock exam + paper solutions (in parallel) ----
   let generation: Generation;
+  let solutions = new Map<number, Map<number, string>>();
   if (mock) {
     generation = mockGeneration({ ...meta, lang: ui }, ranked);
   } else {
@@ -222,39 +230,37 @@ export async function analyze(files: UploadedFile[], meta: AnalyzeMeta, signal?:
         questions: e.questions.map((q) => ({ q: q.summary, topics: q.topic_ids, type: q.type, marks: q.marks })),
       })),
     };
-    const res = await callStructured({
-      model: MODEL_GENERATE,
-      task: "fast",
-      system: GENERATE_SYSTEM,
-      content: [
-        {
-          type: "text",
-          text: generateUserText({
-            lang: mode,
-            subject: meta.subject,
-            examDate: meta.examDate,
-            analysisJson: JSON.stringify(compact),
-            level: meta.level,
-            track: meta.track,
-          }),
-        },
-      ],
-      schema: Generation,
-      jsonSchema: toOutputSchema(Generation),
-      effort: "medium",
-      maxTokens: 48000,
-      signal,
+    const userText = generateUserText({
+      lang: mode,
+      subject: meta.subject,
+      examDate: meta.examDate,
+      analysisJson: JSON.stringify(compact),
+      level: meta.level,
+      track: meta.track,
     });
-    generation = res.data;
-    log("generate", res.usage);
+    const keyContext = JSON.stringify(extraction.topics.map((t) => ({ name: t.name, key_points: t.key_points })));
+    // Three calls at once instead of one long chain: study notes · mock exam (→ key check) · paper solutions.
+    const notesP = soft(
+      callStructured({ model: MODEL_GENERATE, task: "fast", system: `${GENERATE_SYSTEM}\n\nThis call: produce ONLY topic_notes, last_night_summary and flashcards.`, content: [{ type: "text", text: userText }], schema: GenerationNotes, jsonSchema: toOutputSchema(GenerationNotes), effort: "low", maxTokens: 24000, signal }).then((r) => { log("notes", r.usage); return r.data; }),
+      left(),
+      { topic_notes: [], last_night_summary: [], flashcards: [] },
+      "notes",
+    );
+    const examP = callStructured({ model: MODEL_GENERATE, task: "fast", system: `${GENERATE_SYSTEM}\n\nThis call: produce ONLY mock_exam.`, content: [{ type: "text", text: userText }], schema: MockOnly, jsonSchema: toOutputSchema(MockOnly), effort: "low", maxTokens: 28000, signal })
+      .then(async (r) => {
+        log("mock", r.usage);
+        const qs = r.data.mock_exam.questions;
+        // A wrong key is worse than no key: unverified MCQs become written questions (also if the check runs late).
+        const closed = new Set(qs.map((q, i) => (q.correct_option === null || q.options.length < 2 ? i : -1)).filter((i) => i >= 0));
+        const keep = await soft(verifyMcqKeys(qs.map((q) => ({ stem: q.prompt, options: q.options, correct: q.correct_option })), keyContext), Math.min(45_000, left()), closed, "verify");
+        return { ...r.data.mock_exam, questions: qs.map((q, i) => (keep.has(i) ? q : { ...q, correct_option: null })) };
+      });
+    const solveP = soft(solvePapers(extraction, signal), left(), new Map<number, Map<number, string>>(), "solve");
+    const [notesOut, mockExam, solved] = await Promise.all([notesP, examP, solveP]);
+    solutions = solved;
+    generation = { ...notesOut, mock_exam: mockExam };
   }
   generation = sanitizeGeneration(generation, new Set(extraction.topics.map((t) => t.id)));
-  if (!mock) {
-    // Mock exam answer keys: a wrong key is worse than no key — unverified MCQs become written questions.
-    const qs = generation.mock_exam.questions;
-    const keep = await verifyMcqKeys(qs.map((q) => ({ stem: q.prompt, options: q.options, correct: q.correct_option })), JSON.stringify(extraction.topics.map((t) => ({ name: t.name, key_points: t.key_points }))));
-    generation = { ...generation, mock_exam: { ...generation.mock_exam, questions: qs.map((q, i) => (keep.has(i) ? q : { ...q, correct_option: null })) } };
-  }
 
   const notes = new Map(generation.topic_notes.map((n) => [n.topic_id, n]));
   ranked = rankTopics({ extraction, notes, level: meta.level });
@@ -275,7 +281,10 @@ export async function analyze(files: UploadedFile[], meta: AnalyzeMeta, signal?:
     topics: ranked,
     examPapers: extraction.past_exams.map((paper, index) => ({
       label: paper.label,
-      questions: paper.questions.map(({ summary, topic_ids, type, marks, text, answer }) => ({ summary, topic_ids, type, marks, ...(text ? { text: text.slice(0, 2000) } : {}), ...(answer ? { answer: answer.slice(0, 3000) } : {}) })),
+      questions: paper.questions.map(({ summary, topic_ids, type, marks, text, answer: given }, qi) => {
+        const answer = solutions.get(index)?.get(qi + 1) ?? given;
+        return { summary, topic_ids, type, marks, ...(text ? { text: text.slice(0, 2000) } : {}), ...(answer ? { answer: answer.slice(0, 3000) } : {}) };
+      }),
       withoutPaper: extraction.past_exams.length < 2 ? [] : rankTopics({
         extraction: { ...extraction, past_exams: extraction.past_exams.filter((_, position) => position !== index) },
         level: meta.level,
@@ -290,6 +299,44 @@ export async function analyze(files: UploadedFile[], meta: AnalyzeMeta, signal?:
         ? "التوقعات احتمالات من تحليل إحصائي لامتحانات سابقة ومحاضراتك أنت — مفيش أي أسئلة مسرّبة، ومش ضمان. الخطة بتغطي المنهج كله وبتبدأ بالأعلى احتمالًا."
         : "Predictions are probabilities from a statistical analysis of past exams and your own lectures — no leaked questions, no guarantee. The plan covers the whole syllabus, starting with the most likely topics.",
   };
+}
+
+const MockOnly = Generation.pick({ mock_exam: true });
+
+/** Resolves to `fallback` if `p` fails or takes longer than `ms` — for steps the result can live without. */
+export function soft<T>(p: Promise<T>, ms: number, fallback: T, step = "step"): Promise<T> {
+  return new Promise((resolve) => {
+    const t = setTimeout(() => { console.error(`${step} skipped: over ${ms} ms`); resolve(fallback); }, ms);
+    p.then((v) => { clearTimeout(t); resolve(v); }, (e) => { clearTimeout(t); console.error(`${step} failed`, (e as Error)?.message); resolve(fallback); });
+  });
+}
+
+/**
+ * Expert answers for every past-paper question. Papers are packed into at most 3 calls that run at
+ * once (free-tier rate limits), each question keyed as paper × 1000 + number.
+ */
+export async function solvePapers(ex: Extraction, signal?: AbortSignal, maxCalls = 3): Promise<Map<number, Map<number, string>>> {
+  const out = new Map<number, Map<number, string>>();
+  const papers = ex.past_exams.map((p, index) => ({ p, index })).filter(({ p }) => p.questions.length > 0);
+  const groups: (typeof papers)[] = Array.from({ length: Math.min(maxCalls, papers.length) }, () => []);
+  papers.forEach((x, k) => groups[k % groups.length].push(x));
+  await Promise.all(groups.map(async (group) => {
+    const count = group.reduce((n, { p }) => n + p.questions.length, 0);
+    const listing = group.map(({ p, index }) => `=== Paper: ${p.label} ===\n` + p.questions.map((q, i) => `#${index * 1000 + i + 1} (${q.type}${q.marks !== null ? `, ${q.marks} marks` : ""})\n${(q.text || q.summary).slice(0, 2500)}`).join("\n\n")).join("\n\n");
+    try {
+      const r = await callStructured({ model: MODEL_GENERATE, task: "fast", system: SOLVE_SYSTEM, content: [{ type: "text", text: `Answer every question; use its # number as n.\n\n${listing}` }], schema: PaperSolutions, jsonSchema: toOutputSchema(PaperSolutions), effort: "low", maxTokens: Math.min(40000, 2000 + count * 700), signal });
+      log("solve", r.usage);
+      for (const a of r.data.answers) {
+        if (!a.answer.trim()) continue;
+        const index = Math.floor(a.n / 1000), n = a.n % 1000;
+        if (!out.has(index)) out.set(index, new Map());
+        out.get(index)!.set(n, a.answer.trim());
+      }
+    } catch (e) {
+      console.error("solve papers failed", (e as Error).message);
+    }
+  }));
+  return out;
 }
 
 function log(step: string, u: Anthropic.Beta.BetaUsage) {

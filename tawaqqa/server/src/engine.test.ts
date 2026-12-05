@@ -54,3 +54,12 @@ describe("file detection and solved past papers", () => {
     expect(r.examPapers!.every((p) => p.questions.every((q) => q.answer && q.text))).toBe(true);
   });
 });
+
+describe("fast analysis helpers", () => {
+  it("soft() falls back when a step is late or fails, and passes results through", async () => {
+    const { soft } = await import("./engine.js");
+    expect(await soft(Promise.resolve(1), 1000, 0)).toBe(1);
+    expect(await soft(new Promise<number>((r) => setTimeout(() => r(1), 200)), 20, 0)).toBe(0);
+    expect(await soft(Promise.reject(new Error("x")), 1000, 7)).toBe(7);
+  });
+});
