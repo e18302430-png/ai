@@ -18,6 +18,8 @@ export function WhatsAppConnect() {
     return () => clearInterval(id);
   }, [code, st?.linked]);
   if (!cloud) return null;
+  // Not running yet: Telegram (below) is the live channel, so don't show a «coming soon» card.
+  if (st && !st.configured && !st.linked) return null;
 
   const status = !st ? "…" : st.linked ? "connected" : code ? "pending" : st.unavailable ? "error" : "none";
   return (

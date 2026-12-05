@@ -233,3 +233,10 @@ update public.profiles set role = 'admin' where email = 'إيميلك@gmail.com'
 - [ ] حط بريد الدعم في `app/public/privacy.html`.
 - [ ] راجع قائمة الجامعات مع موقع المجلس الأعلى للجامعات (`app/src/lib/catalog-data.json`).
 - [ ] خلّي محامي يراجع سياسة الخصوصية وضمان الاسترداد (القانون 151/2020 وقانون حماية المستهلك 181/2018).
+
+## ✈️ مساعد توقّع على تيليجرام (مجاني ورسمي)
+1. في تيليجرام ابعت `/newbot` لـ **@BotFather**، اختار اسم (مثلًا «توقّع») ويوزر ينتهي بـ `bot`، وخد المفتاح.
+2. في Vercel ← Environment Variables: `TELEGRAM_BOT_TOKEN` = المفتاح ← Redeploy.
+3. في Supabase ← SQL Editor: شغّل `supabase/migrations/0024_telegram.sql`.
+4. في لوحة الأدمن ← «💬 واتساب وتيليجرام» ← دوس **🚀 فعّل البوت**.
+الطالب: الإعدادات ← «اربط توقّع بتيليجرام» ← يفتح تيليجرام ويدوس Start ← يتربط لوحده.

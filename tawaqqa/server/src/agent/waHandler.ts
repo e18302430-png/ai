@@ -28,10 +28,15 @@ export interface Deps {
   send(to: string, m: OutMsg): Promise<string>;
   logOut(id: string, phone: string, uid: string | null, status: string, error?: string): Promise<void>;
   siteUrl: string;
+  /** Which app this conversation is on — only changes the wording. Default: WhatsApp. */
+  channel?: "whatsapp" | "telegram";
 }
 
-const HELP = (site: string) =>
-  `أهلًا بيك في توقّع 👋\nأنا مدرّبك على واتساب. اسألني أي سؤال في مادتك وأنا أرد من موادك إنت.\n\n${COACH_HELP}\n\n• «مواد» ← تختار المادة\n• «كويز» ← تكمّل اختبارك المفتوح\n• «الكتاب خلص؟» ← تتابع آخر كتاب\n• «إيقاف» ← توقف رسايلنا\n\nعشان أعرف موادك لازم ترفع موادك الأول على ${site}`;
+const appName = (d: Deps) => (d.channel === "telegram" ? "تيليجرام" : "واتساب");
+const linkPath = (d: Deps) => `الإعدادات ← اربط توقّع ب${appName(d)}`;
+
+const HELP = (site: string, app = "واتساب") =>
+  `أهلًا بيك في توقّع 👋\nأنا مدرّبك على ${app}. اسألني أي سؤال في مادتك وأنا أرد من موادك إنت.\n\n${COACH_HELP}\n\n• «مواد» ← تختار المادة\n• «كويز» ← تكمّل اختبارك المفتوح\n• «الكتاب خلص؟» ← تتابع آخر كتاب\n• «إيقاف» ← توقف رسايلنا\n\nعشان أعرف موادك لازم ترفع موادك الأول على ${site}`;
 
 function split(text: string, max = 3800): string[] {
   const out: string[] = [];
@@ -66,29 +71,31 @@ export async function handleInbound(d: Deps, m: Inbound): Promise<string> {
   if (code) {
     const uid = await d.redeemCode(hashCode(code));
     if (!uid) {
-      await reply(d, m.from, null, { kind: "text", body: "الكود ده غلط أو انتهى ⏳ اعمل كود جديد من «الإعدادات ← اربط توقّع بواتساب» في الموقع." });
+      await reply(d, m.from, null, { kind: "text", body: `الكود ده غلط أو انتهى ⏳ اعمل كود جديد من «${linkPath(d)}» في الموقع.` });
       return "bad_code";
     }
     if (await d.phoneTakenByOther(m.from, uid)) {
-      await reply(d, m.from, null, { kind: "text", body: "الرقم ده مربوط بحساب تاني في توقّع. لو ده رقمك، كلّم الدعم." });
+      await reply(d, m.from, null, { kind: "text", body: d.channel === "telegram" ? "حساب التيليجرام ده مربوط بحساب تاني في توقّع. لو ده حسابك، كلّم الدعم." : "الرقم ده مربوط بحساب تاني في توقّع. لو ده رقمك، كلّم الدعم." });
       return "phone_taken";
     }
     await d.saveLink(uid, m.from);
-    await reply(d, m.from, uid, { kind: "text", body: "✅ اتربط واتساب بحسابك في توقّع!\nدلوقتي تقدر تسألني في أي مادة حللتها، والمحادثة هتلاقيها كمان في الموقع.\nابعت «مواد» عشان تختار المادة." });
+    await reply(d, m.from, uid, { kind: "text", body: `✅ اتربط ${appName(d)} بحسابك في توقّع!\nدلوقتي تقدر تسألني في أي مادة حللتها، والمحادثة هتلاقيها كمان في الموقع.\nابعت «مواد» عشان تختار المادة.` });
     return "linked";
   }
 
   // 2) Only verified, linked numbers can reach academic data.
   const link = await d.linkByPhone(m.from);
   if (!link) {
-    await reply(d, m.from, null, { kind: "text", body: `أهلًا 👋 عشان أرد عليك من موادك، اربط رقمك الأول:\nادخل ${d.siteUrl} ← الإعدادات ← «اربط توقّع بواتساب» وابعتلي الكود اللي هيظهرلك.` });
+    await reply(d, m.from, null, { kind: "text", body: d.channel === "telegram"
+      ? `أهلًا 👋 عشان أرد عليك من موادك، اربط حسابك الأول:\nادخل ${d.siteUrl} ← «${linkPath(d)}» ← دوس «افتح تيليجرام واربط»، وهترجع هنا متربط لوحدك.`
+      : `أهلًا 👋 عشان أرد عليك من موادك، اربط رقمك الأول:\nادخل ${d.siteUrl} ← «${linkPath(d)}» وابعتلي الكود اللي هيظهرلك.` });
     return "unlinked";
   }
   await d.patchLink(link.user_id, { last_inbound_at: new Date().toISOString() });
 
   if (isOptOut(m.text)) {
     await d.patchLink(link.user_id, { opted_out_at: new Date().toISOString() });
-    await reply(d, m.from, link.user_id, { kind: "text", body: "تمام، وقفنا أي رسايل من توقّع على واتساب. لو حبيت ترجع ابعت «ابدأ»." });
+    await reply(d, m.from, link.user_id, { kind: "text", body: `تمام، وقفنا أي رسايل من توقّع على ${appName(d)}. لو حبيت ترجع ابعت «ابدأ».` });
     return "opted_out";
   }
   if (isOptIn(m.text) || link.opted_out_at) {
@@ -111,7 +118,7 @@ export async function handleInbound(d: Deps, m: Inbound): Promise<string> {
     const courses = await d.courses(link.user_id);
     const choice = courses.find((course) => course.id === id);
     if (!choice) {
-      await reply(d, m.from, link.user_id, courses.length ? courseList(courses) : { kind: "text", body: HELP(d.siteUrl) });
+      await reply(d, m.from, link.user_id, courses.length ? courseList(courses) : { kind: "text", body: HELP(d.siteUrl, appName(d)) });
       return "choose_course";
     }
     await d.patchLink(link.user_id, { active_analysis: id });
@@ -130,15 +137,15 @@ export async function handleInbound(d: Deps, m: Inbound): Promise<string> {
   }
   if (/^\s*(مواد|المواد|مادة|courses?)\s*$/i.test(m.text)) {
     const cs = await d.courses(link.user_id);
-    await reply(d, m.from, link.user_id, cs.length ? courseList(cs) : { kind: "text", body: HELP(d.siteUrl) });
+    await reply(d, m.from, link.user_id, cs.length ? courseList(cs) : { kind: "text", body: HELP(d.siteUrl, appName(d)) });
     return "courses";
   }
   if (/^\s*(مساعدة|help|\?)\s*$/i.test(m.text)) {
-    await reply(d, m.from, link.user_id, { kind: "text", body: HELP(d.siteUrl) });
+    await reply(d, m.from, link.user_id, { kind: "text", body: HELP(d.siteUrl, appName(d)) });
     return "help";
   }
   if (m.type !== "text" && m.type !== "interactive" && m.type !== "button") {
-    await reply(d, m.from, link.user_id, { kind: "text", body: "استلمت 👍 تحليل الصور والملفات والفويس من واتساب جاي قريب. دلوقتي ارفعها من الموقع، واسألني هنا كتابة." });
+    await reply(d, m.from, link.user_id, { kind: "text", body: `استلمت 👍 تحليل الصور والملفات والفويس من ${appName(d)} جاي قريب. دلوقتي ارفعها من الموقع، واسألني هنا كتابة.` });
     return "media_not_yet";
   }
   if (!m.text.trim()) return "empty";
@@ -193,7 +200,7 @@ export async function handleInbound(d: Deps, m: Inbound): Promise<string> {
       const course = await d.course(link.user_id, courseId);
       const out = course ? coachCommand(m.text, course) : null;
       if (!course) body = "المادة دي مش موجودة تاني. ابعت «مواد» واختار من جديد.";
-      else if (!out) body = HELP(d.siteUrl);
+      else if (!out) body = HELP(d.siteUrl, appName(d));
       else {
         body = out.body;
         if (out.mastery && d.saveMastery) await d.saveMastery(link.user_id, courseId, out.mastery);
@@ -289,6 +296,43 @@ export function waDeps(siteUrl: string, sender: (to: string, message: OutMsg) =>
     send: (to, m) => sender(to, m),
     async logOut(id, phone, uid, status, error) {
       await db.from("whatsapp_events").insert({ id, direction: "out", phone, user_id: uid, kind: "text", status, error: error ?? null });
+    },
+  };
+}
+
+/* ───────── Telegram: same brain and commands, its own link and event tables ───────── */
+export function tgDeps(siteUrl: string, sender: (to: string, message: OutMsg) => Promise<string>, username?: string): Deps {
+  const db = cloud.admin!;
+  const shared = waDeps(siteUrl, sender);
+  return {
+    ...shared,
+    channel: "telegram",
+    async claimEvent(id, chat, kind) {
+      const { error } = await db.from("telegram_events").insert({ id, direction: "in", chat_id: chat, kind });
+      if (!error) return true;
+      if (/duplicate key/i.test(error.message)) return false;
+      throw new Error(error.message);
+    },
+    async linkByPhone(chat) {
+      const { data } = await db.from("telegram_links").select("user_id,chat_id,opted_out_at,active_analysis").eq("chat_id", chat).maybeSingle();
+      const row = data as { user_id: string; chat_id: string; opted_out_at: string | null; active_analysis: string | null } | null;
+      return row ? { user_id: row.user_id, phone: row.chat_id, opted_out_at: row.opted_out_at, active_analysis: row.active_analysis } : null;
+    },
+    async phoneTakenByOther(chat, uid) {
+      const { data } = await db.from("telegram_links").select("user_id").eq("chat_id", chat).neq("user_id", uid).maybeSingle();
+      return !!data;
+    },
+    async saveLink(uid, chat) {
+      const { error } = await db.from("telegram_links").upsert({ user_id: uid, chat_id: chat, username: username ?? null, verified_at: new Date().toISOString(), opted_out_at: null }, { onConflict: "user_id" });
+      if (error) throw new Error(error.message);
+      cloud.logActivity(uid, "telegram_linked", {});
+    },
+    async patchLink(uid, patch) {
+      await db.from("telegram_links").update(patch).eq("user_id", uid);
+    },
+    turn: (uid, text, analysisId, providerId) => academicTurn({ uid, channel: "telegram", text, analysisId, providerId }),
+    async logOut(id, chat, uid, status, error) {
+      await db.from("telegram_events").insert({ id, direction: "out", chat_id: chat, user_id: uid, kind: "text", status, error: error ?? null });
     },
   };
 }
