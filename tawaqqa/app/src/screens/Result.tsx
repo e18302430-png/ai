@@ -22,6 +22,7 @@ import { GradeBox } from "./GradeBox";
 import { NextStepCard } from "../ui/NextStepCard";
 import { Workflows } from "../ui/Workflows";
 import { SolvedPapers } from "../ui/SolvedPapers";
+import "../ui/home-simple.css";
 import { LectureRecorder, LectureView } from "./LectureTool";
 import { waShare } from "../lib/config";
 import { submitFeedback } from "../lib/cloudData";
@@ -31,6 +32,8 @@ import { IconBack, IconExam, IconFlag, IconMap, IconMoon, IconPlan, IconShare } 
 import { fmtDate, tierColor, useT } from "../ui/context";
 
 export type Tab = "route" | "map" | "papers" | "exam" | "plan" | "lectures" | "tutor" | "qbank" | "cards" | "book" | "summary";
+
+const MAIN_TABS: Tab[] = ["map", "tutor", "papers", "exam", "plan"];
 
 export function Result(props: {
   onAttempt?: (id: string) => void;
@@ -61,12 +64,12 @@ export function Result(props: {
 
   const tabs: { id: Tab; label: string; icon: React.ReactNode }[] = [
     { id: "map", label: t.tab_map, icon: <IconMap /> },
-    { id: "papers", label: lang === "ar" ? `🧾 امتحاناتك محلولة${r.examPapers?.length ? ` (${r.examPapers.length})` : ""}` : "Solved papers", icon: <IconExam /> },
+    { id: "papers", label: lang === "ar" ? `🧾 امتحاناتك${r.examPapers?.length ? ` (${r.examPapers.length})` : ""}` : "Solved papers", icon: <IconExam /> },
     { id: "route", label: lang === "ar" ? "طريق النجاح" : "Route", icon: <IconFlag /> },
     { id: "exam", label: t.tab_exam, icon: <IconExam /> },
     { id: "plan", label: t.tab_plan, icon: <IconPlan /> },
     { id: "lectures", label: lang === "ar" ? "المحاضرات" : "Lectures", icon: <IconPlan /> },
-    { id: "tutor", label: lang === "ar" ? "اسأل توقّع" : "Tutor", icon: <IconPlan /> },
+    { id: "tutor", label: lang === "ar" ? "🧑‍🏫 ذاكر معايا" : "Tutor", icon: <IconPlan /> },
     { id: "qbank", label: lang === "ar" ? "بنك أسئلة" : "Q-bank", icon: <IconPlan /> },
     { id: "cards", label: lang === "ar" ? "بطاقات" : "Cards", icon: <IconPlan /> },
     { id: "book", label: lang === "ar" ? "الكتاب" : "Book", icon: <IconPlan /> },
@@ -103,18 +106,26 @@ export function Result(props: {
       </section>
 
       <JourneyBar item={item} />
-      <Workflows item={item} tab={tab} onTab={setTab} />
+      <Workflows item={item} tab={tab} onTab={setTab} compact />
       <div style={{ marginBottom: 16 }}>
         <NextStepCard item={item} onGo={(x) => { setTab(x); window.scrollTo({ top: 0, behavior: "smooth" }); }} />
       </div>
 
       <div className="result-tabs">
-        <div className="seg block" role="tablist">
-          {tabs.map((x) => (
+        {/* Five tabs a student needs every day; the rest live under «المزيد» so nothing gets lost. */}
+        <div className="seg block res-main" role="tablist">
+          {tabs.filter((x) => MAIN_TABS.includes(x.id)).map((x) => (
             <button key={x.id} role="tab" aria-selected={tab === x.id} onClick={() => setTab(x.id)}>
               {x.label}
             </button>
           ))}
+          <label className={`res-more ${MAIN_TABS.includes(tab) ? "" : "on"}`}>
+            <span className="sr-only">{lang === "ar" ? "أدوات أكتر" : "More"}</span>
+            <select value={MAIN_TABS.includes(tab) ? "" : tab} onChange={(e) => e.target.value && setTab(e.target.value as Tab)}>
+              <option value="">{lang === "ar" ? "⋯ المزيد" : "⋯ More"}</option>
+              {tabs.filter((x) => !MAIN_TABS.includes(x.id)).map((x) => <option key={x.id} value={x.id}>{x.label}</option>)}
+            </select>
+          </label>
         </div>
       </div>
 

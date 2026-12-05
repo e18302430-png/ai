@@ -10,7 +10,7 @@ import "./workflows.css";
  * (the one that fits the exam date first). Running → a stepper that says what to do on this tool,
  * and «خلصت» moves the student to the next tool.
  */
-export function Workflows({ item, tab, onTab }: { item: SavedAnalysis; tab: string; onTab: (t: FlowTab) => void }) {
+export function Workflows({ item, tab, onTab, compact }: { item: SavedAnalysis; tab: string; onTab: (t: FlowTab) => void; /** Picker folded into one line (subject page). */ compact?: boolean }) {
   const { lang } = useT();
   const ar = lang === "ar";
   const tr = (a: string, e: string) => (ar ? a : e);
@@ -61,6 +61,26 @@ export function Workflows({ item, tab, onTab }: { item: SavedAnalysis; tab: stri
     );
   }
 
+  const list = (
+    <div className="wf-list">
+      {ordered.map((w, i) => (
+        <button type="button" key={w.id} className={w.id === best ? "wf-card best" : "wf-card"} style={{ ["--i" as string]: i }} onClick={() => { const s = startFlow(w.id); set(s); go(w.steps[0].tab); }}>
+          {w.id === best && <span className="wf-best">{tr("الأنسب ليك دلوقتي", "Best for you now")}</span>}
+          <span className="wf-icon" aria-hidden>{w.icon}</span>
+          <b>{(ar ? w.ar : w.en)[0]}</b>
+          <small>{(ar ? w.ar : w.en)[1]}</small>
+          <span className="wf-meta">{w.steps.map((s) => s.icon).join(" ")} · ⏱️ {w.minutes} {tr("د", "min")}</span>
+        </button>
+      ))}
+    </div>
+  );
+  if (compact && !finished) return (
+    <details className="wf wf-compact">
+      <summary>🚀 {tr("مش عارف تبدأ منين؟ اختار مسار كامل وتوقّع يمشّيك خطوة بخطوة", "Not sure where to start? Pick a guided workflow")}</summary>
+      {list}
+    </details>
+  );
+
   return (
     <section className="wf" aria-label={tr("مسارات كاملة", "Complete workflows")}>
       {finished && (
@@ -72,17 +92,7 @@ export function Workflows({ item, tab, onTab }: { item: SavedAnalysis; tab: stri
         <b>🚀 {tr("مسارات كاملة", "Complete workflows")}</b>
         <small>{tr("اختار مسار، وتوقّع يمشّيك خطوة بخطوة بين الأدوات.", "Pick one — Tawaqqa walks you through the tools step by step.")}</small>
       </div>
-      <div className="wf-list">
-        {ordered.map((w, i) => (
-          <button type="button" key={w.id} className={w.id === best ? "wf-card best" : "wf-card"} style={{ ["--i" as string]: i }} onClick={() => { const s = startFlow(w.id); set(s); go(w.steps[0].tab); }}>
-            {w.id === best && <span className="wf-best">{tr("الأنسب ليك دلوقتي", "Best for you now")}</span>}
-            <span className="wf-icon" aria-hidden>{w.icon}</span>
-            <b>{(ar ? w.ar : w.en)[0]}</b>
-            <small>{(ar ? w.ar : w.en)[1]}</small>
-            <span className="wf-meta">{w.steps.map((s) => s.icon).join(" ")} · ⏱️ {w.minutes} {tr("د", "min")}</span>
-          </button>
-        ))}
-      </div>
+      {list}
     </section>
   );
 }

@@ -51,3 +51,7 @@
 .hf-papers small { color: var(--muted); font-size: 13px; }
 .hf-papers > span:last-child { color: var(--ok); font-weight: 800; }
 [dir="ltr"] .hf-papers > span:last-child { transform: scaleX(-1); }
+.wf-compact { padding: 10px 14px; border-radius: var(--r); border: 1.5px dashed var(--brand); background: var(--brand-soft); }
+.wf-compact > summary { cursor: pointer; font-weight: 700; font-size: 14px; color: var(--brand); list-style: none; line-height: 1.6; }
+.wf-compact > summary::-webkit-details-marker { display: none; }
+.wf-compact[open] > summary { margin-bottom: 8px; }

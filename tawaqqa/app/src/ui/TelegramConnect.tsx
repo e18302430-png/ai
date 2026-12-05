@@ -3,7 +3,7 @@ import { telegram, type TgStatus } from "../lib/api";
 import { cloud } from "../lib/supabase";
 
 /** «اربط توقّع بتيليجرام» — one tap: the deep link opens the bot with a one-time code, Start links it. */
-export function TelegramConnect() {
+export function TelegramConnect({ admin }: { admin?: boolean } = {}) {
   const [st, setSt] = useState<TgStatus | null>(null);
   const [link, setLink] = useState<{ url: string; bot: string; code: string } | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -18,7 +18,21 @@ export function TelegramConnect() {
     const id = setInterval(load, 3000);
     return () => clearInterval(id);
   }, [link, st?.linked]);
-  if (!cloud || !st || (!st.configured && !st.linked)) return null;
+  if (!cloud || !st) return null;
+  // Bot not switched on yet: students see it's coming; the admin sees how to switch it on.
+  if (!st.configured && !st.linked) return (
+    <section className="card stack tg-card">
+      <div className="row between wrap" style={{ gap: 8 }}>
+        <b style={{ fontSize: 17 }}>✈️ مساعد توقّع على تيليجرام</b>
+        <span className="tg-pill none">{admin ? "⚠️ مش متفعّل" : "🔜 قريب"}</span>
+      </div>
+      {admin ? (
+        <p className="small" style={{ margin: 0, lineHeight: 1.8 }}>البوت لسه مش شغال، فالطلاب مش هيقدروا يربطوه. فعّله: <b>@BotFather</b> ← <span dir="ltr">/newbot</span> ← انسخ التوكن ← Vercel ← <b dir="ltr">TELEGRAM_BOT_TOKEN</b> ← Redeploy ← شغّل migration <b dir="ltr">0024_telegram.sql</b> في Supabase ← لوحة الإدارة ← «🚀 فعّل البوت».</p>
+      ) : (
+        <p className="muted small" style={{ margin: 0 }}>قريب جدًا: مدرّسك في جيبك على تيليجرام — اسأل في أي درس، واختبر نفسك، وجاهزيتك كل صباح. مجاني.</p>
+      )}
+    </section>
+  );
 
   async function connect() {
     setErr(null);

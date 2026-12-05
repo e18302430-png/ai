@@ -84,6 +84,12 @@ export default function App() {
   /** The one-time tour right after the account is created. */
   const [tour, setTour] = useState(false);
   const showTour = () => setTour(true);
+  const tourKey = `tawaqqa.tour.v1:${profile?.id ?? "local"}`;
+  const [, bumpTour] = useState(0);
+  const endTour = () => { setTour(false); try { localStorage.setItem(tourKey, "1"); } catch { /* private mode */ } bumpTour((n) => n + 1); };
+  // Every account sees the tour once — including accounts made before it existed.
+  const tourSeen = (() => { try { return !!localStorage.getItem(tourKey); } catch { return true; } })();
+  const tourOpen = tour || (!tourSeen && (cloud ? auth === "ready" && !!profile : settings.onboarded));
   const [intro, setIntro] = useState(shouldPlayIntro);
   const [gateHidden, setGateHidden] = useState(false);
   const [gateError, setGateError] = useState<string | null>(null);
@@ -459,6 +465,8 @@ export default function App() {
           onSchedule={() => go({ name: "schedule" })}
           onBank={() => go({ name: "bank" })}
           onLectures={() => startGuide("lecture")}
+          onUpload={() => { setGateError(null); setGateOpen(true); }}
+          onTour={showTour}
         />
       );
       break;
@@ -572,8 +580,8 @@ export default function App() {
       )}
       {screen}
       {intro && <BrandIntro onDone={() => setIntro(false)} />}
-      {intro ? null : tour ? (
-        <WelcomeTour name={displayName} goal={lastGoal()?.target ?? null} onDone={() => setTour(false)} />
+      {intro ? null : tourOpen ? (
+        <WelcomeTour name={displayName} goal={lastGoal()?.target ?? null} onDone={endTour} />
       ) : gateVisible ? (
         <StartGate
           name={displayName}
