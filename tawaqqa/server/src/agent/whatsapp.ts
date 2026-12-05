@@ -99,3 +99,19 @@ export const hashCode = (code: string) => createHash("sha256").update(code.trim(
 export const extractCode = (text: string) => /\bTQ[-\s]?(\d{6})\b/i.exec(text)?.[1] ? `TQ-${/\bTQ[-\s]?(\d{6})\b/i.exec(text)![1]}` : null;
 export const isOptOut = (t: string) => /^\s*(stop|unsubscribe|إيقاف|ايقاف|وقف|الغاء|إلغاء)\s*$/i.test(t);
 export const isOptIn = (t: string) => /^\s*(start|ابدأ|ابدا|تشغيل)\s*$/i.test(t);
+
+/** Read-only check of the official Cloud API credentials (admin «💬 واتساب» tab). Never returns the token. */
+export async function probeMeta(fetchImpl: typeof fetch = fetch) {
+  if (!waConfigured()) return { state: "not_configured" };
+  try {
+    const r = await fetchImpl(`https://graph.facebook.com/${version()}/${encodeURIComponent((process.env.WHATSAPP_PHONE_NUMBER_ID || "").trim())}?fields=display_phone_number,verified_name,quality_rating`, {
+      headers: { authorization: `Bearer ${(process.env.WHATSAPP_ACCESS_TOKEN || "").trim()}` },
+      signal: AbortSignal.timeout(8000),
+    });
+    if (!r.ok) return { state: "http_error", httpStatus: r.status };
+    const d = await r.json().catch(() => null) as { verified_name?: string; quality_rating?: string } | null;
+    return { state: "reachable", sessionStatus: d?.quality_rating ? `QUALITY_${String(d.quality_rating).toUpperCase().replace(/[^A-Z]/g, "")}` : "WORKING" };
+  } catch {
+    return { state: "unreachable", reason: "network" };
+  }
+}
