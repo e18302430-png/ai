@@ -673,6 +673,15 @@ function AiSelfTest() {
 }
 
 /** WhatsApp integration health — booleans and last 4 digits only, never tokens. */
+/** What to fix when the official Cloud API check fails. */
+function metaHint(c: { state: string; httpStatus?: number }): string | null {
+  if (c.state === "reachable") return null;
+  if (c.state === "http_error" && (c.httpStatus === 401 || c.httpStatus === 190)) return "مفتاح Meta (WHATSAPP_ACCESS_TOKEN) انتهى أو غلط. المفتاح المؤقت بيخلص بعد 24 ساعة: اعمل مفتاح دائم من System User في Business Settings، وحطه في فيرسل، واعمل Redeploy.";
+  if (c.state === "http_error" && (c.httpStatus === 400 || c.httpStatus === 404)) return "WHATSAPP_PHONE_NUMBER_ID غلط: انسخه من صفحة WhatsApp ← API Setup في developers.facebook.com.";
+  if (c.state === "http_error" && c.httpStatus === 403) return "المفتاح مالوش صلاحية على الرقم ده: ادّي الـ System User صلاحية whatsapp_business_messaging على الحساب.";
+  return "مقدرناش نوصل لـ Meta دلوقتي. جرّب تفتح التبويب تاني بعد دقيقة.";
+}
+
 /** What to fix when the Tawaqqa server can't talk to WAHA. */
 function wahaHint(c: { state: string; httpStatus?: number; reason?: string; redirectTo?: string; sessionStatus?: string; messageWebhook?: boolean | null }): string | null {
   if (c.state === "reachable") {
@@ -716,12 +725,12 @@ function WhatsAppAdmin() {
         {row("جداول الربط", d.tables)}
         {d.connection && (
           <>
-            {row("وصول خادم توقّع إلى WAHA", ({
+            {row(d.provider === "meta" ? "الاتصال بواتساب الرسمي (Meta)" : "وصول خادم توقّع إلى WAHA", ({
               reachable: "متاح", http_error: `HTTP ${d.connection.httpStatus}`, redirect: `تحويل ${d.connection.httpStatus}`,
               unreachable: "تعذّر الاتصال", invalid_response: "استجابة غير متوقعة", not_configured: "الإعدادات ناقصة",
             } as Record<string, string>)[d.connection.state] ?? d.connection.state)}
-            {d.connection.sessionStatus && row("حالة جلسة WAHA", d.connection.sessionStatus)}
-            {wahaHint(d.connection) && <p className="small" style={{ margin: 0, padding: "8px 10px", borderRadius: 10, background: "var(--hl-soft)" }}>💡 {wahaHint(d.connection)}</p>}
+            {d.connection.sessionStatus && row(d.provider === "meta" ? "حالة الرقم" : "حالة جلسة WAHA", d.connection.sessionStatus)}
+            {d.provider === "meta" ? metaHint(d.connection) && <p className="small" style={{ margin: 0, padding: "8px 10px", borderRadius: 10, background: "var(--hl-soft)" }}>💡 {metaHint(d.connection)}</p> : wahaHint(d.connection) && <p className="small" style={{ margin: 0, padding: "8px 10px", borderRadius: 10, background: "var(--hl-soft)" }}>💡 {wahaHint(d.connection)}</p>}
             {d.connection.state === "reachable" && row("استقبال رسائل على عنوان توقّع", d.connection.messageWebhook ?? "غير معروف")}
           </>
         )}

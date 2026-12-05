@@ -22,7 +22,7 @@ import * as learning from "./learning.js";
 import { tutorContext } from "./tutor.js";
 import { academicTurn } from "./agent/orchestrator.js";
 import { conversationFor, history as convHistory } from "./agent/store.js";
-import { hashCode, newLinkCode, parseWebhook, verifySignature, waConfigured } from "./agent/whatsapp.js";
+import { hashCode, newLinkCode, parseWebhook, probeMeta, verifySignature, waConfigured, waPublicNumber } from "./agent/whatsapp.js";
 import { handleInbound, waDeps } from "./agent/waHandler.js";
 import { probeWahaSession, resolveWahaWebhook, sendWahaWhatsApp, verifyWahaSignature, wahaConfigured, wahaPublicNumber } from "./agent/waha.js";
 import { inExamBlackout, type Kind } from "./limits.js";
@@ -434,6 +434,10 @@ app.delete("/api/conversation", async (req, res, next) => {
   }
 });
 
+/** Which WhatsApp transport is live: the official Cloud API (runs on Vercel alone) wins over WAHA when both are set. */
+const waProvider = (): "meta" | "waha" => (waConfigured() ? "meta" : "waha");
+const waAnyConfigured = () => waConfigured() || wahaConfigured();
+const waNumber = () => (waProvider() === "meta" ? waPublicNumber() : wahaPublicNumber());
 const siteUrlOf = (req: express.Request) => (process.env.APP_URL || `https://${req.header("host")}`).replace(/\/$/, "");
 
 /** Meta webhook handshake (GET) — echoes hub.challenge only for our verify token. */
@@ -523,8 +527,8 @@ app.post("/api/whatsapp/link-code", async (req, res, next) => {
     const code = newLinkCode();
     const { error } = await cloud.admin!.from("whatsapp_link_codes").insert({ code_hash: hashCode(code), user_id: who.id, expires_at: new Date(Date.now() + 10 * 60_000).toISOString() });
     if (error) return res.status(503).json({ error: "whatsapp_unavailable" });
-    const num = wahaPublicNumber();
-    res.json({ code, expiresInMin: 10, number: num || null, link: num ? `https://wa.me/${num}?text=${encodeURIComponent(code)}` : null, configured: wahaConfigured(), provider: "waha" });
+    const num = waNumber();
+    res.json({ code, expiresInMin: 10, number: num || null, link: num ? `https://wa.me/${num}?text=${encodeURIComponent(code)}` : null, configured: waAnyConfigured(), provider: waProvider() });
   } catch (e) {
     next(e);
   }
@@ -533,7 +537,7 @@ app.get("/api/whatsapp/status", async (req, res, next) => {
   try {
     const who = await identify(req, res, { needProfile: true });
     if (!who) return;
-    const base = { configured: wahaConfigured(), number: wahaPublicNumber() || null, provider: "waha" };
+    const base = { configured: waAnyConfigured(), number: waNumber() || null, provider: waProvider() };
     if (!cloud.cloudMode) return res.json({ ...base, linked: false });
     const { data, error } = await cloud.admin!.from("whatsapp_links").select("phone, verified_at, opted_out_at").eq("user_id", who.id).maybeSingle();
     if (error) return res.json({ ...base, linked: false, unavailable: true });
@@ -558,7 +562,15 @@ app.post("/api/whatsapp/unlink", async (req, res, next) => {
 app.get("/api/admin/whatsapp", async (req, res, next) => {
   try {
     if (!(await requireAdmin(req, res))) return;
-    const env = {
+    const meta = waProvider() === "meta";
+    const env = meta ? {
+      active_provider: "meta (الرسمي)",
+      whatsapp_access_token: !!process.env.WHATSAPP_ACCESS_TOKEN,
+      whatsapp_phone_number_id: !!process.env.WHATSAPP_PHONE_NUMBER_ID,
+      whatsapp_app_secret: !!process.env.WHATSAPP_APP_SECRET,
+      whatsapp_verify_token: !!process.env.WHATSAPP_VERIFY_TOKEN,
+      whatsapp_public_number: waPublicNumber() ? `…${waPublicNumber().slice(-4)}` : null,
+    } : {
       active_provider: "waha",
       waha_base_url: !!process.env.WAHA_BASE_URL,
       waha_api_key: !!process.env.WAHA_API_KEY,
@@ -568,18 +580,18 @@ app.get("/api/admin/whatsapp", async (req, res, next) => {
     };
     const since = new Date(Date.now() - 86_400_000).toISOString();
     const db = cloud.admin!;
-    const webhook = `${siteUrlOf(req)}/api/whatsapp/waha/webhook`;
+    const webhook = `${siteUrlOf(req)}/api/whatsapp/${meta ? "" : "waha/"}webhook`;
     const [links, ins, outs, fails, recent, connection, traces] = await Promise.all([
       db.from("whatsapp_links").select("user_id", { count: "exact", head: true }),
       db.from("whatsapp_events").select("id", { count: "exact", head: true }).eq("direction", "in").gte("created_at", since),
       db.from("whatsapp_events").select("id", { count: "exact", head: true }).eq("direction", "out").gte("created_at", since),
       db.from("whatsapp_events").select("id", { count: "exact", head: true }).in("status", ["failed"]).gte("created_at", since),
       db.from("whatsapp_events").select("direction,status,error,created_at").not("error", "is", null).order("created_at", { ascending: false }).limit(10),
-      probeWahaSession(webhook),
+      meta ? probeMeta() : probeWahaSession(webhook),
       db.from("whatsapp_events").select("trace_id,created_at,status,elapsed_ms,accepted_count,failed_count")
         .eq("direction", "in").not("trace_id", "is", null).order("created_at", { ascending: false }).limit(15),
     ]);
-    res.json({ configured: wahaConfigured(), provider: "waha", env, webhook, connection, tables: !links.error, linked: links.count ?? 0, last24h: { in: ins.count ?? 0, out: outs.count ?? 0, failed: fails.count ?? 0 }, traces: traces.data ?? [], errors: (recent.data ?? []).map((entry) => ({ ...entry, error: String(entry.error ?? "").match(/^(?:waha_send_\d{3}|waha_send_unreachable|\d{3,8})\b/)?.[0] ?? "provider_error" })) });
+    res.json({ configured: waAnyConfigured(), provider: waProvider(), env, webhook, connection, tables: !links.error, linked: links.count ?? 0, last24h: { in: ins.count ?? 0, out: outs.count ?? 0, failed: fails.count ?? 0 }, traces: traces.data ?? [], errors: (recent.data ?? []).map((entry) => ({ ...entry, error: String(entry.error ?? "").match(/^(?:waha_send_\d{3}|waha_send_unreachable|\d{3,8})\b/)?.[0] ?? "provider_error" })) });
   } catch (e) {
     next(e);
   }
