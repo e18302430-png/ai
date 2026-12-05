@@ -8,6 +8,7 @@ import { useEffect, useRef, useState } from "react";
 import { prepareDocument, type AnalyzeInput, type PendingFile } from "../lib/api";
 import { FACULTIES, THANAWEYA_TRACKS, UNIVERSITIES } from "../lib/catalog";
 import { AZHAR_TRACKS } from "../lib/subjects";
+import { subjectKey } from "../lib/library";
 import { bookPlan, classify, pagesLabel, fileKindOf, guessSubject, isPdf, pdfPages, selectionProblem, BOOK_LANES, type Material, type MaterialKind } from "../lib/materials";
 import type { StudyPlace } from "../lib/studentProfile";
 import { GOAL_PRESETS, clampGoal, goalLabel, lastGoal, makeGoal, rememberGoal } from "../lib/goal";
@@ -71,7 +72,7 @@ function placeInput(place: StudyPlace | null | undefined, lang: "ar" | "en"): Pi
   return { level: "thanaweya", track: track[lang], universityId: "", facultyId: "" };
 }
 
-export function StartGate({ name, cloud, mandatory, hidden, error, place, onAnalyze, onBook, onClose }: {
+export function StartGate({ name, cloud, mandatory, hidden, error, place, onAnalyze, onBook, onClose, subjects = [], preset }: {
   name: string;
   cloud: boolean;
   mandatory: boolean;
@@ -83,6 +84,10 @@ export function StartGate({ name, cloud, mandatory, hidden, error, place, onAnal
   onAnalyze: (jobs: AnalyzeJob[], intent: StartIntent, goal: StudyTarget) => void;
   onBook: (file: File, intent: StartIntent, goal: StudyTarget) => void;
   onClose?: () => void;
+  /** The subjects the student already has: suggested, and an upload named like one of them joins it. */
+  subjects?: string[];
+  /** Opened from a subject's «➕ ضيف» — its name is filled in. */
+  preset?: string;
 }) {
   const { t, lang } = useT();
   const ar = lang === "ar";
@@ -93,7 +98,9 @@ export function StartGate({ name, cloud, mandatory, hidden, error, place, onAnal
   const cam = useRef<HTMLInputElement>(null);
   const [step, setStep] = useState<0 | 1 | 2>(0);
   const [items, setItems] = useState<Item[]>([]);
-  const [groups, setGroups] = useState<Group[]>(() => [{ id: "g1", name: "" }]);
+  const [groups, setGroups] = useState<Group[]>(() => [{ id: "g1", name: preset ?? "" }]);
+  /** «فيزيا» typed while «الفيزياء» exists → the existing subject (its name exactly). */
+  const known = (n: string) => { const k = subjectKey(n); return k ? subjects.find((x) => subjectKey(x) === k) ?? null : null; };
   const [active, setActive] = useState("g1");
   /** Where the next picked files go, and what the student said they are. */
   const pending = useRef<{ group: string; kind: MaterialKind | null }>({ group: "g1", kind: null });
@@ -156,7 +163,7 @@ export function StartGate({ name, cloud, mandatory, hidden, error, place, onAnal
         const file = pdf ? raw : await prepareDocument(raw);
         setItems((current) => [...current, { key: crypto.randomUUID(), file, kind, pages, group }]);
         const guess = guessSubject(raw.name);
-        if (guess) setGroups((gs) => gs.map((g) => (g.id === group && !g.name ? { ...g, name: guess } : g)));
+        if (guess) setGroups((gs) => gs.map((g) => (g.id === group && !g.name ? { ...g, name: known(guess) ?? guess } : g)));
       } catch {
         errors.push(raw.name);
       } finally {
@@ -186,12 +193,19 @@ export function StartGate({ name, cloud, mandatory, hidden, error, place, onAnal
     rememberGoal(goal);
     if (intent === "book" && book) return onBook(book.file, intent, goal);
     const hints = ar ? `هدف الطالب: ${goal.target}% في الامتحان.` : `Student's target: ${goal.target}% in the exam.`;
-    const jobs: AnalyzeJob[] = filled.map((g) => {
-      const its = items.filter((m) => m.group === g.id);
+    // Two boxes with the same subject name (any spelling) are one subject → one analysis.
+    const merged = new Map<string, { name: string; ids: string[] }>();
+    for (const g of filled) {
+      const k = subjectKey(g.name) || g.id;
+      const m = merged.get(k);
+      if (m) m.ids.push(g.id); else merged.set(k, { name: known(g.name) ?? g.name.trim(), ids: [g.id] });
+    }
+    const jobs: AnalyzeJob[] = [...merged.values()].map((g) => {
+      const its = items.filter((m) => g.ids.includes(m.group));
       const files: PendingFile[] = its.map((m) => ({ key: m.key, file: m.file, kind: fileKindOf(m.kind), label: m.kind === "exam" ? (/20\d\d/.exec(m.file.name)?.[0] ?? "") : "" }));
       return {
-        subject: g.name.trim(),
-        input: { ...placeInput(place, lang), subject: g.name.trim(), teacher: "", examDate, lang, out: "auto", hints, files },
+        subject: g.name,
+        input: { ...placeInput(place, lang), subject: g.name, teacher: "", examDate, lang, out: "auto", hints, files },
         files: its.map((m) => ({ name: m.file.name, kind: fileKindOf(m.kind), pages: m.pages })),
       };
     });
@@ -205,6 +219,7 @@ export function StartGate({ name, cloud, mandatory, hidden, error, place, onAnal
 
   return (
     <dialog ref={dialog} className="sg" aria-labelledby="sg-title" onCancel={(e) => { if (mandatory) e.preventDefault(); else onClose?.(); }}>
+      {subjects.length > 0 && <datalist id="sg-known">{subjects.map((x) => <option key={x} value={x} />)}</datalist>}
       <div className="sg-rail">
         <span className="sg-brand">توقّع</span>
         <ol aria-label={tr("خطوات البداية", "Getting started")}>
@@ -257,11 +272,12 @@ export function StartGate({ name, cloud, mandatory, hidden, error, place, onAnal
                         <span className="sg-subject-n" aria-hidden>{gi + 1}</span>
                         <label className="sg-subject-name">
                           <span className="sr-only">{tr("اسم المادة", "Subject name")}</span>
-                          <input dir="auto" maxLength={120} value={g.name} onChange={(e) => rename(g.id, e.target.value)} placeholder={tr("اسم المادة (مثلًا: فيزياء)", "Subject name (e.g. Physics)")} aria-invalid={!!its.length && !g.name.trim()} />
+                          <input dir="auto" maxLength={120} list={subjects.length ? "sg-known" : undefined} value={g.name} onChange={(e) => rename(g.id, e.target.value)} placeholder={tr("اسم المادة (مثلًا: فيزياء)", "Subject name (e.g. Physics)")} aria-invalid={!!its.length && !g.name.trim()} />
                         </label>
                         <span className="sg-subject-count">{its.length === 1 ? tr("ملف", "1 file") : tr(`${its.length} ملفات`, `${its.length} files`)}</span>
                         {groups.length > 1 && <button type="button" className="sg-x" onClick={(e) => { e.stopPropagation(); dropSubject(g.id); }} aria-label={tr("شيل المادة", "Remove subject")}>×</button>}
                       </header>
+                      {known(g.name) && <p className="sg-joins">🔗 {tr(`هيتضاف لمادة «${known(g.name)}» اللي عندك — درجتك وتقدّمك ومحاضراتك محفوظين، والتحليل هيغطي المادة كلها.`, `Joins your “${known(g.name)}” — your mark, progress and lectures stay, and the analysis covers the whole subject.`)}</p>}
                       <ul className="sg-files">
                         {its.map((m, i) => (
                           <li key={m.key} style={{ ["--i" as string]: i }} data-kind={m.kind}>
@@ -380,7 +396,8 @@ export function StartGate({ name, cloud, mandatory, hidden, error, place, onAnal
             <div className="sg-fields">
               {intent !== "book" && filled.map((g, n) => (
                 <label className="field" key={g.id}><span>{filled.length > 1 ? tr(`اسم المادة ${n + 1}`, `Subject ${n + 1}`) : tr("اسم المادة", "Subject")} <small className="muted">· {items.filter((m) => m.group === g.id).length} {tr("ملف", "files")}</small></span>
-                  <input className="input" dir="auto" maxLength={120} value={g.name} onChange={(e) => rename(g.id, e.target.value)} placeholder={tr("مثلًا: فيزياء — الباب الثالث", "e.g. Physics — chapter 3")} />
+                  <input className="input" dir="auto" maxLength={120} list={subjects.length ? "sg-known" : undefined} value={g.name} onChange={(e) => rename(g.id, e.target.value)} placeholder={tr("مثلًا: فيزياء", "e.g. Physics")} />
+                  {known(g.name) && <small className="sg-joins">🔗 {tr(`هيتضاف لمادة «${known(g.name)}» — مش هتتكرر`, `Joins “${known(g.name)}” — no duplicate`)}</small>}
                 </label>
               ))}
               {filled.length > 1 && <p className="sg-multi">📚 {tr(`هنحلل ${filled.length} مواد ورا بعض — كل مادة بتاخد تحليل كامل لوحدها (توقّع + خطة + امتحان + حلول امتحاناتها).`, `We'll analyse ${filled.length} subjects one after another — each gets its own full analysis.`)}</p>}
