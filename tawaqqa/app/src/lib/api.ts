@@ -726,7 +726,7 @@ export const adminApi = {
   notify: async (userId: string, kind: "activated" | "rejected", note?: string, amount?: number) =>
     call<{ ok: boolean }>("/api/admin/notify", { method: "POST", headers: { ...(await headers()), "content-type": "application/json" }, body: JSON.stringify({ userId, kind, note, amount }) }).catch(() => ({ ok: false })),
   broadcast: async (b: { subject: string; text: string; audience: "all" | "paid" | "free"; test: boolean }) =>
-    call<{ ok: boolean; sent: number; telegram?: number; total: number; configured: boolean }>("/api/admin/broadcast", { method: "POST", headers: { ...(await headers()), "content-type": "application/json" }, body: JSON.stringify(b) }),
+    call<{ ok: boolean; sent: number; total: number; capped?: number; telegram?: number; telegramTotal?: number; configured: boolean; telegramConfigured?: boolean; emailError?: string | null }>("/api/admin/broadcast", { method: "POST", headers: { ...(await headers()), "content-type": "application/json" }, body: JSON.stringify(b) }),
   telegram: async () =>
     call<{ configured: boolean; token: boolean; bot?: string | null; expected: string; webhookSet?: boolean; webhookUrl?: string | null; pending?: number; lastError?: { message: string; at: string | null } | null; apiError?: string | null; tables?: boolean; linked?: number; last24h?: { in: number; failed: number } }>("/api/admin/telegram", { headers: await headers() }),
   telegramSetup: async () => call<{ ok: boolean; url: string; bot: string | null }>("/api/admin/telegram/setup", { method: "POST", headers: await headers() }),

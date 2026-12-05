@@ -252,44 +252,52 @@ export function Broadcast() {
   const [subject, setSubject] = useState("");
   const [text, setText] = useState("");
   const [audience, setAudience] = useState<"all" | "paid" | "free">("all");
-  const [busy, setBusy] = useState(false);
-  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
-  const [tested, setTested] = useState(false);
-  const ready = subject.trim().length >= 3 && text.trim().length >= 10;
+  const [busy, setBusy] = useState<"test" | "all" | null>(null);
+  const [res, setRes] = useState<{ ok: boolean; lines: string[] } | null>(null);
+  const why = !subject.trim() ? "اكتب عنوان الإعلان" : subject.trim().length < 3 ? "العنوان قصير (3 حروف على الأقل)" : text.trim().length < 10 ? "اكتب الرسالة (10 حروف على الأقل)" : null;
+  const who = audience === "all" ? "كل الطلاب" : audience === "paid" ? "المشتركين" : "غير المشتركين";
   async function send(test: boolean) {
-    if (!test && !window.confirm(`هيتبعت الإعلان لـ ${audience === "all" ? "كل الطلاب" : audience === "paid" ? "المشتركين" : "غير المشتركين"} دلوقتي. متأكد؟`)) return;
-    setBusy(true);
-    setMsg(null);
+    if (!test && !window.confirm(`هيتبعت الإعلان لـ ${who} على الإيميل وتيليجرام دلوقتي. متأكد؟`)) return;
+    setBusy(test ? "test" : "all");
+    setRes(null);
     try {
       const r = await adminApi.broadcast({ subject: subject.trim(), text: text.trim(), audience, test });
-      if (!r.configured) setMsg({ ok: false, text: "الإيميلات مش متفعّلة لسه — لازم RESEND_API_KEY في Vercel." });
-      else if (test) {
-        setTested(true);
-        setMsg({ ok: true, text: "✓ اتبعتت نسخة تجربة لإيميلك — بُص عليها الأول." });
-      } else setMsg({ ok: true, text: `✓ اتبعت لـ ${r.sent} من ${r.total} طالب على الإيميل${r.telegram ? ` · و${r.telegram} على تيليجرام` : ""}.` });
+      const lines: string[] = [];
+      // Email
+      if (!r.configured) lines.push("✉️ الإيميل: ⚠️ السيرفر مش شايف RESEND_API_KEY.");
+      else if (test) lines.push(r.sent ? "✉️ الإيميل: ✅ وصلت نسخة لإيميلك." : `✉️ الإيميل: ❌ ماتبعتتش${r.emailError ? ` — ${r.emailError}` : ""}`);
+      else {
+        lines.push(r.total === 0 ? "✉️ الإيميل: مفيش طلاب في الفئة دي مفعّلين الإيميلات." : `✉️ الإيميل: ${r.sent ? "✅" : "❌"} اتبعت لـ ${r.sent} من ${r.total}${r.emailError ? ` — ${r.emailError}` : ""}`);
+        if (r.capped) lines.push(`ℹ️ اتبعت لأول ${r.capped} بس على الإيميل النهارده (حد Resend اليومي). الباقيين وصلهم على تيليجرام لو مربوطين. لو عايز تزوّد الحد: رقّي خطة Resend وزوّد BROADCAST_MAX في Vercel.`);
+      }
+      // Telegram
+      if (r.telegramConfigured === false) lines.push("✈️ تيليجرام: ⚠️ البوت مش متضبط على السيرفر.");
+      else if (test) lines.push(r.telegram ? "✈️ تيليجرام: ✅ وصلت نسخة لتيليجرامك." : "✈️ تيليجرام: ⚠️ حسابك مش مربوط بالبوت، فمفيش نسخة تيليجرام ليك.");
+      else lines.push(r.telegramTotal ? `✈️ تيليجرام: ✅ اتبعت لـ ${r.telegram ?? 0} من ${r.telegramTotal} طالب مربوط.` : "✈️ تيليجرام: مفيش طلاب مربوطين بالبوت في الفئة دي لسه.");
+      setRes({ ok: (r.sent ?? 0) + (r.telegram ?? 0) > 0, lines });
     } catch (e) {
-      const code = (e as { code?: string }).code;
-      setMsg({ ok: false, text: code === "over_cap" ? "عدد الطلاب أكبر من حد الإرسال المجاني في اليوم (عشان أكواد الدخول ما تقفش). اختار «المشتركين» بس، أو رقّي خطة Resend وزوّد BROADCAST_MAX في Vercel." : "محصلش إرسال، جرّب تاني." });
+      const code = (e as { code?: string }).code ?? (e as Error).message;
+      setRes({ ok: false, lines: [code === "bad_meta" ? "العنوان أو الرسالة قصيرين أو طويلين أوي." : code === "network" ? "مفيش اتصال بالسيرفر — اتأكد من النت وجرّب تاني." : code === "forbidden" || code === "unauthorized" ? "لازم تكون داخل بحساب الأدمن." : `محصلش إرسال (${code}).`] });
     } finally {
-      setBusy(false);
+      setBusy(null);
     }
   }
   return (
     <div className="stack admin-zone">
       <section className="card stack">
         <h3>📣 إعلان للطلاب على الإيميل وتيليجرام</h3>
-        <p className="muted small">ميزة جديدة، نصيحة قبل الامتحانات، عرض… بيوصل لكل طالب في ثواني بتصميم توقّع. الطلاب اللي قفلوا الإيميلات مش هيوصلهم.</p>
-        <input className="input" placeholder="العنوان — مثلًا: 🎙️ جديد: سجّل المحاضرة وتوقّع يلخصهالك" value={subject} maxLength={120} onChange={(e) => { setSubject(e.target.value); setTested(false); }} />
-        <textarea className="input" rows={8} maxLength={5000} placeholder={"الرسالة… (سطر فاضي = فقرة جديدة)"} value={text} onChange={(e) => { setText(e.target.value); setTested(false); }} />
-        <div className="seg" role="group">
+        <p className="muted small">ميزة جديدة، نصيحة قبل الامتحانات، عرض… بيوصل لكل طالب في ثواني: على الإيميل (للي مفعّل الإيميلات) وعلى تيليجرام (للي رابط البوت).</p>
+        <input className="input" placeholder="العنوان — مثلًا: 🎙️ جديد: سجّل المحاضرة وتوقّع يلخصهالك" value={subject} maxLength={120} onChange={(e) => setSubject(e.target.value)} />
+        <textarea className="input" rows={8} maxLength={5000} placeholder={"الرسالة… (سطر فاضي = فقرة جديدة)"} value={text} onChange={(e) => setText(e.target.value)} />
+        <div className="seg" role="group" aria-label="مين يوصله">
           {([["all", "كل الطلاب"], ["paid", "المشتركين"], ["free", "غير المشتركين"]] as const).map(([v, l]) => <button key={v} aria-pressed={audience === v} onClick={() => setAudience(v)}>{l}</button>)}
         </div>
         <div className="row wrap" style={{ gap: 8 }}>
-          <button className="btn" disabled={busy || !ready} onClick={() => send(true)}>ابعت تجربة لنفسي</button>
-          <button className="btn primary" disabled={busy || !ready || !tested} onClick={() => send(false)}>{busy ? "…" : "ابعت للكل"}</button>
+          <button className="btn" disabled={!!busy || !!why} onClick={() => send(true)}>{busy === "test" ? "…" : "👀 ابعت تجربة لنفسي"}</button>
+          <button className="btn primary" disabled={!!busy || !!why} onClick={() => send(false)}>{busy === "all" ? "بيتبعت…" : `📣 ابعت لـ ${who}`}</button>
         </div>
-        {!tested && ready && <span className="tiny muted">ابعت تجربة لنفسك الأول، وبعدها زرار «ابعت للكل» هيشتغل.</span>}
-        {msg && <div className={msg.ok ? "banner small" : "error small"}>{msg.text}</div>}
+        {why && <span className="tiny muted">👈 {why}</span>}
+        {res && <div className={res.ok ? "banner small" : "error small"}>{res.lines.map((l, i) => <div key={i}>{l}</div>)}</div>}
       </section>
     </div>
   );
