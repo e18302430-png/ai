@@ -1,0 +1,639 @@
+[
+  {
+    "id": "sobieski-messer-elledge",
+    "industry": "law",
+    "name": "Sobieski, Messer & Elledge",
+    "short": "Sobieski, Messer & Elledge",
+    "city": "Knoxville",
+    "website": "https://www.sobieskimesser.com/",
+    "email": "",
+    "contactRoute": "No public email on the site. Use the contact form at sobieskimesser.com/contact or call 865.546.7770.",
+    "greeting": "Hi Ms. Sobieski,",
+    "phone": "865.546.7770",
+    "address": "900 S. Gay Street, Suite 600, Knoxville, TN 37902",
+    "hours": "",
+    "people": [
+      "Wanda Sobieski",
+      "Diane Messer",
+      "Caitlin Elledge",
+      "Donna Clary",
+      "Jennifer Giles",
+      "Michael Almaden",
+      "Micah Vest"
+    ],
+    "facts": [
+      "Family law is all they do",
+      "Knoxville family law firm since 1993",
+      "Negotiation, litigation, mediation and collaborative divorce"
+    ],
+    "services": [
+      "Divorce",
+      "Child Custody",
+      "Property Division",
+      "Spousal Support",
+      "Child Support",
+      "Parenting Plan Modification",
+      "Prenuptial & Postnuptial Agreements",
+      "Collaborative Divorce",
+      "Mediation"
+    ],
+    "colors": {
+      "primary": "#1d4868",
+      "accent": "#c8a35a"
+    },
+    "headline": "Knoxville family law, handled by lawyers who do nothing else.",
+    "sub": "Divorce, custody and support cases resolved through negotiation, mediation, collaborative law or the courtroom, whichever protects your family best.",
+    "score": 84,
+    "problems": [
+      {
+        "issue": "Footer still reads 2017",
+        "evidence": "The copyright line on the homepage says © 2017.",
+        "impact": "A stale date makes a firm look inactive to someone choosing a divorce lawyer today.",
+        "severity": "high"
+      },
+      {
+        "issue": "Template leftovers in the page",
+        "evidence": "The site's code still contains placeholder addresses like jane.doe@email.com and the former web agency's own emails.",
+        "impact": "Looks unfinished and can confuse spam filters and search engines.",
+        "severity": "high"
+      },
+      {
+        "issue": "No public email or online booking",
+        "evidence": "No firm email is published and consultations can only be requested by phone or a generic form.",
+        "impact": "Clients researching late at night leave without making contact.",
+        "severity": "medium"
+      }
+    ],
+    "subject": "Your website footer still says 2017",
+    "body": "Hi Ms. Sobieski,\n\nThirty-plus years of family-law-only practice in Knoxville is rare, and your team page shows how deep the bench is. The website, though, is underselling you.\n\nTwo things stood out: the homepage footer still reads © 2017, and the site's code still carries template placeholders like jane.doe@email.com from the original build. To someone choosing a divorce lawyer, those details read as \"not maintained\".\n\nSo I put together a free concept of what your homepage could look like, with a modern design and a confidential online consultation request:\n\n{{PREVIEW_LINK}}\n\nIf it's useful, I'd be glad to walk you through it in 15 minutes. If not, no hard feelings.",
+    "followUp": "Hi Ms. Sobieski, just floating this back up in case it got buried. The concept homepage I built for your firm is here: {{PREVIEW_LINK}}. Happy to send a short video walkthrough instead of a call if that's easier."
+  },
+  {
+    "id": "jim-erpenbach-dds",
+    "industry": "dental",
+    "name": "Jim Erpenbach, DDS",
+    "short": "Dr. Erpenbach",
+    "city": "Knoxville",
+    "website": "https://www.knoxvilledentist.net/",
+    "email": "erpenbachdental@gmail.com",
+    "contactRoute": "",
+    "greeting": "Hi Dr. Erpenbach,",
+    "phone": "865-584-8630",
+    "address": "6311 Kingston Pike, Ste 8W, Knoxville, TN 37919",
+    "hours": "",
+    "people": [
+      "Dr. Jim Erpenbach"
+    ],
+    "facts": [
+      "Biomimetic dentistry: dental work that imitates natural teeth",
+      "Averages 150 hours of continuing education a year",
+      "Trains other dentists in biomimetic dentistry"
+    ],
+    "services": [
+      "Biomimetic Dentistry",
+      "Porcelain & Prepless Veneers",
+      "ClearCorrect Invisible Braces",
+      "Teeth Whitening",
+      "Dental Implants",
+      "Crowns & Bridges",
+      "Dentures & Partials",
+      "Laser Dentistry",
+      "TMD/TMJ Treatment",
+      "Gum Disease Treatment"
+    ],
+    "colors": {
+      "primary": "#0b5f73",
+      "accent": "#1ea0c3"
+    },
+    "headline": "Conservative dentistry that keeps more of your natural tooth.",
+    "sub": "Dr. Jim Erpenbach uses biomimetic techniques to repair teeth so they look, feel and work like the originals. Family care in Knoxville, built around saving what's healthy.",
+    "score": 82,
+    "problems": [
+      {
+        "issue": "Typo in the Google title",
+        "evidence": "The page title reads \"Best Dentist in Knoxxville, Tennessee\" (extra x), which is what Google shows in search results.",
+        "impact": "The first thing searchers see contains a spelling error.",
+        "severity": "high"
+      },
+      {
+        "issue": "Slow, heavy homepage",
+        "evidence": "About 524 KB of HTML; it took over 4.5 seconds to load in our test.",
+        "impact": "Mobile visitors abandon slow pages before they see the phone number.",
+        "severity": "high"
+      },
+      {
+        "issue": "Images without descriptions",
+        "evidence": "12 of 14 images have no alt text.",
+        "impact": "Hurts accessibility and image search ranking.",
+        "severity": "medium"
+      },
+      {
+        "issue": "Practice email is a Gmail address",
+        "evidence": "The contact email shown is erpenbachdental@gmail.com.",
+        "impact": "A branded email builds more trust with new patients.",
+        "severity": "low"
+      }
+    ],
+    "subject": "Small typo in your Google listing title",
+    "body": "Hi Dr. Erpenbach,\n\nI was reading about your biomimetic work. Training other dentists and averaging 150 hours of CE a year is not something many Knoxville practices can say. Your website doesn't show that off as well as it could.\n\nA few things I noticed: the browser title Google displays reads \"Best Dentist in Knoxxville\" (an extra x), the homepage took over 4.5 seconds to load in my test, and 12 of the 14 images have no alt text, which hurts search and accessibility.\n\nSo I built a free concept of what your homepage could look like, with a 60-second appointment request and tap-to-call up front:\n\n{{PREVIEW_LINK}}\n\nIf it's useful, I'd be happy to walk you through it in 15 minutes. If not, no worries at all.",
+    "followUp": "Hi Dr. Erpenbach, a quick follow-up on the homepage concept I built for your practice: {{PREVIEW_LINK}}. Even if you don't need us, the title typo is a two-minute fix worth making."
+  },
+  {
+    "id": "robert-kelso-dds",
+    "industry": "dental",
+    "name": "Robert M. Kelso, DDS",
+    "short": "Dr. Kelso",
+    "city": "Knoxville",
+    "website": "https://www.knoxdentist.com/",
+    "email": "",
+    "contactRoute": "No public email on the site. Use the contact form on knoxdentist.com or call (865) 588-6534.",
+    "greeting": "Hi Dr. Kelso,",
+    "phone": "(865) 588-6534",
+    "address": "6231 Highland Place Way, Suite 202, Knoxville, TN 37919",
+    "hours": "Mon–Thu 8:00am–5:00pm · Fri–Sun closed",
+    "people": [
+      "Dr. Robert M. Kelso"
+    ],
+    "facts": [
+      "Patients of all ages, including those with dental anxiety",
+      "Early morning appointments",
+      "In-house dental savings plan and 0% financing"
+    ],
+    "services": [
+      "General Dentistry",
+      "Restorative Dentistry",
+      "Cosmetic Dentistry",
+      "Invisible Braces",
+      "Pediatric Dentistry",
+      "Comfort Dentistry",
+      "Dental Savings Plan",
+      "0% Financing"
+    ],
+    "colors": {
+      "primary": "#23506e",
+      "accent": "#e2a43b"
+    },
+    "headline": "Stress-free dentistry for every age in Knoxville.",
+    "sub": "Gentle family, cosmetic and restorative care with early morning appointments, an in-house savings plan for patients without insurance, and 0% financing.",
+    "score": 80,
+    "problems": [
+      {
+        "issue": "COVID-19 notice still on the homepage",
+        "evidence": "Office hours still say \"Emergency appointments for existing patients of record due to the COVID-19 pandemic.\"",
+        "impact": "Tells new patients the office may not be taking them, years after it stopped applying.",
+        "severity": "high"
+      },
+      {
+        "issue": "Every image lacks a description",
+        "evidence": "17 of 17 images have no alt text, and the logo loads as an empty placeholder.",
+        "impact": "Weak accessibility and lost image search traffic.",
+        "severity": "medium"
+      },
+      {
+        "issue": "Same review shown twice, no email",
+        "evidence": "The testimonial from Carley F. appears twice in a row; no practice email is published.",
+        "impact": "Looks thin on social proof and limits ways to reach the office.",
+        "severity": "medium"
+      }
+    ],
+    "subject": "Your homepage still mentions COVID-19",
+    "body": "Hi Dr. Kelso,\n\nAn in-house savings plan plus 0% financing is a real advantage for Knoxville patients without insurance, and your reviews talk about how much time you take with people. Your website is hiding some of that.\n\nOne thing jumped out: the office-hours box on the homepage still says emergency appointments are for existing patients \"due to the COVID-19 pandemic\". A new patient could read that as \"not accepting new patients\". The same review also appears twice in a row, and none of the 17 images have alt text.\n\nSo I built a free concept of a refreshed homepage, with online appointment requests and the savings plan front and center:\n\n{{PREVIEW_LINK}}\n\nWould a 15-minute walkthrough be helpful? If not, no worries.",
+    "followUp": "Hi Dr. Kelso, following up on the homepage concept I made for your office: {{PREVIEW_LINK}}. At minimum, I'd suggest updating that COVID-19 line in your hours. It may be costing you new-patient calls."
+  },
+  {
+    "id": "richland-creek-family-dentistry",
+    "industry": "dental",
+    "name": "Richland Creek Family Dentistry",
+    "short": "Richland Creek Family Dentistry",
+    "city": "Nashville",
+    "website": "https://richlandcreekdentistry.com/",
+    "email": "frontdesk@richlandcreekdentistry.com",
+    "contactRoute": "",
+    "greeting": "Hi Dr. McNutt,",
+    "phone": "(615) 383-1444",
+    "address": "406 Morrow Rd, Nashville, TN 37209",
+    "hours": "",
+    "people": [
+      "Dr. Tim McNutt"
+    ],
+    "facts": [
+      "Full range of family dental services under one roof",
+      "In-office savings plan",
+      "Emergency care"
+    ],
+    "services": [
+      "General Dentistry",
+      "Cosmetic Dentistry",
+      "Pediatric Dentistry",
+      "Preventive Dentistry",
+      "Teeth Cleaning",
+      "Teeth Whitening",
+      "Emergency Care",
+      "In-Office Savings Plan"
+    ],
+    "colors": {
+      "primary": "#1f5f4a",
+      "accent": "#e3a33a"
+    },
+    "headline": "West Nashville's family dentist, all under one roof.",
+    "sub": "Cleanings, whitening, kids' visits and emergency care with Dr. Tim McNutt, plus an in-office savings plan for families without insurance.",
+    "score": 72,
+    "problems": [
+      {
+        "issue": "No main heading for Google",
+        "evidence": "The homepage has no H1 heading at all.",
+        "impact": "Search engines get a weaker signal about what and where the practice is.",
+        "severity": "medium"
+      },
+      {
+        "issue": "Generic, repeated copy",
+        "evidence": "\"We Welcome New Patients\" appears twice; the welcome text is generic template wording.",
+        "impact": "Nothing tells a visitor why to choose this office over the next search result.",
+        "severity": "medium"
+      },
+      {
+        "issue": "Images without descriptions",
+        "evidence": "8 of 10 images have no alt text.",
+        "impact": "Accessibility gaps and lost image search traffic.",
+        "severity": "low"
+      }
+    ],
+    "subject": "A homepage idea for Richland Creek",
+    "body": "Hi Dr. McNutt,\n\nYou offer cleanings, kids' care, whitening, emergencies and an in-office savings plan, which is everything a West Nashville family needs in one place. Right now the homepage doesn't make that case.\n\nA couple of specifics: the page has no main heading for Google to read, \"We Welcome New Patients\" appears twice, and the welcome copy is generic template text that could belong to any office. 8 of the 10 images also have no alt text.\n\nSo I put together a free concept of what your homepage could look like, with a clear reason to choose you and a 60-second appointment request:\n\n{{PREVIEW_LINK}}\n\nHappy to walk you through it in 15 minutes if it's useful.",
+    "followUp": "Hi Dr. McNutt, bumping this in case it slipped by. Here's the homepage concept for Richland Creek again: {{PREVIEW_LINK}}. Glad to answer any questions by email."
+  },
+  {
+    "id": "roach-family-dentistry",
+    "industry": "dental",
+    "name": "Roach Family Dentistry & Associates",
+    "short": "Roach Family Dentistry",
+    "city": "Nashville (Green Hills)",
+    "website": "https://www.greenhillsdentist.net/",
+    "email": "info@greenhillsdentist.net",
+    "contactRoute": "",
+    "greeting": "Hi Dr. Roach,",
+    "phone": "(615) 383-7801",
+    "address": "3824 Bedford Ave, Nashville, TN 37215",
+    "hours": "",
+    "people": [
+      "Dr. David Roach"
+    ],
+    "facts": [
+      "Serving Green Hills and Nashville families for 26 years",
+      "Early morning and weekend appointments",
+      "iTero scanner, digital x-rays and cone beam CT in-office"
+    ],
+    "services": [
+      "Emergency Dentistry",
+      "Invisalign",
+      "Teeth Whitening",
+      "Dental Cleaning",
+      "Fillings",
+      "Wisdom Teeth",
+      "Crowns & Bridges",
+      "Sedation Dentistry",
+      "Cosmetic Dentistry",
+      "Veneers"
+    ],
+    "colors": {
+      "primary": "#2a3b4c",
+      "accent": "#e33292"
+    },
+    "headline": "Green Hills dentistry built around your time, comfort and budget.",
+    "sub": "Early morning and weekend visits, gentle techniques and advanced in-office technology, from the team Nashville families have trusted for 26 years.",
+    "score": 70,
+    "problems": [
+      {
+        "issue": "Placeholder email left in the site",
+        "evidence": "The page still contains the template address example@mysite.com next to the real info@ address (and a mistyped nfo@ variant).",
+        "impact": "Visitors and form tools can grab the wrong address and messages never arrive.",
+        "severity": "high"
+      },
+      {
+        "issue": "Conflicting phone numbers",
+        "evidence": "The homepage shows both (615) 383-7801 and 615-297-2834; directories list still other numbers.",
+        "impact": "Patients call the wrong line and the office loses bookings.",
+        "severity": "medium"
+      },
+      {
+        "issue": "Heavy page, all-caps headings",
+        "evidence": "About 638 KB of HTML from the site builder; most headings are set in all capitals.",
+        "impact": "Slower on phones and harder to read.",
+        "severity": "low"
+      }
+    ],
+    "subject": "Placeholder email left on your website",
+    "body": "Hi Dr. Roach,\n\nTwenty-six years in Green Hills, weekend hours and an in-office cone beam CT is a strong story, and your homepage tries hard to tell it.\n\nA few details are working against you, though. The page still contains the template address example@mysite.com (plus a mistyped \"nfo@\" version of your email), and it lists two different phone numbers, (615) 383-7801 and 615-297-2834. Patients who grab the wrong one never reach you.\n\nSo I built a free concept of a cleaner, faster homepage with one clear number, tap-to-call, and online booking up front:\n\n{{PREVIEW_LINK}}\n\nIf it's helpful, I'd be glad to walk you through it in 15 minutes.",
+    "followUp": "Hi Dr. Roach, a quick follow-up on the concept homepage I made for your practice: {{PREVIEW_LINK}}. Even on its own, removing example@mysite.com from the site is worth doing."
+  },
+  {
+    "id": "brunelle-conklin",
+    "industry": "law",
+    "name": "Brunelle | Conklin Attorneys at Law",
+    "short": "Brunelle | Conklin",
+    "city": "Murfreesboro",
+    "website": "https://www.brunelleconklin.com/",
+    "email": "",
+    "contactRoute": "No public email on the site. Use the contact form on brunelleconklin.com or call (615) 896-7060.",
+    "greeting": "Hi Ms. Conklin and Mr. Brunelle,",
+    "phone": "(615) 896-7060",
+    "address": "131 N Church St, Murfreesboro, TN 37130",
+    "hours": "Mon–Thu 8:00am–5:00pm · Fri 8:00am–4:00pm",
+    "people": [
+      "Amanda Conklin",
+      "Andy Brunelle",
+      "Lauren Bowers",
+      "Victoria Palfy",
+      "Giselle Ortega Sutherland"
+    ],
+    "facts": [
+      "Se habla Español",
+      "Family law, criminal defense, probate and personal injury under one roof",
+      "Located on N Church St in downtown Murfreesboro"
+    ],
+    "services": [
+      "Divorce",
+      "Child Custody",
+      "Orders of Protection",
+      "Criminal Defense",
+      "Juvenile Delinquency Defense",
+      "Probate & Estate Planning",
+      "Personal Injury"
+    ],
+    "colors": {
+      "primary": "#3a2a4d",
+      "accent": "#d9a441"
+    },
+    "headline": "Your story matters. Murfreesboro attorneys who treat it that way.",
+    "sub": "Divorce, custody, criminal defense, probate and personal injury representation with individualized attention. Se habla Español.",
+    "score": 70,
+    "problems": [
+      {
+        "issue": "No image has a description",
+        "evidence": "27 of 27 images have no alt text.",
+        "impact": "Accessibility problems and lost search visibility.",
+        "severity": "medium"
+      },
+      {
+        "issue": "No intake form on the homepage",
+        "evidence": "The homepage has no contact or consultation form; visitors must click away or call during office hours.",
+        "impact": "After-hours visitors, often the most urgent, leave without contacting the firm.",
+        "severity": "high"
+      },
+      {
+        "issue": "No public email",
+        "evidence": "No firm email address is published on the homepage.",
+        "impact": "Removes the easiest low-pressure way to reach out.",
+        "severity": "low"
+      }
+    ],
+    "subject": "A homepage idea for Brunelle | Conklin",
+    "body": "Hi Ms. Conklin and Mr. Brunelle,\n\nFive attorneys covering divorce, criminal defense, probate and injury, with Spanish-speaking service, is a lot of value for Murfreesboro families. Your homepage could be bringing in more of those consultations.\n\nTwo specifics: there's no consultation form on the homepage, so anyone visiting after 5pm (often the most urgent cases) has to wait and call, and none of the 27 images have alt text, which hurts both accessibility and search.\n\nSo I built a free concept of what your homepage could look like, with a confidential 60-second consultation request in English and Spanish:\n\n{{PREVIEW_LINK}}\n\nWould a quick 15-minute walkthrough be useful?",
+    "followUp": "Hi Ms. Conklin and Mr. Brunelle, following up on the homepage concept I built for your firm: {{PREVIEW_LINK}}. Happy to share it by short video if a call is hard to fit in."
+  },
+  {
+    "id": "jones-law-firm",
+    "industry": "law",
+    "name": "The Jones Law Firm",
+    "short": "The Jones Law Firm",
+    "city": "Memphis",
+    "website": "https://www.midsouthdivorce.com/",
+    "email": "bill@midsouthdivorce.com",
+    "contactRoute": "",
+    "greeting": "Hi Bill,",
+    "phone": "901-761-5353",
+    "address": "Memphis, Tennessee",
+    "hours": "",
+    "people": [
+      "William W. Jones IV"
+    ],
+    "facts": [
+      "Super Lawyers selectee every year 2014–2026",
+      "Serving the Mid-South since 2002",
+      "Licensed in Tennessee and Mississippi",
+      "Known as \"Lawyer Bill\" for 15 years of weekly radio legal advice"
+    ],
+    "services": [
+      "Divorce",
+      "Child Custody",
+      "Child Support",
+      "Alimony",
+      "Parenting Plans",
+      "Wills & Estate Planning"
+    ],
+    "colors": {
+      "primary": "#14304f",
+      "accent": "#c79a3b"
+    },
+    "headline": "Memphis's own Lawyer Bill, protecting your kids, your time and your assets.",
+    "sub": "Divorce, custody and estate planning across Memphis, Shelby County and the Mid-South since 2002. Licensed in Tennessee and Mississippi.",
+    "score": 68,
+    "problems": [
+      {
+        "issue": "Phone number isn't tappable",
+        "evidence": "The homepage phone number has no click-to-call link.",
+        "impact": "Mobile visitors, most of a divorce lawyer's traffic, can't call in one tap.",
+        "severity": "high"
+      },
+      {
+        "issue": "No intake form on the homepage",
+        "evidence": "There is no contact form on the homepage, only links to other pages.",
+        "impact": "Each extra click loses people at a stressful moment.",
+        "severity": "medium"
+      },
+      {
+        "issue": "Images without descriptions",
+        "evidence": "4 of 7 images have no alt text.",
+        "impact": "Small accessibility and SEO losses.",
+        "severity": "low"
+      }
+    ],
+    "subject": "Lawyer Bill deserves a sharper homepage",
+    "body": "Hi Bill,\n\nFifteen years as \"Lawyer Bill\" on the radio and Super Lawyers every year since 2014 is serious name recognition in Memphis. Your website should be turning that into consultations.\n\nTwo things I noticed: the phone number on the homepage isn't a tap-to-call link, so people on their phones (most of your visitors) have to copy it by hand, and there's no intake form on the homepage itself, only links that take people elsewhere.\n\nSo I built a free concept of what the homepage could look like, with tap-to-call, a confidential 60-second consultation form, and the Lawyer Bill story front and center:\n\n{{PREVIEW_LINK}}\n\nIf it's useful, I'd be glad to walk you through it in 15 minutes.",
+    "followUp": "Hi Bill, just following up on the homepage concept I built for The Jones Law Firm: {{PREVIEW_LINK}}. Making the phone number tappable alone is worth a few extra calls a month."
+  },
+  {
+    "id": "parham-estate-law",
+    "industry": "law",
+    "name": "Parham Estate Law",
+    "short": "Parham Estate Law",
+    "city": "Memphis",
+    "website": "https://www.parhamestatelaw.com/",
+    "email": "mike@parhamestatelaw.com",
+    "contactRoute": "",
+    "greeting": "Hi Mr. Parham,",
+    "phone": "901-602-3361",
+    "address": "1715 Aaron Brenner Drive, Suite 450, Memphis, TN 38120",
+    "hours": "",
+    "people": [
+      "Michael R. Parham",
+      "Ben Huffstetler"
+    ],
+    "facts": [
+      "Offices in Memphis and Henderson",
+      "Estate plans for blended families, business owners and parents of young children",
+      "Podcast and blog on Tennessee estate law"
+    ],
+    "services": [
+      "Estate Planning",
+      "Wills",
+      "Revocable & Irrevocable Trusts",
+      "Special Needs Trusts",
+      "Probate & Estate Administration",
+      "Powers of Attorney",
+      "Asset Protection",
+      "Estate & Gift Tax Planning"
+    ],
+    "colors": {
+      "primary": "#0d2c40",
+      "accent": "#f6c242"
+    },
+    "headline": "A clear estate plan, so your family never has to guess.",
+    "sub": "Wills, trusts and probate guidance for Shelby County and Madison County families and business owners, from offices in Memphis and Henderson.",
+    "score": 66,
+    "problems": [
+      {
+        "issue": "Same heading repeated seven times",
+        "evidence": "\"Knowledgeable. Resourceful. Experienced.\" appears as a heading seven times on the homepage.",
+        "impact": "Looks like a template glitch and wastes the most valuable space on the page.",
+        "severity": "medium"
+      },
+      {
+        "issue": "No meta description",
+        "evidence": "The homepage has no meta description.",
+        "impact": "Google writes its own snippet, often a jumble of menu text.",
+        "severity": "medium"
+      },
+      {
+        "issue": "No online scheduling",
+        "evidence": "Consultations are by phone or contact form only.",
+        "impact": "Busy professionals planning their estate can't pick a time themselves.",
+        "severity": "low"
+      }
+    ],
+    "subject": "Quick note on your homepage headings",
+    "body": "Hi Mr. Parham,\n\nYour practice pages are unusually thorough: blended families, second marriages, business owners, special needs trusts. That depth is exactly what people planning an estate look for. The homepage just isn't presenting it well.\n\nTwo specifics: the heading \"Knowledgeable. Resourceful. Experienced.\" appears seven times on the homepage, and there's no meta description, so Google makes up its own snippet for your firm in search results.\n\nSo I built a free concept of what your homepage could look like, organized around the family situations you serve, with online consultation booking:\n\n{{PREVIEW_LINK}}\n\nIf it's useful, I'd be happy to walk you through it in 15 minutes.",
+    "followUp": "Hi Mr. Parham, following up on the homepage concept I made for Parham Estate Law: {{PREVIEW_LINK}}. Glad to answer questions over email if that's easier."
+  },
+  {
+    "id": "shipley-swain",
+    "industry": "law",
+    "name": "Shipley & Swain, PLLC",
+    "short": "Shipley & Swain",
+    "city": "Knoxville",
+    "website": "https://www.shipleyswain.com/",
+    "email": "shipleyswainlaw@gmail.com",
+    "contactRoute": "",
+    "greeting": "Hi Luke and Megan,",
+    "phone": "(865) 419-0480",
+    "address": "Knoxville, Tennessee",
+    "hours": "",
+    "people": [
+      "Luke Shipley",
+      "Megan Swain"
+    ],
+    "facts": [
+      "Husband-and-wife family law team",
+      "More than a decade of experience in local courts",
+      "Free case evaluation"
+    ],
+    "services": [
+      "Divorce & Separation",
+      "Child Custody",
+      "Escaping Abuse / Orders of Protection",
+      "Child Support",
+      "Post-Divorce Enforcement & Modification"
+    ],
+    "colors": {
+      "primary": "#1f2a33",
+      "accent": "#c4573a"
+    },
+    "headline": "Family law from a family. Clear counsel when life gets hard.",
+    "sub": "A husband-and-wife team with more than a decade in Knoxville courts, guiding clients through divorce, custody and escaping abuse.",
+    "score": 64,
+    "problems": [
+      {
+        "issue": "Firm email is a Gmail address",
+        "evidence": "The published email is shipleyswainlaw@gmail.com.",
+        "impact": "For a law firm handling sensitive matters, a branded email signals trust and security.",
+        "severity": "medium"
+      },
+      {
+        "issue": "Shouting headings",
+        "evidence": "Main headings are in all capitals (\"KNOXVILLE FAMILY LAW ATTORNEYS\", \"A DIFFERENT KIND OF LAW FIRM\" twice).",
+        "impact": "Harder to read and feels less personal than the firm's own story.",
+        "severity": "low"
+      },
+      {
+        "issue": "No social proof links",
+        "evidence": "No links to the firm's reviews or social profiles on the homepage.",
+        "impact": "Visitors can't easily verify the firm's reputation.",
+        "severity": "low"
+      }
+    ],
+    "subject": "A thought on your firm's email address",
+    "body": "Hi Luke and Megan,\n\nA husband-and-wife family law team with an \"Escaping Abuse\" practice says a lot about who you are, and your site's copy is warm and honest. A few details are working against that trust.\n\nThe main one: the firm's published email is a Gmail address (shipleyswainlaw@gmail.com). For someone sharing something as sensitive as a divorce or an abuse situation, a branded address feels safer. The headings are also all in capitals, and \"A DIFFERENT KIND OF LAW FIRM\" appears twice.\n\nSo I built a free concept of what your homepage could look like, calmer and more personal, with a confidential free case evaluation form:\n\n{{PREVIEW_LINK}}\n\nWould a 15-minute walkthrough be useful?",
+    "followUp": "Hi Luke and Megan, bumping this in case it got buried. Here's the homepage concept again: {{PREVIEW_LINK}}. Setting up a branded email is something we can help with on its own, too."
+  },
+  {
+    "id": "mountain-view-family-dental",
+    "industry": "dental",
+    "name": "Mountain View Family Dental",
+    "short": "Mountain View Family Dental",
+    "city": "Chattanooga (Red Bank)",
+    "website": "https://mountainviewfamilydental.squarespace.com/",
+    "email": "info@mtnviewfamilydental.com",
+    "contactRoute": "",
+    "greeting": "Hi Dr. Reisinger,",
+    "phone": "(423) 875-5661",
+    "address": "4109 Mountain View Ave, Suite 300, Chattanooga, TN 37415",
+    "hours": "Mon–Thu 8:00am–5:00pm",
+    "people": [
+      "Dr. David Reisinger",
+      "Dr. Jim Thompson"
+    ],
+    "facts": [
+      "Digital impressions and cone beam imaging",
+      "Minimally invasive implants",
+      "Gentle care in the heart of Red Bank"
+    ],
+    "services": [
+      "Preventive Dentistry",
+      "Restorative Dentistry",
+      "Cosmetic Dentistry",
+      "Pediatric Dentistry",
+      "Dental Implants",
+      "Payment Plans"
+    ],
+    "colors": {
+      "primary": "#2f5d50",
+      "accent": "#e08a3c"
+    },
+    "headline": "Red Bank's dentist that feels comfortable, not clinical.",
+    "sub": "Gentle care for every age, from cleanings to implants, with digital impressions and cone beam imaging. People who remember your name.",
+    "score": 58,
+    "problems": [
+      {
+        "issue": "Site lives on a squarespace.com address",
+        "evidence": "The version of the site in search results is mountainviewfamilydental.squarespace.com, while the practice email uses mtnviewfamilydental.com.",
+        "impact": "Splits search ranking and looks less established than a custom domain.",
+        "severity": "medium"
+      },
+      {
+        "issue": "Two competing main headings",
+        "evidence": "The homepage has two H1 headings saying nearly the same thing.",
+        "impact": "Muddles the page's message for Google.",
+        "severity": "low"
+      },
+      {
+        "issue": "No reviews or social links",
+        "evidence": "No links to reviews or social profiles on the homepage.",
+        "impact": "New patients can't quickly confirm the practice's reputation.",
+        "severity": "low"
+      }
+    ],
+    "subject": "Your website's squarespace.com address",
+    "body": "Hi Dr. Reisinger,\n\nYour homepage copy is genuinely good. \"Comfortable and not clinical\" is how people want to feel about a dentist, and digital impressions plus cone beam imaging back it up.\n\nOne technical thing stood out: the version of your site showing up in search results lives at mountainviewfamilydental.squarespace.com, while your email uses mtnviewfamilydental.com. That split can cost you ranking. The homepage also has two competing main headings and no links to your reviews.\n\nSo I built a free concept of what your homepage could look like on your own domain, with a spot for patient reviews and an online appointment request up front:\n\n{{PREVIEW_LINK}}\n\nHappy to walk you through it in 15 minutes if it's useful.",
+    "followUp": "Hi Dr. Reisinger, following up on the homepage concept I made for Mountain View Family Dental: {{PREVIEW_LINK}}. Glad to answer questions by email."
+  }
+]
