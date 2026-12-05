@@ -1,0 +1,115 @@
+import { useState } from "react";
+import type { AnalysisResult } from "../lib/types";
+import { qTypeLabel } from "../lib/i18n";
+import { useT } from "./context";
+import "./solved-papers.css";
+
+type Marks = Record<string, "ok" | "no">;
+
+/**
+ * «امتحاناتك محلولة» — every past paper the student uploaded, question by question, with an expert
+ * model answer behind «اعرض الحل». The student tries first, reveals, then marks themself right or wrong.
+ */
+export function SolvedPapers({ result, onAsk }: { result: AnalysisResult; onAsk?: (topicId: string) => void }) {
+  const { lang } = useT();
+  const ar = lang === "ar";
+  const tr = (a: string, e: string) => (ar ? a : e);
+  const papers = (result.examPapers ?? []).filter((p) => p.questions.length);
+  const store = `tawaqqa.solved.v1:${result.id}`;
+  const [paper, setPaper] = useState(0);
+  const [open, setOpen] = useState<Set<number>>(new Set());
+  const [marks, setMarks] = useState<Marks>(() => { try { return JSON.parse(localStorage.getItem(store) ?? "{}"); } catch { return {}; } });
+  const topicName = new Map(result.topics.map((t) => [t.id, t.name]));
+
+  if (!papers.length) return (
+    <section className="sp-empty card">
+      <span aria-hidden>🧾</span>
+      <b>{tr("مفيش امتحانات قديمة في المادة دي لسه", "No past papers in this subject yet")}</b>
+      <p>{tr("ارفع امتحان أو أكتر (PDF أو صور) — توقّع هيتعرّف عليه لوحده، ويحلّه سؤال سؤال، ويخلّي التوقّع أدق بكتير.", "Upload one or more past papers — Tawaqqa recognises them, solves every question and sharpens the prediction.")}</p>
+    </section>
+  );
+
+  const p = papers[Math.min(paper, papers.length - 1)];
+  const key = (i: number) => `${paper}:${i}`;
+  const mark = (i: number, v: "ok" | "no") => {
+    const next = { ...marks, [key(i)]: v };
+    setMarks(next);
+    try { localStorage.setItem(store, JSON.stringify(next)); } catch { /* private mode */ }
+  };
+  const tried = p.questions.filter((_, i) => marks[key(i)]).length;
+  const right = p.questions.filter((_, i) => marks[key(i)] === "ok").length;
+  const allOpen = open.size === p.questions.length;
+  const total = p.questions.reduce((s, q) => s + (q.marks ?? 0), 0);
+
+  return (
+    <section className="sp" aria-label={tr("امتحاناتك محلولة", "Your solved papers")}>
+      <header className="sp-head">
+        <div>
+          <span className="sp-kicker">🧾 {tr("امتحاناتك محلولة", "Your papers, solved")}</span>
+          <h3>{tr(`${papers.length === 1 ? "امتحان واحد" : papers.length === 2 ? "امتحانين" : `${papers.length} امتحانات`} — كل سؤال وحلّه النموذجي`, `${papers.length} paper(s) — every question with a model answer`)}</h3>
+          <p>{tr("حل السؤال الأول في دماغك أو على ورقة، وبعدين اعرض الحل وقيّم نفسك.", "Try each question first, then reveal the answer and mark yourself.")}</p>
+        </div>
+        {tried > 0 && (
+          <div className="sp-score" aria-label={tr("نتيجتك", "Your score")}>
+            <b dir="ltr">{right}/{tried}</b>
+            <small>{tr("صح من اللي جرّبته", "right so far")}</small>
+          </div>
+        )}
+      </header>
+
+      {papers.length > 1 && (
+        <div className="sp-papers" role="tablist">
+          {papers.map((x, i) => (
+            <button key={i} role="tab" type="button" aria-selected={i === paper} onClick={() => { setPaper(i); setOpen(new Set()); }}>
+              {x.label || tr(`امتحان ${i + 1}`, `Paper ${i + 1}`)} <small>· {x.questions.length}</small>
+            </button>
+          ))}
+        </div>
+      )}
+
+      <div className="sp-bar">
+        <span>{tr(`${p.questions.length} سؤال`, `${p.questions.length} questions`)}{total ? tr(` · ${total} درجة`, ` · ${total} marks`) : ""}</span>
+        <button type="button" className="link-btn" onClick={() => setOpen(allOpen ? new Set() : new Set(p.questions.map((_, i) => i)))}>{allOpen ? tr("اخفي كل الحلول", "Hide all") : tr("اعرض كل الحلول", "Show all answers")}</button>
+      </div>
+
+      <ol className="sp-list">
+        {p.questions.map((q, i) => {
+          const shown = open.has(i);
+          const m = marks[key(i)];
+          return (
+            <li key={i} className="sp-q" data-mark={m ?? ""} style={{ ["--i" as string]: Math.min(i, 12) }}>
+              <div className="sp-q-top">
+                <span className="sp-n">{i + 1}</span>
+                <span className="pill">{qTypeLabel[lang][q.type] ?? q.type}</span>
+                {q.marks !== null && <span className="pill">{tr(`${q.marks} درجة`, `${q.marks} marks`)}</span>}
+                {q.topic_ids[0] && topicName.get(q.topic_ids[0]) && <span className="sp-topic">📌 {topicName.get(q.topic_ids[0])}</span>}
+              </div>
+              <p className="sp-text" dir="auto">{q.text || q.summary}</p>
+              {q.answer ? (
+                <>
+                  <button type="button" className={`btn sp-reveal ${shown ? "on" : ""}`} aria-expanded={shown} onClick={() => setOpen((s) => { const n = new Set(s); if (n.has(i)) n.delete(i); else n.add(i); return n; })}>
+                    {shown ? tr("🙈 اخفي الحل", "🙈 Hide answer") : tr("👀 اعرض الحل", "👀 Show answer")}
+                  </button>
+                  {shown && (
+                    <div className="sp-answer">
+                      <b>✅ {tr("الحل النموذجي", "Model answer")}</b>
+                      <p dir="auto">{q.answer}</p>
+                      <div className="sp-self">
+                        <span>{tr("إنت حليته صح؟", "Did you get it?")}</span>
+                        <button type="button" aria-pressed={m === "ok"} onClick={() => mark(i, "ok")}>👍 {tr("صح", "Yes")}</button>
+                        <button type="button" aria-pressed={m === "no"} onClick={() => mark(i, "no")}>👎 {tr("غلط", "No")}</button>
+                        {m === "no" && onAsk && q.topic_ids[0] && <button type="button" className="sp-ask" onClick={() => onAsk(q.topic_ids[0])}>💡 {tr("اشرحلي الدرس ده", "Explain this lesson")}</button>}
+                      </div>
+                    </div>
+                  )}
+                </>
+              ) : (
+                <small className="sp-old">{tr("الحل مش متاح للتحليل القديم ده — حلّل المادة تاني عشان تاخد الحلول.", "No answer for this older analysis — re-analyse to get solutions.")}</small>
+              )}
+            </li>
+          );
+        })}
+      </ol>
+    </section>
+  );
+}

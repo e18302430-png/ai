@@ -36,12 +36,14 @@ export interface MockQuestion {
 
 export interface ExamPaperEvidence {
   label: string;
-  questions: { summary: string; topic_ids: string[]; type: QuestionType; marks: number | null }[];
+  questions: { summary: string; topic_ids: string[]; type: QuestionType; marks: number | null; text?: string; answer?: string }[];
   withoutPaper: { id: string; rank: number }[];
 }
 
 export interface AnalysisResult {
   examPapers?: ExamPaperEvidence[];
+  /** What the AI recognised each uploaded file to be. */
+  detectedFiles?: { name: string; kind: "past_exam" | "lecture" | "notes" | "book" | "solutions" | "other"; title: string }[];
   id: string;
   created_at: string;
   meta: { level: "thanaweya" | "university"; track: string; subject: string; teacher: string; examDate: string; lang: Lang; hints: string; file_count: number; mode?: Mode; out?: OutMode; detected_language?: Mode; university_id?: string; faculty_id?: string };

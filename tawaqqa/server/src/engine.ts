@@ -13,6 +13,7 @@ import {
   RecallCheck,
   PracticeSet,
   Extraction,
+  ExtractionOut,
   Generation,
   Grade,
   LectureNotes,
@@ -179,10 +180,10 @@ export async function analyze(files: UploadedFile[], meta: AnalyzeMeta, signal?:
       model: MODEL_EXTRACT,
       system: EXTRACT_SYSTEM,
       content,
-      schema: Extraction,
-      jsonSchema: toOutputSchema(Extraction),
+      schema: ExtractionOut,
+      jsonSchema: toOutputSchema(ExtractionOut),
       effort: "medium",
-      maxTokens: 32000,
+      maxTokens: 60000,
       signal,
     });
     extraction = res.data;
@@ -274,12 +275,13 @@ export async function analyze(files: UploadedFile[], meta: AnalyzeMeta, signal?:
     topics: ranked,
     examPapers: extraction.past_exams.map((paper, index) => ({
       label: paper.label,
-      questions: paper.questions.map(({ summary, topic_ids, type, marks }) => ({ summary, topic_ids, type, marks })),
+      questions: paper.questions.map(({ summary, topic_ids, type, marks, text, answer }) => ({ summary, topic_ids, type, marks, ...(text ? { text: text.slice(0, 2000) } : {}), ...(answer ? { answer: answer.slice(0, 3000) } : {}) })),
       withoutPaper: extraction.past_exams.length < 2 ? [] : rankTopics({
         extraction: { ...extraction, past_exams: extraction.past_exams.filter((_, position) => position !== index) },
         level: meta.level,
       }).map(({ id }, position) => ({ id, rank: position + 1 })),
     })),
+    detectedFiles: (extraction.files ?? []).filter((f) => Number.isInteger(f.index) && files[f.index - 1]).slice(0, 40).map((f) => ({ name: files[f.index - 1].originalname, kind: f.kind, title: f.title.slice(0, 120) })),
     mock_exam: generation.mock_exam,
     last_night_summary: generation.last_night_summary,
     flashcards: generation.flashcards,

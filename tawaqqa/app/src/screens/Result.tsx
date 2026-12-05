@@ -21,6 +21,7 @@ import { BookTool } from "./BookTool";
 import { GradeBox } from "./GradeBox";
 import { NextStepCard } from "../ui/NextStepCard";
 import { Workflows } from "../ui/Workflows";
+import { SolvedPapers } from "../ui/SolvedPapers";
 import { LectureRecorder, LectureView } from "./LectureTool";
 import { waShare } from "../lib/config";
 import { submitFeedback } from "../lib/cloudData";
@@ -29,7 +30,7 @@ import { qTypeLabel, tierLabel } from "../lib/i18n";
 import { IconBack, IconExam, IconFlag, IconMap, IconMoon, IconPlan, IconShare } from "../ui/icons";
 import { fmtDate, tierColor, useT } from "../ui/context";
 
-export type Tab = "route" | "map" | "exam" | "plan" | "lectures" | "tutor" | "qbank" | "cards" | "book" | "summary";
+export type Tab = "route" | "map" | "papers" | "exam" | "plan" | "lectures" | "tutor" | "qbank" | "cards" | "book" | "summary";
 
 export function Result(props: {
   onAttempt?: (id: string) => void;
@@ -60,6 +61,7 @@ export function Result(props: {
 
   const tabs: { id: Tab; label: string; icon: React.ReactNode }[] = [
     { id: "map", label: t.tab_map, icon: <IconMap /> },
+    { id: "papers", label: lang === "ar" ? `🧾 امتحاناتك محلولة${r.examPapers?.length ? ` (${r.examPapers.length})` : ""}` : "Solved papers", icon: <IconExam /> },
     { id: "route", label: lang === "ar" ? "طريق النجاح" : "Route", icon: <IconFlag /> },
     { id: "exam", label: t.tab_exam, icon: <IconExam /> },
     { id: "plan", label: t.tab_plan, icon: <IconPlan /> },
@@ -96,6 +98,7 @@ export function Result(props: {
           {r.meta.mode && <span className="pill" title={lang === "ar" ? "لغة المحتوى" : "Content language"}>🌐 {r.meta.mode === "mixed" ? (lang === "ar" ? "إنجليزي + شرح عربي" : "English + Arabic notes") : r.meta.mode === "en" ? "English" : "العربية"}</span>}
           {item.examDate && <span className="pill">{t.days_left(daysUntil(item.examDate))}</span>}
         </div>
+        {!!r.detectedFiles?.length && <DetectedFiles files={r.detectedFiles} />}
         {props.demo && <div className="banner">{t.demo_banner}</div>}
       </section>
 
@@ -116,6 +119,7 @@ export function Result(props: {
       </div>
 
       {tab === "map" && <MapTab item={item} onChange={props.onChange} paid={props.paid ?? true} onUpgrade={props.onUpgrade} />}
+      {tab === "papers" && <SolvedPapers result={r} onAsk={() => { try { sessionStorage.setItem("tawaqqa.tutorStart", "explain"); } catch { /* opens anyway */ } setTab("tutor"); window.scrollTo({ top: 0, behavior: "smooth" }); }} />}
       {tab === "route" && <RouteTab item={item} onChange={props.onChange} paid={props.paid ?? true} onUpgrade={props.onUpgrade} />}
       {tab === "exam" && <ExamTab item={item} paid={props.paid ?? true} onUpgrade={props.onUpgrade} onChange={props.onChange} />}
       {tab === "plan" && <PlanTab taskId={props.taskId} item={item} onChange={props.onChange} paid={props.paid ?? true} onUpgrade={props.onUpgrade} />}
@@ -780,5 +784,19 @@ function RecallPanel({ tp, analysisId }: { tp: RankedTopic; analysisId: string }
         </div>
       )}
     </div>
+  );
+}
+
+/** «توقّع اتعرّف على موادك» — what the AI decided each uploaded file is. */
+function DetectedFiles({ files }: { files: NonNullable<AnalysisResult["detectedFiles"]> }) {
+  const { lang } = useT();
+  const ar = lang === "ar";
+  const label: Record<string, [string, string, string]> = { past_exam: ["🧾", "امتحان", "exam"], lecture: ["🎓", "محاضرة", "lecture"], notes: ["📝", "مذكرة", "notes"], book: ["📚", "كتاب", "book"], solutions: ["✅", "نموذج إجابة", "answer key"], other: ["📄", "ملف", "file"] };
+  const counts = files.reduce<Record<string, number>>((m, f) => ({ ...m, [f.kind]: (m[f.kind] ?? 0) + 1 }), {});
+  return (
+    <details className="detected">
+      <summary>🔎 {ar ? "توقّع اتعرّف على موادك:" : "Tawaqqa recognised:"} {Object.entries(counts).map(([k, n]) => <span key={k} className="pill">{label[k]?.[0]} {n} {label[k]?.[ar ? 1 : 2]}</span>)}</summary>
+      <ul>{files.map((f, i) => <li key={i}><span aria-hidden>{label[f.kind]?.[0]}</span> <b dir="auto">{f.title}</b> <small dir="auto">{f.name}</small></li>)}</ul>
+    </details>
   );
 }
