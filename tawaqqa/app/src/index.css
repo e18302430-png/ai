@@ -1456,3 +1456,24 @@ textarea.input { min-height: 96px; resize: vertical; }
   .chapter-panel-switch { display: inline-flex; }
   .chapter-split[data-panel="work"] .chapter-source, .chapter-split[data-panel="source"] .chapter-workspace { display: none; }
 }
+/* Whole-book live reading map */
+.book-tiles { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 6px; }
+.book-tiles li { display: grid; gap: 2px; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--card-2); font-size: 12px; }
+.book-tiles li b { font-size: 13px; font-variant-numeric: tabular-nums; }
+.book-tiles li[data-state="done"] { border-color: color-mix(in srgb, var(--ok) 50%, transparent); background: color-mix(in srgb, var(--ok) 10%, var(--card)); }
+.book-tiles li[data-state="reading"] { border-color: var(--brand); background: var(--brand-soft); animation: tile-pulse 1.4s ease-in-out infinite; }
+.book-tiles li[data-state="failed"] { border-color: var(--warn); }
+.book-tiles li[data-state="waiting"] { opacity: .65; }
+@keyframes tile-pulse { 50% { box-shadow: 0 0 0 4px color-mix(in srgb, var(--brand) 18%, transparent); } }
+@media (prefers-reduced-motion: reduce) { .book-tiles li[data-state="reading"] { animation: none; } }
+/* Live pipeline header (processing) */
+.pl-head { display: grid; gap: 8px; width: min(560px, 100%); margin: 0 auto 8px; padding: 16px; border-radius: var(--r-lg); background: var(--card); border: 1px solid var(--line); text-align: start; }
+.pl-kicker { font-size: 12px; font-weight: 700; color: var(--brand); }
+.pl-head > b { font: 800 18px var(--f-display); }
+.pl-bar { height: 10px; border-radius: 10px; background: var(--sunk); overflow: hidden; }
+.pl-bar i { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #2445C8, #19C39C); transition: width 1s var(--ease-out); }
+.pl-goal { font-size: 13px; font-weight: 600; color: var(--ink-2); }
+.pl-files { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.pl-files li { display: inline-flex; gap: 6px; align-items: center; max-width: 100%; padding: 4px 10px; border-radius: 999px; background: var(--card-2); border: 1px solid var(--line); font-size: 12px; transition: background .4s, border-color .4s; }
+.pl-files li span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 180px; }
+.pl-files li[data-read="yes"] { background: color-mix(in srgb, var(--ok) 12%, var(--card)); border-color: color-mix(in srgb, var(--ok) 40%, transparent); }

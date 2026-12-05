@@ -11,6 +11,7 @@ import { BooksArt, Mascot } from "../ui/art";
 import { IconBook, IconChevron, IconClock, IconRepeat, IconTarget } from "../ui/icons";
 import { Ring } from "../ui/Ring";
 import { NextStepCard } from "../ui/NextStepCard";
+import { JourneyBar } from "../ui/JourneyBar";
 import type { StepTab } from "../lib/nextStep";
 import { subjectColor, tierColor, useT } from "../ui/context";
 
@@ -117,6 +118,7 @@ export function Home(props: {
             </button>
           )}
 
+          {(next ?? items[0]) && <JourneyBar item={(next ?? items[0])!} subject />}
           {(next ?? items[0]) && <NextStepCard item={(next ?? items[0])!} showSubject hide={["date"]} onGo={(tab) => props.onOpen((next ?? items[0])!.result.id, tab)} />}
 
           {quota && !quota.paid && (() => {

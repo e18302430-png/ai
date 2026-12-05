@@ -50,7 +50,12 @@ export function RouteTab({ item, onChange, paid, onUpgrade }: { item: SavedAnaly
   const now = expectedScore(r.topics, mastery);
   const [target, setTarget] = useState(() => Math.min(max, Math.max(60, Math.ceil((pct(now) + 15) / 5) * 5)));
   const [hours, setHours] = useState(4);
-  const [mode, setMode] = useState<"route" | "rescue">(() => (daysUntil(item.examDate) <= 1 ? "rescue" : "route"));
+  const [mode, setMode] = useState<"route" | "rescue">(() => {
+    // «الامتحان قرّب جدًا» in «ابدأ بموادك» opens straight on the emergency plan.
+    let asked = false;
+    try { asked = sessionStorage.getItem("tawaqqa.routeMode") === "rescue"; sessionStorage.removeItem("tawaqqa.routeMode"); } catch { /* default below */ }
+    return asked || daysUntil(item.examDate) <= 1 ? "rescue" : "route";
+  });
 
   const [startedAt] = useState(() => Date.now());
   const route = routeTo(r.topics, mastery, target / 100);

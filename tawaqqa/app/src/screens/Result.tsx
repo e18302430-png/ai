@@ -4,7 +4,6 @@ import { ExamEvidence } from "../ui/ExamEvidence";
 import { useEffect, useMemo, useState } from "react";
 import { shareCard } from "../lib/shareCard";
 import { addMistakes } from "../lib/mistakes";
-import { isSample } from "../lib/store";
 import { planFor } from "../lib/stats";
 import { Share } from "@capacitor/share";
 import type { AnalysisResult, Mode, MockQuestion, RankedTopic, SavedAnalysis } from "../lib/types";
@@ -17,6 +16,7 @@ import { CardsTab } from "./CardsTab";
 import { BubbleSheet } from "./BubbleSheet";
 import { QBankTab } from "./QBankTab";
 import { RouteTab } from "./RouteTab";
+import { JourneyBar } from "../ui/JourneyBar";
 import { BookTool } from "./BookTool";
 import { GradeBox } from "./GradeBox";
 import { NextStepCard } from "../ui/NextStepCard";
@@ -46,7 +46,6 @@ export function Result(props: {
 }) {
   const { t, lang } = useT();
   const [tab, setTab] = useState<Tab>(props.initialTab ?? "map");
-  const sample = isSample(props.item.result.id);
   const { item } = props;
   const r = item.result;
 
@@ -78,7 +77,7 @@ export function Result(props: {
           <IconBack rtl={lang === "ar"} />
         </button>
         <span className="row" style={{ gap: 8 }}>
-          {!isSample(r.id) && <button className="btn story-btn" onClick={() => shareCard(r, lang)}>📸 {lang === "ar" ? "ستوري" : "Story"}</button>}
+          <button className="btn story-btn" onClick={() => shareCard(r, lang)}>📸 {lang === "ar" ? "ستوري" : "Story"}</button>
           <button className="icon-btn" onClick={share} aria-label={t.share}>
             <IconShare />
           </button>
@@ -99,22 +98,8 @@ export function Result(props: {
         {props.demo && <div className="banner">{t.demo_banner}</div>}
       </section>
 
-      {sample && (
-        <section className="sample-tour">
-          <b>👋 {lang === "ar" ? "دي مادة تجريبية — اتفرّج توقّع هيعمل لك إيه في مادتك" : "This is a sample subject — see what Tawaqqa will do with yours"}</b>
-          <ol>
-            {([["map", lang === "ar" ? "🗺️ خريطة الأهم: كل موضوع ونسبة إنه ييجي، والسبب — من امتحانات المدرس القديمة" : "🗺️ What matters: every topic, its chance and why"], ["plan", lang === "ar" ? "📚 خطة يوم بيوم: بتبدأ بالأهم وبتراجعلك في المعاد الصح" : "📚 Day-by-day plan, most important first, spaced reviews"], ["exam", lang === "ar" ? "⏱️ امتحان تجريبي بأسلوب الممتحن وبابل شيت بالوقت" : "⏱️ A mock exam in the examiner's style, timed bubble sheet"], ["cards", lang === "ar" ? "🃏 بطاقات بتفكّرك بالمعلومة قبل ما تنساها" : "🃏 Flashcards that come back right before you forget"]] as const).map(([id, label], i) => (
-              <li key={id}><button className={`link-btn ${tab === id ? "on" : ""}`} onClick={() => setTab(id)}>{i + 1}. {label}</button></li>
-            ))}
-          </ol>
-          <div className="row wrap" style={{ gap: 8 }}>
-            {props.onNew && <button className="btn primary" onClick={props.onNew}>{lang === "ar" ? "🚀 حلّل مادتك أنت دلوقتي" : "🚀 Analyse your own subject"}</button>}
-            <button className="link-btn muted-link small" onClick={props.onDelete}>{lang === "ar" ? "اخفي المادة التجريبية" : "Hide the sample"}</button>
-          </div>
-        </section>
-      )}
-
-      <div style={{ marginBottom: 16, display: sample ? "none" : undefined }}>
+      <JourneyBar item={item} />
+      <div style={{ marginBottom: 16 }}>
         <NextStepCard item={item} onGo={(x) => { setTab(x); window.scrollTo({ top: 0, behavior: "smooth" }); }} />
       </div>
 
@@ -132,11 +117,10 @@ export function Result(props: {
       {tab === "route" && <RouteTab item={item} onChange={props.onChange} paid={props.paid ?? true} onUpgrade={props.onUpgrade} />}
       {tab === "exam" && <ExamTab item={item} paid={props.paid ?? true} onUpgrade={props.onUpgrade} onChange={props.onChange} />}
       {tab === "plan" && <PlanTab taskId={props.taskId} item={item} onChange={props.onChange} paid={props.paid ?? true} onUpgrade={props.onUpgrade} />}
-      {sample && ["lectures", "tutor", "qbank", "book"].includes(tab) && <SampleOnly onNew={props.onNew} />}
-      {!sample && tab === "lectures" && <LecturesTab item={item} onChange={props.onChange} onUpgrade={props.onUpgrade} />}
-      {!sample && tab === "tutor" && <TutorTab item={item} onUpgrade={props.onUpgrade} />}
-      {!sample && tab === "qbank" && <QBankTab item={item} onChange={props.onChange} onUpgrade={props.onUpgrade} />}
-      {!sample && tab === "book" && <BookTool onAttempt={props.onAttempt} item={item} onChange={props.onChange} onUpgrade={props.onUpgrade} />}
+      {tab === "lectures" && <LecturesTab item={item} onChange={props.onChange} onUpgrade={props.onUpgrade} />}
+      {tab === "tutor" && <TutorTab item={item} onUpgrade={props.onUpgrade} />}
+      {tab === "qbank" && <QBankTab item={item} onChange={props.onChange} onUpgrade={props.onUpgrade} />}
+      {tab === "book" && <BookTool onAttempt={props.onAttempt} item={item} onChange={props.onChange} onUpgrade={props.onUpgrade} />}
       {tab === "cards" && <CardsTab item={item} onChange={props.onChange} visibleOnly={props.paid === false ? visibleTopicIds(item.result) : undefined} onUpgrade={props.onUpgrade} />}
       {tab === "summary" && <SummaryTab item={item} paid={props.paid ?? true} onUpgrade={props.onUpgrade} />}
 
@@ -277,7 +261,7 @@ function TopicCard(props: {
       </button>
       {props.open && (
         <div className="details">
-          {!isSample(props.analysisId) && <RecallPanel tp={tp} analysisId={props.analysisId} />}
+          <RecallPanel tp={tp} analysisId={props.analysisId} />
           {tp.why && (
             <div><b>{t.evidence}: </b><span>{tp.why}</span></div>
           )}
@@ -750,18 +734,6 @@ function LecturesTab({ item, onChange, onUpgrade }: { item: SavedAnalysis; onCha
       </section>
       <LectureReview key={r.id} item={item} onChange={onChange} />
       {list.map((l) => <LectureView key={l.id} r={l} />)}
-    </div>
-  );
-}
-
-/** AI tools need the student's own material — the sample subject explains that instead of spending quota. */
-function SampleOnly({ onNew }: { onNew?: () => void }) {
-  const { lang } = useT();
-  return (
-    <div className="card stack" style={{ textAlign: "center", alignItems: "center" }}>
-      <b style={{ fontSize: 18 }}>✨ {lang === "ar" ? "الأداة دي بتشتغل على مادتك أنت" : "This tool works on your own subject"}</b>
-      <p className="muted small" style={{ maxWidth: 420 }}>{lang === "ar" ? "المدرّس الذكي، وبنك الأسئلة، واستوديو المحاضرة، وتلخيص الكتاب كامل — كلها بتقرا ملازمك وامتحاناتك إنت وبترد منها. حلّل مادتك وجرّبها." : "The tutor, question bank, lecture studio and whole-book summary all read YOUR material. Analyse a subject to try them."}</p>
-      {onNew && <button className="btn primary" onClick={onNew}>{lang === "ar" ? "حلّل مادتك" : "Analyse my subject"}</button>}
     </div>
   );
 }

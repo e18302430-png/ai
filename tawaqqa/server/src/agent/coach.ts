@@ -1,0 +1,311 @@
+/**
+ * «المدرّب على واتساب» — commands that turn the student's analysed course into decisions,
+ * answered instantly from the stored analysis (no AI call, no quota):
+ *
+ *   جاهزيتي / أنا فين      → estimated readiness today, the next step, days left
+ *   مواضيع                 → numbered topics with chance of appearing and the student's rating
+ *   قوي 2 / متوسط 2 / ضعيف 2 → rate topic 2; the estimate updates on the site too
+ *   عايز 75                → the fewest topics that reach 75%, in order, with minutes
+ *   طوارئ 4                → an hour-by-hour plan for the next 4 hours (Cairo time)
+ *   بطاقة / اعرض 3          → a flashcard, then its answer
+ *   سؤال / الإجابة 4        → a mock-exam question, then its model answer
+ *   ورقة                   → the last-night sheet
+ *
+ * The planning maths mirrors app/src/lib/route.ts (same weights, same estimates), so the
+ * numbers on WhatsApp and on the site agree. Both are unit-tested.
+ */
+import type { AnalysisResult, RankedTopic } from "../schemas.js";
+
+export type Mastery = 0 | 1 | 2;
+export interface CoachCourse {
+  id: string;
+  result: AnalysisResult;
+  mastery: Record<string, Mastery>;
+  examDate: string | null;
+}
+
+/* ───────── planning maths (mirror of app/src/lib/route.ts) ───────── */
+
+export const KNOW: readonly [number, number, number] = [0.3, 0.65, 0.9];
+
+export function weightOf(t: RankedTopic): number {
+  const marks = Number.isFinite(t.signals?.marks_share) ? Math.max(0, Math.min(1, t.signals.marks_share)) : 0.5;
+  return Math.max(0, t.probability) * (0.4 + 0.6 * marks);
+}
+const total = (topics: RankedTopic[]) => topics.reduce((s, t) => s + weightOf(t), 0);
+
+export function expectedScore(topics: RankedTopic[], mastery: Record<string, Mastery>): number {
+  const W = total(topics);
+  if (W <= 0) return 0;
+  return topics.reduce((s, t) => s + weightOf(t) * KNOW[mastery[t.id] ?? 0], 0) / W;
+}
+
+/** Same session sizes as the study plan (app/src/lib/plan.ts → minutesFor). */
+export function minutesFor(t: RankedTopic, mastery: Mastery, kind: "learn" | "review") {
+  const base = kind === "learn" ? 30 + 60 * t.probability : 15 + 15 * t.probability;
+  const factor = mastery === 2 ? 0.5 : mastery === 1 ? 0.75 : 1;
+  return Math.max(10, Math.round((base * factor) / 5) * 5);
+}
+
+function candidates(topics: RankedTopic[], mastery: Record<string, Mastery>, kind: "learn" | "review") {
+  const W = total(topics);
+  if (W <= 0) return [];
+  return topics
+    .filter((t) => (mastery[t.id] ?? 0) < 2)
+    .map((t) => {
+      const from = (mastery[t.id] ?? 0) as Mastery;
+      const gain = ((weightOf(t) * (KNOW[2] - KNOW[from])) / W) * (kind === "review" ? 0.5 : 1);
+      const minutes = minutesFor(t, from, kind);
+      return { topic: t, from, gain, minutes, rate: gain / minutes };
+    })
+    .filter((c) => c.gain > 0)
+    .sort((a, b) => b.rate - a.rate || b.gain - a.gain);
+}
+
+export function routeTo(topics: RankedTopic[], mastery: Record<string, Mastery>, target: number) {
+  const now = expectedScore(topics, mastery);
+  const steps: { topic: RankedTopic; gain: number; minutes: number; after: number }[] = [];
+  let score = now;
+  let minutes = 0;
+  if (score < target) {
+    for (const c of candidates(topics, mastery, "learn")) {
+      score += c.gain;
+      minutes += c.minutes;
+      steps.push({ topic: c.topic, gain: c.gain, minutes: c.minutes, after: score });
+      if (score >= target - 1e-9) break;
+    }
+  }
+  return { now, target, steps, reachable: score >= target - 1e-9, minutes };
+}
+
+export function rescuePlan(topics: RankedTopic[], mastery: Record<string, Mastery>, hours: number) {
+  const budget = Math.max(30, Math.round(hours * 60));
+  const sheet = budget >= 60 ? 20 : 10;
+  const now = expectedScore(topics, mastery);
+  const blocks: { start: number; minutes: number; kind: "topic" | "break" | "sheet"; topic?: RankedTopic }[] = [];
+  let t = 0;
+  let sinceBreak = 0;
+  let after = now;
+  const chosen = new Set<string>();
+  for (const c of candidates(topics, mastery, "review")) {
+    if ((sinceBreak >= 50 || sinceBreak + c.minutes > 65) && sinceBreak > 0 && t + 5 + c.minutes <= budget - sheet) {
+      blocks.push({ start: t, minutes: 5, kind: "break" });
+      t += 5;
+      sinceBreak = 0;
+    }
+    if (t + c.minutes > budget - sheet) continue;
+    blocks.push({ start: t, minutes: c.minutes, kind: "topic", topic: c.topic });
+    chosen.add(c.topic.id);
+    t += c.minutes;
+    sinceBreak += c.minutes;
+    after += c.gain;
+  }
+  blocks.push({ start: t, minutes: sheet, kind: "sheet" });
+  const skipped = topics.filter((x) => (mastery[x.id] ?? 0) < 2 && !chosen.has(x.id));
+  return { blocks, now, after, skipped };
+}
+
+/* ───────── helpers ───────── */
+
+const pct = (x: number) => Math.round(x * 100);
+const digits = (text: string) => text.replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d)));
+const LEVEL = ["ضعيف", "متوسط", "قوي"] as const;
+const LEVEL_ICON = ["🔴", "🟡", "🟢"] as const;
+
+function duration(min: number) {
+  const h = Math.floor(min / 60);
+  const m = min % 60;
+  if (!h) return `${m} دقيقة`;
+  if (!m) return h === 1 ? "ساعة" : h === 2 ? "ساعتين" : `${h} ساعات`;
+  return `${h === 1 ? "ساعة" : h === 2 ? "ساعتين" : `${h} ساعات`} و${m} دقيقة`;
+}
+
+export function daysLeft(examDate: string | null, now: Date): number | null {
+  if (!examDate || !/^\d{4}-\d{2}-\d{2}$/.test(examDate)) return null;
+  const today = new Date(new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Cairo" }).format(now) + "T00:00:00Z");
+  const exam = new Date(examDate + "T00:00:00Z");
+  return Math.round((exam.getTime() - today.getTime()) / 86_400_000);
+}
+
+const cairoClock = (d: Date) =>
+  new Intl.DateTimeFormat("ar-EG", { timeZone: "Africa/Cairo", hour: "numeric", minute: "2-digit" }).format(d);
+
+/** Pick a stable-but-varied index: weak, likely topics first; rotates with the minute. */
+function pickIndex<T extends { topic_id: string }>(items: T[], course: CoachCourse, now: Date): number {
+  if (!items.length) return -1;
+  const prob = new Map(course.result.topics.map((t) => [t.id, t.probability]));
+  const ranked = items
+    .map((item, i) => ({ i, w: (prob.get(item.topic_id) ?? 0.3) * (1 + (2 - (course.mastery[item.topic_id] ?? 0))) }))
+    .sort((a, b) => b.w - a.w);
+  const pool = ranked.slice(0, Math.max(3, Math.ceil(ranked.length / 2)));
+  return pool[Math.floor(now.getTime() / 60_000) % pool.length].i;
+}
+
+/* ───────── the commands ───────── */
+
+export interface CoachReply {
+  body: string;
+  /** Set when the student rated a topic: the caller saves it. */
+  mastery?: Record<string, Mastery>;
+}
+
+export const COACH_HELP = [
+  "🎯 «جاهزيتي» ← إنت فين دلوقتي وخطوتك الجاية",
+  "📋 «مواضيع» ← كل المواضيع بنسبة احتمالها",
+  "🟢 «قوي 2» أو «ضعيف 2» ← قيّم نفسك في موضوع",
+  "🛣️ «عايز 75» ← أقل مواضيع توصلك للدرجة دي",
+  "🚨 «طوارئ 4» ← جدول ساعة بساعة لو الامتحان قرب",
+  "🃏 «بطاقة» ← سؤال سريع تراجع بيه",
+  "📝 «سؤال» ← سؤال من الامتحان المتوقع",
+  "🌙 «ورقة» ← ورقة ليلة الامتحان",
+].join("\n");
+
+/** Is this message one of the coach commands? (Cheap check before loading the course.) */
+export function isCoachCommand(message: string): boolean {
+  const t = digits(message.trim());
+  return /^(?:جاهزيتي|جاهزيتى|انا فين|أنا فين|وصلت لفين|وضعي|مواضيع|المواضيع|بطاقة|بطاقه|سؤال|ورقة|ورقه|ليلة الامتحان|ملخص ليلة الامتحان)[؟?!. ]*$/.test(t)
+    || /^(?:قوي|قوى|متوسط|ضعيف)\s+\d{1,2}$/.test(t)
+    || /^(?:عايز|عاوز|هدفي|هدفى)\s+\d{2,3}\s*%?$/.test(t)
+    || /^(?:طوارئ|طوارىء|طوارئ!)(?:\s+\d{1,2}(?:\s*(?:ساعة|ساعات|ساعه))?)?[!. ]*$/.test(t)
+    || /^(?:اعرض|الإجابة|الاجابة|اجابة|إجابة)\s+\d{1,3}$/.test(t);
+}
+
+export function coachCommand(message: string, course: CoachCourse, now = new Date()): CoachReply | null {
+  const text = digits(message.trim()).replace(/[؟?!.]+$/, "").trim();
+  const r = course.result;
+  const topics = r.topics;
+  const subject = r.meta.subject || r.course_title;
+  const mastery = course.mastery ?? {};
+  const days = daysLeft(course.examDate, now);
+
+  // جاهزيتي — "where am I now"
+  if (/^(?:جاهزيتي|جاهزيتى|انا فين|أنا فين|وصلت لفين|وضعي)$/.test(text)) {
+    const now_ = expectedScore(topics, mastery);
+    const rated = topics.filter((t) => mastery[t.id] !== undefined).length;
+    const strong = topics.filter((t) => mastery[t.id] === 2).length;
+    const target = Math.min(90, Math.max(60, Math.ceil((pct(now_) + 15) / 5) * 5));
+    const route = routeTo(topics, mastery, target / 100);
+    const lines = [
+      `📍 «${subject}» — إنت فين دلوقتي`,
+      ``,
+      `جاهزيتك المتوقعة: ${pct(now_)}% (الحد الأعلى 90%)`,
+      `قيّمت ${rated} من ${topics.length} موضوع · قوي في ${strong}`,
+      days === null ? `📅 ميعاد الامتحان مش متحدد — حدده من الموقع عشان الخطة تتظبط.` : days < 0 ? `📅 ميعاد الامتحان عدّى — حدّث الميعاد من الموقع.` : days === 0 ? `📅 الامتحان النهارده — ابعت «ورقة» وراجعها بهدوء.` : `📅 فاضل ${days} يوم على الامتحان.`,
+    ];
+    if (rated === 0) lines.push(``, `👈 أول خطوة: ابعت «مواضيع» وقيّم نفسك («قوي 1» أو «ضعيف 3»)، عشان الرقم يبقى عليك إنت.`);
+    else if (route.steps.length) {
+      const first = route.steps[0];
+      lines.push(``, `🛣️ عشان توصل ${target}%: ${route.steps.length} مواضيع في حوالي ${duration(route.minutes)}.`, `👈 ابدأ بـ «${first.topic.name}» (${duration(first.minutes)}، +${pct(first.gain)}%).`);
+    } else lines.push(``, `🔥 إنت فوق ${target}%. كمّل بـ «بطاقة» و«سؤال» عشان تثبّت.`);
+    if (days !== null && days >= 0 && days <= 1) lines.push(`🚨 الوقت ضيق: ابعت «طوارئ 4» لو معاك 4 ساعات.`);
+    return { body: lines.join("\n") };
+  }
+
+  // مواضيع
+  if (/^(?:مواضيع|المواضيع)$/.test(text)) {
+    const list = topics.slice(0, 15).map((t, i) => {
+      const m = mastery[t.id];
+      return `${i + 1}. ${m === undefined ? "⚪" : LEVEL_ICON[m]} ${t.name} — ${pct(t.probability)}%`;
+    });
+    return { body: [`📋 مواضيع «${subject}» بالترتيب الأعلى احتمالًا:`, ``, ...list, ``, `قيّم نفسك: «قوي 1» · «متوسط 2» · «ضعيف 3»`].join("\n") };
+  }
+
+  // قوي 2 / متوسط 2 / ضعيف 2
+  const rate = /^(قوي|قوى|متوسط|ضعيف)\s+(\d{1,2})$/.exec(text);
+  if (rate) {
+    const topic = topics[Number(rate[2]) - 1];
+    if (!topic) return { body: `مفيش موضوع رقم ${rate[2]}. ابعت «مواضيع» تشوف الأرقام.` };
+    const level: Mastery = rate[1].startsWith("قو") ? 2 : rate[1] === "متوسط" ? 1 : 0;
+    const before = expectedScore(topics, mastery);
+    const next = { ...mastery, [topic.id]: level };
+    const after = expectedScore(topics, next);
+    const diff = pct(after) - pct(before);
+    return {
+      mastery: next,
+      body: `${LEVEL_ICON[level]} «${topic.name}» بقى ${LEVEL[level]}.\nجاهزيتك: ${pct(before)}% ← ${pct(after)}%${diff ? ` (${diff > 0 ? "+" : ""}${diff})` : ""}\nالرقم اتحدّث في الموقع كمان.`,
+    };
+  }
+
+  // عايز 75
+  const want = /^(?:عايز|عاوز|هدفي|هدفى)\s+(\d{2,3})\s*%?$/.exec(text);
+  if (want) {
+    const target = Math.min(90, Math.max(30, Number(want[1])));
+    const route = routeTo(topics, mastery, target / 100);
+    const head = Number(want[1]) > 90 ? `⚠️ أعلى رقم صادق نقدر نوعدك بيه 90% — فحسبنالك على 90.\n` : "";
+    if (!route.steps.length) return { body: `${head}🔥 جاهزيتك ${pct(route.now)}% — إنت فوق ${target}% أصلًا. ثبّت بـ «بطاقة» و«سؤال».` };
+    const perDay = days && days > 0 ? Math.ceil(route.minutes / days) : null;
+    const lines = route.steps.slice(0, 8).map((s, i) => `${i + 1}. ${s.topic.name} — ${duration(s.minutes)} (+${pct(s.gain)}%) ← ${pct(s.after)}%`);
+    return {
+      body: [
+        `${head}🛣️ طريقك لـ ${target}% في «${subject}»`,
+        `من ${pct(route.now)}% دلوقتي · ${route.steps.length} مواضيع · ${duration(route.minutes)}${perDay ? ` · ${perDay} دقيقة في اليوم` : ""}`,
+        ``,
+        ...lines,
+        route.steps.length > 8 ? `… و${route.steps.length - 8} مواضيع كمان في الموقع.` : "",
+        route.reachable ? `` : `⚠️ حتى لو ذاكرت كل ده، التقدير هيوصل ${pct(route.steps.at(-1)!.after)}% بس. ده تقدير صادق مش وعد.`,
+        `👈 ابدأ دلوقتي بالأول، ولما تخلّصه ابعت «قوي 1».`,
+      ].join("\n").replace(/\n{3,}/g, "\n\n").trim(),
+    };
+  }
+
+  // طوارئ 4
+  const sos = /^(?:طوارئ|طوارىء)(?:\s+(\d{1,2}))?/.exec(text);
+  if (sos && /^(?:طوارئ|طوارىء)/.test(text)) {
+    const hours = Math.min(12, Math.max(1, Number(sos[1] ?? 4)));
+    const plan = rescuePlan(topics, mastery, hours);
+    const at = (min: number) => cairoClock(new Date(now.getTime() + min * 60_000));
+    const lines = plan.blocks.map((b) =>
+      b.kind === "topic" ? `⏰ ${at(b.start)} — ${b.topic!.name} (${b.minutes} د)`
+      : b.kind === "break" ? `☕ ${at(b.start)} — استراحة 5 دقايق`
+      : `🌙 ${at(b.start)} — ورقة الصفحة الواحدة (${b.minutes} د)`);
+    return {
+      body: [
+        `🚨 وضع الطوارئ — ${duration(hours * 60)} في «${subject}»`,
+        `لو مشيت على ده، التقدير يطلع من ${pct(plan.now)}% لحوالي ${pct(plan.after)}%.`,
+        ``,
+        ...lines,
+        plan.skipped.length ? `\nسبنا ${plan.skipped.length} مواضيع عمدًا لأنهم أقل درجات في الدقيقة.` : "",
+        `🫁 قبل ما تبدأ: نفس 4 ثواني، وطلّعه في 6. إنت مش محتاج تذاكر كل حاجة — محتاج تذاكر الصح.`,
+      ].join("\n"),
+    };
+  }
+
+  // بطاقة
+  const cards = r.flashcards ?? [];
+  if (/^(?:بطاقة|بطاقه)$/.test(text)) {
+    if (!cards.length) return { body: "المادة دي مفيهاش بطاقات لسه. افتح تبويب «بطاقات» في الموقع." };
+    const i = pickIndex(cards, course, now);
+    return { body: `🃏 بطاقة ${i + 1} من ${cards.length}\n\n${cards[i].front}\n\nفكّر في الإجابة من دماغك الأول 🧠، وبعدين ابعت «اعرض ${i + 1}».` };
+  }
+  const show = /^اعرض\s+(\d{1,3})$/.exec(text);
+  if (show) {
+    const card = cards[Number(show[1]) - 1];
+    if (!card) return { body: `مفيش بطاقة رقم ${show[1]}. ابعت «بطاقة» تاخد واحدة جديدة.` };
+    return { body: `✅ الإجابة:\n${card.back}\n\nجاوبتها صح؟ ابعت «بطاقة» للي بعدها.` };
+  }
+
+  // سؤال
+  const qs = r.mock_exam?.questions ?? [];
+  if (/^سؤال$/.test(text)) {
+    if (!qs.length) return { body: "مفيش امتحان متوقع للمادة دي. افتح تبويب «امتحان تجريبي» في الموقع." };
+    const i = pickIndex(qs, course, now);
+    const q = qs[i];
+    const opts = q.options?.length ? "\n" + q.options.map((o, k) => `${k + 1}. ${o}`).join("\n") : "";
+    return { body: `📝 سؤال ${i + 1} (${q.marks} درجة)\n\n${q.prompt}${opts}\n\nحلّه على ورقة أو في دماغك، وبعدين ابعت «الإجابة ${i + 1}».` };
+  }
+  const ans = /^(?:الإجابة|الاجابة|اجابة|إجابة)\s+(\d{1,3})$/.exec(text);
+  if (ans) {
+    const q = qs[Number(ans[1]) - 1];
+    if (!q) return { body: `مفيش سؤال رقم ${ans[1]}. ابعت «سؤال» تاخد واحد جديد.` };
+    const right = q.correct_option !== null && q.options?.[q.correct_option] ? `الاختيار الصح: ${q.correct_option + 1}. ${q.options[q.correct_option]}\n` : "";
+    return { body: `✅ ${right}الإجابة النموذجية:\n${q.model_answer}\n\nابعت «سؤال» للي بعده.` };
+  }
+
+  // ورقة
+  if (/^(?:ورقة|ورقه|ليلة الامتحان|ملخص ليلة الامتحان)$/.test(text)) {
+    const bullets = r.last_night_summary ?? [];
+    if (!bullets.length) return { body: "الورقة مش جاهزة للمادة دي. افتحها من تبويب «ليلة الامتحان»." };
+    return { body: [`🌙 ورقة ليلة الامتحان — «${subject}»`, ``, ...bullets.slice(0, 12).map((b) => `• ${b}`), ``, `مفيش جديد النهارده. راجع دول بهدوء ونام كويس 💙`].join("\n") };
+  }
+  return null;
+}
