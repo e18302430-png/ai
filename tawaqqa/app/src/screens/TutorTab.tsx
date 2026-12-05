@@ -22,7 +22,17 @@ export function TutorTab({ item, onUpgrade }: { item: SavedAnalysis; onUpgrade?:
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [left, setLeft] = useState<number | null>(null);
-  const [style, setStyle] = useState<TutorStyle>("explain");
+  // «ابدأ بموادك» → «اشرحلي الدروس» / «أشرح أنا وتصححلي»: open already teaching the first lesson.
+  const [autoStart] = useState<TutorStyle | null>(() => {
+    try {
+      const v = sessionStorage.getItem("tawaqqa.tutorStart");
+      sessionStorage.removeItem("tawaqqa.tutorStart");
+      return v === "explain" || v === "feynman" ? v : null;
+    } catch {
+      return null;
+    }
+  });
+  const [style, setStyle] = useState<TutorStyle>(autoStart ?? "explain");
   const end = useRef<HTMLDivElement>(null);
   const [fromWa, setFromWa] = useState<Set<number>>(new Set());
 
@@ -89,6 +99,16 @@ export function TutorTab({ item, onUpgrade }: { item: SavedAnalysis; onUpgrade?:
       setBusy(false);
     }
   }
+
+  const started = useRef(false);
+  useEffect(() => {
+    if (!autoStart || started.current || turns.length) return;
+    started.current = true;
+    const lesson = item.result.topics[0]?.name ?? "";
+    void send(autoStart === "feynman"
+      ? tr(`عايز أشرحلك «${lesson}» بكلامي. ابدأ اسألني وقولّي أبدأ منين، وبعدين صحّحلي واديني درجة من 10.`, `I want to explain "${lesson}" in my own words. Tell me where to start, then correct me and score me /10.`)
+      : tr(`اشرحلي «${lesson}» من الأول خطوة بخطوة بأمثلة من موادي، وفي الآخر اسألني سؤال أتأكد بيه إني فهمت.`, `Explain "${lesson}" from scratch, step by step with examples from my material, then ask me one question to check I understood.`));
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <div className="stack tutor">

@@ -98,3 +98,26 @@
   .sg-rail::after, .sg-kinds span, .sg-reading .sg-file-icon, .sg-shimmer { animation: none !important; }
   .sg-panel, .sg-files li, .sg-intents button, .sg-pipeline li { animation: none; }
 }
+
+/* Grouped «عايز تعمل إيه؟» — studying first. */
+.sg-group { display: grid; gap: 10px; }
+.sg-group h2 { margin: 6px 0 0; font: 800 16px var(--f-display); color: var(--ink-2); }
+
+/* «هدفك» — mandatory. */
+.sg-goal { margin: 0; padding: 16px; border: 2px solid var(--brand); border-radius: var(--r); background: linear-gradient(135deg, var(--brand-soft), var(--card) 70%); display: grid; gap: 10px; max-width: 720px; min-width: 0; }
+.sg-goal legend { padding: 0 6px; font: 800 17px var(--f-display); }
+.sg-goal legend em { font-style: normal; font-size: 12px; color: var(--muted); font-weight: 600; }
+.sg-goal-why { margin: 0; font-size: 13px; color: var(--muted); }
+.sg-goal-row { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 8px; }
+.sg-goal-row button { display: grid; justify-items: center; gap: 2px; padding: 10px 6px; border-radius: 14px; border: 2px solid var(--line); background: var(--card); color: var(--ink); font: inherit; cursor: pointer; transition: border-color .2s, transform .2s, box-shadow .2s; }
+.sg-goal-row button span { font-size: 22px; }
+.sg-goal-row button b { font-size: 13.5px; }
+.sg-goal-row button small { font-size: 12px; color: var(--muted); font-weight: 700; }
+.sg-goal-row button:hover { transform: translateY(-2px); }
+.sg-goal-row button.on { border-color: var(--brand); background: var(--brand-soft); box-shadow: 0 0 0 4px color-mix(in srgb, var(--brand) 18%, transparent); }
+.sg-goal-custom { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 6px 12px; font-size: 14px; }
+.sg-goal-custom span { grid-column: 1 / -1; color: var(--ink-2); font-weight: 600; }
+.sg-goal-custom input { width: 100%; accent-color: var(--brand); }
+.sg-goal-custom b { font: 800 20px var(--f-display); color: var(--brand); min-width: 3.2em; text-align: center; }
+.sg-missing { margin: 0; font-size: 13.5px; color: var(--muted); }
+@media (prefers-reduced-motion: reduce) { .sg-goal-row button { transition: none; } }

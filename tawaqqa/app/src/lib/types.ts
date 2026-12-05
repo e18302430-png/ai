@@ -179,6 +179,14 @@ export interface Extras {
   grades?: { id: string; created_at: string; question: string; result: GradeResult }[];
   /** «دفتر الأخطاء»: every MCQ the student got wrong, brought back on a spaced schedule until mastered. */
   mistakes?: Mistake[];
+  /** The student's goal, set (mandatory) in «ابدأ بموادك»: the score they're aiming for. */
+  goal?: StudyTarget;
+}
+export interface StudyTarget {
+  /** Target score in percent (50–100). */
+  target: number;
+  /** ISO date it was set. */
+  set: string;
 }
 export interface Mistake {
   id: string;

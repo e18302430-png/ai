@@ -10,10 +10,12 @@ import { FACULTIES, THANAWEYA_TRACKS, UNIVERSITIES } from "../lib/catalog";
 import { AZHAR_TRACKS } from "../lib/subjects";
 import { bookPlan, classify, pagesLabel, fileKindOf, guessSubject, isPdf, pdfPages, selectionProblem, BOOK_LANES, type Material, type MaterialKind } from "../lib/materials";
 import type { StudyPlace } from "../lib/studentProfile";
+import { GOAL_PRESETS, clampGoal, lastGoal, makeGoal } from "../lib/goal";
+import type { StudyTarget } from "../lib/types";
 import { useT } from "./context";
 import "./start-gate.css";
 
-export type StartIntent = "map" | "route" | "rescue" | "exam" | "plan" | "cards" | "summary" | "book";
+export type StartIntent = "explain" | "teach" | "practice" | "cards" | "summary" | "map" | "exam" | "rescue" | "route" | "plan" | "book";
 
 const KIND_LABEL: Record<MaterialKind, [string, string, string]> = {
   book: ["📚", "كتاب كامل", "Whole book"],
@@ -23,16 +25,37 @@ const KIND_LABEL: Record<MaterialKind, [string, string, string]> = {
   photo: ["📸", "صورة صفحة", "Page photo"],
 };
 
-const INTENTS: { id: StartIntent; icon: string; ar: [string, string]; en: [string, string] }[] = [
-  { id: "map", icon: "🎯", ar: ["أعرف هييجي إيه في الامتحان", "كل موضوع ونسبة إنه ييجي، والسبب من موادك"], en: ["Know what will come up", "Every topic, its chance and why — from your files"] },
-  { id: "route", icon: "🛣️", ar: ["أوصل لدرجة معينة بأقل مجهود", "أقل عدد مواضيع يوصلك للدرجة اللي عايزها"], en: ["Reach a target score", "The fewest topics that get you there"] },
-  { id: "rescue", icon: "🚨", ar: ["الامتحان قرّب جدًا", "جدول طوارئ ساعة بساعة بأهم حاجة"], en: ["The exam is very close", "An hour-by-hour emergency plan"] },
-  { id: "exam", icon: "📝", ar: ["امتحان تجريبي بأسلوب الممتحن", "أسئلة شبه الامتحان وتصحيح فوري"], en: ["A mock exam in the examiner's style", "Exam-like questions, marked instantly"] },
-  { id: "plan", icon: "📅", ar: ["خطة مذاكرة يوم بيوم", "لحد يوم الامتحان، بالأهم الأول"], en: ["A day-by-day plan", "Up to exam day, most important first"] },
-  { id: "cards", icon: "🃏", ar: ["بطاقات أراجع بيها", "بترجعلك قبل ما تنسى المعلومة"], en: ["Flashcards", "They come back right before you forget"] },
-  { id: "summary", icon: "🌙", ar: ["ملخص ليلة الامتحان", "أهم النقط في صفحة واحدة"], en: ["The exam-eve sheet", "The key points on one page"] },
+type Intent = { id: StartIntent; icon: string; ar: [string, string]; en: [string, string] };
+/** Studying comes first: Tawaqqa is where the student learns the lessons, then gets ready for the exam. */
+const GROUPS: { ar: string; en: string; items: Intent[] }[] = [
+  {
+    ar: "📚 ذاكر وافهم الدروس", en: "📚 Study and understand",
+    items: [
+      { id: "explain", icon: "💡", ar: ["اشرحلي الدروس من مذكرتي", "مدرّس خاص يشرح درس درس بأمثلة من موادك، وتسأله في أي حاجة"], en: ["Explain my lessons", "A private tutor explains lesson by lesson, with examples from your files"] },
+      { id: "practice", icon: "✍️", ar: ["أحل أسئلة على كل درس", "تدريب على كل درس وتصحيح فوري بالشرح"], en: ["Practise every lesson", "Questions on each lesson, marked instantly with explanations"] },
+      { id: "teach", icon: "🎓", ar: ["أشرح أنا وتصححلي", "تشرح الدرس بكلامك، وتوقّع يديك درجة ويوريك اللي ناقصك"], en: ["I explain, you correct me", "Explain in your words; get a score and the gaps"] },
+      { id: "cards", icon: "🃏", ar: ["أراجع وأثبّت المعلومة", "بطاقات بترجعلك قبل ما تنسى"], en: ["Review and remember", "Cards that come back right before you forget"] },
+      { id: "summary", icon: "📄", ar: ["ألخّص المذكرة", "أهم النقط في ورقة مراجعة واحدة"], en: ["Summarise my notes", "The key points on one revision sheet"] },
+    ],
+  },
+  {
+    ar: "🎯 استعد للامتحان", en: "🎯 Get ready for the exam",
+    items: [
+      { id: "map", icon: "🎯", ar: ["أعرف هييجي إيه في الامتحان", "كل موضوع ونسبة إنه ييجي، والسبب من موادك"], en: ["Know what will come up", "Every topic, its chance and why — from your files"] },
+      { id: "exam", icon: "📝", ar: ["امتحان تجريبي بأسلوب الممتحن", "أسئلة شبه الامتحان وتصحيح فوري"], en: ["A mock exam in the examiner's style", "Exam-like questions, marked instantly"] },
+      { id: "rescue", icon: "🚨", ar: ["الامتحان قرّب جدًا", "جدول طوارئ ساعة بساعة بأهم حاجة"], en: ["The exam is very close", "An hour-by-hour emergency plan"] },
+    ],
+  },
+  {
+    ar: "🗓️ نظّم وقتك", en: "🗓️ Organise your time",
+    items: [
+      { id: "route", icon: "🛣️", ar: ["أوصل لهدفي بأقل مجهود", "أقل عدد مواضيع يوصلك للدرجة اللي عايزها"], en: ["Reach my goal with least effort", "The fewest topics that get you there"] },
+      { id: "plan", icon: "📅", ar: ["خطة مذاكرة يوم بيوم", "لحد يوم الامتحان، بالأهم الأول"], en: ["A day-by-day plan", "Up to exam day, most important first"] },
+    ],
+  },
 ];
-const BOOK_INTENTS: { id: StartIntent; icon: string; ar: [string, string]; en: [string, string] }[] = [
+const INTENTS: Intent[] = GROUPS.flatMap((g) => g.items);
+const BOOK_INTENTS: Intent[] = [
   { id: "book", icon: "📖", ar: ["أذاكر الكتاب فصل فصل", "خريطة الفصول، ملخص كل فصل، المصطلحات، والأسئلة المتوقعة"], en: ["Study the book chapter by chapter", "Chapter map, summaries, key terms and likely questions"] },
 ];
 
@@ -56,8 +79,8 @@ export function StartGate({ name, cloud, mandatory, hidden, error, place, onAnal
   hidden?: boolean;
   error?: string | null;
   place?: StudyPlace | null;
-  onAnalyze: (input: AnalyzeInput, intent: StartIntent) => void;
-  onBook: (file: File, intent: StartIntent) => void;
+  onAnalyze: (input: AnalyzeInput, intent: StartIntent, goal: StudyTarget) => void;
+  onBook: (file: File, intent: StartIntent, goal: StudyTarget) => void;
   onClose?: () => void;
 }) {
   const { t, lang } = useT();
@@ -76,6 +99,9 @@ export function StartGate({ name, cloud, mandatory, hidden, error, place, onAnal
   const [subject, setSubject] = useState("");
   const [examDate, setExamDate] = useState("");
   const [agreed, setAgreed] = useState(false);
+  // «هدفك» is mandatory: nothing starts until the student says what score they're aiming for.
+  const [target, setTarget] = useState<number | null>(() => lastGoal()?.target ?? null);
+  const [custom, setCustom] = useState(false);
   const first = name.trim().split(/\s+/)[0];
 
   useEffect(() => {
@@ -91,7 +117,6 @@ export function StartGate({ name, cloud, mandatory, hidden, error, place, onAnal
   const problem = selectionProblem(items, cloud, ar);
   const totalPages = items.reduce((s, m) => s + (m.pages ?? (m.kind === "photo" ? 1 : 0)), 0);
   const plan = book?.pages ? bookPlan(book.pages, book.file.size) : null;
-  const intents = book ? BOOK_INTENTS : INTENTS;
 
   async function add(list: FileList | File[] | null) {
     if (!list) return;
@@ -125,19 +150,26 @@ export function StartGate({ name, cloud, mandatory, hidden, error, place, onAnal
   const remove = (key: string) => setItems((xs) => xs.filter((m) => m.key !== key));
 
   const needsDate = intent === "rescue" || intent === "plan";
-  const ready = !!intent && !problem && agreed && (intent === "book" || subject.trim().length > 0) && (!needsDate || !!examDate);
+  const ready = !!intent && !problem && agreed && target !== null && (intent === "book" || subject.trim().length > 0) && (!needsDate || !!examDate);
+  const missing = !intent ? null
+    : target === null ? tr("اختار هدفك الأول — عايز تجيب كام؟", "Pick your goal first — what score are you aiming for?")
+    : intent !== "book" && !subject.trim() ? tr("اكتب اسم المادة.", "Type the subject name.")
+    : needsDate && !examDate ? tr("حدد ميعاد الامتحان عشان نعمل الجدول.", "Set the exam date so we can build the schedule.")
+    : !agreed ? tr("وافق على التعهّد تحت عشان نبدأ.", "Tick the pledge below to start.")
+    : null;
 
   function launch() {
-    if (!ready || !intent) return;
-    if (intent === "book" && book) return onBook(book.file, intent);
+    if (!ready || !intent || target === null) return;
+    const goal = makeGoal(target);
+    if (intent === "book" && book) return onBook(book.file, intent, goal);
     const files: PendingFile[] = items.map((m) => ({ key: m.key, file: m.file, kind: fileKindOf(m.kind), label: m.kind === "exam" ? (/20\d\d/.exec(m.file.name)?.[0] ?? "") : "" }));
-    onAnalyze({ ...placeInput(place, lang), subject: subject.trim(), teacher: "", examDate, lang, out: "auto", hints: "", files }, intent);
+    onAnalyze({ ...placeInput(place, lang), subject: subject.trim(), teacher: "", examDate, lang, out: "auto", hints: ar ? `هدف الطالب: ${goal.target}% في الامتحان.` : `Student's target: ${goal.target}% in the exam.`, files }, intent, goal);
   }
 
   const steps = [tr("ارفع موادك", "Upload your material"), tr("عايز تعمل إيه؟", "What do you want?"), tr("ابدأ", "Launch")];
   const pipeline = intent === "book" && plan
     ? [tr(`نقسّم ${book!.pages} صفحة لـ ${plan.ranges} أجزاء`, `Split ${book!.pages} pages into ${plan.ranges} ranges`), tr(`نقرا ${Math.min(BOOK_LANES, plan.ranges)} أجزاء مع بعض في نفس الوقت`, `Read ${Math.min(BOOK_LANES, plan.ranges)} ranges at the same time`), tr("نجمعهم في خريطة فصول واحدة", "Merge them into one chapter map"), tr("تبدأ تذاكر فصل فصل", "You start chapter by chapter")]
-    : [tr("نقرا كل ملف ونفهمه", "Read and understand every file"), tr("نطلّع المواضيع ونحسب احتمال كل واحد", "Extract topics and score each one"), tr("نبني الامتحان والخطة والبطاقات", "Build the mock, plan and cards"), intent ? tr(`نفتحلك «${[...INTENTS, ...BOOK_INTENTS].find((i) => i.id === intent)!.ar[0]}»`, `Open “${[...INTENTS, ...BOOK_INTENTS].find((i) => i.id === intent)!.en[0]}”`) : tr("نفتحلك اللي اخترته", "Open what you chose")];
+    : [tr("نقرا كل ملف ونفهمه", "Read and understand every file"), tr("نطلّع المواضيع ونحسب احتمال كل واحد", "Extract topics and score each one"), tr("نجهّز الشرح والأسئلة والخطة على هدفك", "Prepare explanations, questions and a plan for your goal"), intent ? tr(`نفتحلك «${[...INTENTS, ...BOOK_INTENTS].find((i) => i.id === intent)!.ar[0]}»`, `Open “${[...INTENTS, ...BOOK_INTENTS].find((i) => i.id === intent)!.en[0]}”`) : tr("نفتحلك اللي اخترته", "Open what you chose")];
 
   return (
     <dialog ref={dialog} className="sg" aria-labelledby="sg-title" onCancel={(e) => { if (mandatory) e.preventDefault(); else onClose?.(); }}>
@@ -213,16 +245,21 @@ export function StartGate({ name, cloud, mandatory, hidden, error, place, onAnal
         {step === 1 && (
           <>
             <h1 id="sg-title" ref={heading} tabIndex={-1}>{tr("عايز تعمل إيه بموادك؟", "What do you want to do with it?")}</h1>
-            <p className="sg-lead">{book ? tr(`كتاب «${book.file.name.replace(/\.pdf$/i, "")}»${book.pages ? ` · ${book.pages} صفحة` : ""}. الكتاب الكامل بيتحول لخريطة فصول تذاكر منها.`, `“${book.file.name}”${book.pages ? ` · ${book.pages} pages` : ""}. A whole book becomes a chapter map you study from.`) : tr(`موادك جاهزة (${items.length === 1 ? "ملف واحد" : items.length === 2 ? "ملفين" : `${items.length} ملفات`}). اختار هدفك، وكل الباقي (الخريطة، الخطة، الامتحان، البطاقات) هيتعمل معاه.`, `${items.length} file(s) ready. Pick your goal — the map, plan, mock and cards are built with it.`)}</p>
-            <div className="sg-intents" role="radiogroup" aria-label={tr("هدفك", "Your goal")}>
-              {intents.map((x, i) => (
-                <button type="button" role="radio" aria-checked={intent === x.id} key={x.id} style={{ ["--i" as string]: i }} className={intent === x.id ? "on" : ""} onClick={() => setIntent(x.id)}>
-                  <span className="sg-intent-icon" aria-hidden>{x.icon}</span>
-                  <b>{(ar ? x.ar : x.en)[0]}</b>
-                  <span>{(ar ? x.ar : x.en)[1]}</span>
-                </button>
-              ))}
-            </div>
+            <p className="sg-lead">{book ? tr(`كتاب «${book.file.name.replace(/\.pdf$/i, "")}»${book.pages ? ` · ${book.pages} صفحة` : ""}. الكتاب الكامل بيتحول لخريطة فصول تذاكر منها.`, `“${book.file.name}”${book.pages ? ` · ${book.pages} pages` : ""}. A whole book becomes a chapter map you study from.`) : tr(`موادك جاهزة (${items.length === 1 ? "ملف واحد" : items.length === 2 ? "ملفين" : `${items.length} ملفات`}). اختار تبدأ بإيه، وكل الباقي (الشرح، الأسئلة، الخطة، الامتحان) هيتجهز معاه.`, `${items.length} file(s) ready. Pick where to start — explanations, questions, plan and mock come with it.`)}</p>
+            {(book ? [{ ar: "", en: "", items: BOOK_INTENTS }] : GROUPS).map((g) => (
+              <section className="sg-group" key={g.en || "book"}>
+                {g.en && <h2>{ar ? g.ar : g.en}</h2>}
+                <div className="sg-intents" role="radiogroup" aria-label={ar ? g.ar || "هدفك" : g.en || "Your goal"}>
+                  {g.items.map((x, i) => (
+                    <button type="button" role="radio" aria-checked={intent === x.id} key={x.id} style={{ ["--i" as string]: i }} className={intent === x.id ? "on" : ""} onClick={() => setIntent(x.id)}>
+                      <span className="sg-intent-icon" aria-hidden>{x.icon}</span>
+                      <b>{(ar ? x.ar : x.en)[0]}</b>
+                      <span>{(ar ? x.ar : x.en)[1]}</span>
+                    </button>
+                  ))}
+                </div>
+              </section>
+            ))}
             <div className="sg-actions">
               <button type="button" className="btn" onClick={() => setStep(0)}>{tr("رجوع", "Back")}</button>
               <button type="button" className="btn primary sg-next" disabled={!intent} onClick={() => setStep(2)}>{tr("كمّل ←", "Continue →")}</button>
@@ -233,6 +270,27 @@ export function StartGate({ name, cloud, mandatory, hidden, error, place, onAnal
         {step === 2 && intent && (
           <>
             <h1 id="sg-title" ref={heading} tabIndex={-1}>{tr("آخر لمسة، وبعدها نبدأ", "One last touch, then we start")}</h1>
+            <fieldset className="sg-goal" aria-required="true">
+              <legend>🎯 {tr("هدفك في الامتحان", "Your goal in the exam")} <em>{tr("(إجباري)", "(required)")}</em></legend>
+              <p className="sg-goal-why">{tr("توقّع بيبني كل حاجة على هدفك: ترتيب الدروس، الخطة، وطريق النجاح.", "Tawaqqa builds everything around it: lesson order, the plan and your route.")}</p>
+              <div className="sg-goal-row" role="radiogroup" aria-label={tr("هدفك", "Your goal")}>
+                {GOAL_PRESETS.map((g) => (
+                  <button type="button" role="radio" key={g.target} aria-checked={!custom && target === g.target} className={!custom && target === g.target ? "on" : ""} onClick={() => { setCustom(false); setTarget(g.target); }}>
+                    <span aria-hidden>{g.icon}</span><b>{ar ? g.ar : g.en}</b><small dir="ltr">{g.target === 95 ? "95%+" : `${g.target}%`}</small>
+                  </button>
+                ))}
+                <button type="button" role="radio" aria-checked={custom} className={custom ? "on" : ""} onClick={() => { setCustom(true); setTarget((t) => t ?? 80); }}>
+                  <span aria-hidden>✏️</span><b>{tr("رقم تاني", "Other")}</b><small>{tr("حدده إنت", "Your number")}</small>
+                </button>
+              </div>
+              {custom && (
+                <label className="sg-goal-custom">
+                  <span>{tr("عايز تجيب كام في المية؟", "What percent do you want?")}</span>
+                  <input type="range" min={50} max={100} step={1} value={target ?? 80} onChange={(e) => setTarget(clampGoal(Number(e.target.value)))} />
+                  <b dir="ltr">{target ?? 80}%</b>
+                </label>
+              )}
+            </fieldset>
             <div className="sg-fields">
               {intent !== "book" && (
                 <label className="field"><span>{tr("اسم المادة", "Subject")}</span>
@@ -253,6 +311,7 @@ export function StartGate({ name, cloud, mandatory, hidden, error, place, onAnal
               <button type="button" className="btn" onClick={() => setStep(1)}>{tr("رجوع", "Back")}</button>
               <button type="button" className="btn primary sg-go" disabled={!ready} onClick={launch}>{tr("🚀 ابدأ دلوقتي", "🚀 Start now")}</button>
             </div>
+            {missing && <p className="sg-missing" role="status">{missing}</p>}
           </>
         )}
       </div>
