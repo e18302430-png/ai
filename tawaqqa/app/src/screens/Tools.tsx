@@ -25,6 +25,8 @@ export function Tools(props: {
   onNav?: (to: "progress" | "bank" | "suggestions") => void;
   initial?: ToolId;
   bookJobId?: string;
+  /** A whole book picked in «ابدأ بموادك»: reading starts on arrival. */
+  bookFile?: File;
   resumeReading?: boolean;
   onAttempt?: (id: string) => void;
 }) {
@@ -33,7 +35,7 @@ export function Tools(props: {
   const [tool, setTool] = useState<ToolId>(props.initial ?? null);
 
   if (tool === "scan") return <ScanTool onBack={() => setTool(null)} />;
-  if (tool === "book") return <main className="screen stack-lg"><BookTool resumeReading={props.resumeReading} onAttempt={props.onAttempt} jobId={props.bookJobId} onBack={() => setTool(null)} /></main>;
+  if (tool === "book") return <main className="screen stack-lg"><BookTool resumeReading={props.resumeReading} onAttempt={props.onAttempt} jobId={props.bookJobId} initialFile={props.bookFile} onBack={() => setTool(null)} /></main>;
   if (tool === "grade")
     return (
       <main className="screen stack-lg">

@@ -5,6 +5,7 @@
 import { inExamBlackout } from "../limits.js";
 import { allow } from "../guard.js";
 import { studyCommand } from "./studyCommands.js";
+import { COACH_HELP, coachCommand, isCoachCommand, type CoachCourse, type Mastery } from "./coach.js";
 import * as cloud from "../cloud.js";
 import { academicTurn, listCourses, type Course, type TurnResult } from "./orchestrator.js";
 import { extractCode, hashCode, isOptIn, isOptOut, sendWhatsApp, type Inbound, type OutMsg } from "./whatsapp.js";
@@ -20,6 +21,9 @@ export interface Deps {
   canStudy?(uid: string): Promise<boolean>;
   latestBook?(uid: string): Promise<{ id: string; name: string; status: string; done: number; total: number } | null>;
   courses(uid: string): Promise<Course[]>;
+  /** The analysed course with the student's self-ratings (for the coach commands). */
+  course?(uid: string, id: string): Promise<CoachCourse | null>;
+  saveMastery?(uid: string, id: string, mastery: Record<string, Mastery>): Promise<void>;
   turn(uid: string, text: string, analysisId: string | null, providerId: string): Promise<TurnResult>;
   send(to: string, m: OutMsg): Promise<string>;
   logOut(id: string, phone: string, uid: string | null, status: string, error?: string): Promise<void>;
@@ -27,7 +31,7 @@ export interface Deps {
 }
 
 const HELP = (site: string) =>
-  `أهلًا بيك في توقّع 👋\nاسألني أي سؤال في مادتك وأنا أرد من ملزمتك أنت.\n\n• «مواد» ← تختار المادة\n• «كويز» ← تكمّل اختبارك المفتوح\n• «الكتاب خلص؟» ← تتابع آخر كتاب\n• «إيقاف» ← توقف رسايلنا\n\nعشان أعرف موادك لازم تحلّل مادة الأول على ${site}`;
+  `أهلًا بيك في توقّع 👋\nأنا مدرّبك على واتساب. اسألني أي سؤال في مادتك وأنا أرد من موادك إنت.\n\n${COACH_HELP}\n\n• «مواد» ← تختار المادة\n• «كويز» ← تكمّل اختبارك المفتوح\n• «الكتاب خلص؟» ← تتابع آخر كتاب\n• «إيقاف» ← توقف رسايلنا\n\nعشان أعرف موادك لازم ترفع موادك الأول على ${site}`;
 
 function split(text: string, max = 3800): string[] {
   const out: string[] = [];
@@ -168,6 +172,37 @@ export async function handleInbound(d: Deps, m: Inbound): Promise<string> {
     await reply(d, m.from, link.user_id, { kind: "text", body: "المذاكرة مش متاحة دلوقتي. جرّب تاني بعد شوية." });
     return "study_paused";
   }
+  // The coach: instant answers from the analysed course (no AI call, no quota).
+  if (d.course && isCoachCommand(m.text)) {
+    let courseId = link.active_analysis && !link.active_analysis.startsWith("subj:") ? link.active_analysis : null;
+    if (!courseId) {
+      const courses = await d.courses(link.user_id);
+      if (!courses.length) {
+        await reply(d, m.from, link.user_id, { kind: "text", body: `لسه مفيش مواد محللة في حسابك. ارفع كتابك أو مذكراتك على ${d.siteUrl} وأنا أبدأ معاك من هنا.` });
+        return "coach_no_material";
+      }
+      if (courses.length > 1) {
+        await reply(d, m.from, link.user_id, courseList(courses));
+        return "choose_course";
+      }
+      courseId = courses[0].id;
+      await d.patchLink(link.user_id, { active_analysis: courseId });
+    }
+    let body: string;
+    try {
+      const course = await d.course(link.user_id, courseId);
+      const out = course ? coachCommand(m.text, course) : null;
+      if (!course) body = "المادة دي مش موجودة تاني. ابعت «مواد» واختار من جديد.";
+      else if (!out) body = HELP(d.siteUrl);
+      else {
+        body = out.body;
+        if (out.mastery && d.saveMastery) await d.saveMastery(link.user_id, courseId, out.mastery);
+      }
+    } catch { body = "تعذّر فتح المادة دلوقتي. جرّب تاني بعد شوية."; }
+    for (const part of split(body)) await reply(d, m.from, link.user_id, { kind: "text", body: part });
+    return "coach";
+  }
+
   let command: string | null;
   try { command = await studyCommand(link.user_id, m.text, d.siteUrl); }
   catch { command = "تعذّر فتح سجل المذاكرة دلوقتي. ابعت الطلب تاني بعد شوية."; }
@@ -240,6 +275,16 @@ export function waDeps(siteUrl: string, sender: (to: string, message: OutMsg) =>
       return { id: data.id, name: data.name, status: data.status, done: parts.filter((part) => part.status === "done").length, total: parts.length };
     },
     courses: (uid) => listCourses(uid),
+    async course(uid, id) {
+      const { data, error } = await db.from("analyses").select("id,result,mastery,exam_date").eq("user_id", uid).eq("id", id).maybeSingle();
+      if (error) throw error;
+      if (!data) return null;
+      return { id: data.id, result: data.result, mastery: data.mastery ?? {}, examDate: data.exam_date ?? null } as CoachCourse;
+    },
+    async saveMastery(uid, id, mastery) {
+      const { error } = await db.from("analyses").update({ mastery }).eq("user_id", uid).eq("id", id);
+      if (error) throw error;
+    },
     turn: (uid, text, analysisId, providerId) => academicTurn({ uid, channel: "whatsapp", text, analysisId, providerId }),
     send: (to, m) => sender(to, m),
     async logOut(id, phone, uid, status, error) {

@@ -1,6 +1,18 @@
 import { useEffect, useState } from "react";
 import { useT } from "../ui/context";
 import { IconLogo } from "../ui/icons";
+import type { Launch } from "../App";
+
+const GOAL: Record<string, [string, string]> = {
+  map: ["أعرف هييجي إيه في الامتحان", "Know what will come up"],
+  route: ["أوصل لدرجة معينة بأقل مجهود", "Reach a target score"],
+  rescue: ["خطة طوارئ ساعة بساعة", "An hour-by-hour emergency plan"],
+  exam: ["امتحان تجريبي بأسلوب الممتحن", "A mock exam"],
+  plan: ["خطة مذاكرة يوم بيوم", "A day-by-day plan"],
+  cards: ["بطاقات أراجع بيها", "Flashcards"],
+  summary: ["ملخص ليلة الامتحان", "The exam-eve sheet"],
+};
+const KIND_ICON: Record<string, string> = { past_exam: "🧾", lecture: "🎓", notes: "📝" };
 
 /** Evidence-based study tips shown while the AI works — the wait teaches something. */
 const TIPS_AR = [
@@ -22,7 +34,7 @@ const TIPS_EN = [
   "✍️ Write what you remember without looking, then compare — the fastest way to find gaps.",
 ];
 
-export function Processing({ onCancel }: { onCancel: () => void }) {
+export function Processing({ onCancel, launch }: { onCancel: () => void; launch?: Launch }) {
   const { t, lang } = useT();
   const [step, setStep] = useState(0);
   const [sec, setSec] = useState(0);
@@ -39,9 +51,25 @@ export function Processing({ onCancel }: { onCancel: () => void }) {
   }, [t.processing.length, tips.length]);
 
   const mm = `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, "0")}`;
+  const ar = lang === "ar";
+  const stages = t.processing.length;
+  // Honest progress: the stages advance on a timer (one upload can't stream progress); it never shows 100% before the result.
+  const percent = Math.min(95, Math.round(((step + Math.min(1, (sec % 9) / 9)) / stages) * 100));
   return (
     <main className="screen">
       <div className="process wait" aria-live="polite">
+        {launch && (
+          <section className="pl-head">
+            <span className="pl-kicker">📍 {ar ? "إنت فين دلوقتي" : "Where you are now"}</span>
+            <b>{ar ? `المرحلة ${step + 1} من ${stages}: ${t.processing[step].replace(/…$/, "")}` : `Stage ${step + 1} of ${stages}: ${t.processing[step].replace(/…$/, "")}`}</b>
+            <div className="pl-bar" role="progressbar" aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100}><i style={{ width: `${percent}%` }} /></div>
+            <span className="pl-goal">🎯 {ar ? "هدفك:" : "Your goal:"} {GOAL[launch.intent]?.[ar ? 0 : 1] ?? ""}</span>
+            <ul className="pl-files">
+              {launch.files.slice(0, 8).map((f, i) => <li key={i} style={{ ["--i" as string]: i }} data-read={i < Math.ceil(((step + 1) / stages) * launch.files.length) ? "yes" : "no"}><span aria-hidden>{KIND_ICON[f.kind] ?? "📄"}</span><span dir="auto">{f.name}</span></li>)}
+              {launch.files.length > 8 && <li>+{launch.files.length - 8}</li>}
+            </ul>
+          </section>
+        )}
         <div className="wait-bot" aria-hidden>
           <span className="logo"><IconLogo /></span>
           <span className="wait-beam" />

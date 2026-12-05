@@ -34,14 +34,18 @@ import { Schedule } from "./screens/Schedule";
 import { Suggestions } from "./screens/Suggestions";
 import { Bank } from "./screens/Bank";
 import { WelcomeParty } from "./ui/WelcomeParty";
+import { StartGate, type StartIntent } from "./ui/StartGate";
 import type { StudyGoal, StudyContext } from "./lib/studyFlow";
 import { ensureExamFromAnalysis, listExams, listLectures, type Exam, type Lecture } from "./lib/schedule";
 
+/** What the student launched from «ابدأ بموادك» — shown live while the pipeline runs. */
+export interface Launch { intent: StartIntent; files: { name: string; kind: string; pages: number | null }[] }
+
 type Route =
-  | { name: MainTab; draft?: StudyDraft; bookJobId?: string; resumeReading?: boolean; attemptId?: string; tool?: "scan" | "nafas" | "parent" | "focus" | "book" }
+  | { name: MainTab; draft?: StudyDraft; bookJobId?: string; bookFile?: File; resumeReading?: boolean; attemptId?: string; tool?: "scan" | "nafas" | "parent" | "focus" | "book" }
   | { name: "reading"; id: string }
   | { name: "new" }
-  | { name: "processing" }
+  | { name: "processing"; launch?: Launch }
   | { name: "result"; id: string; tab?: Tab; taskId?: string };
 
 const BOTTOM_NAV: string[] = ["home", "learn", "lectures", "bank", "suggestions", "schedule", "plan", "progress", "tools", "support", "settings", "admin", "checkout"];
@@ -63,6 +67,11 @@ export default function App() {
   const [sched, setSched] = useState<{ lectures: Lecture[]; exams: Exam[] }>({ lectures: [], exams: [] });
   const [guideGoal, setGuideGoal] = useState<StudyGoal>();
   const [welcome, setWelcome] = useState(false);
+  const [dataLoaded, setDataLoaded] = useState(false);
+  const [hasBooks, setHasBooks] = useState<boolean | null>(null);
+  const [gateOpen, setGateOpen] = useState(false);
+  const [gateHidden, setGateHidden] = useState(false);
+  const [gateError, setGateError] = useState<string | null>(null);
   const [completedGuide, setCompletedGuide] = useState<string | null>(null);
   const guideKey = `tawaqqa.firstStudy.v1:${profile?.id ?? "local"}`;
   const [entryLink] = useState(() => {
@@ -86,6 +95,11 @@ export default function App() {
   const refreshSchedule = useCallback(async () => setSched({ lectures: await listLectures(), exams: await listExams() }), []);
   const refreshData = useCallback(async () => {
     setItems(await store.listAnalyses());
+    setDataLoaded(true);
+    if (cloud && supabase) {
+      // A student who only uploaded a whole book has materials too.
+      supabase.from("book_jobs").select("id", { count: "exact", head: true }).then(({ count, error }) => setHasBooks(error ? true : (count ?? 0) > 0));
+    } else setHasBooks(false);
     getQuota().then(setQuota);
     refreshSchedule();
   }, [refreshSchedule]);
@@ -164,6 +178,13 @@ export default function App() {
     if (completedGuide !== guideKey && !entryLink) setWelcome(true);
   }, [loaded, auth, profile, settings.onboarded, guideKey, completedGuide]);
 
+  /** The upload gate replaces the first-run goal picker, so it never opens on top of the result. */
+  function finishGuide() {
+    try { localStorage.setItem(guideKey, "done"); } catch { /* Session state is enough. */ }
+    setCompletedGuide(guideKey);
+    setWelcome(false);
+  }
+
   function startGuide(goal?: StudyGoal) {
     setGuideGoal(goal);
     setWelcome(true);
@@ -203,7 +224,11 @@ export default function App() {
   };
   function cancelAnalysis() {
     abortRef.current?.abort();
-    setRoute({ name: "new" });
+    const current = routeRef.current;
+    if (current.name === "processing" && current.launch) {
+      setGateHidden(false);
+      setRoute({ name: "home" });
+    } else setRoute({ name: "new" });
   }
 
   // Android hardware back: processing → cancel to the form; other screens → home; home → exit.
@@ -243,9 +268,9 @@ export default function App() {
     );
   }, []);
 
-  async function runAnalysis(input: AnalyzeInput) {
+  async function runAnalysis(input: AnalyzeInput, intent?: StartIntent, launch?: Launch) {
     setError(null);
-    go({ name: "processing" });
+    go({ name: "processing", launch });
     const ctl = new AbortController();
     abortRef.current = ctl;
     try {
@@ -258,11 +283,17 @@ export default function App() {
       refreshSchedule();
       setItems((xs) => [saved, ...xs.filter((x) => x.result.id !== result.id)]);
       setQuota(quota);
-      setRoute({ name: "result", id: result.id });
+      if (intent === "rescue") {
+        try { sessionStorage.setItem("tawaqqa.routeMode", "rescue"); } catch { /* The tab still opens. */ }
+      }
+      setGateOpen(false);
+      setGateHidden(false);
+      setGateError(null);
+      setRoute({ name: "result", id: result.id, tab: intent && intent !== "book" ? (intent === "rescue" ? "route" : intent) : undefined });
     } catch (e) {
       if ((e as Error).name === "AbortError") return;
       const code = e instanceof ApiError ? e.code : "generic";
-      setError(
+      const message = (
         code === "quota_exceeded" ? t.err_quota
         : code === "network" ? t.err_network
         : code === "too_large" ? t.err_too_large
@@ -273,9 +304,17 @@ export default function App() {
         : code === "device_limit" ? (settings.lang === "ar" ? "الحساب ده اتفتح من أجهزة كتير الأسبوع ده، فاتقفل مؤقتًا على جهاز جديد. الحساب لطالب واحد بس — لو غيّرت موبايلك كلّم الدعم واتساب وهنفتحهولك فورًا." : "This account was opened on too many devices this week. Contact support if you changed your phone.")
         : code === "suspended" ? (settings.lang === "ar" ? "الحساب ده متوقف مؤقتًا. كلّم الدعم." : "This account is suspended. Contact support.")
         : code === "timeout" ? (settings.lang === "ar" ? "التحليل أخد وقت أطول من اللازم، ورجّعنالك الرصيد. جرّب بملفات أقل (مثلًا امتحانات + محاضرتين) وبعدين ضيف الباقي." : "The analysis took too long — your credit was refunded. Try fewer files.")
-        : t.err_generic,
+        : t.err_generic
       );
-      setRoute({ name: "new" });
+      if (launch) {
+        // Back to «ابدأ بموادك» with the same files, so the student can fix it and retry.
+        setGateError(message);
+        setGateHidden(false);
+        setRoute({ name: "home" });
+      } else {
+        setError(message);
+        setRoute({ name: "new" });
+      }
     } finally {
       abortRef.current = null;
     }
@@ -396,6 +435,7 @@ export default function App() {
           onAttempt={attemptId => go({ name: "learn", attemptId })}
           resumeReading={route.resumeReading}
           bookJobId={route.bookJobId}
+          bookFile={route.bookFile}
           initial={route.tool ?? null}
           items={items}
           name={displayName}
@@ -434,7 +474,7 @@ export default function App() {
       );
       break;
     case "processing":
-      screen = <Processing onCancel={cancelAnalysis} />;
+      screen = <Processing onCancel={cancelAnalysis} launch={route.launch} />;
       break;
     case "result": {
       const item = items.find((x) => x.result.id === route.id);
@@ -464,15 +504,42 @@ export default function App() {
   }
 
   const isMain = BOTTOM_NAV.includes(route.name);
+  // «ابدأ بموادك» is the only way in until the student has uploaded something.
+  const needsMaterials = dataLoaded && hasBooks === false && items.length === 0 && route.name !== "processing" && !challengeId && !entryLink
+    && (cloud ? auth === "ready" && !!profile && profile.role !== "admin" : settings.onboarded);
+  const gateVisible = needsMaterials || gateOpen || (gateHidden && route.name === "processing");
   return wrap(
-    <Shell active={isMain ? (route.name as MainTab) : null} showBottomNav={isMain} isAdmin={isAdmin} onNav={(tab) => tab === "lectures" ? startGuide("lecture") : go({ name: tab })} onNew={() => startGuide("materials")}>
+    <Shell active={isMain ? (route.name as MainTab) : null} showBottomNav={isMain} isAdmin={isAdmin} onNav={(tab) => tab === "lectures" ? startGuide("lecture") : go({ name: tab })} onNew={() => { setGateError(null); setGateOpen(true); }}>
       {formAlive && (
         <div hidden={route.name !== "new"}>
           <NewAnalysis key={formKey} onBack={goHome} onSubmit={runAnalysis} error={error} place={decodePlace(profile?.track)} />
         </div>
       )}
       {screen}
-      {welcome && (
+      {gateVisible ? (
+        <StartGate
+          name={displayName}
+          cloud={cloud}
+          mandatory={needsMaterials}
+          hidden={gateHidden}
+          error={gateError}
+          place={decodePlace(profile?.track)}
+          onClose={needsMaterials ? undefined : () => { setGateOpen(false); setGateError(null); }}
+          onAnalyze={(input, intent) => {
+            finishGuide();
+            setGateError(null);
+            setGateHidden(true);
+            void runAnalysis(input, intent, { intent, files: input.files.map((f) => ({ name: f.file.name, kind: f.kind, pages: null })) });
+          }}
+          onBook={(file) => {
+            finishGuide();
+            setGateError(null);
+            setGateOpen(false);
+            setHasBooks(true);
+            go({ name: "tools", tool: "book", bookFile: file });
+          }}
+        />
+      ) : welcome && (
         <WelcomeParty initialGoal={guideGoal ?? (route.name === "learn" && route.draft ? "understand" : undefined)} name={displayName} onChoice={chooseFirstStudy} whatsappAvailable={cloud}
           courses={items.map((item) => ({ id: item.result.id, title: item.result.meta.subject }))}
           seed={route.name === "learn" ? route.draft : undefined} />

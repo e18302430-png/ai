@@ -7,6 +7,7 @@ import { chapterPassages, earlierDefinitions, searchChapters } from "../lib/chap
 import { useEffect, useRef, useState } from "react";
 import { startChapterQuiz, type ActiveLearnAttempt, bookFinish, bookJob, bookPart, bookStart, prepareDocument, modeOf, summarizeBook, ApiError, BOOK_MAX_MB, type BookJob } from "../lib/api";
 import { cloud } from "../lib/supabase";
+import { runPool } from "../lib/pool";
 import type { BookGuide, SavedAnalysis } from "../lib/types";
 import { Paywall } from "../ui/Paywall";
 import { useT } from "../ui/context";
@@ -19,11 +20,15 @@ import { useT } from "../ui/context";
  * into one map — progress is saved, so it resumes after closing the app. Photos still go in one batch.
  */
 const JOB_KEY = "tq-bookjob";
-export function BookTool({ item, onChange, onUpgrade, onBack, jobId, onAttempt, resumeReading }: { resumeReading?: boolean; onAttempt?: (id: string) => void; jobId?: string; item?: SavedAnalysis; onChange?: (a: SavedAnalysis) => void; onUpgrade?: () => void; onBack?: () => void }) {
+/** Page ranges read at the same time. Each range is one AI call of up to 120 pages. */
+const BOOK_LANES = 3;
+export function BookTool({ item, onChange, onUpgrade, onBack, jobId, onAttempt, resumeReading, initialFile }: { initialFile?: File; resumeReading?: boolean; onAttempt?: (id: string) => void; jobId?: string; item?: SavedAnalysis; onChange?: (a: SavedAnalysis) => void; onUpgrade?: () => void; onBack?: () => void }) {
   const { lang } = useT();
   const tr = (a: string, e: string) => (lang === "ar" ? a : e);
   const [ranges, setRanges] = useState<BookJob["parts"]>([]);
   const [firstRange, setFirstRange] = useState(0);
+  const [reading, setReading] = useState<number[]>([]);
+  const [eta, setEta] = useState<{ leftMin: number | null } | null>(null);
   const [files, setFiles] = useState<File[]>([]);
   const [busy, setBusy] = useState(!!jobId);
   const [err, setErr] = useState<string | null>(null);
@@ -84,16 +89,26 @@ export function BookTool({ item, onChange, onUpgrade, onBack, jobId, onAttempt, 
     let done = job.parts.filter((p) => p.status === "done").length;
     setProg({ done, total, pages: job.pages });
     setRanges(job.parts);
-    const order = job.parts.map((_, index) => index).sort((a, b) => Number(b === firstRange) - Number(a === firstRange));
-    for (const i of order) {
-      if (job.parts[i].status === "done") continue;
+    const first = Math.max(0, Math.min(firstRange, total - 1));
+    const order = job.parts.map((_, index) => index).filter((i) => job.parts[i].status !== "done")
+      .sort((a, b) => Number(b === first) - Number(a === first));
+    // Several page ranges are read at the same time (a 500-page book is ~5 ranges → ~2 rounds).
+    const started = Date.now();
+    let finished = 0;
+    setEta({ leftMin: null });
+    await runPool(order, BOOK_LANES, async (i) => {
+      setReading((current) => [...current, i]);
+      try {
       for (let attempt = 0; attempt < 2; attempt++) {
         try {
           const { result } = await bookPart(job.id, i);
           setRanges((current) => current.map((part, index) => i === index ? { ...part, status: "done", result } : part));
           done++;
+          finished++;
           setProg({ done, total, pages: job.pages });
-          break;
+          const remaining = order.length - finished;
+          setEta({ leftMin: remaining > 0 ? Math.max(1, Math.ceil(((Date.now() - started) / finished) * Math.ceil(remaining / BOOK_LANES) / 60000)) : null });
+          return;
         } catch (e) {
           const code = e instanceof ApiError ? e.code : "";
           if (code === "not_found") throw e;
@@ -104,7 +119,10 @@ export function BookTool({ item, onChange, onUpgrade, onBack, jobId, onAttempt, 
           await new Promise((r) => setTimeout(r, code === "rate_limited" ? 20000 : 4000));
         }
       }
-    }
+      } finally {
+        setReading((current) => current.filter((x) => x !== i));
+      }
+    });
     const g = await bookFinish(job.id);
     try {
       localStorage.removeItem(JOB_KEY);
@@ -120,6 +138,7 @@ export function BookTool({ item, onChange, onUpgrade, onBack, jobId, onAttempt, 
     if (file.size > BOOK_MAX_MB * 1024 * 1024) return setErr(tr(`الكتاب أكبر من ${BOOK_MAX_MB} ميجا. اضغطه (مثلًا من موقع ilovepdf) أو قسّمه نصّين.`, `The book is over ${BOOK_MAX_MB} MB — compress or split it.`));
     setBusy(true);
     setErr(null);
+    let started = false;
     try {
       const job = await bookStart(file, modeOf(item?.result, lang), item ? item.result.topics.map((t) => t.name) : [], item?.result.id, parentId);
       const p = { id: job.id, name: file.name };
@@ -134,14 +153,29 @@ export function BookTool({ item, onChange, onUpgrade, onBack, jobId, onAttempt, 
       setFirstRange(Math.max(0, job.parts.findIndex(part => part.status !== "done")));
       setGuide(null);
       setProg({ done: 0, total: job.parts.length, pages: job.pages });
+      started = true;
+      // The reading starts right away: no extra button between the upload and the analysis.
+      await drive(job);
     } catch (e) {
       const code = e instanceof ApiError ? e.code : "";
+      if (started) {
+        setErr(code === "quota_exceeded" ? "__paywall" : tr("وقف جزء من القراية. اضغط «كمّل» وهنكمّل من نفس المكان — اللي اتقرا محفوظ.", "A range stopped. Press Resume to continue — finished ranges are saved."));
+        return;
+      }
       setErr(code === "quota_exceeded" ? "__paywall" : code === "unreadable" ? tr("مقدرناش نفتح الـ PDF ده. لو متقفل بباسورد، افتحه واحفظه نسخة جديدة.", "Couldn't open this PDF.") : tr("حصلت مشكلة — تقدر تكمّل من مكان ما وقفت.", "Something went wrong — you can resume."));
     } finally {
       setBusy(false);
       setProg(null);
     }
   }
+
+  // «ابدأ بموادك» hands over a whole book: start reading it right away, once.
+  const autoStarted = useRef(false);
+  useEffect(() => {
+    if (!initialFile || autoStarted.current) return;
+    autoStarted.current = true;
+    void runWhole(initialFile);
+  }, [initialFile]); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function resume() {
     if (!pending) return;
@@ -238,10 +272,17 @@ export function BookTool({ item, onChange, onUpgrade, onBack, jobId, onAttempt, 
             } finally { setBusy(false); }
           }}>{ranges.some((part) => part.status === "done") ? tr("أنهِ التحليل بالأجزاء المقروءة فقط", "Finish with the readable ranges only") : tr("أنهِ المحاولة غير المقروءة", "Close the unreadable attempt")}</button>}
         {prog && (
-          <div className="stack" role="status" style={{ gap: 6 }}>
-            <b className="small">{tr(`اتحلل ${prog.done} من ${prog.total} أجزاء · ${prog.pages} صفحة في الملف`, `${prog.done} of ${prog.total} parts analysed · ${prog.pages} pages in file`)}</b>
+          <div className="stack book-live" role="status" style={{ gap: 8 }}>
+            <b className="small">{tr(`اتقرا ${prog.done} من ${prog.total} أجزاء · ${prog.pages} صفحة · ${Math.min(BOOK_LANES, prog.total - prog.done) || 0} أجزاء بتتقرا مع بعض دلوقتي`, `${prog.done} of ${prog.total} ranges read · ${prog.pages} pages · ${Math.min(BOOK_LANES, prog.total - prog.done) || 0} reading in parallel`)}</b>
             <progress className="book-progress" value={prog.done} max={prog.total} aria-label={tr("الأجزاء المكتملة", "Completed parts")} />
-            <span className="tiny muted">{tr("لو خرجت، ارجع لاداة الكتاب واضغط «كمّل».", "If you leave, return to the book tool and press Resume.")}</span>
+            {ranges.length > 0 && <ol className="book-tiles" aria-label={tr("أجزاء الكتاب", "Book ranges")}>
+              {ranges.map((part, index) => {
+                const state = part.status === "done" ? "done" : part.status === "failed" ? "failed" : reading.includes(index) ? "reading" : "waiting";
+                return <li key={index} data-state={state}><b dir="ltr">{part.from}–{part.to}</b><span>{state === "done" ? tr("✓ اتقرا", "✓ read") : state === "reading" ? tr("بيتقرا…", "reading…") : state === "failed" ? tr("محتاج إعادة", "retry") : tr("في الدور", "queued")}</span></li>;
+              })}
+            </ol>}
+            {eta?.leftMin && prog.done < prog.total ? <span className="tiny">{tr(`⏱️ فاضل حوالي ${eta.leftMin} دقيقة`, `⏱️ About ${eta.leftMin} min left`)}</span> : null}
+            <span className="tiny muted">{tr("تقدر تقفل الصفحة — كل جزء بيتحفظ أول ما يخلص، وترجع تكمّل من نفس المكان.", "You can close the page — each range is saved as soon as it's read; resume any time.")}</span>
           </div>
         )}
         <button className="btn primary" disabled={!files.length || busy} onClick={run}>{busy ? tr("بنجهّز خريطة الكتاب…", "Building your book map…") : tr("ابدأ تحليل الكتاب", "Analyse book")}</button>
