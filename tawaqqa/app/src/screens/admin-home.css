@@ -52,3 +52,9 @@
 .ah-jobs li { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .ah-jobs .st { padding: 1px 8px; border-radius: 99px; background: var(--sunk); font-weight: 700; }
 .ah-jobs .st.refunded, .ah-jobs .st.failed { background: color-mix(in srgb, var(--warn) 15%, transparent); }
+
+/* «📨 الإشعارات» test results */
+.ah-test { list-style: none; padding: 0; margin: 10px 0 0; display: grid; gap: 6px; }
+.ah-test li { padding: 10px 12px; border-radius: 12px; font-size: 14px; line-height: 1.7; word-break: break-word; }
+.ah-test li.ok { background: color-mix(in srgb, #1f9d55 12%, transparent); }
+.ah-test li.bad { background: color-mix(in srgb, #d64545 12%, transparent); }

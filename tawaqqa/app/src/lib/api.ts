@@ -700,7 +700,12 @@ export async function paymentSubmitted(id: string) {
 export async function ticketSubmitted(id: string) {
   await call("/api/support/submitted", { method: "POST", headers: { ...(await headers()), "content-type": "application/json" }, body: JSON.stringify({ id }) }).catch(() => {});
 }
+export interface NotifyTest {
+  email: { to: string | null; ok: boolean; configured: boolean; from: string | null; error: string | null };
+  telegram: { status: "sent" | "not_linked" | "not_configured" | "failed"; error: string | null };
+}
 export const adminApi = {
+  testNotify: async () => call<NotifyTest>("/api/admin/test-notify", { method: "POST", headers: await headers() }),
   ticketReplied: async (id: string) =>
     call<{ ok: boolean; tg?: boolean; email?: boolean }>("/api/admin/ticket-replied", { method: "POST", headers: { ...(await headers()), "content-type": "application/json" }, body: JSON.stringify({ id }) }).catch(() => ({ ok: false })),
   knowledgeSources: async (status = "") =>
