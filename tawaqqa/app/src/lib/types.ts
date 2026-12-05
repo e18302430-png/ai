@@ -36,7 +36,8 @@ export interface MockQuestion {
 
 export interface ExamPaperEvidence {
   label: string;
-  questions: { summary: string; topic_ids: string[]; type: QuestionType; marks: number | null; text?: string; answer?: string }[];
+  /** answer_source "ai" = suggested by the AI; answer_sure false = it wasn't sure → shown as «غير مؤكد». */
+  questions: { summary: string; topic_ids: string[]; type: QuestionType; marks: number | null; text?: string; answer?: string; answer_source?: "paper" | "ai"; answer_sure?: boolean }[];
   withoutPaper: { id: string; rank: number }[];
 }
 

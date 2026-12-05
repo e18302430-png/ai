@@ -75,3 +75,11 @@ describe("scoring", () => {
     expect(r.slice(0, 2).map((t) => t.id).sort()).toEqual(["t1", "t6"]);
   });
 });
+
+describe("honest probability ceiling", () => {
+  it("caps by how many past exams we actually have", () => {
+    expect(scoreToProbability(5, false, 0)).toBe(0.65);
+    expect(scoreToProbability(5, true, 1)).toBe(0.8);
+    expect(scoreToProbability(5, true, 4)).toBe(0.95);
+  });
+});

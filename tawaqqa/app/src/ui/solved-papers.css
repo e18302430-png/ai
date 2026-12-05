@@ -42,3 +42,4 @@
 .detected ul { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 6px; }
 .detected li { display: flex; flex-wrap: wrap; gap: 6px; align-items: baseline; }
 .detected small { color: var(--muted); }
+.sp-unsure { color: var(--warn); }

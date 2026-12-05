@@ -210,7 +210,7 @@ export async function analyze(files: UploadedFile[], meta: AnalyzeMeta, signal?:
 
   // ---- Step 3: explanations + mock exam + paper solutions (in parallel) ----
   let generation: Generation;
-  let solutions = new Map<number, Map<number, string>>();
+  let solutions: Solved = new Map();
   if (mock) {
     generation = mockGeneration({ ...meta, lang: ui }, ranked);
   } else {
@@ -255,9 +255,10 @@ export async function analyze(files: UploadedFile[], meta: AnalyzeMeta, signal?:
         // A wrong key is worse than no key: unverified MCQs become written questions (also if the check runs late).
         const closed = new Set(qs.map((q, i) => (q.correct_option === null || q.options.length < 2 ? i : -1)).filter((i) => i >= 0));
         const keep = await soft(verifyMcqKeys(qs.map((q) => ({ stem: q.prompt, options: q.options, correct: q.correct_option })), keyContext), Math.min(45_000, left()), closed, "verify");
-        return { ...r.data.mock_exam, questions: qs.map((q, i) => (keep.has(i) ? q : { ...q, correct_option: null })) };
+        const unsure = ui === "ar" ? "⚠️ إجابة غير متحقق منها — المراجِع ماتفقش معاها، راجعها مع مدرسك:\n" : "⚠️ Unverified answer — the checker disagreed; confirm with your teacher:\n";
+        return { ...r.data.mock_exam, questions: qs.map((q, i) => (keep.has(i) || q.correct_option === null ? q : { ...q, correct_option: null, model_answer: q.model_answer ? unsure + q.model_answer : q.model_answer })) };
       }), left(), { title: meta.subject, duration_minutes: 0, instructions: "", questions: [] }, "mock");
-    const solveP = soft(solvePapers(extraction, signal), left(), new Map<number, Map<number, string>>(), "solve");
+    const solveP = soft(solvePapers(extraction, signal, 3, keyContext), left(), new Map() as Solved, "solve");
     const [notesOut, mockExam, solved] = await Promise.all([notesP, examP, solveP]);
     solutions = solved;
     generation = { ...notesOut, mock_exam: mockExam };
@@ -284,8 +285,11 @@ export async function analyze(files: UploadedFile[], meta: AnalyzeMeta, signal?:
     examPapers: extraction.past_exams.map((paper, index) => ({
       label: paper.label,
       questions: paper.questions.map(({ summary, topic_ids, type, marks, text, answer: given }, qi) => {
-        const answer = solutions.get(index)?.get(qi + 1) ?? given;
-        return { summary, topic_ids, type, marks, ...(text ? { text: text.slice(0, 2000) } : {}), ...(answer ? { answer: answer.slice(0, 3000) } : {}) };
+        // The paper's own answer (if printed) wins; otherwise the AI's suggestion, flagged when unsure.
+        const ai = solutions.get(index)?.get(qi + 1);
+        const fromPaper = !!given?.trim();
+        const answer = fromPaper ? given! : ai?.text;
+        return { summary, topic_ids, type, marks, ...(text ? { text: text.slice(0, 2000) } : {}), ...(answer ? { answer: answer.slice(0, 3000), answer_source: fromPaper ? "paper" as const : "ai" as const, answer_sure: fromPaper || !!ai?.sure } : {}) };
       }),
       withoutPaper: extraction.past_exams.length < 2 ? [] : rankTopics({
         extraction: { ...extraction, past_exams: extraction.past_exams.filter((_, position) => position !== index) },
@@ -317,8 +321,9 @@ export function soft<T>(p: Promise<T>, ms: number, fallback: T, step = "step"): 
  * Expert answers for every past-paper question. Papers are packed into at most 3 calls that run at
  * once (free-tier rate limits), each question keyed as paper × 1000 + number.
  */
-export async function solvePapers(ex: Extraction, signal?: AbortSignal, maxCalls = 3): Promise<Map<number, Map<number, string>>> {
-  const out = new Map<number, Map<number, string>>();
+export type Solved = Map<number, Map<number, { text: string; sure: boolean }>>;
+export async function solvePapers(ex: Extraction, signal?: AbortSignal, maxCalls = 3, keyContext = ""): Promise<Solved> {
+  const out: Solved = new Map();
   const papers = ex.past_exams.map((p, index) => ({ p, index })).filter(({ p }) => p.questions.length > 0);
   const groups: (typeof papers)[] = Array.from({ length: Math.min(maxCalls, papers.length) }, () => []);
   papers.forEach((x, k) => groups[k % groups.length].push(x));
@@ -326,13 +331,13 @@ export async function solvePapers(ex: Extraction, signal?: AbortSignal, maxCalls
     const count = group.reduce((n, { p }) => n + p.questions.length, 0);
     const listing = group.map(({ p, index }) => `=== Paper: ${p.label} ===\n` + p.questions.map((q, i) => `#${index * 1000 + i + 1} (${q.type}${q.marks !== null ? `, ${q.marks} marks` : ""})\n${(q.text || q.summary).slice(0, 2500)}`).join("\n\n")).join("\n\n");
     try {
-      const r = await callStructured({ model: MODEL_GENERATE, task: "fast", system: SOLVE_SYSTEM, content: [{ type: "text", text: `Answer every question; use its # number as n.\n\n${listing}` }], schema: PaperSolutions, jsonSchema: toOutputSchema(PaperSolutions), effort: "low", maxTokens: Math.min(40000, 2000 + count * 700), signal });
+      const r = await callStructured({ model: MODEL_GENERATE, task: "fast", system: SOLVE_SYSTEM, content: [{ type: "text", text: `${keyContext ? `<course_notes>\n${keyContext.slice(0, 12000)}\n</course_notes>\n\n` : ""}Answer every question; use its # number as n.\n\n${listing}` }], schema: PaperSolutions, jsonSchema: toOutputSchema(PaperSolutions), effort: "low", maxTokens: Math.min(40000, 2000 + count * 700), signal });
       log("solve", r.usage);
       for (const a of r.data.answers) {
         if (!a.answer.trim()) continue;
         const index = Math.floor(a.n / 1000), n = a.n % 1000;
         if (!out.has(index)) out.set(index, new Map());
-        out.get(index)!.set(n, a.answer.trim());
+        out.get(index)!.set(n, { text: a.answer.trim(), sure: a.confidence === "high" });
       }
     } catch (e) {
       console.error("solve papers failed", (e as Error).message);

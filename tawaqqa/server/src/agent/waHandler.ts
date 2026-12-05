@@ -19,6 +19,8 @@ export interface Deps {
   claimEvent(id: string, phone: string, kind: string): Promise<boolean>; // false = already processed
   linkByPhone(phone: string): Promise<Link | null>;
   redeemCode(codeHash: string): Promise<string | null>; // → user id, marks used; null if invalid/expired/used
+  /** Brute-force guard: false after too many wrong codes from this chat/phone (5 per hour). */
+  allowCodeTry?(from: string): Promise<boolean>;
   phoneTakenByOther(phone: string, uid: string): Promise<boolean>;
   saveLink(uid: string, phone: string): Promise<void>;
   patchLink(uid: string, patch: Partial<{ opted_out_at: string | null; last_inbound_at: string; active_analysis: string | null }>): Promise<void>;
@@ -89,6 +91,10 @@ export async function handleInbound(d: Deps, m: Inbound): Promise<string> {
   // 1) Linking: the student sends the one-time code shown on the website.
   const code = extractCode(m.text);
   if (code) {
+    if (d.allowCodeTry && !(await d.allowCodeTry(m.from))) {
+      await reply(d, m.from, null, { kind: "text", body: "محاولات كتير بكود غلط 🔒 استنى ساعة، أو اعمل كود جديد من الموقع ودوس على اللينك مباشرة." });
+      return "code_locked";
+    }
     const uid = await d.redeemCode(hashCode(code));
     if (!uid) {
       await reply(d, m.from, null, { kind: "text", body: `الكود ده غلط أو انتهى ⏳ اعمل كود جديد من «${linkPath(d)}» في الموقع.` });
@@ -309,6 +315,7 @@ export function waDeps(siteUrl: string, sender: (to: string, message: OutMsg) =>
       const { data } = await db.from("whatsapp_links").select("user_id,phone,opted_out_at,active_analysis").eq("phone", phone).maybeSingle();
       return (data as Link) ?? null;
     },
+    allowCodeTry: (from) => cloud.rateHit(`linkcode:${from}`, 3600, 5),
     async redeemCode(h) {
       const { data } = await db.from("whatsapp_link_codes").update({ used_at: new Date().toISOString() }).eq("code_hash", h).is("used_at", null).gt("expires_at", new Date().toISOString()).select("user_id").maybeSingle();
       return (data as { user_id: string } | null)?.user_id ?? null;
@@ -343,7 +350,7 @@ export function waDeps(siteUrl: string, sender: (to: string, message: OutMsg) =>
       if (error) throw error;
       if (!data) return null;
       const goal = (data.goal as { target?: unknown } | null)?.target;
-      return { id: data.id, result: data.result, mastery: data.mastery ?? {}, examDate: data.exam_date ?? null, goal: typeof goal === "number" ? goal : null, doctorSaid: Array.isArray(data.doctorSaid) ? data.doctorSaid : null } as CoachCourse;
+      return { id: data.id, result: data.result, mastery: data.mastery ?? {}, examDate: data.exam_date ?? null, goal: typeof goal === "number" ? goal : null, paid: await cloud.isPaid(uid), doctorSaid: Array.isArray(data.doctorSaid) ? data.doctorSaid : null } as CoachCourse;
     },
     async saveMastery(uid, id, mastery) {
       const { error } = await db.from("analyses").update({ mastery }).eq("user_id", uid).eq("id", id);
@@ -420,5 +427,5 @@ export function formatSolved(s: SolvedUploadT): string {
   if (!s.questions.length) return `🤔 مش لاقي أسئلة في الصورة دي.${s.tip ? `\n${s.tip}` : ""}\nابعتلي صورة امتحان أو سؤال واضحة وأنا أحلّه.`;
   const head = `🧾 حل الامتحان${s.subject ? ` — ${s.subject}` : ""} (${s.questions.length} ${s.questions.length === 1 ? "سؤال" : "أسئلة"})`;
   const body = s.questions.map((q) => `━━━━━━━━━━\n❓ سؤال ${q.label}: ${q.question}\n\n✅ ${q.answer}`).join("\n\n");
-  return `${head}\n\n${body}${s.tip ? `\n\n💡 نصيحة: ${s.tip}` : ""}\n\n📌 حاول تحل الأول قبل ما تبص على الحل — كده بتتعلم أسرع.`;
+  return `${head}\n\n${body}${s.tip ? `\n\n💡 نصيحة: ${s.tip}` : ""}\n\n📌 دي حلول مقترحة من خبير (مش نموذج إجابة رسمي) — لو حاجة مش متأكد منها راجعها مع مدرسك. وحاول تحل الأول قبل ما تبص على الحل 💪`;
 }

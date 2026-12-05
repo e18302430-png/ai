@@ -35,6 +35,12 @@ export async function profileOf(uid: string) {
   return data as { whatsapp: string | null; paid_until: string | null; role: string; status?: string; suspended_reason?: string | null; max_devices?: number; last_seen?: string | null } | null;
 }
 
+/** Subscribed right now (term or 24-hour provisional access). */
+export async function isPaid(uid: string): Promise<boolean> {
+  const p = await profileOf(uid);
+  return !!p && (p.role === "admin" || (!!p.paid_until && new Date(p.paid_until).getTime() > Date.now()));
+}
+
 /* ───────── «مركز التحكم»: devices, activity, admin actions ───────── */
 
 /**
@@ -201,6 +207,66 @@ export async function refund(uid: string, kind: Kind = "analysis") {
   await admin!.rpc("refund_usage", { p_user: uid, p_kind: kind });
 }
 
+/* ───────── analysis jobs (migration 0025): a charge is never lost, even if the function is killed ───────── */
+
+export type JobStart = "started" | "running" | "untracked";
+/** Record the job BEFORE charging. "untracked" = table missing (0025 not run) → behave as before. */
+export async function startJob(uid: string, id: string): Promise<JobStart> {
+  const { error } = await admin!.from("analysis_jobs").insert({ id, user_id: uid });
+  if (!error) return "started";
+  if (/duplicate key/i.test(error.message)) {
+    const { data } = await admin!.from("analysis_jobs").select("status,user_id").eq("id", id).maybeSingle();
+    if (!data || data.user_id !== uid) return "running"; // someone else's id → refuse quietly
+    if (data.status === "running") return "running";
+    await restartJob(id); // failed / refunded / deleted-after-done → this retry runs (and is charged) again
+    return "started";
+  }
+  return "untracked";
+}
+export async function finishJob(id: string, status: "done" | "failed" | "refunded", error?: string) {
+  await admin!.from("analysis_jobs").update({ status, error: error?.slice(0, 200) ?? null, updated_at: new Date().toISOString() }).eq("id", id).then(() => {}, () => {});
+}
+/** Retried request whose job failed earlier → let it run again. */
+export async function restartJob(id: string) {
+  await admin!.from("analysis_jobs").update({ status: "running", error: null, created_at: new Date().toISOString(), updated_at: new Date().toISOString() }).eq("id", id).then(() => {}, () => {});
+}
+
+/** Cron: jobs stuck in «running» (function killed) → saved? mark done : refund once and mark refunded. */
+export async function sweepStuckJobs(olderThanMs = 6 * 60_000, uid?: string): Promise<{ refunded: number; done: number }> {
+  const out = { refunded: 0, done: 0 };
+  let q = admin!.from("analysis_jobs").select("id,user_id").eq("status", "running").lt("created_at", new Date(Date.now() - olderThanMs).toISOString());
+  if (uid) q = q.eq("user_id", uid);
+  const { data, error } = await q.limit(100);
+  if (error || !data) return out;
+  for (const j of data as { id: string; user_id: string }[]) {
+    const { data: saved } = await admin!.from("analyses").select("id").eq("id", j.id).maybeSingle();
+    // Claim the row first so two cron runs can never refund twice.
+    const { data: claimed } = await admin!.from("analysis_jobs").update({ status: saved ? "done" : "refunded", error: saved ? null : "killed_refunded", updated_at: new Date().toISOString() }).eq("id", j.id).eq("status", "running").select("id");
+    if (!claimed?.length) continue;
+    if (saved) out.done++;
+    else {
+      await refund(j.user_id, "analysis").catch((e) => console.error("sweep refund failed", e));
+      logActivity(j.user_id, "analysis_auto_refunded", { job: j.id });
+      out.refunded++;
+    }
+  }
+  return out;
+}
+
+/** Postgres-backed rate limit (survives cold starts). Fails open if 0025 isn't applied. */
+export async function rateHit(key: string, windowS: number, max: number): Promise<boolean> {
+  const { data, error } = await admin!.rpc("rate_hit", { p_key: key, p_window_s: windowS, p_max: max });
+  if (error) return true;
+  return data !== false;
+}
+
+/** Admin-edited settings (migration 0025); null when missing. */
+export async function setting<T>(key: string): Promise<T | null> {
+  const { data, error } = await admin!.from("app_settings").select("value").eq("key", key).maybeSingle();
+  if (error || !data) return null;
+  return data.value as T;
+}
+
 const ALLOWED = /^(application\/pdf|image\/(jpeg|png|webp)|text\/plain)$/;
 export interface StoredFileRef {
   path: string;
@@ -210,17 +276,22 @@ export interface StoredFileRef {
 
 /** Download the user's uploads. Paths must live under "<uid>/" (enforced here and by Storage RLS). */
 export async function fetchUploads(uid: string, refs: StoredFileRef[], maxTotalBytes: number, allowed: RegExp = ALLOWED): Promise<UploadedFile[]> {
-  const out: UploadedFile[] = [];
-  let total = 0;
   for (const ref of refs) {
     if (!ref.path.startsWith(`${uid}/`) || ref.path.includes("..")) throw new Error("forbidden_path");
     if (!allowed.test(ref.mimetype.split(";")[0])) throw new Error("unsupported_type");
-    const { data, error } = await admin!.storage.from("uploads").download(ref.path);
-    if (error || !data) throw new Error("missing_file");
-    const buffer = Buffer.from(await data.arrayBuffer());
-    total += buffer.length;
-    if (total > maxTotalBytes) throw new Error("too_large");
-    out.push({ buffer, mimetype: ref.mimetype, originalname: ref.name.slice(0, 120) });
+  }
+  // 4 downloads at a time (they were sequential), order kept.
+  const out: UploadedFile[] = new Array(refs.length);
+  let total = 0;
+  for (let i = 0; i < refs.length; i += 4) {
+    await Promise.all(refs.slice(i, i + 4).map(async (ref, k) => {
+      const { data, error } = await admin!.storage.from("uploads").download(ref.path);
+      if (error || !data) throw new Error("missing_file");
+      const buffer = Buffer.from(await data.arrayBuffer());
+      total += buffer.length;
+      if (total > maxTotalBytes) throw new Error("too_large");
+      out[i + k] = { buffer, mimetype: ref.mimetype, originalname: ref.name.slice(0, 120) };
+    }));
   }
   return out;
 }

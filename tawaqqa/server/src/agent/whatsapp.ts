@@ -97,9 +97,14 @@ export async function sendWhatsApp(to: string, m: OutMsg, fetchImpl: typeof fetc
 
 /* ───────── linking codes ───────── */
 /** A code the student sends FROM their WhatsApp to the business number (user-initiated: no template needed). */
-export const newLinkCode = () => `TQ-${randomInt(100000, 999999)}`;
+// 8 characters from 31 unambiguous symbols (~8.5e11 codes): not guessable in a 5-minute window with 5 tries/hour.
+const CODE_ABC = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
+export const newLinkCode = () => `TQ-${Array.from({ length: 8 }, () => CODE_ABC[randomInt(CODE_ABC.length)]).join("")}`;
 export const hashCode = (code: string) => createHash("sha256").update(code.trim().toUpperCase()).digest("hex");
-export const extractCode = (text: string) => /\bTQ[-\s]?(\d{6})\b/i.exec(text)?.[1] ? `TQ-${/\bTQ[-\s]?(\d{6})\b/i.exec(text)![1]}` : null;
+export const extractCode = (text: string) => {
+  const m = /\bTQ[-\s]?([A-Z0-9]{8}|\d{6})\b/i.exec(text);
+  return m ? `TQ-${m[1].toUpperCase()}` : null;
+};
 export const isOptOut = (t: string) => /^\s*(stop|unsubscribe|إيقاف|ايقاف|وقف|الغاء|إلغاء)\s*$/i.test(t);
 export const isOptIn = (t: string) => /^\s*(start|ابدأ|ابدا|تشغيل)\s*$/i.test(t);
 

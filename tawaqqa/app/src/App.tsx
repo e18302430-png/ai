@@ -370,6 +370,8 @@ export default function App() {
       } else setDoneJob({ id: result.id, subject: result.meta.subject });
       return true;
     } catch (e) {
+      // «running»: the same analysis is already being made on the server (a retry) — keep waiting for it, no error.
+      if (e instanceof ApiError && e.code === "running") return false;
       setPending(null);
       if ((e as Error).name === "AbortError") return false;
       const code = e instanceof ApiError ? e.code : "generic";

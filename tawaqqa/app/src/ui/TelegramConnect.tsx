@@ -5,7 +5,7 @@ import { cloud } from "../lib/supabase";
 /** «اربط توقّع بتيليجرام» — one tap: the deep link opens the bot with a one-time code, Start links it. */
 export function TelegramConnect({ admin, onStatus }: { admin?: boolean; /** Told every time the link status loads (the welcome tour waits for it). */ onStatus?: (st: TgStatus) => void } = {}) {
   const [st, setSt] = useState<TgStatus | null>(null);
-  const [link, setLink] = useState<{ url: string; bot: string; code: string } | null>(null);
+  const [link, setLink] = useState<{ url: string; bot: string; code: string; expiresInMin?: number } | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const load = () => telegram.status().then(setSt).catch(() => setSt({ configured: false, bot: null, linked: false, unavailable: true }));
@@ -42,7 +42,7 @@ export function TelegramConnect({ admin, onStatus }: { admin?: boolean; /** Told
     const tab = window.open("about:blank", "_blank");
     try {
       const c = await telegram.code();
-      setLink({ url: c.link, bot: c.bot, code: c.code });
+      setLink({ url: c.link, bot: c.bot, code: c.code, expiresInMin: c.expiresInMin });
       // Never navigate THIS page away: it would kill an analysis running in the background.
       // If the browser blocked the new tab, the «افتح تيليجرام» button below opens it on tap.
       if (tab) tab.location.href = c.link;
@@ -74,7 +74,7 @@ export function TelegramConnect({ admin, onStatus }: { admin?: boolean; /** Told
         <div className="stack" style={{ gap: 8 }}>
           <span className="small">اتفتحلك تيليجرام: دوس <b>Start</b> (أو «ابدأ») تحت، وهتتربط لوحدك. الصفحة دي هتتحدث أول ما يتم.</span>
           <a className="btn primary" href={link.url} target="_blank" rel="noreferrer">ما اتفتحش؟ افتح تيليجرام</a>
-          <span className="tiny muted">أو ابعت الكود <b dir="ltr">{link.code}</b> لـ <b dir="ltr">@{link.bot}</b>. صالح 10 دقايق ولمرة واحدة. مش عندك تيليجرام؟ نزّله ببلاش من المتجر.</span>
+          <span className="tiny muted">أو ابعت الكود <b dir="ltr">{link.code}</b> لـ <b dir="ltr">@{link.bot}</b>. صالح {link.expiresInMin ?? 5} دقايق ولمرة واحدة. مش عندك تيليجرام؟ نزّله ببلاش من المتجر.</span>
         </div>
       ) : (
         <button className="btn primary" disabled={busy} onClick={connect}>{busy ? "…" : "افتح تيليجرام واربط"}</button>

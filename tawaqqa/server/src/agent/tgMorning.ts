@@ -35,7 +35,7 @@ export async function sendMornings(now = new Date(), limit = Number(process.env.
       const { data } = await q.maybeSingle();
       if (!data) continue; // nothing analysed yet — no nagging
       const goal = (data.goal as { target?: unknown } | null)?.target;
-      const course: CoachCourse = { id: data.id, result: data.result, mastery: data.mastery ?? {}, examDate: data.exam_date ?? null, goal: typeof goal === "number" ? goal : null, doctorSaid: Array.isArray(data.doctorSaid) ? (data.doctorSaid as unknown as DoctorSaid[]) : null };
+      const course: CoachCourse = { id: data.id, result: data.result, mastery: data.mastery ?? {}, examDate: data.exam_date ?? null, goal: typeof goal === "number" ? goal : null, paid: await cloud.isPaid(l.user_id), doctorSaid: Array.isArray(data.doctorSaid) ? (data.doctorSaid as unknown as DoctorSaid[]) : null };
       const out = coachCommand("جاهزيتي", course, now);
       if (!out) continue;
       const profile = await cloud.profileOf(l.user_id);

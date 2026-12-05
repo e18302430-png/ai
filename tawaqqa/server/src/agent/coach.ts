@@ -24,6 +24,8 @@ export interface CoachCourse {
   examDate: string | null;
   /** The score the student set as their goal (percent), if any. */
   goal?: number | null;
+  /** false = free trial: the full ranked list stays on the website's paid map (same 3 free topics as the site). */
+  paid?: boolean;
   /** «⭐ الدكتور قال مهم» — emphasis moments gathered from the student's lectures (built by the app). */
   doctorSaid?: DoctorSaid[] | null;
 }
@@ -177,6 +179,9 @@ export interface CoachReply {
 }
 
 const cmd = (command: string, title: string) => ({ id: `cmd:${command}`, title });
+/** Same free allowance as the website map (app/src/lib/paywall.ts). */
+export const FREE_TOPICS = 3;
+const lockLine = (more: number) => `🔒 فاضل ${more} موضوع في الخريطة الكاملة — افتحها من الموقع («اشترك» · 250 ج للترم كله).`;
 const goalOf = (course: CoachCourse) => (course.goal && course.goal >= 30 ? Math.min(90, Math.round(course.goal)) : null);
 
 export const COACH_HELP = [
@@ -249,11 +254,12 @@ export function coachCommand(message: string, course: CoachCourse, now = new Dat
 
   // مواضيع
   if (/^(?:مواضيع|المواضيع)$/.test(text)) {
-    const list = topics.slice(0, 15).map((t, i) => {
+    const shown = course.paid === false ? FREE_TOPICS : 15;
+    const list = topics.slice(0, shown).map((t, i) => {
       const m = mastery[t.id];
       return `${i + 1}. ${m === undefined ? "⚪" : LEVEL_ICON[m]} ${t.name} — ${pct(t.probability)}%`;
     });
-    return { body: [`📋 مواضيع «${subject}» بالترتيب الأعلى احتمالًا:`, ``, ...list, ``, `قيّم نفسك: «قوي 1» · «متوسط 2» · «ضعيف 3»`].join("\n") };
+    return { body: [`📋 مواضيع «${subject}» بالترتيب الأعلى احتمالًا:`, ``, ...list, ...(course.paid === false && topics.length > shown ? [``, lockLine(topics.length - shown)] : []), ``, `قيّم نفسك: «قوي 1» · «متوسط 2» · «ضعيف 3»`].join("\n") };
   }
 
   // قوي 2 / متوسط 2 / ضعيف 2
@@ -398,12 +404,12 @@ export function coachCommand(message: string, course: CoachCourse, now = new Dat
 
   // توقعات — what's most likely to come up.
   if (/^(?:توقعات|التوقعات|ايه اللي هييجي|إيه اللي هييجي)$/.test(text)) {
-    const top = topics.slice(0, 5);
+    const top = topics.slice(0, course.paid === false ? FREE_TOPICS : 5);
     const fire = (p: number) => (p >= 0.75 ? "🔥🔥🔥" : p >= 0.5 ? "🔥🔥" : "🔥");
     const lines = top.map((t, i) => `${i + 1}. ${fire(t.probability)} ${t.name} — ${pct(t.probability)}%${t.times_asked ? ` · اتسأل ${t.times_asked}${t.exams_seen ? ` من ${t.exams_seen}` : ""} مرة` : ""}${mastery[t.id] === 2 ? " ✅" : ""}`);
     const weakTop = top.find((t) => (mastery[t.id] ?? 0) < 2);
     return {
-      body: [`🔮 إيه اللي هييجي غالبًا في «${subject}»`, ``, ...lines, ``, `دي احتمالات من تحليل موادك وامتحاناتك القديمة — مش ضمان.`, weakTop ? `👈 أهم حاجة تقفلها: «${weakTop.name}».` : `🔥 قفلت أهم 5 مواضيع — برافو!`].join("\n"),
+      body: [`🔮 إيه اللي هييجي غالبًا في «${subject}»`, ``, ...lines, ...(course.paid === false && topics.length > top.length ? [``, lockLine(topics.length - top.length)] : []), ``, `دي احتمالات من تحليل موادك وامتحاناتك القديمة — مش ضمان.`, weakTop ? `👈 أهم حاجة تقفلها: «${weakTop.name}».` : `🔥 قفلت أهم 5 مواضيع — برافو!`].join("\n"),
       buttons: weakTop ? [cmd("جلسة", `🍅 ذاكره دلوقتي`), cmd("سؤال", "📝 سؤال عليه")] : [cmd("تحدي", "🏆 تحدّي")],
     };
   }

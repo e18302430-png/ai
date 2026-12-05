@@ -119,7 +119,11 @@ export const ExtractionOut = Extraction.extend({
 
 /** Expert solutions for one past paper (written after extraction, in parallel with generation). */
 export const PaperSolutions = z.object({
-  answers: z.array(z.object({ n: z.number().describe("the question number given"), answer: z.string().describe("the expert model answer") })),
+  answers: z.array(z.object({
+    n: z.number().describe("the question number given"),
+    answer: z.string().describe("the suggested model answer"),
+    confidence: z.enum(["high", "low"]).describe("high only if you are sure (clear question, standard answer, consistent with the course notes); low if the question is unclear, cut off, depends on a figure you can't see, or experts could disagree"),
+  })),
 });
 
 /** Generation split in two parallel calls: study notes, and the mock exam. */
@@ -150,8 +154,9 @@ export const Generation = z.object({
         type: QuestionType,
         prompt: z.string(),
         options: z.array(z.string()).describe("4 options for mcq, 2 for true_false, empty otherwise"),
-        correct_option: z.number().nullable().describe("0-based index for mcq/true_false, else null"),
+        // Solve first, then pick: the key follows the worked answer instead of contradicting it.
         model_answer: z.string(),
+        correct_option: z.number().nullable().describe("0-based index for mcq/true_false (must match model_answer), else null"),
         marks: z.number(),
       }),
     ),
@@ -193,7 +198,8 @@ export interface RankedTopic {
 
 export interface ExamPaperEvidence {
   label: string;
-  questions: { summary: string; topic_ids: string[]; type: z.infer<typeof QuestionType>; marks: number | null; text?: string; answer?: string }[];
+  /** answer_sure: false = AI-suggested answer the solver itself wasn't sure about (shown as «غير مؤكد»). */
+  questions: { summary: string; topic_ids: string[]; type: z.infer<typeof QuestionType>; marks: number | null; text?: string; answer?: string; answer_source?: "paper" | "ai"; answer_sure?: boolean }[];
   withoutPaper: { id: string; rank: number }[];
 }
 

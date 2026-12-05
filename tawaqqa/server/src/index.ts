@@ -175,6 +175,8 @@ app.get("/api/quota", async (req, res, next) => {
   try {
     const who = await identify(req, res);
     if (!who) return;
+    // The student's own stuck job (killed function) is refunded the moment the app asks — no waiting for the cron.
+    if (cloud.cloudMode) await cloud.sweepStuckJobs(6 * 60_000, who.id).catch(() => {});
     res.json(cloud.cloudMode ? await cloud.quotaStatus(who.id) : quota.status(who.id));
   } catch (e) {
     next(e);
@@ -198,7 +200,9 @@ async function runAndRespond(
   ownerId: string,
   files: UploadedFile[],
   meta: AnalyzeMeta,
-  hooks: { charge: () => Promise<boolean> | boolean; refund: () => Promise<void> | void; save?: (r: Awaited<ReturnType<typeof analyze>>) => Promise<void>; quota: () => unknown },
+  hooks: { charge: () => Promise<boolean> | boolean; refund: () => Promise<void> | void; save?: (r: Awaited<ReturnType<typeof analyze>>) => Promise<void>; quota: () => unknown; finish?: (status: "done" | "failed", error?: string) => Promise<void> },
+  /** When the request arrived: the 280 s budget counts from here, not after sign-in + downloads. */
+  startedAt = Date.now(),
 ) {
   // Signed-in (cloud) students already have per-account quotas in Postgres; the per-IP cap only guards
   // anonymous local mode (it would block a whole campus Wi-Fi or mobile-carrier NAT).
@@ -216,7 +220,7 @@ async function runAndRespond(
   const deadline = setTimeout(() => {
     timedOut = true;
     abort.abort();
-  }, Number(process.env.ANALYSIS_BUDGET_MS || 280_000));
+  }, Math.max(30_000, Number(process.env.ANALYSIS_BUDGET_MS || 280_000) - (Date.now() - startedAt)));
   try {
     // Charge up-front (atomic in Postgres); refund only failures that happen before tokens are generated.
     charged = await hooks.charge();
@@ -224,6 +228,7 @@ async function runAndRespond(
     const result = await analyze(files, meta, abort.signal);
     if (meta.request_id) result.id = meta.request_id;
     await hooks.save?.(result);
+    await hooks.finish?.("done");
     res.json({ result, quota: await hooks.quota() });
   } catch (err) {
     // The student got nothing back → never keep the charge (a free user would lose their only analysis).
@@ -231,6 +236,7 @@ async function runAndRespond(
       await hooks.refund();
       charged = false;
     }
+    await hooks.finish?.("failed", err instanceof AnalysisError ? err.code : timedOut ? "timeout" : "internal");
     if (timedOut && !res.writableEnded) return res.status(504).json({ error: "timeout" });
     if (res.writableEnded || abort.signal.aborted) return;
     if (err instanceof AnalysisError) return res.status(errorStatus(err)).json({ error: err.code });
@@ -243,6 +249,7 @@ async function runAndRespond(
 }
 
 app.post("/api/analyze", async (req, res, next) => {
+  const startedAt = Date.now();
   try {
     if (cloud.cloudMode) {
       json(req, res, async (err) => {
@@ -253,12 +260,23 @@ app.post("/api/analyze", async (req, res, next) => {
         if (!parsed.success || parsed.data.meta.files.length !== parsed.data.files.length) return res.status(400).json({ error: "bad_meta" });
         const { meta, files: refs } = parsed.data;
         if (refs.length === 0 && meta.hints.trim().length < 40) return res.status(400).json({ error: "no_material" });
+        // Idempotent: a retried request gets the saved result, or 409 while it's still running — never a 2nd charge.
+        const jobId = meta.request_id;
+        let tracked = false;
+        if (jobId) {
+          const saved = await cloud.loadAnalysis(who.id, jobId);
+          if (saved) return res.json({ result: saved, quota: await cloud.quotaStatus(who.id) });
+          const js = await cloud.startJob(who.id, jobId);
+          if (js === "running") return res.status(409).json({ error: "running" });
+          tracked = js === "started";
+        }
         let files: UploadedFile[];
         try {
           files = await cloud.fetchUploads(who.id, refs, MAX_TOTAL_MB * 1024 * 1024);
         } catch (e) {
           await cloud.removeUploads(who.id, refs.filter((r) => r.path.startsWith(`${who.id}/`))).catch(() => {});
           const code = (e as Error).message;
+          if (tracked) await cloud.finishJob(jobId!, "failed", code);
           return res.status(code === "too_large" ? 413 : code === "unsupported_type" ? 415 : 400).json({ error: code });
         }
         try {
@@ -267,7 +285,8 @@ app.post("/api/analyze", async (req, res, next) => {
             refund: () => cloud.refund(who.id, "analysis"),
             save: (r) => cloud.saveAnalysis(who.id, r, meta.examDate),
             quota: () => cloud.quotaStatus(who.id),
-          });
+            finish: tracked ? (status, error) => cloud.finishJob(jobId!, status, error) : undefined,
+          }, startedAt);
         } finally {
           await cloud.removeUploads(who.id, refs).catch((e) => console.error("cleanup failed", e)); // files never kept
         }
@@ -530,7 +549,7 @@ app.post("/api/whatsapp/link-code", async (req, res, next) => {
     if (!cloud.cloudMode) return res.status(400).json({ error: "local_mode" });
     if (!guard.allow(`walink:${who.id}`, 6)) return res.status(429).json({ error: "rate_limited" });
     const code = newLinkCode();
-    const { error } = await cloud.admin!.from("whatsapp_link_codes").insert({ code_hash: hashCode(code), user_id: who.id, expires_at: new Date(Date.now() + 10 * 60_000).toISOString() });
+    const { error } = await cloud.admin!.from("whatsapp_link_codes").insert({ code_hash: hashCode(code), user_id: who.id, expires_at: new Date(Date.now() + 5 * 60_000).toISOString() });
     if (error) return res.status(503).json({ error: "whatsapp_unavailable" });
     const num = waNumber();
     res.json({ code, expiresInMin: 10, number: num || null, link: num ? `https://wa.me/${num}?text=${encodeURIComponent(code)}` : null, configured: waAnyConfigured(), provider: waProvider() });
@@ -576,6 +595,8 @@ app.post("/api/telegram/webhook", express.json({ limit: "1mb" }), async (req, re
     await withBudget(handleInbound(tgDeps(siteUrlOf(req), sendTelegram, m.username), m), m.file ? 240_000 : 55_000); // solving a photographed exam takes longer
   } catch (e) {
     console.error("telegram inbound failed", (e as Error).message);
+    // Never leave the student hanging: the update is already claimed, so Telegram won't retry it.
+    await sendTelegram(m.from, { kind: "text", body: /timeout/i.test((e as Error).message) ? "⏳ الرد أخد وقت أطول من العادي المرة دي. ابعت سؤالك تاني (لو طويل قسّمه)، أو جرّب «📝 اختبرني بسؤال» من القائمة." : "حصل عطل صغير عندنا 🙏 ابعت رسالتك تاني وهرد عليك على طول." }).catch(() => {});
   }
   res.sendStatus(200); // Telegram retries non-200s; duplicates are dropped by the update id.
 });
@@ -591,9 +612,9 @@ app.post("/api/telegram/link-code", async (req, res, next) => {
     const bot = await botUsername();
     if (!bot) return res.status(503).json({ error: "telegram_unavailable" });
     const code = newLinkCode();
-    const { error } = await cloud.admin!.from("whatsapp_link_codes").insert({ code_hash: hashCode(code), user_id: who.id, expires_at: new Date(Date.now() + 10 * 60_000).toISOString() });
+    const { error } = await cloud.admin!.from("whatsapp_link_codes").insert({ code_hash: hashCode(code), user_id: who.id, expires_at: new Date(Date.now() + 5 * 60_000).toISOString() });
     if (error) return res.status(503).json({ error: "telegram_unavailable" });
-    res.json({ code, expiresInMin: 10, bot, link: `https://t.me/${bot}?start=${code}` });
+    res.json({ code, expiresInMin: 5, bot, link: `https://t.me/${bot}?start=${code}` });
   } catch (e) {
     next(e);
   }
@@ -1700,6 +1721,8 @@ app.get("/api/cron/reminders", async (req, res, next) => {
     const secret = process.env.CRON_SECRET;
     if (!secret || req.header("authorization") !== `Bearer ${secret}`) return res.status(401).json({ error: "unauthorized" });
     if (!cloud.cloudMode) return res.json({ ok: true, skipped: "local mode" });
+    // Safety first: a function killed mid-analysis never keeps the student's charge.
+    const jobs = await cloud.sweepStuckJobs().catch(() => ({ refunded: 0, done: 0 }));
     // Daily AI health probe: one tiny call per model tier → stored per tier in app_meta (admin + health read it).
     if (geminiConfigured()) {
       const probes = await Promise.all((["smart", "fast", "chat"] as const).map((t) => geminiPing(t)));
@@ -1721,7 +1744,7 @@ app.get("/api/cron/reminders", async (req, res, next) => {
     // Telegram «صباح الخير» — once a day (the cron also runs more often on Pro; the claim keeps it daily).
     const cairoHour = Number(new Intl.DateTimeFormat("en-GB", { timeZone: "Africa/Cairo", hour: "2-digit", hourCycle: "h23" }).format(now));
     const telegram = cairoHour >= 6 && cairoHour < 11 ? await sendMornings(now).catch((e: Error) => ({ sent: 0, error: e.message })) : { sent: 0 };
-    res.json({ ok: true, due: due.length, sent: sent.length, telegram });
+    res.json({ ok: true, due: due.length, sent: sent.length, telegram, jobs });
   } catch (e) {
     next(e);
   }

@@ -172,3 +172,12 @@ describe("«مهم» — what the doctor stressed", () => {
     expect(out.buttons!.some((b) => b.id === "cmd:قوي 2")).toBe(true);
   });
 });
+
+describe("free trial in the bot matches the website", () => {
+  it("shows only the free topics and a lock line", () => {
+    const out = coachCommand("توقعات", course({ paid: false }))!;
+    expect(out.body).toContain("🔒");
+    expect(out.body).not.toMatch(/\n4\. /);
+    expect(coachCommand("توقعات", course({ paid: true }))!.body).not.toContain("🔒");
+  });
+});
