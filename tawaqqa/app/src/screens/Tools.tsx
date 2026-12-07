@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { useNavState } from "../lib/nav";
 import { compressImage, scan, ApiError, type ScanNotes } from "../lib/api";
 import { overview, todayItems } from "../lib/stats";
 import { saveParent } from "../lib/cloudData";
@@ -32,7 +33,8 @@ export function Tools(props: {
 }) {
   const { lang } = useT();
   const tr = (ar: string, en: string) => (lang === "ar" ? ar : en);
-  const [tool, setTool] = useState<ToolId>(props.initial ?? null);
+  // Opening a tool is one step: back returns to the tools list (lib/nav.ts).
+  const [tool, setTool] = useNavState<ToolId>(props.initial ?? null);
 
   if (tool === "scan") return <ScanTool onBack={() => setTool(null)} />;
   if (tool === "book") return <main className="screen stack-lg"><BookTool resumeReading={props.resumeReading} onAttempt={props.onAttempt} jobId={props.bookJobId} initialFile={props.bookFile} onBack={() => setTool(null)} /></main>;

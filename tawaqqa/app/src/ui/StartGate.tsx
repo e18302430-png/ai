@@ -5,6 +5,7 @@
  * everything the platform does afterwards learns from these files.
  */
 import { useEffect, useRef, useState } from "react";
+import { goBack, useNavState } from "../lib/nav";
 import { prepareDocument, type AnalyzeInput, type PendingFile } from "../lib/api";
 import { FACULTIES, THANAWEYA_TRACKS, UNIVERSITIES } from "../lib/catalog";
 import { AZHAR_TRACKS } from "../lib/subjects";
@@ -96,7 +97,8 @@ export function StartGate({ name, cloud, mandatory, hidden, error, place, onAnal
   const heading = useRef<HTMLHeadingElement>(null);
   const pick = useRef<HTMLInputElement>(null);
   const cam = useRef<HTMLInputElement>(null);
-  const [step, setStep] = useState<0 | 1 | 2>(0);
+  // Each step is one «رجوع» (lib/nav.ts); hidden while analysing → the back button belongs to that screen.
+  const [step, setStep] = useNavState<0 | 1 | 2>(0, !hidden);
   const [items, setItems] = useState<Item[]>([]);
   const [groups, setGroups] = useState<Group[]>(() => [{ id: "g1", name: preset ?? "" }]);
   /** «فيزيا» typed while «الفيزياء» exists → the existing subject (its name exactly). */
@@ -219,7 +221,13 @@ export function StartGate({ name, cloud, mandatory, hidden, error, place, onAnal
     : [tr("نقرا كل ملف ونفهمه", "Read and understand every file"), tr("نطلّع المواضيع ونحسب احتمال كل واحد", "Extract topics and score each one"), tr("نجهّز الشرح والأسئلة والخطة على هدفك", "Prepare explanations, questions and a plan for your goal"), intent ? tr(`نفتحلك «${[...INTENTS, ...BOOK_INTENTS].find((i) => i.id === intent)!.ar[0]}»`, `Open “${[...INTENTS, ...BOOK_INTENTS].find((i) => i.id === intent)!.en[0]}”`) : tr("نفتحلك اللي اخترته", "Open what you chose")];
 
   return (
-    <dialog ref={dialog} className="sg" aria-labelledby="sg-title" onCancel={(e) => { if (mandatory) e.preventDefault(); else onClose?.(); }}>
+    <dialog ref={dialog} className="sg" aria-labelledby="sg-title" onCancel={(e) => {
+      // Esc / Android back on the dialog = one «رجوع» step (previous step, or close), never a jump out.
+      e.preventDefault();
+      goBack();
+      // Some phones close the dialog anyway: bring it back if the gate is still meant to be open.
+      setTimeout(() => { const el = dialog.current; if (el && !hidden && !el.open && el.isConnected) el.showModal(); }, 0);
+    }}>
       {subjects.length > 0 && <datalist id="sg-known">{subjects.map((x) => <option key={x} value={x} />)}</datalist>}
       <div className="sg-rail">
         <span className="sg-brand">توقّع</span>
