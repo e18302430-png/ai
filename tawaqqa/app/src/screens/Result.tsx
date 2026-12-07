@@ -28,6 +28,7 @@ import { DoctorBadge, DoctorSaidStrip, LectureSavedNote } from "../ui/DoctorSaid
 import { waShare } from "../lib/config";
 import { submitFeedback } from "../lib/cloudData";
 import { cloud } from "../lib/supabase";
+import { useNavState } from "../lib/nav";
 import { qTypeLabel } from "../lib/i18n";
 import { IconExam, IconFlag, IconMap, IconMoon, IconPlan, IconShare } from "../ui/icons";
 import { fmtDate, tierColor, useT } from "../ui/context";
@@ -57,10 +58,13 @@ export function Result(props: {
   onDelete: () => void;
 }) {
   const { t, lang } = useT();
-  const [tab, setTabRaw] = useState<Tab>(FILE_SUBS.includes(props.initialTab as Tab) ? "files" : props.initialTab ?? "map");
-  const [fileSub, setFileSub] = useState<FileSub | null>(FILE_SUBS.includes(props.initialTab as Tab) ? (props.initialTab as FileSub) : null);
+  // «tab|fileSub» in one value: every tab the student opens is one step of «رجوع» (lib/nav.ts).
+  const [view, setView] = useNavState<string>(FILE_SUBS.includes(props.initialTab as Tab) ? `files|${props.initialTab}` : `${props.initialTab ?? "map"}|`);
+  const tab = view.split("|")[0] as Tab;
+  const fileSub = (view.split("|")[1] || null) as FileSub | null;
+  const setFileSub = (x: FileSub) => setView(`files|${x}`);
   const setTab = (x: Tab) => {
-    if (FILE_SUBS.includes(x)) { setFileSub(x as FileSub); setTabRaw("files"); } else setTabRaw(x);
+    if (FILE_SUBS.includes(x)) setView(`files|${x}`); else setView(`${x}|${x === "files" ? fileSub ?? "" : ""}`);
   };
   const { item } = props;
   const r = item.result;

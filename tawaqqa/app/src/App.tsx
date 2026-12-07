@@ -3,6 +3,8 @@ import { saveStudyDraft, takeStudyDraft, type StudyDraft } from "./screens/Tutor
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Learn } from "./screens/Learn";
 import { App as CapApp } from "@capacitor/app";
+import { Capacitor } from "@capacitor/core";
+import { goBack, installNav, pushRoute, reArm, replaceRoute, setNavHandlers, useBackLayer } from "./lib/nav";
 import { dict } from "./lib/i18n";
 import { analyze, ApiError, cancelAnalysisOnServer, fetchSaved, getQuota, health, sendWelcome, type AnalyzeInput } from "./lib/api";
 import { loadPending, savePending, PENDING_MAX_MS, type PendingJob } from "./lib/pending";
@@ -228,12 +230,51 @@ export default function App() {
     document.title = t.appName;
   }, [settings, t.appName]);
 
+  /* ---------- «رجوع» (lib/nav.ts): every screen is one step in the phone/browser history ---------- */
+  const routeKeys = useRef(new Map<number, Route>());
+  const nextKey = useRef(1);
+  const keyFor = (r: Route) => { const k = nextKey.current++; routeKeys.current.set(k, r); return k; };
+  /** Another screen without a new step (redirects: «جاري التحليل» → «جاهز!», errors, deep links). */
+  const swap = (r: Route) => { setRoute(r); replaceRoute(keyFor(r)); window.scrollTo({ top: 0 }); };
   const go = (r: Route) => {
     // Opening a subject, the tutor or a tool counts as a study day («🔥 سلسلة المذاكرة»).
     if (r.name === "result" || r.name === "learn" || r.name === "tools") markStudyDay();
     setRoute(r);
+    pushRoute(keyFor(r));
     window.scrollTo({ top: 0 });
   };
+  const [exitHint, setExitHint] = useState(false);
+  const exitArmed = useRef(0);
+  const authRef = useRef(auth);
+  authRef.current = auth;
+  const navHandlers = {
+    onRoute: (k: number) => { const r = routeKeys.current.get(k) ?? { name: "home" as const }; setRoute(r); window.scrollTo({ top: 0 }); },
+    onGuard: (): "moved" | "warn" | "exit" => {
+      // Landing / sign-up have their own pages: the browser's normal back.
+      if (authRef.current !== "ready") return "exit";
+      if (routeRef.current.name !== "home") {
+        const home: Route = { name: "home" };
+        setRoute(home); reArm(keyFor(home)); window.scrollTo({ top: 0 });
+        return "moved";
+      }
+      if (Date.now() - exitArmed.current < 2500) {
+        setExitHint(false);
+        if (Capacitor.isNativePlatform()) { reArm(keyFor(routeRef.current)); void CapApp.exitApp(); return "moved"; }
+        return "exit";
+      }
+      exitArmed.current = Date.now();
+      setExitHint(true);
+      setTimeout(() => setExitHint(false), 2500);
+      reArm(keyFor(routeRef.current));
+      return "warn";
+    },
+  };
+  setNavHandlers(navHandlers);
+  useEffect(() => { installNav(keyFor({ name: "home" }), navHandlers); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  // Popups close with back instead of taking the screen under them away.
+  useBackLayer(gateOpen && !gateHidden, () => { setGateOpen(false); setGateError(null); });
+  useBackLayer(welcome && !gateOpen, () => { setWelcome(false); setGuideGoal(undefined); });
+  useBackLayer(tourOpen, endTour);
   const prepareStudy = useCallback((draft: StudyDraft | null) => {
     pendingStudy.current = draft;
     if (draft) saveStudyDraft(draft);
@@ -248,16 +289,13 @@ export default function App() {
       const url = new URL(location.href);
       url.searchParams.delete(entryLink.kind);
       window.history.replaceState(window.history.state, "", url);
-      setRoute(entryLink.kind === "book" ? { name: "tools", tool: "book", bookJobId: entryLink.id } : { name: "reading", id: entryLink.id });
+      swap(entryLink.kind === "book" ? { name: "tools", tool: "book", bookJobId: entryLink.id } : { name: "reading", id: entryLink.id });
       return;
     }
     const stored = takeStudyDraft();
     const draft = pendingStudy.current ?? stored;
     pendingStudy.current = null;
-    if (draft) {
-      setRoute({ name: "learn", draft });
-      window.scrollTo({ top: 0 });
-    }
+    if (draft) swap({ name: "learn", draft });
   }, [loaded, auth, settings.onboarded]);
 
   useEffect(() => {
@@ -321,20 +359,16 @@ export default function App() {
     const current = routeRef.current;
     if (current.name === "processing" && current.launch) {
       setGateHidden(false);
-      setRoute({ name: "home" });
-    } else setRoute({ name: "new" });
+      swap({ name: "home" });
+    } else swap({ name: "new" });
   }
 
-  // Android hardware back: processing → cancel to the form; other screens → home; home → exit.
+  // Android hardware back = one step back, exactly like the browser (lib/nav.ts). Leaving «جاري التحليل»
+  // never cancels the analysis: it keeps running and the banner brings the student back.
   const routeRef = useRef(route);
   routeRef.current = route;
   useEffect(() => {
-    const sub = CapApp.addListener("backButton", () => {
-      const r = routeRef.current;
-      if (r.name === "home") CapApp.exitApp();
-      else if (r.name === "processing") cancelAnalysis();
-      else goHome();
-    });
+    const sub = CapApp.addListener("backButton", () => goBack());
     return () => {
       sub.then((h) => h.remove());
     };
@@ -402,8 +436,7 @@ export default function App() {
       // «🎉 جاهز!» first: what we made, one clear next step, and where Home is. If the student went
       // somewhere else meanwhile, don't yank them back — the banner says it's ready.
       if (routeRef.current.name === "processing") {
-        setRoute({ name: "ready", id: result.id, tab: intent ? TAB_FOR[intent] : undefined, others: launch?.batch ? launch.batch.total - 1 : 0 });
-        window.scrollTo({ top: 0 });
+        swap({ name: "ready", id: result.id, tab: intent ? TAB_FOR[intent] : undefined, others: launch?.batch ? launch.batch.total - 1 : 0 });
       } else setDoneJob({ id: result.id, subject: result.meta.subject });
       return true;
     } catch (e) {
@@ -431,10 +464,10 @@ export default function App() {
         // Back to «ابدأ بموادك» with the same files, so the student can fix it and retry.
         setGateError(where + message);
         setGateHidden(false);
-        setRoute({ name: "home" });
+        swap({ name: "home" });
       } else {
         setError(message);
-        setRoute({ name: "new" });
+        swap({ name: "new" });
       }
       return false;
     } finally {
@@ -455,7 +488,7 @@ export default function App() {
       if (result) {
         setPending(null);
         setItems((xs) => (xs.some((x) => x.result.id === result.id) ? xs : [{ result, mastery: {}, done: {}, examDate: result.meta.examDate }, ...xs]));
-        if (routeRef.current.name === "processing") setRoute({ name: "ready", id: result.id, others: 0 });
+        if (routeRef.current.name === "processing") swap({ name: "ready", id: result.id, others: 0 });
         else setDoneJob({ id: result.id, subject: result.meta.subject });
         return;
       }
@@ -692,6 +725,7 @@ export default function App() {
         </div>
       )}
       {screen}
+      {exitHint && <div className="exit-hint" role="status">{settings.lang === "ar" ? "اضغط «رجوع» تاني علشان تخرج" : "Press back again to exit"}</div>}
       {intro && <BrandIntro onDone={() => setIntro(false)} />}
       {intro ? null : tourOpen ? (
         <WelcomeTour name={displayName} goal={lastGoal()?.target ?? null} onDone={endTour} />
