@@ -464,6 +464,8 @@ export default function App() {
         // Back to «ابدأ بموادك» with the same files, so the student can fix it and retry.
         setGateError(where + message);
         setGateHidden(false);
+        // Show it: once the student has started, the gate isn't forced open, so the error used to vanish silently.
+        setGateOpen(true);
         swap({ name: "home" });
       } else {
         setError(message);
@@ -632,6 +634,7 @@ export default function App() {
           onOpen={(id, tab) => go({ name: "result", id, tab })}
           onChange={updateItem}
           onNav={(to) => go({ name: to })}
+          onTour={showTour}
         />
       );
       break;

@@ -38,25 +38,29 @@ const IconMic = () => (
 
 export function Shell(props: { active: MainTab | null; showBottomNav: boolean; isAdmin: boolean; onNav: (t: MainTab) => void; onNew: () => void; children: ReactNode }) {
   const { t } = useT();
+  const ar = t.nav_home === "الرئيسية";
   const all: { id: MainTab; label: string; icon: ReactNode }[] = [
     { id: "home", label: t.nav_home, icon: <IconHome /> },
     { id: "lectures", label: t.nav_home === "الرئيسية" ? "استوديو المحاضرة" : "Lecture studio", icon: <IconMic /> },
     { id: "schedule", label: t.nav_schedule, icon: <IconCal /> },
     { id: "plan", label: t.nav_plan, icon: <IconPlan /> },
     { id: "bank", label: t.nav_bank, icon: <IconBankNav /> },
-    { id: "progress", label: t.nav_progress, icon: <IconChart /> },
-    { id: "tools", label: t.nav_tools, icon: <IconTools /> },
+    { id: "progress", label: ar ? "تقدّمي" : t.nav_progress, icon: <IconChart /> },
+    // «المزيد»: one page with every tool and the account — nothing else competes in the bar.
+    { id: "tools", label: ar ? "المزيد" : "More", icon: <IconTools /> },
     { id: "suggestions", label: t.nav_suggest, icon: <IconBulb /> },
     { id: "support", label: t.nav_support, icon: <IconHelp /> },
     { id: "settings", label: t.nav_profile, icon: <IconUser /> },
     ...(props.isAdmin ? [{ id: "admin" as MainTab, label: t.nav_admin, icon: <IconGear /> }] : []),
   ];
-  // Five places a student actually needs; everything else folds under «المزيد».
-  const primary: MainTab[] = ["home", "lectures", "schedule", "progress", "tools"];
-  const more: MainTab[] = ["plan", "bank", "suggestions", "support", "settings", "admin"];
+  // Three places a student needs every day + «المزيد» for everything else (one page, see Tools.tsx).
+  const primary: MainTab[] = ["home", "schedule", "progress", "tools"];
+  const more: MainTab[] = ["lectures", "plan", "bank", "suggestions", "support", "settings", "admin"];
+  /** Pages opened from «المزيد» keep «المزيد» lit, so the student always sees where they are. */
+  const lit = (id: MainTab) => props.active === id || (id === "tools" && more.includes(props.active as MainTab)) || (id === "tools" && props.active === "checkout");
   const by = (id: MainTab) => all.find((x) => x.id === id)!;
   const btn = (x: (typeof all)[number]) => (
-    <button key={x.id} className="nav-item" aria-current={props.active === x.id ? "page" : undefined} onClick={() => props.onNav(x.id)}>
+    <button key={x.id} className="nav-item" aria-current={lit(x.id) ? "page" : undefined} onClick={() => props.onNav(x.id)}>
       {x.icon}
       <span>{x.label}</span>
     </button>
@@ -83,11 +87,11 @@ export function Shell(props: { active: MainTab | null; showBottomNav: boolean; i
         <nav className="bottom-nav" aria-label={t.appName}>
           <div className="bar">
             {btn(by("home"))}
-            {btn({ ...by("lectures"), label: t.nav_home === "الرئيسية" ? "المحاضرات" : "Lectures" })}
-            <button className="nav-fab" onClick={props.onNew} aria-label={t.new_analysis}>
+            {btn(by("schedule"))}
+            <button className="nav-fab" onClick={props.onNew} aria-label={ar ? "ارفع ملفات" : "Upload"}>
               <IconPlus />
             </button>
-            {btn(by("schedule"))}
+            {btn(by("progress"))}
             {btn(by("tools"))}
           </div>
         </nav>

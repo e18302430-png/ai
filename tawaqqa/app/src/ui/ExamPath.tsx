@@ -23,7 +23,7 @@ interface Action { emoji: string; title: string; why: string; cta: string; marks
  *   3. The five stations from upload to exam day — where you are, what's left.
  *   4. The most valuable lessons, priced in marks.
  */
-export function ExamPath({ item, onOpen }: { item: SavedAnalysis; onOpen: (tab: Tab) => void }) {
+export function ExamPath({ item, onOpen, home }: { item: SavedAnalysis; onOpen: (tab: Tab) => void; /** «النهارده» on the home page: the next step first and big, the rest short and folded. */ home?: boolean }) {
   const { lang } = useT();
   const ar = lang === "ar";
   const tr = (x: string, y: string) => (ar ? x : y);
@@ -60,8 +60,8 @@ export function ExamPath({ item, onOpen }: { item: SavedAnalysis; onOpen: (tab: 
   const met = goal !== null && bank.now >= goal;
   const shown = allLessons ? bank.lessons.slice(0, 8) : bank.lessons.slice(0, 3);
 
-  return (
-    <div className="ep">
+  const bankEl = (
+      <>
       {/* 1 · 💰 بنك الدرجات */}
       <section className="ep-bank" aria-label={tr("بنك الدرجات", "Marks bank")}>
         <div className="ep-bank-top">
@@ -89,7 +89,10 @@ export function ExamPath({ item, onOpen }: { item: SavedAnalysis; onOpen: (tab: 
           </div>
         )}
       </section>
-
+      </>
+  );
+  const nextEl = (
+      <>
       {/* 2 · ⚡ الخطوة الجاية — one button */}
       <section className="ep-next" aria-label={tr("الخطوة الجاية", "Next step")}>
         <span className="ep-next-emoji" aria-hidden>{action.emoji}</span>
@@ -107,7 +110,10 @@ export function ExamPath({ item, onOpen }: { item: SavedAnalysis; onOpen: (tab: 
         </div>
         <button className="btn primary ep-go" onClick={action.go}>{action.cta} ←</button>
       </section>
-
+      </>
+  );
+  const pathEl = (
+      <>
       {/* 3 · The five stations */}
       <section className="ep-path" aria-label={tr("مسار الامتحان", "Exam path")}>
         <h2>🗺️ {tr("مسارك لحد الامتحان", "Your path to the exam")} <small>{tr(`محطة ${path.current + 1} من ${path.stations.length}`, `Station ${path.current + 1} of ${path.stations.length}`)}</small></h2>
@@ -124,11 +130,14 @@ export function ExamPath({ item, onOpen }: { item: SavedAnalysis; onOpen: (tab: 
           ))}
         </ol>
       </section>
-
+      </>
+  );
+  const lessonsEl = (
+      <>
       {/* 4 · The most valuable lessons, priced in marks */}
       {bank.lessons.length > 0 && (
         <section className="ep-lessons" aria-label={tr("أغلى الدروس", "Most valuable lessons")}>
-          <h2>💎 {tr("أغلى الدروس عندك", "Your most valuable lessons")} <small>{tr("كل درس بيكسّبك كام درجة", "marks each lesson earns you")}</small></h2>
+          <h2>{home ? <>📖 {tr("ذاكر النهارده", "Study today")} <small>{tr("الأهم الأول · كل درس بيكسّبك كام درجة", "Most valuable first · marks each lesson earns")}</small></> : <>💎 {tr("أغلى الدروس عندك", "Your most valuable lessons")} <small>{tr("كل درس بيكسّبك كام درجة", "marks each lesson earns you")}</small></>}</h2>
           <ul>
             {shown.map((l, i) => (
               <li key={l.topic.id}>
@@ -143,8 +152,32 @@ export function ExamPath({ item, onOpen }: { item: SavedAnalysis; onOpen: (tab: 
           {bank.lessons.length > 3 && <button className="link-btn small" onClick={() => setAllLessons(!allLessons)}>{allLessons ? tr("أقل", "Less") : tr(`شوف ${Math.min(8, bank.lessons.length) - 3} كمان`, `${Math.min(8, bank.lessons.length) - 3} more`)}</button>}
         </section>
       )}
-    </div>
+      </>
   );
+
+  if (home) {
+    // 3 seconds to understand: what to do now (one button) → where I stand (one line) → 3 lessons. The rest folds.
+    return (
+      <div className="ep ep-home">
+        {nextEl}
+        <section className="ep-mini" aria-label={tr("درجتك", "Your mark")}>
+          <div className="ep-mini-top">
+            <span>{tr("درجتك المتوقعة", "Expected mark")} <b>{bank.now}</b><small>/100</small></span>
+            {goal !== null && <span>🎯 {tr("هدفك", "Goal")} <b>{goal}</b></span>}
+            {bank.days !== null && bank.days >= 0 && <span>⏳ {tr(`${bank.days} يوم`, `${bank.days} days`)}</span>}
+          </div>
+          <div className="ep-meter slim"><i className="ep-fill" style={{ width: `${bank.now}%` }} />{goal !== null && <em className={met ? "ep-goal met" : "ep-goal"} style={{ insetInlineStart: `${goal}%` }} />}</div>
+          <small className="ep-mini-line">{tr(`🗺️ محطة ${path.current + 1} من ${path.stations.length}: ${here.title}`, `🗺️ Station ${path.current + 1} of ${path.stations.length}: ${here.title}`)}</small>
+        </section>
+        {lessonsEl}
+        <details className="ep-fold">
+          <summary>{tr("📊 التفاصيل: بنك الدرجات ومسارك لحد الامتحان", "📊 Details: marks bank and your path")}</summary>
+          <div className="ep">{bankEl}{pathEl}</div>
+        </details>
+      </div>
+    );
+  }
+  return <div className="ep">{bankEl}{nextEl}{pathEl}{lessonsEl}</div>;
 }
 
 function fmtMin(m: number, ar: boolean) {

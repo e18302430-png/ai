@@ -2,7 +2,7 @@ import type { SavedAnalysis } from "../lib/types";
 import { nextStep, type StepTab } from "../lib/nextStep";
 import { useT } from "./context";
 
-/** «خطوتك الجاية» — the one thing to do now for this subject, plus where it sits in the loop. */
+/** «خطوتك الجاية» — the one thing to do now for this subject (no chip row of other tools: one thing, one button). */
 export function NextStepCard({ item, onGo, showSubject, hide }: { item: SavedAnalysis; onGo: (tab: StepTab) => void; showSubject?: boolean; hide?: string[] }) {
   const { lang } = useT();
   const s = nextStep(item, lang);
@@ -14,9 +14,6 @@ export function NextStepCard({ item, onGo, showSubject, hide }: { item: SavedAna
         <span className="ns-kicker">{lang === "ar" ? "خطوتك الجاية" : "Your next step"}{showSubject ? ` · ${item.result.meta.subject}` : ""}</span>
         <b>{s.title}</b>
         <span className="ns-why">{s.why}</span>
-        <div className="ns-path" aria-hidden>
-          {s.path.map((p, i) => <span key={i} className={p.done ? "done" : ""}>{p.done ? "✓ " : ""}{p.label}</span>)}
-        </div>
       </div>
       <button className="btn" onClick={() => onGo(s.tab)}>{s.cta}</button>
     </section>

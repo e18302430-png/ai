@@ -35,7 +35,8 @@ import { fmtDate, tierColor, useT } from "../ui/context";
 
 export type Tab = "route" | "map" | "files" | "papers" | "exam" | "plan" | "lectures" | "tutor" | "qbank" | "cards" | "book" | "summary";
 
-const MAIN_TABS: Tab[] = ["map", "tutor", "files", "exam", "plan"];
+/** Four doors, plain words: start here · explain · test me · my files. Everything else opens from «ابدأ هنا». */
+const MAIN_TABS: Tab[] = ["map", "tutor", "exam", "files"];
 /** Past papers, lectures and the book live together in «📂 ملفات المادة»; the old ids still open it. */
 type FileSub = "papers" | "lectures" | "book";
 const FILE_SUBS: Tab[] = ["papers", "lectures", "book"];
@@ -86,15 +87,32 @@ export function Result(props: {
     { id: "map", label: t.tab_map, icon: <IconMap /> },
     { id: "files", label: lang === "ar" ? "📂 ملفات المادة" : "📂 Files", icon: <IconExam /> },
     { id: "papers", label: lang === "ar" ? `🧾 امتحاناتك${r.examPapers?.length ? ` (${r.examPapers.length})` : ""}` : "Solved papers", icon: <IconExam /> },
-    { id: "route", label: lang === "ar" ? "طريق النجاح" : "Route", icon: <IconFlag /> },
+    { id: "route", label: lang === "ar" ? "🏁 أقصر طريق لهدفك" : "Route", icon: <IconFlag /> },
     { id: "exam", label: t.tab_exam, icon: <IconExam /> },
     { id: "plan", label: t.tab_plan, icon: <IconPlan /> },
     { id: "lectures", label: lang === "ar" ? "المحاضرات" : "Lectures", icon: <IconPlan /> },
     { id: "tutor", label: lang === "ar" ? "🧑‍🏫 ذاكر معايا" : "Tutor", icon: <IconPlan /> },
-    { id: "qbank", label: lang === "ar" ? "بنك أسئلة" : "Q-bank", icon: <IconPlan /> },
-    { id: "cards", label: lang === "ar" ? "بطاقات" : "Cards", icon: <IconPlan /> },
+    { id: "qbank", label: lang === "ar" ? "❓ أسئلة تدريب" : "Practice questions", icon: <IconPlan /> },
+    { id: "cards", label: lang === "ar" ? "🃏 بطاقات مراجعة" : "Review cards", icon: <IconPlan /> },
     { id: "book", label: lang === "ar" ? "الكتاب" : "Book", icon: <IconPlan /> },
     { id: "summary", label: t.tab_summary, icon: <IconMoon /> },
+  ];
+
+  const ar = lang === "ar";
+  const DOORS: { id: Tab; icon: string; label: string }[] = [
+    { id: "map", icon: "🎯", label: ar ? "ابدأ هنا" : "Start" },
+    { id: "tutor", icon: "🧑‍🏫", label: ar ? "اشرحلي" : "Explain" },
+    { id: "exam", icon: "📝", label: ar ? "اختبرني" : "Test me" },
+    { id: "files", icon: "📂", label: ar ? "ملفاتي" : "My files" },
+  ];
+  /** Everything else in the subject, one tap from «ابدأ هنا» (no hidden «المزيد» menu). */
+  const subjectTools: { id: Tab; icon: string; t: string; d: string }[] = [
+    { id: "plan", icon: "📅", t: ar ? "خطة كل يوم" : "Daily plan", d: ar ? "تذاكر إيه النهارده" : "What to study today" },
+    { id: "route", icon: "🏁", t: ar ? "أقصر طريق لهدفك" : "Shortest route", d: ar ? "أقل دروس لأعلى درجة" : "Fewest lessons, top mark" },
+    { id: "qbank", icon: "❓", t: ar ? "أسئلة تدريب" : "Practice questions", d: ar ? "سؤال سؤال بالحل" : "One by one, with answers" },
+    { id: "cards", icon: "🃏", t: ar ? "بطاقات مراجعة" : "Review cards", d: ar ? "راجع قبل ما تنسى" : "Before you forget" },
+    { id: "summary", icon: "🌙", t: ar ? "ورقة ليلة الامتحان" : "Night-before sheet", d: ar ? "كل المهم في صفحة" : "Essentials on one page" },
+    { id: "papers", icon: "🧾", t: ar ? "امتحاناتي محلولة" : "Solved papers", d: r.examPapers?.length ? (ar ? `${r.examPapers.length} امتحان بالحل` : `${r.examPapers.length} solved`) : (ar ? "ارفع امتحان ونحلّه" : "Upload one") },
   ];
 
   return (
@@ -142,23 +160,23 @@ export function Result(props: {
         {props.demo && <div className="banner">{t.demo_banner}</div>}
       </section>
 
-      <div className="result-tabs">
-        {/* Five tabs a student needs every day; the rest live under «المزيد» so nothing gets lost. */}
-        <div className="seg block res-main" role="tablist">
-          {tabs.filter((x) => MAIN_TABS.includes(x.id)).map((x) => (
-            <button key={x.id} role="tab" aria-selected={tab === x.id} onClick={() => setTab(x.id)}>
-              {x.label}
+      {/* Four doors that always fit on a phone; a tool opened from «ابدأ هنا» lights «ابدأ هنا» and shows the way back. */}
+      <nav className="res-doors" role="tablist" aria-label={r.meta.subject}>
+        {DOORS.map((x) => {
+          const on = x.id === tab || (x.id === "map" && !MAIN_TABS.includes(tab));
+          return (
+            <button key={x.id} role="tab" aria-selected={on} className={on ? "on" : ""} onClick={() => setTab(x.id)}>
+              <span aria-hidden>{x.icon}</span>{x.label}
             </button>
-          ))}
-          <label className={`res-more ${MAIN_TABS.includes(tab) ? "" : "on"}`}>
-            <span className="sr-only">{lang === "ar" ? "أدوات أكتر" : "More"}</span>
-            <select value={MAIN_TABS.includes(tab) ? "" : tab} onChange={(e) => e.target.value && setTab(e.target.value as Tab)}>
-              <option value="">{lang === "ar" ? "⋯ المزيد" : "⋯ More"}</option>
-              {tabs.filter((x) => !MAIN_TABS.includes(x.id) && !FILE_SUBS.includes(x.id)).map((x) => <option key={x.id} value={x.id}>{x.label}</option>)}
-            </select>
-          </label>
+          );
+        })}
+      </nav>
+      {!MAIN_TABS.includes(tab) && (
+        <div className="res-crumb">
+          <button className="link-btn" onClick={() => setTab("map")}>{lang === "ar" ? "→ ابدأ هنا" : "← Start here"}</button>
+          <b>{tabs.find((x) => x.id === tab)?.label}</b>
         </div>
-      </div>
+      )}
 
       {/* Guidance lives on the overview tab only, so every other tab opens straight on its content. */}
       {tab === "map" && (
@@ -166,6 +184,17 @@ export function Result(props: {
           <div style={{ marginBottom: 14 }}>
             <NextStepCard item={item} onGo={(x) => { setTab(x); window.scrollTo({ top: 0, behavior: "smooth" }); }} />
           </div>
+          <section className="res-tools" aria-label={ar ? "كل أدوات المادة" : "Subject tools"}>
+            <h3>🧰 {ar ? "كل حاجة في المادة" : "Everything in this subject"}</h3>
+            <div>
+              {subjectTools.map((x) => (
+                <button key={x.id} type="button" onClick={() => { setTab(x.id); window.scrollTo({ top: 0, behavior: "smooth" }); }}>
+                  <span aria-hidden>{x.icon}</span><b>{x.t}</b><small>{x.d}</small>
+                </button>
+              ))}
+            </div>
+          </section>
+          <h3 className="res-map-title">🔮 {ar ? "هييجي إيه في الامتحان؟" : "What's likely to come?"}</h3>
         </>
       )}
       {tab === "map" && <MapTab item={item} onChange={props.onChange} paid={props.paid ?? true} onUpgrade={props.onUpgrade} />}

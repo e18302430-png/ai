@@ -92,7 +92,7 @@ export function WelcomeTour({ name, goal, onDone }: { name: string; goal: number
         <>
           <p className="wt-lead">{tr("ارفع مادة كاملة، محاضرة، صور كشكول، أو امتحانات قديمة — لمادة واحدة أو أكتر. في دقايق هتلاقي توقّعك وخطتك جاهزين.", "Upload a subject, a lecture, notebook photos or past papers — in minutes your prediction and plan are ready.")}</p>
           <div className="wt-files" aria-hidden><span>📚 {tr("مادة", "Subject")}</span><span>🎙️ {tr("محاضرة", "Lecture")}</span><span>🧾 {tr("امتحانات", "Exams")}</span><span>📸 {tr("صور", "Photos")}</span></div>
-          <p className="wt-note">💡 {tr("تايه في أي وقت؟ «جولة توقّع» موجودة في الرئيسية تحت «المزيد».", "Lost? Replay the tour from Home → More.")}</p>
+          <p className="wt-note">💡 {tr("تايه في أي وقت؟ 🏠 «الرئيسية» دايمًا بتقولك الخطوة الجاية، و«المزيد» فيها كل الأدوات والجولة دي تاني.", "Lost? Home always shows your next step; «More» has every tool and this tour.")}</p>
         </>
       ),
     },
