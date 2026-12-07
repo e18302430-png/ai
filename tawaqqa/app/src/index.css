@@ -1530,3 +1530,35 @@ textarea.input { min-height: 96px; resize: vertical; }
   animation: exit-hint-in .2s ease-out;
 }
 @keyframes exit-hint-in { from { opacity: 0; transform: translate(-50%, 10px); } }
+
+/* «المزيد» (Tools.tsx): short grouped rows instead of 13 big cards */
+.more-hub { max-width: 640px; }
+.more-group h3 { font-size: 15px; color: var(--muted); margin: 0 4px 8px; font-weight: 700; }
+.more-list { display: grid; background: var(--card); border: 1px solid var(--line); border-radius: 18px; overflow: hidden; }
+.more-row { display: flex; align-items: center; gap: 12px; padding: 14px 16px; background: none; border: 0; border-bottom: 1px solid var(--line); text-align: start; cursor: pointer; color: inherit; font: inherit; min-height: 60px; }
+.more-row:last-child { border-bottom: 0; }
+.more-row:active { background: var(--sunk); }
+.more-row:disabled { opacity: .5; cursor: default; }
+.more-emoji { font-size: 24px; width: 40px; height: 40px; display: grid; place-items: center; border-radius: 12px; background: var(--sunk); flex: none; }
+.more-text { display: grid; gap: 2px; flex: 1; min-width: 0; }
+.more-text b { font-size: 16px; }
+.more-text small { color: var(--muted); font-size: 13px; }
+.more-chev { color: var(--muted); font-size: 22px; }
+[dir="ltr"] .more-chev { transform: scaleX(-1); }
+
+/* Subject page: four doors that always fit, a way back from any tool, and every tool in one grid */
+.res-doors { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; padding: 6px; background: var(--sunk); border-radius: 20px; margin: 4px 0 16px; position: sticky; top: calc(var(--safe-top, 0px) + 6px); z-index: 5; }
+.res-doors button { display: grid; justify-items: center; gap: 2px; padding: 10px 4px; border: 0; border-radius: 15px; background: none; color: var(--muted); font: 700 13px/1.2 var(--f-body); cursor: pointer; min-height: 58px; }
+.res-doors button > span { font-size: 22px; line-height: 1; }
+.res-doors button.on { background: var(--card); color: var(--ink); box-shadow: var(--shadow-1); }
+.res-crumb { display: flex; align-items: center; gap: 10px; margin: -6px 2px 14px; font-size: 15px; }
+.res-crumb b { color: var(--ink); }
+.res-tools { margin: 0 0 18px; }
+.res-tools h3, .res-map-title { font-size: 16px; margin: 0 2px 10px; }
+.res-tools > div { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+.res-tools button { display: grid; gap: 2px; text-align: start; padding: 12px; border-radius: 16px; border: 1px solid var(--line); background: var(--card); color: inherit; font: inherit; cursor: pointer; }
+.res-tools button > span { font-size: 22px; }
+.res-tools button b { font-size: 14px; }
+.res-tools button small { color: var(--muted); font-size: 12px; }
+.res-tools button:active { transform: scale(.98); }
+@media (min-width: 760px) { .res-tools > div { grid-template-columns: repeat(3, 1fr); } }

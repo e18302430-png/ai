@@ -74,3 +74,22 @@
 @media (min-width: 760px) { .ep-next { grid-template-columns: auto 1fr auto; align-items: center; } .ep-go { grid-column: auto; min-width: 190px; } }
 .ep-proof { position: relative; z-index: 1; display: grid; gap: 6px; margin-top: 12px; padding-top: 12px; border-top: 1px solid #ffffff2e; font-size: 13px; line-height: 1.7; }
 .ep-proof b { color: var(--hl); font-size: 15px; }
+
+/* «النهارده» (home): next step big, one-line mark, folded details */
+.ep-home .ep-next { padding: 22px 20px; border-width: 2px; }
+.ep-home .ep-next b { font-size: 21px; }
+.ep-home .ep-go { width: 100%; min-height: 54px; font-size: 17px; }
+.ep-mini { background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 14px 16px; display: grid; gap: 10px; }
+.ep-mini-top { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: baseline; font-size: 14px; color: var(--muted); }
+.ep-mini-top b { font-size: 22px; color: var(--ink); margin-inline-start: 4px; }
+.ep-mini-top small { color: var(--muted); }
+.ep-meter.slim { height: 8px; }
+.ep-meter.slim .ep-goal { width: 3px; }
+.ep-mini-line { color: var(--muted); font-size: 13px; }
+.ep-fold { border: 1px dashed var(--line-strong); border-radius: 16px; padding: 4px 14px; }
+.ep-fold > summary { cursor: pointer; padding: 10px 0; font-weight: 700; color: var(--muted); font-size: 14px; }
+.ep-fold[open] > summary { margin-bottom: 8px; }
+.ep-mini .ep-meter { background: var(--sunk); margin: 0; }
+.ep-mini .ep-goal { background: var(--ink); top: -4px; height: 16px; }
+@media (min-width: 760px) { .ep-home .ep-go { width: auto; } }
+.ep-mini .ep-fill { background: linear-gradient(90deg, var(--brand), var(--brand-2)); box-shadow: none; }

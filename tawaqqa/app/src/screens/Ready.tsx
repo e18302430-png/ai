@@ -92,9 +92,9 @@ export function Ready({ item, preferred, others, onOpen, onHome }: {
       <section className="rd-map" aria-labelledby="rd-map-t">
         <h2 id="rd-map-t">🧭 {tr("إزاي هتتنقل في توقّع؟ 3 أماكن بس", "Getting around: just 3 places")}</h2>
         <ol>
-          <li><span aria-hidden>🏠</span><div><b>{tr("الرئيسية", "Home")}</b><small>{tr("مكانك كل يوم: بتقولك تذاكر إيه النهارده في كل موادك، وفيها سؤال اليوم.", "Your daily place: what to study today across all subjects.")}</small></div></li>
-          <li><span aria-hidden>📚</span><div><b>{tr(`صفحة المادة («${subject}»)`, `The subject page (“${subject}”)`)}</b><small>{tr("كل أدوات المادة في تبويبات: التوقّع، امتحاناتك المحلولة، المدرّس، الامتحان التجريبي، الخطة. توصلها بدوسة على المادة من الرئيسية.", "All the subject's tools in tabs. Tap the subject on Home to get here.")}</small></div></li>
-          <li><span aria-hidden>➕</span><div><b>{tr("زرار الرفع", "The upload button")}</b><small>{tr("ضيف امتحان أو محاضرة أو مادة جديدة في أي وقت — من «ارفع حاجة جديدة» في الرئيسية أو زرار ➕ تحت.", "Add an exam, lecture or subject any time from Home or the ➕ button.")}</small></div></li>
+          <li><span aria-hidden>🏠</span><div><b>{tr("الرئيسية", "Home")}</b><small>{tr("كل يوم: بتقولك خطوة واحدة تعملها دلوقتي، بزرار واحد.", "Every day: one next step, one button.")}</small></div></li>
+          <li><span aria-hidden>📚</span><div><b>{tr(`صفحة المادة («${subject}»)`, `The subject page (“${subject}”)`)}</b><small>{tr("4 أبواب بس: 🎯 ابدأ هنا · 🧑‍🏫 اشرحلي · 📝 اختبرني · 📂 ملفاتي.", "Just 4 doors: Start · Explain · Test me · My files.")}</small></div></li>
+          <li><span aria-hidden>➕</span><div><b>{tr("زرار الرفع", "The upload button")}</b><small>{tr("في نص الشريط تحت: ضيف امتحان أو محاضرة أو مادة جديدة في أي وقت.", "In the middle of the bottom bar: add an exam, lecture or subject any time.")}</small></div></li>
         </ol>
         <button type="button" className="btn rd-home" onClick={onHome}>🏠 {tr("خدني للرئيسية", "Take me Home")}</button>
       </section>

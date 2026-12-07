@@ -14,6 +14,9 @@ import { GradeBox } from "./GradeBox";
 import { LectureTool } from "./LecturePage";
 import { useT } from "../ui/context";
 
+/** Pages «المزيد» opens. */
+export type MoreNav = "progress" | "bank" | "suggestions" | "lectures" | "plan" | "settings" | "checkout" | "support";
+
 type ToolId = "scan" | "nafas" | "parent" | "focus" | "calc" | "book" | "grade" | "lecture" | null;
 
 export function Tools(props: {
@@ -23,7 +26,9 @@ export function Tools(props: {
   onParentSaved: (phone: string | null, consent: boolean) => void;
   onOpen: (id: string, tab: "exam" | "summary") => void;
   onChange?: (a: SavedAnalysis) => void;
-  onNav?: (to: "progress" | "bank" | "suggestions") => void;
+  onNav?: (to: MoreNav) => void;
+  /** «🎬 جولة سريعة» lives here now (it used to sit at the bottom of the home page). */
+  onTour?: () => void;
   initial?: ToolId;
   bookJobId?: string;
   /** A whole book picked in «ابدأ بموادك»: reading starts on arrival. */
@@ -54,50 +59,54 @@ export function Tools(props: {
   if (tool === "parent") return <ParentReport {...props} onBack={() => setTool(null)} />;
 
   const first = props.items[0];
-  const tiles = [
-    { id: "progress" as const, emoji: "📈", title: tr("تقدّمي وإنجازاتي", "My progress"), body: tr("ذاكرت قد إيه، وخلّصت إيه، وسلسلة أيامك، وشاراتك.", "Study time, completed tasks, streaks and badges.") },
-    { id: "suggest" as const, emoji: "💡", title: tr("اقترح علينا", "Suggest an idea"), body: tr("عندك فكرة أو مشكلة؟ اكتبها وصوّت على اقتراحات زمايلك — بنبني اللي الطلاب عايزينه.", "Got an idea or a problem? Post it and vote — we build what students ask for.") },
-    { id: "library" as const, emoji: "📚", title: tr("مكتبة المادة", "Course library"), body: tr("محاضرات وامتحانات قديمة وتوصيف مقررات لكل جامعة وكلية — من دفعتك.", "Lectures, past exams and syllabi by your batch.") },
-    { id: "lecture" as const, emoji: "🎙️", title: tr("سجّل المحاضرة", "Record the lecture"), body: tr("سجّل المحاضرة من موبايلك أو ارفع فويس واتساب: هنكتبها، ونلخّصها، ونطلعلك كل لحظة الدكتور قال فيها «مهم» بالدقيقة.", "Record or upload a lecture: transcript, summary and every moment the lecturer said 'important', with timestamps.") },
-    { id: "focus" as const, emoji: "🎧", title: tr("وضع التركيز", "Focus mode"), body: tr("جلسات تركيز 25 أو 45 دقيقة بعدّاد، والشاشة فاضلة منورة، وكل دقيقة بتتحسب في تقدّمك وإنجازاتك.", "25/45-minute focus sessions that keep the screen on and count toward your progress.") },
-    { id: "grade" as const, emoji: "✍️", title: tr("صحّحلي", "Grade my answer"), body: tr("حل السؤال المقالي أو المسألة على ورقة، صوّرها، وخد درجتك وناقصك إيه والإجابة النموذجية بأسلوب الامتحان.", "Answer on paper, photograph it, get marks, what's missing and the full-mark answer.") },
-    { id: "book" as const, emoji: "📘", title: tr("لخّص كتابك", "Summarise your book"), body: tr("ارفع كتابك أو صوّر الفصول: خريطة فصول، ملخصات، مصطلحات، وأسئلة متوقعة.", "Upload your book or chapter photos: chapter map, summaries, likely questions.") },
-    { id: "calc" as const, emoji: "🧮", title: tr("حاسبة المجموع والـ GPA", "Grade & GPA calculator"), body: tr("مجموع الثانوية ونسبتك وناقصك كام للهدف، وGPA الجامعة والتراكمي ولازم تجيب كام الترم ده.", "Thanaweya total & what you still need; university GPA, cumulative and what-if.") },
-    { id: "scan" as const, emoji: "📸", title: tr("صوّرها وخلاص", "Snap & clean"), body: tr("صوّر الشيتات والملخصات بخط وحش، وخدها ملف نضيف مرتّب جاهز للطباعة.", "Photograph messy sheets and get a clean, organised printable document.") },
-    { id: "challenge" as const, emoji: "🏆", title: tr("تحدّي الدفعة", "Class challenge"), body: tr("حوّل امتحانك التجريبي للينك تحدي وابعته لجروب الدفعة. مين هيقفل؟", "Turn your mock exam into a challenge link for your class group.") },
-    { id: "sheet" as const, emoji: "📄", title: tr("ورقة الصفحة الواحدة", "One-page sheet"), body: tr("أهم حاجة في المادة في ورقة A4 واحدة مرتبة بالاحتمال، تطبعها بجنيهين.", "The highest-yield points on one A4 page, ordered by likelihood.") },
-    { id: "parent" as const, emoji: "👨‍👩‍👦", title: tr("تقرير الأهل", "Parent report"), body: tr("تقرير أسبوعي هادي لماما أو بابا على الواتساب: ذاكرت قد إيه وخلّصت إيه.", "A calm weekly WhatsApp update for your parents.") },
-    { id: "nafas" as const, emoji: "🫁", title: tr("نَفَس", "Breathe"), body: tr("متوتر؟ دقيقتين تنفّس، وبعدين حاجتين بس تعملهم النهارده.", "Stressed? Two minutes of breathing, then just two things for today.") },
+  type Row = { id: string; emoji: string; title: string; body: string; go: () => void; off?: boolean };
+  const nav = (to: MoreNav) => () => props.onNav?.(to);
+  const open = (id: Exclude<ToolId, null>) => () => setTool(id);
+  const inSubject = (tab: "exam" | "summary") => () => { if (first) props.onOpen(first.result.id, tab); };
+  // «المزيد»: everything that isn't a daily step, in 3 short groups — one line each, no walls of text.
+  const groups: { title: string; rows: Row[] }[] = [
+    { title: tr("📚 أدوات المذاكرة", "📚 Study tools"), rows: [
+      { id: "lectures", emoji: "🎙️", title: tr("سجّل محاضرة", "Record a lecture"), body: tr("نكتبها ونلخّصها ونعلّم على «مهم»", "Transcript, summary, 'important' moments"), go: nav("lectures") },
+      { id: "book", emoji: "📘", title: tr("لخّص كتاب", "Summarise a book"), body: tr("ملخص كل فصل وأسئلته", "Every chapter summarised"), go: open("book") },
+      { id: "grade", emoji: "✍️", title: tr("صحّحلي إجابتي", "Grade my answer"), body: tr("صوّر حلّك وخد درجتك", "Photograph it, get your mark"), go: open("grade") },
+      { id: "plan", emoji: "📅", title: tr("خطة كل موادي", "All my plans"), body: tr("مهام النهارده في كل المواد", "Today's tasks, every subject"), go: nav("plan") },
+      { id: "sheet", emoji: "📄", title: tr("ورقة ليلة الامتحان", "Night-before sheet"), body: tr("أهم حاجة في صفحة واحدة", "The essentials on one page"), go: inSubject("summary"), off: !first },
+      { id: "challenge", emoji: "🏆", title: tr("تحدّي الدفعة", "Class challenge"), body: tr("ابعت امتحان لصحابك", "Send a mock to your class"), go: inSubject("exam"), off: !first },
+      { id: "bank", emoji: "🗂️", title: tr("مكتبة الدفعة", "Class library"), body: tr("امتحانات ومحاضرات من دفعتك", "Papers and lectures from your class"), go: nav("bank") },
+    ] },
+    { title: tr("🧘 ليك إنت", "🧘 For you"), rows: [
+      { id: "focus", emoji: "🎧", title: tr("وضع التركيز", "Focus mode"), body: tr("عدّاد 25 أو 45 دقيقة", "25 or 45-minute timer"), go: open("focus") },
+      { id: "nafas", emoji: "🫁", title: tr("متوتر؟", "Stressed?"), body: tr("دقيقتين تنفّس وتهدى", "Two minutes of breathing"), go: open("nafas") },
+      { id: "calc", emoji: "🧮", title: tr("حاسبة المجموع والـ GPA", "Grade & GPA calculator"), body: tr("ناقصك كام لهدفك", "What you still need"), go: open("calc") },
+      { id: "scan", emoji: "📸", title: tr("صوّر ورقة ونضّفها", "Snap & clean a page"), body: tr("ملف نضيف جاهز للطباعة", "A clean printable file"), go: open("scan") },
+      { id: "parent", emoji: "👨‍👩‍👦", title: tr("تقرير للأهل", "Parent report"), body: tr("رسالة أسبوعية هادية", "A calm weekly message"), go: open("parent") },
+    ] },
+    { title: tr("👤 حسابي", "👤 My account"), rows: [
+      { id: "settings", emoji: "⚙️", title: tr("حسابي والإعدادات", "Account & settings"), body: tr("اللغة، تيليجرام، الخروج", "Language, Telegram, sign out"), go: nav("settings") },
+      { id: "checkout", emoji: "💎", title: tr("الاشتراك", "Subscription"), body: tr("افتح كل حاجة", "Unlock everything"), go: nav("checkout") },
+      { id: "support", emoji: "🙋", title: tr("محتاج مساعدة؟", "Need help?"), body: tr("كلّمنا وهنرد بسرعة", "Talk to us"), go: nav("support") },
+      { id: "suggestions", emoji: "💡", title: tr("اقترح علينا", "Suggest an idea"), body: tr("فكرة أو مشكلة", "An idea or a problem"), go: nav("suggestions") },
+      ...(props.onTour ? [{ id: "tour", emoji: "🎬", title: tr("جولة سريعة في توقّع", "Quick tour"), body: tr("توقّع بيعمل إيه في دقيقة", "What Tawaqqa does, in a minute"), go: props.onTour }] : []),
+    ] },
   ];
 
   return (
-    <main className="screen wide stack-lg">
-      <h2 style={{ fontSize: 24 }}>{tr("أدوات توقّع", "Tawaqqa tools")}</h2>
-      <div className="tools-grid">
-        {tiles.map((x) => (
-          <button
-            key={x.id}
-            className="card tool-tile"
-            onClick={() => {
-              if (x.id === "progress" || x.id === "library" || x.id === "suggest") {
-                props.onNav?.(x.id === "progress" ? "progress" : x.id === "suggest" ? "suggestions" : "bank");
-                return;
-              }
-              if (x.id === "challenge" || x.id === "sheet") {
-                if (first) props.onOpen(first.result.id, x.id === "challenge" ? "exam" : "summary");
-                return;
-              }
-              setTool(x.id);
-            }}
-            disabled={(x.id === "challenge" || x.id === "sheet") && !first}
-          >
-            <span className="tool-emoji" aria-hidden>{x.emoji}</span>
-            <b>{x.title}</b>
-            <span className="muted small">{x.body}</span>
-            {(x.id === "challenge" || x.id === "sheet") && !first && <span className="tiny muted">{tr("محتاج تحليل مادة الأول", "Analyze a subject first")}</span>}
-          </button>
-        ))}
-      </div>
+    <main className="screen wide stack-lg more-hub">
+      <h2 style={{ fontSize: 24 }}>{tr("المزيد", "More")}</h2>
+      {groups.map((g) => (
+        <section key={g.title} className="more-group" aria-label={g.title}>
+          <h3>{g.title}</h3>
+          <div className="more-list">
+            {g.rows.map((x) => (
+              <button key={x.id} type="button" className="more-row" onClick={x.go} disabled={x.off}>
+                <span className="more-emoji" aria-hidden>{x.emoji}</span>
+                <span className="more-text"><b>{x.title}</b><small>{x.off ? tr("محتاج مادة الأول", "Add a subject first") : x.body}</small></span>
+                <span className="more-chev" aria-hidden>‹</span>
+              </button>
+            ))}
+          </div>
+        </section>
+      ))}
     </main>
   );
 }

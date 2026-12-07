@@ -70,3 +70,14 @@
 .files-empty { display: grid; gap: 8px; justify-items: start; }
 @media (max-width: 420px) { .files-chips button small { display: none; } }
 .hm-subj-mark { margin-inline-start: 6px; font: 700 11.5px var(--f-display); padding: 1px 7px; border-radius: 999px; background: var(--hl-soft); color: #7a5a00; }
+
+/* «النهارده»: two doors under the next step — the whole subject, or add files */
+.hm-doors { display: grid; grid-template-columns: 1.4fr 1fr; gap: 10px; }
+.hm-door { display: flex; align-items: center; gap: 10px; padding: 14px; border-radius: 18px; border: 1px solid var(--line); background: var(--card); color: inherit; font: inherit; text-align: start; cursor: pointer; min-height: 68px; }
+.hm-door > span:first-child { font-size: 24px; flex: none; }
+.hm-door b { display: block; font-size: 15px; line-height: 1.35; }
+.hm-door small { display: block; color: var(--muted); font-size: 12px; margin-top: 2px; }
+.hm-door.primary { background: var(--brand-soft); border-color: transparent; }
+.hm-door:active { transform: scale(.98); }
+.hm-empty-steps { display: block; margin-top: 14px; opacity: .85; font-size: 13px; letter-spacing: .2px; }
+@media (max-width: 360px) { .hm-doors { grid-template-columns: 1fr; } }
