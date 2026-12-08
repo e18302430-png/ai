@@ -15,7 +15,7 @@ import { LectureTool } from "./LecturePage";
 import { useT } from "../ui/context";
 
 /** Pages «المزيد» opens. */
-export type MoreNav = "progress" | "bank" | "suggestions" | "lectures" | "plan" | "settings" | "checkout" | "support";
+export type MoreNav = "ask" | "progress" | "bank" | "suggestions" | "lectures" | "plan" | "settings" | "checkout" | "support";
 
 type ToolId = "scan" | "nafas" | "parent" | "focus" | "calc" | "book" | "grade" | "lecture" | null;
 
@@ -66,6 +66,7 @@ export function Tools(props: {
   // «المزيد»: everything that isn't a daily step, in 3 short groups — one line each, no walls of text.
   const groups: { title: string; rows: Row[] }[] = [
     { title: tr("📚 أدوات المذاكرة", "📚 Study tools"), rows: [
+      { id: "ask", emoji: "✍️", title: tr("اسأل أي حاجة", "Ask anything"), body: tr("مقال، برجراف، مسألة، ترجمة", "Essay, paragraph, problem, translation"), go: nav("ask") },
       { id: "lectures", emoji: "🎙️", title: tr("سجّل محاضرة", "Record a lecture"), body: tr("نكتبها ونلخّصها ونعلّم على «مهم»", "Transcript, summary, 'important' moments"), go: nav("lectures") },
       { id: "book", emoji: "📘", title: tr("لخّص كتاب", "Summarise a book"), body: tr("ملخص كل فصل وأسئلته", "Every chapter summarised"), go: open("book") },
       { id: "grade", emoji: "✍️", title: tr("صحّحلي إجابتي", "Grade my answer"), body: tr("صوّر حلّك وخد درجتك", "Photograph it, get your mark"), go: open("grade") },

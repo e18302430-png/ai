@@ -7,7 +7,7 @@ import { addMistakes } from "../lib/mistakes";
 import { planFor } from "../lib/stats";
 import { Share } from "@capacitor/share";
 import type { AnalysisResult, DoctorSaid, Mode, MockQuestion, RankedTopic, SavedAnalysis } from "../lib/types";
-import { daysUntil, toISODate, type PlanTask } from "../lib/plan";
+import { daysUntil, toISODate, type PlanDay, type PlanTask } from "../lib/plan";
 import { createChallenge, modeOf, recallCheck, report, solveMissingAnswers, ApiError, type RecallCheck } from "../lib/api";
 import { TutorTab } from "./TutorTab";
 import { Paywall } from "../ui/Paywall";
@@ -648,10 +648,23 @@ function PlanTab({ item, onChange, paid, onUpgrade, taskId }: { taskId?: string;
   const available = !taskId || plan.some((day,index) => (paid || index < 3) && day.tasks.some(task => task.id === taskId));
 
   const label = (task: PlanTask) =>
-    task.kind === "mock" ? t.task_mock : task.kind === "summary" ? t.task_summary : `${task.kind === "learn" ? t.task_learn : t.task_review}: ${byId.get(task.topicId!)?.name ?? ""}`;
+    task.kind === "mock" ? (task.title ? `${t.task_mock}: ${task.title}` : t.task_mock) : task.kind === "summary" ? t.task_summary : `${task.kind === "learn" ? t.task_learn : t.task_review}: ${(task.topicId ? byId.get(task.topicId)?.name : undefined) ?? task.title ?? ""}`;
+  const mine = item.extras?.planMode === "mine";
+  const ar = lang === "ar";
+  const setMode = (m: "auto" | "mine") => onChange({ ...item, extras: { ...(item.extras ?? {}), planMode: m } });
 
   return (
     <div className="stack">
+      {/* Who makes the plan: Tawaqqa, or the student — switch any time, nothing is lost. */}
+      <div className="plan-mode" role="radiogroup" aria-label={ar ? "مين يعمل الخطة؟" : "Who makes the plan?"}>
+        <button role="radio" aria-checked={!mine} className={!mine ? "on" : ""} onClick={() => setMode("auto")}>
+          <span aria-hidden>🤖</span><b>{ar ? "توقّع يعملها" : "Tawaqqa makes it"}</b><small>{ar ? "بالأهم الأول وعلى قد وقتك" : "Most important first"}</small>
+        </button>
+        <button role="radio" aria-checked={mine} className={mine ? "on" : ""} onClick={() => setMode("mine")}>
+          <span aria-hidden>✍️</span><b>{ar ? "أعملها بنفسي" : "I'll make it"}</b><small>{ar ? "إنت تحدد كل يوم تذاكر إيه" : "You choose each day"}</small>
+        </button>
+      </div>
+      {mine && <MyPlanEditor item={item} onChange={onChange} auto={buildAutoForCopy(item)} />}
       <div className="card stack" style={{ gap: 8 }}>
         <label className="field">
           <span>{t.exam_date}</span>
@@ -663,10 +676,10 @@ function PlanTab({ item, onChange, paid, onUpgrade, taskId }: { taskId?: string;
       {!available && <p role="status">{lang === "ar" ? "الخطة الحالية اتغيّرت. راجع المهام المتاحة وحدّد جلستك من الرئيسية." : "The current plan changed. Review the available tasks and update your session from Home."}</p>}
       {plan.map((d, di) => {
         const mins = d.tasks.reduce((a, x) => a + x.minutes, 0);
-        const lockedDay = !paid && di >= 3;
+        const lockedDay = !mine && !paid && di >= 3;
         return (
           <div key={d.date} style={{ display: "contents" }}>
-          {!paid && di === 3 && (
+          {!mine && !paid && di === 3 && (
             <Paywall
               headline={lang === "ar" ? `خطتك لحد يوم الامتحان جاهزة — فاضل ${plan.length - 3} يوم` : `Your plan to exam day is ready — ${plan.length - 3} more days`}
               value={lang === "ar" ? "الأيام الجاية فيها المواضيع المقفولة والمراجعات المتباعدة وامتحان ليلة الامتحان." : "The coming days cover the locked topics, spaced reviews and the final mock."}
@@ -685,6 +698,7 @@ function PlanTab({ item, onChange, paid, onUpgrade, taskId }: { taskId?: string;
               const done = !!item.done[task.id];
               return (
                 <label key={task.id} className={done ? "task done" : "task"}>
+                  {mine && <button type="button" className="link-btn muted-link task-del" aria-label={ar ? "امسح المهمة" : "Delete task"} onClick={(e) => { e.preventDefault(); removeMine(item, onChange, task.id); }}>✕</button>}
                   <input id={"scheduled-task-" + task.id} type="checkbox" disabled={lockedDay} checked={done} onChange={(e) => onChange({ ...item, done: { ...item.done, [task.id]: e.target.checked ? toISODate(new Date()) : false } })} />
                   <span className="lbl" style={{ flex: 1 }}>{label(task)}</span>
                   <span className={`kind ${task.kind}`}>{t.minutes(task.minutes)}</span>
@@ -696,6 +710,71 @@ function PlanTab({ item, onChange, paid, onUpgrade, taskId }: { taskId?: string;
         );
       })}
     </div>
+  );
+}
+
+/** The auto plan without the student's own mode, to copy it as a starting point. */
+function buildAutoForCopy(item: SavedAnalysis) {
+  return planFor({ ...item, extras: { ...(item.extras ?? {}), planMode: "auto" } });
+}
+function removeMine(item: SavedAnalysis, onChange: (a: SavedAnalysis) => void, id: string) {
+  const myPlan = (item.extras?.myPlan ?? []).map((d) => ({ ...d, tasks: d.tasks.filter((x) => x.id !== id) })).filter((d) => d.tasks.length);
+  onChange({ ...item, extras: { ...(item.extras ?? {}), myPlan } });
+}
+
+/** «✍️ أعملها بنفسي»: add a task in one line — day, lesson (or anything), study/review/exam, minutes. */
+function MyPlanEditor({ item, onChange, auto }: { item: SavedAnalysis; onChange: (a: SavedAnalysis) => void; auto: PlanDay[] }) {
+  const { lang } = useT();
+  const ar = lang === "ar";
+  const tr = (a: string, e: string) => (ar ? a : e);
+  const topics = item.result.topics;
+  const [date, setDate] = useState(toISODate(new Date()));
+  const [topic, setTopic] = useState(topics[0]?.id ?? "__other");
+  const [other, setOther] = useState("");
+  const [kind, setKind] = useState<"learn" | "review" | "mock">("learn");
+  const [minutes, setMinutes] = useState(45);
+  const myPlan = item.extras?.myPlan ?? [];
+  const count = myPlan.reduce((n, d) => n + d.tasks.length, 0);
+  const save = (next: typeof myPlan) => onChange({ ...item, extras: { ...(item.extras ?? {}), planMode: "mine", myPlan: next } });
+  const add = () => {
+    const free = topic === "__other";
+    if (free && !other.trim()) return;
+    const task = { id: `my-${Date.now().toString(36)}`, kind, minutes, topicId: free ? null : topic, ...(free ? { title: other.trim().slice(0, 120) } : {}) };
+    const days = myPlan.some((d) => d.date === date) ? myPlan.map((d) => (d.date === date ? { ...d, tasks: [...d.tasks, task] } : d)) : [...myPlan, { date, tasks: [task] }];
+    save(days.sort((a, b) => a.date.localeCompare(b.date)));
+    setOther("");
+  };
+  return (
+    <section className="card stack my-plan" aria-label={tr("خطتي أنا", "My plan")}>
+      <b>✍️ {tr("ضيف مهمة لخطتك", "Add a task to your plan")}</b>
+      <div className="my-plan-row">
+        <label className="field"><span>{tr("اليوم", "Day")}</span><input className="input" type="date" value={date} min={toISODate(new Date())} onChange={(e) => setDate(e.target.value)} /></label>
+        <label className="field"><span>{tr("هعمل إيه", "What")}</span>
+          <select className="input" value={kind} onChange={(e) => setKind(e.target.value as typeof kind)}>
+            <option value="learn">{tr("📖 أذاكر", "📖 Study")}</option>
+            <option value="review">{tr("🔁 أراجع", "🔁 Review")}</option>
+            <option value="mock">{tr("📝 أمتحن نفسي", "📝 Test myself")}</option>
+          </select>
+        </label>
+      </div>
+      <label className="field"><span>{tr("الدرس", "Lesson")}</span>
+        <select className="input" value={topic} onChange={(e) => setTopic(e.target.value)}>
+          {topics.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+          <option value="__other">{tr("✏️ حاجة تانية (اكتبها)", "✏️ Something else (type it)")}</option>
+        </select>
+      </label>
+      {topic === "__other" && <input className="input" value={other} maxLength={120} onChange={(e) => setOther(e.target.value)} placeholder={tr("مثلًا: حل امتحان 2023، أو الفصل التالت", "e.g. Solve the 2023 paper")} dir="auto" />}
+      <div className="my-plan-mins" role="radiogroup" aria-label={tr("المدة", "Duration")}>
+        {[15, 30, 45, 60, 90].map((m) => <button key={m} type="button" role="radio" aria-checked={minutes === m} className={minutes === m ? "on" : ""} onClick={() => setMinutes(m)}>{ar ? `${m} د` : `${m}m`}</button>)}
+      </div>
+      <button type="button" className="btn primary" onClick={add} disabled={topic === "__other" && !other.trim()}>➕ {tr("ضيفها", "Add it")}</button>
+      {count === 0 && auto.length > 0 && (
+        <button type="button" className="btn" onClick={() => save(auto.map((d) => ({ date: d.date, tasks: d.tasks.map((x) => ({ ...x, id: `my-${x.id}` })) })))}>
+          📋 {tr("أو ابدأ من خطة توقّع وعدّل عليها", "Or start from Tawaqqa's plan and edit it")}
+        </button>
+      )}
+      {count === 0 && <span className="muted small">{tr("لسه مفيش مهام. اللي هتضيفه هيظهر تحت وفي الرئيسية كل يوم.", "No tasks yet. What you add shows below and on Home each day.")}</span>}
+    </section>
   );
 }
 

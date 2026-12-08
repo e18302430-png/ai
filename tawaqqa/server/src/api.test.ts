@@ -149,6 +149,21 @@ describe("api", () => {
     expect(codes).toEqual([200, 200, 200, 200, 200, 200, 402]);
   });
 
+  it("open box «اسأل أي حاجة»: answers any task and shares the tutor quota", async () => {
+    const ask = (question: string) =>
+      fetch(`${base}/api/ask`, {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-device-id": "device-ask-0001" },
+        body: JSON.stringify({ question, history: [], lang: "ar" }),
+      });
+    expect((await ask("x")).status).toBe(400);
+    const r = await ask("اكتبلي برجراف إنجليزي عن التمريض");
+    expect(r.status).toBe(200);
+    const j = await r.json();
+    expect(j.text).toContain("برجراف");
+    expect(j.quota).toBeTruthy();
+  });
+
   it("exam bank: contribute, search by faculty+subject, fetch into an analysis", async () => {
     const fd = new FormData();
     fd.append("meta", JSON.stringify({ level: "university", university_id: "cairo", faculty_id: "nurs", subject: "تمريض باطني", professor: "د. منى", year: "2024", term: "final" }));

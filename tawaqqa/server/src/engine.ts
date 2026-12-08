@@ -1,6 +1,6 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { randomUUID } from "node:crypto";
-import { BLIND_SYSTEM, BOOK_SYSTEM, CHECK_SYSTEM, SOLVE_SYSTEM, GENERAL_SYSTEM, EXTRACT_SYSTEM, GENERATE_SYSTEM, GRADE_SYSTEM, LECTURE_SYSTEM, QBANK_SYSTEM, SCAN_SYSTEM, TUTOR_STYLES, TUTOR_SYSTEM, type TutorStyle, extractUserText, generateUserText } from "./prompts.js";
+import { FREE_SYSTEM, BLIND_SYSTEM, BOOK_SYSTEM, CHECK_SYSTEM, SOLVE_SYSTEM, GENERAL_SYSTEM, EXTRACT_SYSTEM, GENERATE_SYSTEM, GRADE_SYSTEM, LECTURE_SYSTEM, QBANK_SYSTEM, SCAN_SYSTEM, TUTOR_STYLES, TUTOR_SYSTEM, type TutorStyle, extractUserText, generateUserText } from "./prompts.js";
 import { baseLang, langDirective, resolveMode, type Mode } from "./langmode.js";
 import { timestamped, type Transcript } from "./stt.js";
 import { geminiChat, geminiConfigured, geminiStructured, GeminiError, type GPart, type GTask } from "./ai-gemini.js";
@@ -646,6 +646,12 @@ export async function generalLearn(a: { action: "explain" | "concepts" | "ask"; 
   if (isMockMode()) return ar ? `(عرض تجريبي) شرح عام لـ«${a.lesson || a.subject}»: ${ask.slice(0, 80)}…\nسؤال سريع: إيه أهم فكرة فهمتها؟` : `(demo) General explanation of "${a.lesson || a.subject}".`;
   const system = `${GENERAL_SYSTEM}\n\nStudent stage: ${a.stage}\nSubject: ${a.subject}${a.lesson ? `\nLesson the student named: ${a.lesson}` : ""}${a.learningContext ? `\n\nVerified learning evidence (use gently; do not assume beyond these results):\n${a.learningContext}` : ""}\n${langDirective(a.lang, "chat")}`;
   return teachingChat(system, a.history, ask, a.observe);
+}
+/** «اسأل أي حاجة» (open box): essays, paragraphs, problems, translations — any subject, any stage. */
+export async function freeAnswer(a: { stage: string; question: string; history: { role: "user" | "assistant"; content: string }[]; lang: Mode }): Promise<string> {
+  if (isMockMode()) return baseLang(a.lang) === "ar" ? `(عرض تجريبي) ده رد على: «${a.question.slice(0, 80)}»\n\nفي النسخة الحقيقية هتلاقي المقال/البرجراف/الحل كامل هنا.` : `(demo) Answer to: "${a.question.slice(0, 80)}"`;
+  const system = `${FREE_SYSTEM}\n\nStudent stage: ${a.stage}\n${langDirective(a.lang, "chat")}`;
+  return teachingChat(system, a.history, a.question);
 }
 export async function generalQuiz(a: { stage: string; subject: string; lesson: string; count: number; lang: Mode; focusConcept?: string; source?: { file: UploadedFile; label: string; year: string; kind: string; official: boolean } }): Promise<PracticeSet> {
   const ar = baseLang(a.lang) === "ar";

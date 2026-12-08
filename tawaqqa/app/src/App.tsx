@@ -2,6 +2,7 @@ import { SharedReadingList } from "./ui/ReadingList";
 import { saveStudyDraft, takeStudyDraft, type StudyDraft } from "./screens/TutorStart";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Learn } from "./screens/Learn";
+import { AskAnything } from "./screens/AskAnything";
 import { App as CapApp } from "@capacitor/app";
 import { Capacitor } from "@capacitor/core";
 import { goBack, installNav, pushRoute, reArm, replaceRoute, setNavHandlers, useBackLayer } from "./lib/nav";
@@ -63,6 +64,7 @@ const TAB_FOR: Record<StartIntent, Tab | undefined> = {
 type Route =
   | { name: MainTab; draft?: StudyDraft; bookJobId?: string; bookFile?: File; resumeReading?: boolean; attemptId?: string; tool?: "scan" | "nafas" | "parent" | "focus" | "book" }
   | { name: "reading"; id: string }
+  | { name: "ask"; seed?: string }
   | { name: "new" }
   | { name: "processing"; launch?: Launch }
   | { name: "result"; id: string; tab?: Tab; taskId?: string }
@@ -565,6 +567,9 @@ export default function App() {
 
   let screen: React.ReactNode = null;
   switch (route.name) {
+    case "ask":
+      screen = <AskAnything key={route.seed ?? ""} seed={route.seed} onUpgrade={() => go({ name: "checkout" })} onBack={goHome} />;
+      break;
     case "reading":
       screen = <SharedReadingList id={route.id} back={goHome} />;
       break;
@@ -594,6 +599,7 @@ export default function App() {
           onLectures={() => go({ name: "lectures" })}
           onUpload={(subject?: string) => { setGateError(null); setGatePreset(subject); setGateOpen(true); }}
           onTour={showTour}
+          onAsk={(seed) => go({ name: "ask", seed })}
         />
       );
       break;
@@ -633,7 +639,7 @@ export default function App() {
           onParentSaved={(phone, consent) => setProfile((p) => (p ? ({ ...p, parent_whatsapp: phone, parent_consent: consent } as Profile) : p))}
           onOpen={(id, tab) => go({ name: "result", id, tab })}
           onChange={updateItem}
-          onNav={(to) => go({ name: to })}
+          onNav={(to) => go(to === "ask" ? { name: "ask" } : { name: to })}
           onTour={showTour}
         />
       );

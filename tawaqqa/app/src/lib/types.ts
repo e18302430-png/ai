@@ -198,6 +198,10 @@ export interface Extras {
   mistakes?: Mistake[];
   /** The student's goal, set (mandatory) in «ابدأ بموادك»: the score they're aiming for. */
   goal?: StudyTarget;
+  /** Who makes the study plan: «🤖 توقّع» (auto, default) or «✍️ أنا» (the student's own plan below). */
+  planMode?: "auto" | "mine";
+  /** The student's own plan (planMode "mine"): days with the tasks they added. */
+  myPlan?: { date: string; tasks: { id: string; kind: "learn" | "review" | "mock" | "summary"; topicId: string | null; minutes: number; title?: string }[] }[];
 }
 export interface StudyTarget {
   /** Target score in percent (50–100). */

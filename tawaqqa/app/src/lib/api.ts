@@ -357,6 +357,10 @@ export function tutorContext(a: AnalysisResult): string {
   for (const q of a.mock_exam.questions.slice(0, 12)) lines.push(`Q${q.n}: ${q.prompt}`, `  answer: ${q.model_answer}`);
   return lines.join("\n").slice(0, 18_000);
 }
+/** «✍️ اسأل أي حاجة»: the open box — essays, paragraphs, problems, translations, any subject. */
+export async function askAnything(question: string, history: ChatTurn[], lang: Mode = "ar"): Promise<{ text: string; quota?: QuotaStatus }> {
+  return call("/api/ask", { method: "POST", headers: { ...(await headers()), "content-type": "application/json" }, body: JSON.stringify({ question, history: history.slice(-10), lang }) });
+}
 export type TutorStyle = "explain" | "socratic" | "feynman" | "drill";
 export async function askTutor(a: AnalysisResult, history: ChatTurn[], question: string, lang: Mode, style: TutorStyle = "explain"): Promise<{ answer: string; quota?: QuotaStatus }> {
   const body = { analysisId: a.id, history: history.slice(-10), question, lang, style, context: cloud ? undefined : tutorContext(a) };
