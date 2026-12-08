@@ -6,7 +6,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { z } from "zod";
 import { AnalyzeMeta, Generation, type BookMerge, type BookSummary } from "./schemas.js";
-import { aiProvider, analyze, checkRecall, generalLabel, generalLearn, generalQuiz, mergeBook, SHARIA_RE, gradeAnswer, generateQBank, lectureNotes, scanNotes, summarizeBook, tutorAnswer, solveQuestions, AnalysisError, isMockMode, type UploadedFile } from "./engine.js";
+import { aiProvider, analyze, checkRecall, generalLabel, generalLearn, generalQuiz, freeAnswer, mergeBook, SHARIA_RE, gradeAnswer, generateQBank, lectureNotes, scanNotes, summarizeBook, tutorAnswer, solveQuestions, AnalysisError, isMockMode, type UploadedFile } from "./engine.js";
 import { chapterRecall, editionParts, fingerprintPages, relocatedChapters, extractPages, pdfPageCount, planParts } from "./books.js";
 import { geminiAudioMime, geminiConfigured, geminiModel, geminiPing, lastAi, setAiListener } from "./ai-gemini.js";
 import { mockTranscript, sttConfigured, transcribe, SttError, type Transcript } from "./stt.js";
@@ -21,7 +21,7 @@ import * as challenges from "./challenges.js";
 import * as suggestions from "./suggestions.js";
 import * as learning from "./learning.js";
 import { tutorContext } from "./tutor.js";
-import { academicTurn } from "./agent/orchestrator.js";
+import { academicTurn, stageFromPlace } from "./agent/orchestrator.js";
 import { conversationFor, history as convHistory } from "./agent/store.js";
 import { sendWeeklyDigests } from "./agent/weekly.js";
 import { accountChanged, adminIntent, adminOfChat, adminReply, analysisRefunded, broadcastTelegram, paymentReceived, tellAdmins, tellStudentEverywhere, ticketAnswered, ticketReceived } from "./agent/notify.js";
@@ -1016,6 +1016,36 @@ const LearnBody = z.object({
   question: z.string().max(2000).default(""),
   lang: z.enum(["ar", "en", "mixed"]).default("ar"),
 });
+/* «✍️ اسأل أي حاجة»: the open box on Home — any academic task (essay, paragraph, problem, translation…). */
+const FreeBody = z.object({
+  question: z.string().trim().min(2).max(4000),
+  history: z.array(z.object({ role: z.enum(["user", "assistant"]), content: z.string().max(12000) })).max(10).default([]),
+  lang: z.enum(["ar", "en", "mixed"]).default("ar"),
+});
+app.post("/api/ask", json, async (req, res, next) => {
+  try {
+    const who = await identify(req, res, { needProfile: true });
+    if (!who) return;
+    const b = FreeBody.safeParse(req.body);
+    if (!b.success) return res.status(400).json({ error: "bad_meta" });
+    if (inExamBlackout()) return res.status(423).json({ error: "exam_blackout" });
+    if (!guard.allow(`ask:${who.id}`, 40)) return res.status(429).json({ error: "rate_limited" });
+    const prof = cloud.cloudMode ? ((await cloud.profileOf(who.id)) as { track?: string } | null) : null;
+    if (cloud.cloudMode) cloud.logActivity(who.id, "ask", { len: b.data.question.length });
+    let kind: Kind = "tutor";
+    if (!(await charge(who, "tutor"))) {
+      kind = "tutor_daily";
+      if (!(await charge(who, "tutor_daily"))) return res.status(402).json({ error: "quota_exceeded" });
+    }
+    return runChargedAlready(res, who, kind, async () => ({
+      text: await freeAnswer({ stage: stageFromPlace(prof?.track), question: b.data.question, history: b.data.history, lang: b.data.lang }),
+      quota: cloud.cloudMode ? await cloud.quotaStatus(who.id) : quota.status(who.id),
+    }));
+  } catch (e) {
+    next(e);
+  }
+});
+
 app.post("/api/learn", json, async (req, res, next) => {
   try {
     const who = await identify(req, res, { needProfile: true });

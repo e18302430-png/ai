@@ -9,6 +9,7 @@ import { SubjectBoard } from "../ui/SubjectBoard";
 import type { Tab } from "./Result";
 import { TelegramConnect } from "../ui/TelegramConnect";
 import { useMemo, useState } from "react";
+import { ASK_STARTS } from "./AskAnything";
 import "../ui/home-simple.css";
 import { subjectColor, useT } from "../ui/context";
 
@@ -34,6 +35,8 @@ export function Home(props: {
   /** Opens «ارفع موادك» straight away (new subject, lecture, exam…). */
   onUpload: (subject?: string) => void;
   onTour?: () => void;
+  /** «✍️ اسأل أي حاجة»: the open box (essay, paragraph, problem…). seed = what was typed here. */
+  onAsk?: (seed?: string) => void;
   isAdmin?: boolean;
   onAdmin?: () => void;
   placeText?: string;
@@ -93,6 +96,9 @@ export function Home(props: {
         </div>
       </header>
 
+      {/* 0 · The open box: any question at all, no tabs — before anything else. */}
+      {props.onAsk && <HomeAsk onAsk={props.onAsk} />}
+
       {/* 1 · Every subject, today's priority first — everything below follows the one picked. */}
       {subjects.length > 1 && focusSubject && <SubjectBoard subjects={subjects} focus={focusSubject.key} onFocus={setFocusKey} colorOf={colorOf} />}
 
@@ -135,6 +141,27 @@ export function Home(props: {
 
       <TelegramConnect admin={props.isAdmin} />
     </main>
+  );
+}
+
+function HomeAsk({ onAsk }: { onAsk: (seed?: string) => void }) {
+  const { lang } = useT();
+  const ar = lang === "ar";
+  const [q, setQ] = useState("");
+  return (
+    <section className="hm-ask" aria-label={ar ? "اسأل أي حاجة" : "Ask anything"}>
+      <b>✍️ {ar ? "اسأل أي حاجة" : "Ask anything"}</b>
+      <form onSubmit={(e) => { e.preventDefault(); onAsk(q.trim() || undefined); }}>
+        <input className="input" value={q} onChange={(e) => setQ(e.target.value)} maxLength={4000} dir="auto"
+          placeholder={ar ? "مقال، برجراف، مسألة، ترجمة… اكتب طلبك" : "Essay, paragraph, problem, translation…"} />
+        <button className="btn primary">{ar ? "اسأل" : "Ask"}</button>
+      </form>
+      <div className="chips-row">
+        {ASK_STARTS.slice(0, 5).map((x) => (
+          <button key={x.ar} type="button" onClick={() => setQ(ar ? x.ar : x.en)}>{x.icon} {(ar ? x.ar : x.en).replace(/[ :]+$/, "")}</button>
+        ))}
+      </div>
+    </section>
   );
 }
 

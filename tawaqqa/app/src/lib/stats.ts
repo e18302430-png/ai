@@ -17,6 +17,11 @@ const isoDaysAgo = (n: number, from = new Date()) =>
   toISODate(new Date(from.getFullYear(), from.getMonth(), from.getDate() - n));
 
 export function planFor(a: SavedAnalysis, today = new Date()): PlanDay[] {
+  // «✍️ خطتي أنا»: the student's own plan wins everywhere (Home, plan tab, progress), from today on.
+  if (a.extras?.planMode === "mine") {
+    const iso = toISODate(today);
+    return (a.extras.myPlan ?? []).filter((d) => d.date >= iso && d.tasks.length).sort((x, y) => x.date.localeCompare(y.date));
+  }
   // No exam date: a fixed 14-day horizon from when the analysis was made (not a window that slides forever).
   const created = new Date(a.result.created_at);
   const fallback = toISODate(new Date(created.getFullYear(), created.getMonth(), created.getDate() + 14));
@@ -34,7 +39,7 @@ export function todayItems(items: SavedAnalysis[], today = new Date()): TodayIte
     const day = planFor(a, today).find((d) => d.date === iso);
     const names = new Map(a.result.topics.map((t) => [t.id, t.name]));
     for (const task of day?.tasks ?? [])
-      out.push({ analysisId: a.result.id, subject: a.result.meta.subject, task, done: !!a.done[task.id], topicName: task.topicId ? names.get(task.topicId) ?? "" : "" });
+      out.push({ analysisId: a.result.id, subject: a.result.meta.subject, task, done: !!a.done[task.id], topicName: task.topicId ? names.get(task.topicId) ?? task.title ?? "" : task.title ?? "" });
   }
   return out;
 }

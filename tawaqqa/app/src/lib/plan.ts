@@ -17,6 +17,8 @@ export interface PlanTask {
   kind: TaskKind;
   topicId: string | null;
   minutes: number;
+  /** «✍️ خطتي أنا»: what the student wrote for a task that isn't one of the analysed topics. */
+  title?: string;
 }
 export interface PlanDay {
   date: string; // YYYY-MM-DD
