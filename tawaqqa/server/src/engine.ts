@@ -516,7 +516,7 @@ async function teachingChat(system: string, history: Parameters<typeof tutorAnsw
       if (!(error instanceof GeminiError)) throw error;
       const canFallback = process.env.TUTOR_CLAUDE_FALLBACK === "1"
         && (process.env.ANTHROPIC_API_KEY || process.env.ANTHROPIC_AUTH_TOKEN)
-        && (error.code === "upstream" || error.code === "rate_limited");
+        && (error.code === "upstream" || error.code === "rate_limited" || error.code === "aborted"); // aborted = Gemini timed out
       if (!canFallback) throw new AnalysisError(error.code, error.message);
     }
   }

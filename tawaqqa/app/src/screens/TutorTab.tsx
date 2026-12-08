@@ -1,6 +1,6 @@
 import { VoiceQuestion } from "../ui/VoiceQuestion";
 import { useEffect, useRef, useState } from "react";
-import { askTutor, clearConversation, conversation, modeOf, report, ApiError, type ChatTurn, type TutorStyle } from "../lib/api";
+import { aiBusyText, askTutor, clearConversation, conversation, modeOf, report, ApiError, type ChatTurn, type TutorStyle } from "../lib/api";
 import type { SavedAnalysis } from "../lib/types";
 import { Mascot } from "../ui/art";
 import { Paywall } from "../ui/Paywall";
@@ -21,6 +21,14 @@ export function TutorTab({ item, onUpgrade }: { item: SavedAnalysis; onUpgrade?:
   const [q, setQ] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  /** Seconds since the question was sent: a silent spinner for a minute feels broken. */
+  const [waited, setWaited] = useState(0);
+  useEffect(() => {
+    if (!busy) { setWaited(0); return; }
+    const started = Date.now();
+    const t = setInterval(() => setWaited(Math.round((Date.now() - started) / 1000)), 1000);
+    return () => clearInterval(t);
+  }, [busy]);
   const [left, setLeft] = useState<number | null>(null);
   // «ابدأ بموادك» → «اشرحلي الدروس» / «أشرح أنا وتصححلي»: open already teaching the first lesson.
   const [autoStart] = useState<TutorStyle | null>(() => {
@@ -103,7 +111,7 @@ export function TutorTab({ item, onUpgrade }: { item: SavedAnalysis; onUpgrade?:
       setErr(
         code === "quota_exceeded" ? "__paywall"
         : code === "exam_blackout" ? tr("المدرّس واقف مؤقتًا وقت الامتحانات الرسمية. بالتوفيق يا بطل 💜", "The tutor is paused during official exam hours. Good luck!")
-        : tr("حصلت مشكلة، جرّب تاني.", "Something went wrong, try again."),
+        : aiBusyText(code, lang === "ar") ?? tr("حصلت مشكلة، جرّب تاني.", "Something went wrong, try again."),
       );
     } finally {
       setBusy(false);
@@ -148,7 +156,7 @@ export function TutorTab({ item, onUpgrade }: { item: SavedAnalysis; onUpgrade?:
             {m.role === "assistant" && <WrongButton analysisId={item.result.id} content={`Q: ${turns[i - 1]?.content ?? ""}\nA: ${m.content}`} />}
           </div>
         ))}
-        {busy && <div className="bubble assistant typing"><span /><span /><span /></div>}
+        {busy && <div className="bubble assistant typing"><span /><span /><span />{waited >= 8 && <small className="typing-note">{waited < 25 ? tr(`بيكتب إجابة كاملة… ${waited} ث`, `Writing a full answer… ${waited}s`) : tr(`الضغط عالي شوية، ثواني ونخلص… ${waited} ث`, `Busy right now, almost there… ${waited}s`)}</small>}</div>}
         <div ref={end} />
       </div>
 
@@ -166,7 +174,10 @@ export function TutorTab({ item, onUpgrade }: { item: SavedAnalysis; onUpgrade?:
           subject={item.result.meta.subject}
         />
       ) : err ? (
-        <div className="error">{err}</div>
+        <div className="error tutor-err">
+          <span>{err}</span>
+          {q.trim() && <button type="button" className="btn small" onClick={() => send(q)}>🔁 {tr("جرّب تاني", "Try again")}</button>}
+        </div>
       ) : null}
       {left === 1 && <div className="banner small">{tr("فاضل سؤال واحد ببلاش النهارده.", "One free question left today.")}</div>}
       <VoiceQuestion disabled={!!busy} onTranscript={(text) => setQ((previous) => [previous.trim(), text].filter(Boolean).join(" ").slice(0, 2000))} />

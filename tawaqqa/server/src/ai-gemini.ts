@@ -173,12 +173,16 @@ export function overloadChain(): string[] {
   const env = process.env.GEMINI_OVERLOAD_CHAIN;
   return env ? env.split(",").map((x) => x.trim()).filter(Boolean) : [geminiModel("chat"), geminiModel("fast"), FALLBACK()];
 }
-async function generate(model: string, contents: Content[], config: GenerateContentConfig) {
+/** deadline (epoch ms): a student is waiting — never retry past it (each try gets only the time left). */
+async function generate(model: string, contents: Content[], config: GenerateContentConfig, deadline?: number) {
   const used = new Set<string>();
   const waits = [3000, 9000];
   for (let i = 0; ; i++) {
+    const left = deadline ? deadline - Date.now() : Infinity;
+    if (left < 4000) throw new GeminiError("rate_limited", "AI is busy, retry shortly");
+    const cfg = deadline ? { ...config, httpOptions: { ...config.httpOptions, timeout: Math.min(config.httpOptions?.timeout ?? left, left) } } : config;
     try {
-      const r = await once(model, contents, config);
+      const r = await once(model, contents, cfg);
       lastAi = { at: new Date().toISOString(), model, served: r.modelVersion ?? null, ok: true, status: 200, error: null };
       onAi?.(lastAi);
       return r;
@@ -197,6 +201,7 @@ async function generate(model: string, contents: Content[], config: GenerateCont
         continue;
       }
       if (i >= waits.length) throw e;
+      if (deadline && Date.now() + waits[i] + 5000 > deadline) throw e;
       console.error(`Gemini ${(e as ApiError).status}; retry in ${waits[i]}ms`);
       await sleep(waits[i] + Math.random() * 1000, config.abortSignal);
     }
@@ -252,8 +257,11 @@ export async function geminiStructured<T>(a: {
 export async function geminiChat(a: { system: string; history: { role: "user" | "assistant"; content: string }[]; question: string }): Promise<{ text: string; usage: GUsage; model: string | null }> {
   const contents = chatContents(a.history, a.question);
   const config = (timeout: number): GenerateContentConfig => ({ systemInstruction: a.system, thinkingConfig: { thinkingLevel: ThinkingLevel.LOW }, maxOutputTokens: 8000, httpOptions: { timeout } });
+  // A student is staring at «بيفكّر…»: the whole answer (every model, every retry) must land in ~50s.
+  // Before this, an overloaded Gemini walked 3 models × 30s + a 20s retry ≈ 2 minutes, then failed anyway.
+  const deadline = Date.now() + 50_000;
   try {
-    const res = await generate(geminiModel("chat"), contents, config(30_000));
+    const res = await generate(geminiModel("chat"), contents, config(25_000), deadline - 12_000);
     const text = textOf(res, true).trim();
     if (text) return { text, usage: usageOf(res), model: res.modelVersion ?? null };
     throw new GeminiError("bad_output", "empty answer");
@@ -262,7 +270,9 @@ export async function geminiChat(a: { system: string; history: { role: "user" | 
     console.error("Gemini chat failed, retrying without history", (err as Error)?.message);
     // Second chance: no history (a malformed or huge history is the usual cause) on the fallback model.
     try {
-      const res = await once(FALLBACK(), chatContents([], a.question), config(20_000));
+      const left = deadline - Date.now();
+      if (left < 5000) throw new GeminiError("rate_limited", "AI is busy, retry shortly");
+      const res = await once(FALLBACK(), chatContents([], a.question), config(Math.min(20_000, left)));
       const text = textOf(res, true).trim();
       if (!text) throw new GeminiError("bad_output", "empty answer");
       return { text, usage: usageOf(res), model: res.modelVersion ?? null };

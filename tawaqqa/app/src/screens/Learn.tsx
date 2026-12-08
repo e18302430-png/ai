@@ -2,7 +2,7 @@ import { QuizFocus, type Confidence } from "../ui/QuizFocus";
 import { VoiceQuestion } from "../ui/VoiceQuestion";
 import type { StudyDraft } from "./TutorStart";
 import { useEffect, useMemo, useState } from "react";
-import { learn, answerLearnQuiz, fetchActiveLearnQuiz, fetchLearnQuizHistory, fetchLearningProfile, bankSearch, ApiError, type LearnQuiz, type ActiveLearnAttempt, type LearnQuizResult, type LearnQuizHistoryItem, type LearningProfile, type BankItem } from "../lib/api";
+import { aiBusyText, learn, answerLearnQuiz, fetchActiveLearnQuiz, fetchLearnQuizHistory, fetchLearningProfile, bankSearch, ApiError, type LearnQuiz, type ActiveLearnAttempt, type LearnQuizResult, type LearnQuizHistoryItem, type LearningProfile, type BankItem } from "../lib/api";
 import { THANAWEYA_TRACKS, type Subject, type Track } from "../lib/catalog";
 import { AZHAR_TRACKS, subjectsFor } from "../lib/subjects";
 import type { StudyPlace } from "../lib/studentProfile";
@@ -193,7 +193,7 @@ export function Learn({ place, onUpload, onLeave, draft, attemptId }: { place: S
     : code === "source_mismatch" ? tr("الملف لا يطابق المادة أو الكلية المختارة.", "The source does not match the selected subject or faculty.")
     : code === "source_pdf_only" ? tr("التدريب من البنك يدعم ملفات PDF حاليًا فقط.", "Bank-based practice currently supports PDF files only.")
     : code === "source_too_large" ? tr("الملف كبير للتدريب المباشر. اختر ملف PDF أقصر من 50 صفحة و15 ميجابايت.", "Choose a PDF under 50 pages and 15 MB.")
-    : tr("حصلت مشكلة، جرّب تاني.", "Something went wrong.");
+    : aiBusyText(code, lang === "ar") ?? tr("حصلت مشكلة، جرّب تاني.", "Something went wrong.");
 
   const conceptScores = new Map<string, { concept: string; correct: number; total: number }>();
   for (const result of quizResult?.results ?? []) {
