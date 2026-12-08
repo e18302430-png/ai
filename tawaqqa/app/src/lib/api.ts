@@ -40,6 +40,14 @@ export interface AnalyzeInput {
 /** The output mode an analysis settled on — every follow-up tool (tutor, qbank, book, grade) reuses it. */
 export const modeOf = (r: AnalysisResult | undefined, fallback: Lang): Mode => r?.meta.mode ?? r?.meta.lang ?? fallback;
 
+/** The AI was busy, slow or briefly down: worth one more try in a minute (nothing was charged). */
+export const AI_BUSY = new Set(["rate_limited", "upstream", "aborted", "internal", "ai_error", "busy", "timeout", "bad_output"]);
+export function aiBusyText(code: string, ar: boolean): string | null {
+  if (code === "network") return ar ? "📶 النت فصل وإحنا بنجيب الإجابة. اتأكد من النت ودوس «جرّب تاني»." : "📶 Connection lost. Check your internet and try again.";
+  if (AI_BUSY.has(code)) return ar ? "😅 المدرّس عليه ضغط كبير دلوقتي. سؤالك ماتحسبش عليك — دوس «جرّب تاني» بعد دقيقة." : "😅 The tutor is very busy right now. This question wasn't counted — try again in a minute.";
+  return null;
+}
+
 export class ApiError extends Error {
   code: string;
   constructor(code: string) {

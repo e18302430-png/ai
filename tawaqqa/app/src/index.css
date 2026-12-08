@@ -1562,3 +1562,7 @@ textarea.input { min-height: 96px; resize: vertical; }
 .res-tools button small { color: var(--muted); font-size: 12px; }
 .res-tools button:active { transform: scale(.98); }
 @media (min-width: 760px) { .res-tools > div { grid-template-columns: repeat(3, 1fr); } }
+
+/* Tutor: say how long it's been thinking, and offer one-tap retry */
+.bubble.typing .typing-note { display: block; margin-top: 6px; font-size: 12px; color: var(--muted); }
+.tutor-err { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
