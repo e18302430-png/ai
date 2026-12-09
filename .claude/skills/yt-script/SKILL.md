@@ -26,6 +26,8 @@ python3 hookscore.py --hook "one line"      # score a single one
    does not exist, ask for **three of their own videos**, read or transcribe them, infer the voice,
    and write the file. A script in the wrong voice is worse than no script, because they have to
    read it out loud.
+   Then read `.claude/youtube/hooks.md` in the project if it exists: the hook that already won for this
+   creator, its rules, and the hook families to rotate. Keep its DNA; never reuse the same family twice in a row.
 2. Never invent a number, a result or a source. If a figure would strengthen it and you do not have
    one, ask for it or write the line without it.
 
