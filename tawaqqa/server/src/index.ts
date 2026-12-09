@@ -32,6 +32,7 @@ import { sendMornings } from "./agent/tgMorning.js";
 import { answerCallback, botUsername, parseUpdate, sendTelegram, sendTyping, setupWebhook, tgConfigured, verifyTgSecret, webhookInfo } from "./agent/telegram.js";
 import { probeWahaSession, resolveWahaWebhook, sendWahaWhatsApp, verifyWahaSignature, wahaConfigured, wahaPublicNumber } from "./agent/waha.js";
 import { inExamBlackout, type Kind } from "./limits.js";
+import { chainStatus } from "./ai-chain.js";
 import { createIntention, paymobConfigured, planPrice, readTransaction, verifyHmac, type PlanCode } from "./paymob.js";
 import { announcementEmail, computeDue, emailToTelegram, lastBatchError, lastEmailError, noticeEmail, sendBatch, sendEmail, testEmail, unsubscribeUrl, verifyUnsubscribe, welcomeEmail, type NoticeKind, type ProfileRow } from "./reminders.js";
 
@@ -178,6 +179,8 @@ app.get("/api/health", async (_req, res) => {
       voice: ttsConfigured(),
       voice_provider: ttsProvider(),
       paymob: paymobConfigured(),
+      // The backup AI chain: names and whether each is resting right now (never keys).
+      ai_chain: chainStatus().map((p) => ({ name: p.label, model: p.model, resting: p.resting, restSeconds: p.restSeconds, lastError: p.lastError })),
     },
   });
 });

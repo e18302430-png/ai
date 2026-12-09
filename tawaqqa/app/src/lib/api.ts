@@ -594,7 +594,8 @@ export function lectureAsFile(l: LectureResult): File {
 }
 
 /* ---------- «حالة الربط» (admin checklist) ---------- */
-export type Services = { supabase: boolean; claude: boolean; email: boolean; cron: boolean; stt: boolean; voice: boolean };
+export type ChainRow = { name: string; model: string; resting: boolean; restSeconds: number; lastError: string | null };
+export type Services = { supabase: boolean; claude: boolean; email: boolean; cron: boolean; stt: boolean; voice: boolean; ai_chain?: ChainRow[] };
 export async function serviceStatus(): Promise<Services | null> {
   try {
     return ((await (await fetch(`${API_URL}/api/health`)).json()) as { services?: Services }).services ?? null;

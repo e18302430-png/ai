@@ -14,6 +14,7 @@ vi.mock("./ai-gemini.js", async (importOriginal) => ({
 }));
 
 import { GeminiError } from "./ai-gemini.js";
+import { _resetBreakers } from "./ai-chain.js";
 import { generalLearn } from "./engine.js";
 
 const question = {
@@ -58,5 +59,20 @@ describe("teaching provider routing", () => {
     provider.gemini.mockRejectedValue(new GeminiError("refused", "refused"));
     await expect(generalLearn({ ...question, history: [] })).rejects.toMatchObject({ code: "refused" });
     expect(provider.claude).toHaveBeenCalledTimes(1);
+  });
+
+  it("hands a busy Gemini to the free chain before any paid Claude", async () => {
+    _resetBreakers();
+    configureClaude();
+    vi.stubEnv("GEMINI_API_KEY", "test-only");
+    vi.stubEnv("GROQ_API_KEY", "test-only");
+    vi.stubEnv("TUTOR_CLAUDE_FALLBACK", "1");
+    provider.gemini.mockRejectedValue(new GeminiError("rate_limited", "busy"));
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify({ model: "gpt-oss", choices: [{ message: { content: "Ohm: V = IR." } }] }), { status: 200 })));
+    const observe = vi.fn();
+    await expect(generalLearn({ ...question, history: [], observe })).resolves.toBe("Ohm: V = IR.");
+    expect(provider.claude).not.toHaveBeenCalled();
+    expect(observe).toHaveBeenCalledWith(expect.objectContaining({ provider: "chain" }));
+    vi.unstubAllGlobals();
   });
 });
