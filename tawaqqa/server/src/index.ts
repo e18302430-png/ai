@@ -324,7 +324,8 @@ async function runAndRespond(
       await hooks.refund();
       charged = false;
     }
-    await hooks.finish?.("failed", err instanceof AnalysisError ? err.code : timedOut ? "timeout" : "internal");
+    // Keep the real reason next to the code («internal: …») so the admin's «مشاكل الطلاب» says what broke.
+    await hooks.finish?.("failed", err instanceof AnalysisError ? `${err.code}: ${err.message}`.slice(0, 200) : timedOut ? "timeout" : `internal: ${(err as Error)?.message ?? err}`.slice(0, 200));
     if (timedOut && !res.writableEnded) return res.status(504).json({ error: "timeout" });
     if (res.writableEnded || abort.signal.aborted) return;
     if (err instanceof AnalysisError) return res.status(errorStatus(err)).json({ error: err.code });
@@ -369,7 +370,8 @@ app.post("/api/analyze", async (req, res, next) => {
         } catch (e) {
           await cloud.removeUploads(who.id, refs.filter((r) => r.path.startsWith(`${who.id}/`))).catch(() => {});
           const code = (e as Error).message;
-          if (tracked) await cloud.finishJob(jobId!, "failed", code);
+          const known = ["too_large", "unsupported_type", "missing_file", "no_material", "unreadable"].includes(code);
+          if (tracked) await cloud.finishJob(jobId!, "failed", known ? code : `upload_fetch: ${code}`.slice(0, 200));
           return res.status(code === "too_large" ? 413 : code === "unsupported_type" ? 415 : 400).json({ error: code });
         }
         // «📚 شارك مع دفعتك»: the student's own past exams go to the bank for admin review (in parallel).
@@ -2387,7 +2389,7 @@ app.post("/api/room/delete", json, async (req, res, next) => {
 });
 
 /** Admin «📲 المربوطين بتيليجرام»: who linked the bot, since when, last message, and who stopped it. */
-app.get("/api/admin/telegram", async (req, res, next) => {
+app.get("/api/admin/telegram/links", async (req, res, next) => {
   try {
     if (!(await requireAdmin(req, res))) return;
     if (!cloud.cloudMode) return res.json({ rows: [] });

@@ -1,7 +1,8 @@
-import { lazy, Suspense, useEffect } from "react";
+import { Suspense, useEffect } from "react";
+import { lazyRetry } from "../lib/lazy";
 
 // Admin screens are a separate chunk: students never download them.
-const Admin = lazy(() => import("./Admin").then((m) => ({ default: m.Admin })));
+const Admin = lazyRetry(() => import("./Admin").then((m) => ({ default: m.Admin })));
 
 /**
  * The admin panel, shown only to the account whose role is "admin" (signed in with its normal

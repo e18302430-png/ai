@@ -4,14 +4,13 @@ import './index.css'
 import App from './App.tsx'
 import { captureRefFromUrl } from './lib/supabase'
 import { ErrorBoundary } from './ui/ErrorBoundary'
-import { reloadOnce } from './lib/lazy'
 
 captureRefFromUrl()
 
-// A file from an older deploy failed to load (Vite tells us): reload once to get the new version.
-window.addEventListener('vite:preloadError', (e) => {
-  if (reloadOnce()) e.preventDefault()
-})
+// A file from an older deploy failed to load. Never preventDefault here: that makes Vite resolve the
+// import with `undefined`, and React then crashes on «reading 'default'» before the reload lands.
+// The error goes on to lazyRetry, which retries and then reloads once with a promise that never settles.
+window.addEventListener('vite:preloadError', () => {})
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

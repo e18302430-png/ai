@@ -9,7 +9,7 @@ const RELOAD_KEY = "tawaqqa.chunkReload";
 
 export function isChunkError(e: unknown): boolean {
   const m = String((e as { message?: string })?.message ?? e ?? "");
-  return /dynamically imported module|Importing a module script failed|Failed to fetch dynamically|error loading dynamically|ChunkLoadError|Loading chunk|Unable to preload CSS|module script.*MIME/i.test(m);
+  return /chunk_missing|dynamically imported module|Importing a module script failed|Failed to fetch dynamically|error loading dynamically|ChunkLoadError|Loading chunk|Unable to preload CSS|module script.*MIME/i.test(m);
 }
 
 /** Reload at most once every 30 seconds. Returns false if we just reloaded (so don't loop). */
@@ -30,10 +30,15 @@ export function lazyRetry<T extends ComponentType<any>>(load: () => Promise<{ de
   return lazy(async () => {
     for (let i = 0; ; i++) {
       try {
-        return await load();
+        const mod = await load();
+        // An import that "succeeded" with nothing in it (old deploy's file gone) is a missing chunk too.
+        if (!mod || !mod.default) throw new Error("chunk_missing");
+        return mod;
       } catch (e) {
         if (i < 2 && navigator.onLine !== false) { await wait(600 * (i + 1)); continue; }
-        if (isChunkError(e) && reloadOnce()) return new Promise<never>(() => {}); // the page is reloading
+        // «reading 'X' of undefined» from `.then((m) => ({ default: m.X }))` = the module never arrived.
+        const empty = e instanceof TypeError && /of undefined|reading '/.test(e.message);
+        if ((isChunkError(e) || empty) && reloadOnce()) return new Promise<never>(() => {}); // the page is reloading
         throw e;
       }
     }
