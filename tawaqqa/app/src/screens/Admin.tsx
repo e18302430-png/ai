@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { AdminStudents, Broadcast, LeakTrace } from "./AdminStudents";
 import { adminApi, adminTestEmail, serviceStatus, type Services } from "../lib/api";
 import { admin, type Feedback, type Payment, type ProfileLite, type Ticket } from "../lib/cloudData";
-import { PLAN, planName, planUntil, waLink } from "../lib/config";
+import { planName, planUntil, waLink } from "../lib/config";
 import { useT } from "../ui/context";
 import { AdminHome, PaymentNumbers, type AdminSection } from "./AdminHome";
 
@@ -151,7 +151,7 @@ function PaymentCard({ p, who, onDone }: { p: Payment; who?: ProfileLite; onDone
       </div>
       <div className="muted small">{who?.email}</div>
       <div className="row wrap" style={{ gap: 6 }}>
-        <span className="pill brand">{PLAN[lang]} · {p.amount_egp} {tr("ج", "EGP")}</span>
+        <span className="pill brand">{planName(p.plan_code, lang)} · {p.amount_egp} {tr("ج", "EGP")}</span>
         <span className="pill">{p.method === "vodafone_cash" ? "Vodafone Cash" : p.method === "instapay" ? "InstaPay" : p.method}</span>
       </div>
       <div className="small" dir="ltr" style={{ textAlign: "start" }}>{tr("من: ", "From: ")}{p.sender_phone} {p.reference ? `· #${p.reference}` : ""}</div>

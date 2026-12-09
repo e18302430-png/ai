@@ -2,6 +2,7 @@ import type { LearnQuizHistoryItem } from "../lib/api";
 import type { QuotaStatus, SavedAnalysis } from "../lib/types";
 import { countdown, nextLecture, type Exam, type Lecture } from "../lib/schedule";
 import { Paywall } from "../ui/Paywall";
+import { SHORT_PLANS } from "../lib/config";
 import { lockedSummary } from "../lib/paywall";
 import { ExamPath } from "../ui/ExamPath";
 import { buildLibrary } from "../lib/library";
@@ -58,15 +59,22 @@ export function Home(props: {
   const focus = focusSubject?.main;
   const ar = lang === "ar";
   const paywall = quota && !quota.paid ? (() => {
-    // Paywall moment 4: an exam on the student's own schedule is ≤ 3 days away.
-    const soon = props.exams.find((e) => { const d = (new Date(e.exam_at).getTime() - Date.now()) / 86_400_000; return d > 0 && d <= 3; });
+    // Paywall moment 4: the nearest exam (own schedule or the date typed on a subject) is ≤ 10 days away.
+    const dates = [...props.exams.map((e) => ({ subject: e.subject, exam_at: e.exam_at })), ...props.items.map((x) => ({ subject: x.result.meta.subject, exam_at: x.examDate || x.result.meta.examDate }))]
+      .filter((e) => { const d = (new Date(e.exam_at).getTime() - Date.now()) / 86_400_000; return Number.isFinite(d) && d > 0 && d <= 10; })
+      .sort((a, b) => +new Date(a.exam_at) - +new Date(b.exam_at));
+    const soon = dates[0];
     if (!soon) return null;
+    const close = (new Date(soon.exam_at).getTime() - Date.now()) / 86_400_000 <= 3;
     const a = items.find((x) => x.result.meta.subject === soon.subject) ?? items[0];
     const L = a ? lockedSummary(a.result) : null;
     return (
       <Paywall
         headline={ar ? `امتحان ${soon.subject} ${countdown(new Date(soon.exam_at), lang)}` : `${soon.subject} exam ${countdown(new Date(soon.exam_at), lang)}`}
-        value={L && L.mass > 0 ? (ar ? `حوالي ${L.mass}% من الأسئلة المتوقعة في مواضيع لسه مقفولة عندك.` : `About ${L.mass}% of the expected questions are in topics still locked.`) : ""}
+        value={[
+          L && L.mass > 0 ? (ar ? `حوالي ${L.mass}% من الأسئلة المتوقعة في مواضيع لسه مقفولة عندك.` : `About ${L.mass}% of the expected questions are in topics still locked.`) : "",
+          close ? (ar ? `محتاج الأيام دي بس؟ باقة ليلة الامتحان ${SHORT_PLANS[0].egp} جنيه (3 أيام).` : `Only need these days? Exam-night pass EGP ${SHORT_PLANS[0].egp} (3 days).`) : "",
+        ].filter(Boolean).join(" ")}
         cta={ar ? "افتح كل حاجة قبل الامتحان" : "Unlock everything before the exam"}
         onUpgrade={props.onUpgrade}
         subject={soon.subject}
