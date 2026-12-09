@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cairo, computeDue, fromCairo, nextOccurrence, type ProfileRow } from "./reminders.js";
+import { cairo, computeDue, fromCairo, nextOccurrence, startEmail, startKey, startTargets, type ProfileRow } from "./reminders.js";
 
 const p: ProfileRow = { id: "u1", email: "s@x.com", full_name: "منى أحمد", lang: "ar", email_lectures: true, email_exams: true, email_daily: true, email_weekly: true };
 const base = { profiles: [p], lectures: [], exams: [], focus: [], doneLast7: {}, sent: new Set<string>(), appUrl: "https://app.test" };
@@ -79,5 +79,31 @@ describe("account notice & announcement emails", () => {
     const m = announcementEmail(p, "جديد", "سطر <b>1</b>\n\nفقرة 2", "https://x.test");
     expect(m.html).toContain("&lt;b&gt;1&lt;/b&gt;");
     expect(m.html.match(/<p>/g)!.length).toBeGreaterThanOrEqual(3);
+  });
+});
+
+describe("activation nudge (signed up, never uploaded)", () => {
+  const now = new Date("2026-12-09T05:10:00Z");
+  const base = { email: "a@b.c", full_name: "منى علي", lang: "ar" as const, email_lectures: true, email_exams: true, email_daily: true, email_weekly: true, role: "student" };
+  const ago = (h: number) => new Date(now.getTime() - h * 3_600_000).toISOString();
+  it("picks yesterday's signups that never started, once", () => {
+    const ps = [
+      { ...base, id: "fresh", created_at: ago(2) }, // too soon
+      { ...base, id: "y", created_at: ago(20) }, // ✅
+      { ...base, id: "old", created_at: ago(24 * 9) }, // too late
+      { ...base, id: "did", created_at: ago(30) }, // already analysed
+      { ...base, id: "nudged", created_at: ago(40) }, // already sent
+      { ...base, id: "adm", created_at: ago(30), role: "admin" },
+      { ...base, id: "off", created_at: ago(30), email_daily: false },
+    ];
+    const got = startTargets(ps, new Set(["did"]), new Set([startKey("nudged")]), now).map((p) => p.id);
+    expect(got).toEqual(["y"]);
+  });
+  it("the email names the student, says one photo is enough and links to upload", () => {
+    const m = startEmail({ ...base, id: "y" }, "https://x.test");
+    expect(m.subject).toContain("صورة واحدة");
+    expect(m.html).toContain("منى");
+    expect(m.html).toContain("https://x.test/?start=upload");
+    expect(m.html).not.toMatch(/مضمون|مسرّب/);
   });
 });

@@ -406,3 +406,39 @@ export async function sendBatch(msgs: { to: string; subject: string; html: strin
 }
 /** Resend's error from the last failed batch (shown in the panel). */
 export let lastBatchError: string | null = null;
+
+/* ---------- activation: signed up, never uploaded («ابدأ بصورة واحدة») ---------- */
+export interface StartCandidate extends ProfileRow {
+  created_at: string;
+  role?: string | null;
+}
+export const startKey = (uid: string) => `start:${uid}`;
+/**
+ * Who gets the one-time «ارفع أول صورة» nudge: signed up 18 h – 7 days ago (Hobby's cron runs once a day,
+ * so this catches yesterday's signups), still nothing uploaded, not an admin, not opted out, never nudged.
+ */
+export function startTargets(profiles: StartCandidate[], started: Set<string>, sent: Set<string>, now: Date): StartCandidate[] {
+  const t = now.getTime();
+  return profiles.filter((p) => {
+    const age = t - new Date(p.created_at).getTime();
+    return !!p.email && p.role !== "admin" && p.email_daily !== false && age >= 18 * HOUR && age <= 7 * DAY && !started.has(p.id) && !sent.has(startKey(p.id));
+  });
+}
+export function startEmail(p: ProfileRow, appUrl: string) {
+  const ar = p.lang !== "en";
+  const body = ar
+    ? `<p>${first(p)}، حسابك على توقّع جاهز بس لسه مارفعتش أي حاجة 👀</p><p>مش محتاج ملزمة كاملة — <b>صورة واحدة من ورقة امتحان قديم أو صفحة من محاضرة</b> كفاية تبدأ:</p>${li([
+        "📸 صوّرها من الموبايل وارفعها (PDF وWord وPowerPoint كمان شغالين).",
+        "⏱️ في دقيقتين هتعرف أنهي مواضيع أقرب تيجي في الامتحان، مرتبة بالنسبة.",
+        "🎁 أول تحليل مجاني — من غير فيزا ولا أي دفع.",
+      ])}<p style="color:#6b6886;font-size:13px">مش معاك ملفات دلوقتي؟ اسأل توقّع في أي درس باسمه، وارفع لما تجهز.</p>`
+    : `<p>${first(p)}, your Tawaqqa account is ready but you haven't uploaded anything yet 👀</p><p>One photo of an old exam or a lecture page is enough to start:</p>${li([
+        "📸 Snap it with your phone and upload (PDF, Word and PowerPoint work too).",
+        "⏱️ In two minutes you'll see the most likely topics, ranked.",
+        "🎁 Your first analysis is free — no card needed.",
+      ])}`;
+  return {
+    subject: ar ? "📸 صورة واحدة وتعرف المتوقّع في امتحانك" : "📸 One photo and you'll know what's likely on your exam",
+    html: layout(p, ar ? "ابدأ بصورة واحدة" : "Start with one photo", body, { label: ar ? "ارفع أول صورة" : "Upload your first photo", url: `${appUrl}/?start=upload` }),
+  };
+}
