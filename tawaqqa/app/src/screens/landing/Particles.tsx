@@ -64,11 +64,14 @@ export function Particles({ word, bars, progress, dir, onLock, center = 0.36, ho
 
     const build = () => {
       const r = canvas.getBoundingClientRect();
-      DPR = Math.min(2, devicePixelRatio || 1);
+      // Weak phones (few cores / little memory) get a lighter canvas: fewer particles, 1x pixels.
+      const nav = navigator as Navigator & { deviceMemory?: number };
+      const weak = (nav.hardwareConcurrency ?? 8) <= 4 || (nav.deviceMemory ?? 8) <= 3;
+      DPR = weak ? 1 : Math.min(2, devicePixelRatio || 1);
       W = r.width; H = r.height;
       canvas.width = W * DPR; canvas.height = H * DPR;
       ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
-      const target = W < 600 ? 1400 : 3200;
+      const target = weak ? 800 : W < 600 ? 1400 : 3200;
       const pts = sampleWord(target);
       // bar-chart targets: rows of particles, widths by pct, aligned to the reading start edge
       const chartW = Math.min(W * 0.62, 640), rowH = Math.min(38, H * 0.055), gap = rowH * 0.7;

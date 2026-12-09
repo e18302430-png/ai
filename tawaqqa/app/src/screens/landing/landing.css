@@ -67,6 +67,7 @@
 [dir="rtl"] .wx-cta svg, [dir="rtl"] .wx-final-btn svg { transform: scaleX(-1); }
 .wx-link { color: var(--wx-ink) !important; font-weight: 600; text-decoration: none; }
 .wx-link:hover { text-decoration: underline; }
+.wx-demo-btn { background: none; border: 0; padding: 8px 4px; cursor: pointer; font: inherit; font-size: 15px; }
 .wx-trust { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 18px; font-size: 13.5px; color: var(--wx-muted); }
 .wx-trust li { display: inline-flex; align-items: center; gap: 5px; }
 .wx-trust svg { color: var(--wx-mint); }
@@ -368,3 +369,4 @@
 .wx-touch-text { grid-area: 1 / 1; margin-top: 200px; font-weight: 800; font-size: 20px; color: #4B3BFF; letter-spacing: 0.5px; text-shadow: 0 0 22px rgba(106, 77, 255, 0.35); animation: wx-touch-blink 1.6s ease-in-out infinite; white-space: nowrap; }
 @keyframes wx-touch-pulse { 0% { transform: scale(0.6); opacity: 0.95; } 100% { transform: scale(1.6); opacity: 0; } }
 @keyframes wx-touch-blink { 0%, 100% { opacity: 0.55; } 50% { opacity: 1; } }
+.wx-more-tools { display: block; margin: 14px auto 0; }

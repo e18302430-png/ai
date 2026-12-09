@@ -4,7 +4,8 @@
  * asks «عايز تعمل إيه؟», then launches the workflow straight away. No sample subject, no empty start:
  * everything the platform does afterwards learns from these files.
  */
-import { useEffect, useRef, useState } from "react";
+import { Suspense, lazy, useEffect, useRef, useState } from "react";
+const DemoSample = lazy(() => import("./DemoSample").then((m) => ({ default: m.DemoSample })));
 import { goBack, useNavState } from "../lib/nav";
 import { prepareDocument, type AnalyzeInput, type PendingFile } from "../lib/api";
 import { FACULTIES, THANAWEYA_TRACKS, UNIVERSITIES } from "../lib/catalog";
@@ -102,6 +103,7 @@ export function StartGate({ name, cloud, mandatory, hidden, error, place, onAnal
   // Each step is one «رجوع» (lib/nav.ts); hidden while analysing → the back button belongs to that screen.
   const [step, setStep] = useNavState<0 | 1 | 2>(0, !hidden);
   const [items, setItems] = useState<Item[]>([]);
+  const [demo, setDemo] = useState(false);
   const [groups, setGroups] = useState<Group[]>(() => [{ id: "g1", name: preset ?? "" }]);
   /** «فيزيا» typed while «الفيزياء» exists → the existing subject (its name exactly). */
   const known = (n: string) => { const k = subjectKey(n); return k ? subjects.find((x) => subjectKey(x) === k) ?? null : null; };
@@ -337,6 +339,12 @@ export function StartGate({ name, cloud, mandatory, hidden, error, place, onAnal
                 <small>{tr("🤖 وأول ما تبدأ، الذكاء الاصطناعي بيتأكد من نوع كل ملف من محتواه — حتى لو اسمه مش واضح.", "🤖 The AI double-checks every file's type from its content.")}</small>
               </div>
             )}
+            {!items.length && !reading && (
+              <button type="button" className="link-btn sg-skip sg-demo" onClick={() => setDemo(true)}>
+                {tr("👀 مش متأكد؟ شوف مثال جاهز للنتيجة الأول (30 ثانية)", "👀 Not sure? See a ready example first (30s)")}
+              </button>
+            )}
+            {demo && <Suspense fallback={null}><DemoSample stage={place?.kind === "uni" ? "uni" : place?.kind === "school" && place.system === "azhar" ? "azhar" : "school"} onClose={() => setDemo(false)} onStart={() => setDemo(false)} /></Suspense>}
             {!items.length && !reading && onSkip && (
               <button type="button" className="link-btn sg-skip" onClick={onSkip}>
                 {tr("مش معايا ملفات دلوقتي ← اسأل في أي درس أو ذاكر بالاسم، وارفع بعدين", "No files right now → ask about any lesson, upload later")}
