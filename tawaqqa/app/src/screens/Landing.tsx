@@ -1,5 +1,6 @@
 import { TutorStart, type StudyDraft } from "./TutorStart";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { brandRise, brandSting } from "../lib/brandSound";
 import { perDay } from "../lib/paywall";
 import { cloud } from "../lib/supabase";
 import { GoogleButton } from "../ui/GoogleButton";
@@ -88,7 +89,8 @@ export function Landing({ onLang, onLocalStart, onStudy }: { onLang: (l: Lang) =
   const [navRef, scrolled] = useScrollProgress<HTMLElement>();
   // The hero text waits for the word to lock in: the opening is the first thing the student feels.
   const [introDone, setIntroDone] = useState(false);
-  const revealHero = useCallback(() => setIntroDone(true), []);
+  const revealHero = useCallback(() => { brandSting(); setIntroDone(true); }, []);
+  useEffect(() => { brandRise(); }, []);
   const hero = useSectionProgress<HTMLElement>(2);
   const bentoRef = usePointerVars<HTMLDivElement>();
   const start = () => { onStudy(null); setSheet(true); };
