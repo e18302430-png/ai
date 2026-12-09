@@ -223,7 +223,74 @@ export function extractJson(text: string): unknown {
   const start = body.indexOf("{");
   const end = body.lastIndexOf("}");
   if (start < 0 || end <= start) throw new Error("no json");
-  return JSON.parse(body.slice(start, end + 1));
+  const raw = body.slice(start, end + 1);
+  try {
+    return JSON.parse(raw);
+  } catch (e) {
+    // Trailing commas are the most common open-model slip.
+    const fixed = raw.replace(/,\s*([}\]])/g, "$1");
+    if (fixed === raw) throw e;
+    return JSON.parse(fixed);
+  }
+}
+
+type JS = { type?: string | string[]; properties?: Record<string, JS>; required?: string[]; items?: JS; enum?: unknown[]; anyOf?: JS[]; oneOf?: JS[]; default?: unknown };
+
+/**
+ * Open models get the JSON *almost* right: "5" for 5, a lone object for a one-item list, "MCQ" for
+ * "mcq", a missing list. One such slip used to throw away the whole answer and burn the next provider.
+ * This walks the JSON Schema and repairs only those harmless slips; anything really wrong still fails zod.
+ */
+export function repairToSchema(v: unknown, s: JS | undefined): unknown {
+  if (!s || typeof s !== "object") return v;
+  const alts = s.anyOf ?? s.oneOf;
+  if (alts) {
+    if (v === undefined || v === "" || v === "null") { if (alts.some((a) => a.type === "null")) return null; }
+    if (v === null) return null;
+    const real = alts.filter((a) => a.type !== "null");
+    return real.length === 1 ? repairToSchema(v, real[0]) : v;
+  }
+  const types = Array.isArray(s.type) ? s.type : s.type ? [s.type] : [];
+  if (types.includes("null") && (v === null || v === undefined || v === "null" || v === "")) return null;
+  const t = types.find((x) => x !== "null");
+  if (s.enum && typeof v === "string") {
+    const hit = s.enum.find((e) => typeof e === "string" && e.toLowerCase() === v.trim().toLowerCase().replace(/[\s-]+/g, "_"));
+    return hit ?? s.enum.find((e) => typeof e === "string" && e.toLowerCase() === v.trim().toLowerCase()) ?? v;
+  }
+  switch (t) {
+    case "object": {
+      if (!v || typeof v !== "object" || Array.isArray(v)) return v;
+      const o = { ...(v as Record<string, unknown>) };
+      for (const [k, sub] of Object.entries(s.properties ?? {})) {
+        if (o[k] === undefined && s.required?.includes(k)) o[k] = emptyFor(sub);
+        if (o[k] !== undefined) o[k] = repairToSchema(o[k], sub);
+      }
+      return o;
+    }
+    case "array": {
+      if (v === undefined || v === null) return [];
+      const list = Array.isArray(v) ? v : [v];
+      return list.map((x) => repairToSchema(x, s.items));
+    }
+    case "number": case "integer": {
+      if (typeof v === "string" && /\d/.test(v)) { const n = Number(v.replace(/[^\d.\-]/g, "")); if (Number.isFinite(n)) return t === "integer" ? Math.round(n) : n; }
+      return v;
+    }
+    case "string":
+      return typeof v === "number" || typeof v === "boolean" ? String(v) : Array.isArray(v) && v.every((x) => typeof x === "string") ? v.join("\n") : v;
+    case "boolean":
+      return v === "true" ? true : v === "false" ? false : v;
+    default:
+      return v;
+  }
+}
+
+function emptyFor(s: JS): unknown {
+  const alts = s.anyOf ?? s.oneOf;
+  if (alts?.some((a) => a.type === "null")) return null;
+  const t = Array.isArray(s.type) ? s.type.find((x) => x !== "null") : s.type;
+  if (Array.isArray(s.type) && s.type.includes("null")) return null;
+  return t === "array" ? [] : t === "string" && !s.enum ? "" : undefined;
 }
 
 export async function chainStructured<T>(a: { system: string; text: string; schema: { parse: (v: unknown) => T }; jsonSchema: Record<string, unknown>; maxTokens: number; signal?: AbortSignal }) {
@@ -231,7 +298,7 @@ export async function chainStructured<T>(a: { system: string; text: string; sche
   const system = `${a.system}\n\nأخرج JSON فقط، كائن واحد مطابق تمامًا للـ JSON Schema ده، من غير أي كلام قبله أو بعده:\n${schemaText.length > 12_000 ? schemaText.slice(0, 12_000) : schemaText}`;
   const r = await runChain([{ role: "system", content: system }, { role: "user", content: a.text }], {
     json: true, maxTokens: Math.min(a.maxTokens, 16_000), timeoutMs: 150_000, signal: a.signal,
-    accept: (t) => a.schema.parse(extractJson(t)),
+    accept: (t) => a.schema.parse(repairToSchema(extractJson(t), a.jsonSchema as JS)),
   });
   return { data: r.value, provider: r.provider.name, model: r.model, input: r.input, output: r.output };
 }
