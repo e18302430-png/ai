@@ -73,7 +73,7 @@ function placeInput(place: StudyPlace | null | undefined, lang: "ar" | "en"): Pi
   return { level: "thanaweya", track: track[lang], universityId: "", facultyId: "" };
 }
 
-export function StartGate({ name, cloud, mandatory, hidden, error, place, onAnalyze, onBook, onClose, subjects = [], preset }: {
+export function StartGate({ name, cloud, mandatory, hidden, error, place, onAnalyze, onBook, onClose, onSkip, subjects = [], preset }: {
   name: string;
   cloud: boolean;
   mandatory: boolean;
@@ -85,6 +85,8 @@ export function StartGate({ name, cloud, mandatory, hidden, error, place, onAnal
   onAnalyze: (jobs: AnalyzeJob[], intent: StartIntent, goal: StudyTarget) => void;
   onBook: (file: File, intent: StartIntent, goal: StudyTarget) => void;
   onClose?: () => void;
+  /** «مش معايا ملفات دلوقتي»: the student goes in without files (ask, a lesson by name) and uploads later. */
+  onSkip?: () => void;
   /** The subjects the student already has: suggested, and an upload named like one of them joins it. */
   subjects?: string[];
   /** Opened from a subject's «➕ ضيف» — its name is filled in. */
@@ -335,7 +337,11 @@ export function StartGate({ name, cloud, mandatory, hidden, error, place, onAnal
                 <small>{tr("🤖 وأول ما تبدأ، الذكاء الاصطناعي بيتأكد من نوع كل ملف من محتواه — حتى لو اسمه مش واضح.", "🤖 The AI double-checks every file's type from its content.")}</small>
               </div>
             )}
-            {!items.length && !reading && <p className="sg-must" role="note">🔒 {tr("الخطوة دي إجبارية: ارفع ملف واحد على الأقل عشان نكمّل.", "This step is required: upload at least one file to continue.")}</p>}
+            {!items.length && !reading && onSkip && (
+              <button type="button" className="link-btn sg-skip" onClick={onSkip}>
+                {tr("مش معايا ملفات دلوقتي ← اسأل في أي درس أو ذاكر بالاسم، وارفع بعدين", "No files right now → ask about any lesson, upload later")}
+              </button>
+            )}
             {fileError && <p className="error" role="alert">{fileError}</p>}
             {items.length > 0 && problem && <p className="sg-problem" role="status">{problem}</p>}
             <div className="sg-actions">

@@ -122,8 +122,15 @@ async function callStructured<T>(args: {
       const r = await geminiStructured({ task: args.task ?? "smart", system: args.system, parts: blocksToParts(args.content, args.rawFiles), schema: args.schema, jsonSchema: args.jsonSchema, effort: args.effort, maxTokens: args.maxTokens, signal: args.signal });
       return { data: r.data, usage: { input_tokens: r.usage.input, output_tokens: r.usage.output + r.usage.thinking, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 } as Anthropic.Beta.BetaUsage };
     } catch (e) {
-      if (e instanceof GeminiError) throw new AnalysisError(e.code, e.message);
-      throw e;
+      // Gemini busy or down: a student's analysis should not fail when Claude is configured too.
+      // (Audio lectures stay on Gemini: only it reads raw audio. A cancelled request is never retried.)
+      const claudeReady = !!(process.env.ANTHROPIC_API_KEY || process.env.ANTHROPIC_AUTH_TOKEN);
+      const retryable = e instanceof GeminiError && (e.code === "rate_limited" || e.code === "upstream" || e.code === "bad_output");
+      if (!(retryable && claudeReady && !args.rawFiles?.length && !args.signal?.aborted)) {
+        if (e instanceof GeminiError) throw new AnalysisError(e.code, e.message);
+        throw e;
+      }
+      console.warn("gemini failed, falling back to claude:", (e as GeminiError).code);
     }
   }
   const withFallback = SUPPORTS_FALLBACKS.test(args.model);

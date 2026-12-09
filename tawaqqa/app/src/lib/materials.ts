@@ -92,6 +92,8 @@ export function selectionProblem(items: Material[], cloud: boolean, ar: boolean)
   if (books.length > 1) return tr("كل كتاب كامل بيتقرا لوحده. ارفع كتاب واحد دلوقتي، والتاني بعده.", "Each whole book is read on its own. Upload one now and the next one after.");
   if (books.length === 1 && items.length > 1) return tr("الكتاب الكامل بيتقرا لوحده. شيل الملفات التانية دلوقتي، وضيفها بعد ما الكتاب يخلص.", "A whole book is read on its own. Remove the other files for now and add them after.");
   if (books.length === 1 && !cloud) return tr("قراءة الكتاب الكامل محتاجة تسجيل دخول بحسابك. أو ارفع الفصول المهمة كملفات أصغر من 10 ميجا.", "Reading a whole book needs a signed-in account. Or upload key chapters under 10 MB each.");
+  const big = items.find((m) => m.kind !== "book" && m.file.size > 10 * 1024 * 1024);
+  if (big) return tr(`«${big.file.name.slice(0, 40)}» أكبر من 10 ميجا. لو ده كتاب كامل اختار نوعه «كتاب»، أو اضغطه (مثلًا بـ ilovepdf).`, `“${big.file.name.slice(0, 40)}” is over 10 MB. If it's a whole book mark it as a book, or compress it.`);
   if (books.length === 1 && books[0].file.size > 50 * 1024 * 1024) return tr("الكتاب أكبر من 50 ميجا. اضغطه (مثلًا بـ ilovepdf) أو قسّمه نصّين.", "The book is over 50 MB. Compress it or split it in two.");
   return null;
 }
