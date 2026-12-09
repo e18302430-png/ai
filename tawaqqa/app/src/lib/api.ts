@@ -185,6 +185,12 @@ export async function health(): Promise<{ ok: boolean; mock: boolean; schema?: s
   }
 }
 
+/** «💬 أوضة الدفعة» exists only once 0031_batch_room.sql ran (schema ≥ 31). Asked once per session. */
+let roomReadyP: Promise<boolean> | null = null;
+export function roomReady(): Promise<boolean> {
+  return (roomReadyP ??= health().then((h) => Number(h?.schema) >= 31).then((ok) => { if (!ok) roomReadyP = null; return ok; }));
+}
+
 export async function getQuota(): Promise<QuotaStatus | null> {
   try {
     const r = await fetch(`${API_URL}/api/quota`, { headers: await headers() });

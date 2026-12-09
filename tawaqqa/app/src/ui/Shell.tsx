@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { cloud } from "../lib/supabase";
-import { roomPulse } from "../lib/api";
+import { roomPulse, roomReady } from "../lib/api";
 import { IconChart, IconFlag, IconGear, IconHome, IconLogo, IconPlan, IconPlus, IconUser } from "./icons";
 import { useT } from "./context";
 
@@ -46,7 +46,9 @@ export function Shell(props: { active: MainTab | null; showBottomNav: boolean; i
   const ar = t.nav_home === "الرئيسية";
   // «💬 الدفعة» sits in the bar itself (cloud), with a dot while questions from the batch wait for an answer.
   const [waiting, setWaiting] = useState(0);
-  useEffect(() => { if (cloud && props.showBottomNav) void roomPulse().then(setWaiting); }, [props.showBottomNav, props.active]);
+  const [roomOn, setRoomOn] = useState(false);
+  useEffect(() => { if (cloud) void roomReady().then(setRoomOn); }, [props.active]);
+  useEffect(() => { if (roomOn && props.showBottomNav) void roomPulse().then(setWaiting); }, [roomOn, props.showBottomNav, props.active]);
   const all: { id: MainTab; label: string; icon: ReactNode }[] = [
     { id: "home", label: t.nav_home, icon: <IconHome /> },
     { id: "lectures", label: t.nav_home === "الرئيسية" ? "استوديو المحاضرة" : "Lecture studio", icon: <IconMic /> },
@@ -63,7 +65,7 @@ export function Shell(props: { active: MainTab | null; showBottomNav: boolean; i
     ...(props.isAdmin ? [{ id: "admin" as MainTab, label: t.nav_admin, icon: <IconGear /> }] : []),
   ];
   // Three places a student needs every day + «المزيد» for everything else (one page, see Tools.tsx).
-  const primary: MainTab[] = cloud ? ["home", "room", "schedule", "progress", "tools"] : ["home", "schedule", "progress", "tools"];
+  const primary: MainTab[] = roomOn ? ["home", "room", "schedule", "progress", "tools"] : ["home", "schedule", "progress", "tools"];
   const more: MainTab[] = ["lectures", "plan", "bank", "suggestions", "support", "settings", "admin"];
   /** Pages opened from «المزيد» keep «المزيد» lit, so the student always sees where they are. */
   const lit = (id: MainTab) => props.active === id || (id === "tools" && more.includes(props.active as MainTab)) || (id === "tools" && props.active === "checkout");
@@ -96,7 +98,7 @@ export function Shell(props: { active: MainTab | null; showBottomNav: boolean; i
         <nav className="bottom-nav" aria-label={t.appName}>
           <div className="bar">
             {btn(by("home"))}
-            {cloud ? btn({ ...by("room"), label: ar ? "الدفعة" : "Batch" }) : btn(by("schedule"))}
+            {roomOn ? btn({ ...by("room"), label: ar ? "الدفعة" : "Batch" }) : btn(by("schedule"))}
             <button className="nav-fab" onClick={props.onNew} aria-label={ar ? "ارفع ملفات" : "Upload"}>
               <IconPlus />
             </button>
