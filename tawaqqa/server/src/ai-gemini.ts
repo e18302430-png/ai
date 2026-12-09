@@ -190,11 +190,11 @@ async function generate(model: string, contents: Content[], config: GenerateCont
       lastAi = { at: new Date().toISOString(), model, served: null, ok: false, status: e instanceof ApiError ? e.status : null, error: String((e as Error)?.message ?? e).slice(0, 160) };
       onAi?.(lastAi);
       if (!transient(e) || config.abortSignal?.aborted) throw e;
-      // Overloaded (503/5xx): don't make the student wait out retries on the same busy model —
-      // switch to the next model in the chain at once. Rate limits (429) back off as before.
-      const overloaded = (e as ApiError).status !== 429;
+      // Overloaded (5xx) or out of quota (429): don't make the student wait out retries on the same model —
+      // switch to the next model in the chain at once. Each Gemini model has its own quota, so a 429 on
+      // one (very common on the free tier) is usually not a 429 on the next. Back off only once all are used.
       used.add(model);
-      const next = overloaded ? (overloadChain().find((m) => !used.has(m)) ?? null) : null;
+      const next = overloadChain().find((m) => !used.has(m)) ?? null;
       if (next) {
         console.error(`Gemini ${model} overloaded; switching to ${next}`);
         model = next;
