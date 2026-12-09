@@ -33,6 +33,7 @@ import { answerCallback, botUsername, parseUpdate, sendTelegram, sendTyping, set
 import { probeWahaSession, resolveWahaWebhook, sendWahaWhatsApp, verifyWahaSignature, wahaConfigured, wahaPublicNumber } from "./agent/waha.js";
 import { inExamBlackout, type Kind } from "./limits.js";
 import { chainStatus, testChain } from "./ai-chain.js";
+import { shrinkToFit } from "./shrink.js";
 import { createIntention, paymobConfigured, planPrice, readTransaction, verifyHmac, type PlanCode } from "./paymob.js";
 import { announcementEmail, computeDue, emailToTelegram, lastBatchError, lastEmailError, noticeEmail, sendBatch, sendEmail, testEmail, unsubscribeUrl, verifyUnsubscribe, welcomeEmail, type NoticeKind, type ProfileRow } from "./reminders.js";
 
@@ -46,6 +47,7 @@ import { announcementEmail, computeDue, emailToTelegram, lastBatchError, lastEma
 const MAX_FILES = 20;
 const MAX_FILE_MB = 10;
 const MAX_TOTAL_MB = 22; // ×4/3 for base64 stays under the API's 32 MB request limit
+const MAX_RAW_MB = 80; // what an analysis may download before heavy PDFs are shrunk to text
 const ALLOWED = /^(application\/pdf|image\/(jpeg|png|webp)|text\/plain)$/;
 const SCANS_PER_HOUR = Number(process.env.SCANS_PER_HOUR || 6);
 
@@ -356,7 +358,10 @@ app.post("/api/analyze", async (req, res, next) => {
         }
         let files: UploadedFile[];
         try {
-          files = await cloud.fetchUploads(who.id, refs, MAX_TOTAL_MB * 1024 * 1024);
+          // Download up to 80 MB, then shrink heavy PDFs to their text so the set fits what the AI reads.
+          const shrunk = await shrinkToFit(await cloud.fetchUploads(who.id, refs, MAX_RAW_MB * 1024 * 1024), MAX_TOTAL_MB * 1024 * 1024);
+          files = shrunk.files;
+          if (shrunk.converted) console.info(`analyze: ${shrunk.converted} heavy PDF(s) read as text to fit`);
         } catch (e) {
           await cloud.removeUploads(who.id, refs.filter((r) => r.path.startsWith(`${who.id}/`))).catch(() => {});
           const code = (e as Error).message;

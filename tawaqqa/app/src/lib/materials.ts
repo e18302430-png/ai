@@ -85,8 +85,8 @@ export function pagesLabel(n: number, ar: boolean): string {
 }
 
 /** Is the selection ready, and if not, why (shown to the student as is). */
-/** The server reads at most 22 MB per analysis; we stop at 20 so a student never waits for a failure. */
-export const MAX_ANALYSIS_MB = 20;
+/** The server downloads up to 80 MB per analysis and reads heavy PDFs as text to fit; past that we stop early. */
+export const MAX_ANALYSIS_MB = 75;
 
 export function selectionProblem(items: Material[], cloud: boolean, ar: boolean, groupOf: (m: Material) => string = () => ""): string | null {
   const tr = (a: string, e: string) => (ar ? a : e);
