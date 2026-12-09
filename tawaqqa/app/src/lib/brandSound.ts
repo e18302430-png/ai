@@ -16,8 +16,8 @@ let lockedIn = false;
 function load() {
   if (rise || typeof Audio === "undefined") return;
   const mk = (src: string, vol: number) => { const a = new Audio(src); a.preload = "auto"; a.volume = vol; return a; };
-  rise = mk("/sfx/intro-rise.mp3", 0.5);
-  lock = mk("/sfx/intro-lock.mp3", 0.8);
+  rise = mk("/sfx/intro-rise.mp3", 0.7);
+  lock = mk("/sfx/intro-lock.mp3", 0.9);
 }
 
 const EVENTS = ["pointerdown", "touchstart", "keydown", "click"] as const;
@@ -51,10 +51,16 @@ function playSting() {
   });
 }
 
-/** Particles start gathering. */
-export function brandRise(): void {
+/**
+ * Particles start gathering. Resolves true when the sound really started (autoplay allowed or
+ * called inside a touch/click handler), false when the browser refused.
+ */
+export function brandRise(): Promise<boolean> {
   load();
-  rise?.play().catch(() => { pending = true; arm(); });
+  if (!rise) return Promise.resolve(false);
+  if (!rise.paused) return Promise.resolve(true);
+  rise.currentTime = 0;
+  return rise.play().then(() => { pending = false; return true; }, () => { pending = true; arm(); return false; });
 }
 
 /** The word locked in. Plays at most once per page load. */
