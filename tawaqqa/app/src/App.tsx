@@ -114,6 +114,10 @@ export default function App() {
   // The tour is for brand-new accounts only: anyone who already has a subject (or saw it anywhere) skips it.
   const tourSeen = (() => { try { return !!localStorage.getItem(tourKey); } catch { return true; } })() || !!account?.tour || items.length > 0 || !!account?.started;
   // «مش معايا ملفات دلوقتي»: remembered per device so the upload screen doesn't block them again.
+  // Why the student landed on the subscription page (e.g. the free analysis is used up).
+  const [checkoutNote, setCheckoutNote] = useState<string | null>(null);
+  // Tapping «المزيد» while inside a tool goes back to the tools list.
+  const [toolsNonce, setToolsNonce] = useState(0);
   const [gateSkipped, setGateSkipped] = useState(() => { try { return localStorage.getItem("tawaqqa.gateSkip.v1") === "1"; } catch { return false; } });
   const skipGate = () => { try { localStorage.setItem("tawaqqa.gateSkip.v1", "1"); } catch { /* private mode */ } setGateSkipped(true); };
   const tourOpen = tour || (!tourSeen && !!account && dataLoaded && (cloud ? auth === "ready" && !!profile : settings.onboarded));
@@ -461,6 +465,7 @@ export default function App() {
       // Out of free analyses: straight to the subscription page, not an error box with no way forward.
       if (code === "quota_exceeded") {
         setGateOpen(false); setGateHidden(false);
+        setCheckoutNote(t.err_quota);
         swap({ name: "checkout" });
         return false;
       }
@@ -644,7 +649,7 @@ export default function App() {
     case "tools":
       screen = (
         <Tools
-          key={route.bookJobId ?? route.tool ?? "hub"}
+          key={route.bookJobId ?? route.tool ?? `hub${toolsNonce}`}
           onAttempt={attemptId => go({ name: "learn", attemptId })}
           resumeReading={route.resumeReading}
           bookJobId={route.bookJobId}
@@ -665,7 +670,7 @@ export default function App() {
       screen = <Support whatsapp={profile?.whatsapp ?? null} />;
       break;
     case "checkout":
-      screen = <Checkout paidUntil={profile?.paid_until ?? null} onDone={() => go({ name: "settings" })} />;
+      screen = <Checkout paidUntil={profile?.paid_until ?? null} notice={checkoutNote} onDone={() => { setCheckoutNote(null); go({ name: "settings" }); }} />;
       break;
     case "admin":
       screen = isAdmin ? <AdminPanel /> : null;
@@ -733,7 +738,7 @@ export default function App() {
     && (cloud ? auth === "ready" && !!profile && profile.role !== "admin" : settings.onboarded);
   const gateVisible = needsMaterials || gateOpen || (gateHidden && route.name === "processing");
   return wrap(
-    <Shell active={isMain ? (route.name as MainTab) : null} showBottomNav={isMain} isAdmin={isAdmin} onNav={(tab) => go({ name: tab })} onNew={() => { setGateError(null); setGatePreset(undefined); setGateOpen(true); }}>
+    <Shell active={isMain ? (route.name as MainTab) : null} showBottomNav={isMain} isAdmin={isAdmin} onNav={(tab) => { if (tab === "tools" && route.name === "tools") setToolsNonce((x) => x + 1); go({ name: tab }); }} onNew={() => { setGateError(null); setGatePreset(undefined); setGateOpen(true); }}>
       {formAlive && (
         <div hidden={route.name !== "new"}>
           <NewAnalysis key={formKey} onBack={goHome} onSubmit={runAnalysis} error={error} place={decodePlace(profile?.track)} />

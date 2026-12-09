@@ -46,7 +46,7 @@ export function Tools(props: {
   if (tool === "grade")
     return (
       <main className="screen stack-lg">
-        <button className="link-btn" style={{ justifySelf: "start" }} onClick={() => setTool(null)}>{tr("← الأدوات", "← Tools")}</button>
+        <button className="link-btn" style={{ justifySelf: "start" }} onClick={() => setTool(null)}>{tr("→ الأدوات", "← Tools")}</button>
         <h2 style={{ fontSize: 24 }}>✍️ {tr("صحّحلي إجابتي", "Grade my answer")}</h2>
         <p className="muted small">{tr("اكتب السؤال، حل على ورقة زي الامتحان، وصوّر إجابتك — هنصححها زي المصحح بالظبط ونقولك ناقصك إيه.", "Type the question, answer on paper, photograph it — graded like a real examiner.")}</p>
         <GradeBox question="" editable />
@@ -177,7 +177,7 @@ function ScanTool({ onBack }: { onBack: () => void }) {
 
   return (
     <main className="screen stack-lg">
-      <button className="link-btn" onClick={onBack}>{tr("← الأدوات", "← Tools")}</button>
+      <button className="link-btn" onClick={onBack}>{tr("→ الأدوات", "← Tools")}</button>
       <h2 style={{ fontSize: 24 }}>📸 {tr("صوّرها وخلاص", "Snap & clean")}</h2>
       <p className="muted">{tr("صوّر لحد 10 صفحات (شيتات، ملخص صاحبك، صور واتساب). هنقرأ الخط حتى لو وحش، ونرتبه في ملف نضيف. لو في جزء مش مقروء هنقولك بدل ما نخمّن.", "Snap up to 10 pages. We read even messy handwriting and tidy it into a clean document — and tell you what we couldn't read instead of guessing.")}</p>
       <div className="row">
@@ -224,7 +224,7 @@ function Nafas({ items, onBack }: { items: SavedAnalysis[]; onBack: () => void }
 
   return (
     <main className="screen stack-lg" style={{ textAlign: "center" }}>
-      <button className="link-btn" style={{ justifySelf: "start" }} onClick={onBack}>{tr("← الأدوات", "← Tools")}</button>
+      <button className="link-btn" style={{ justifySelf: "start" }} onClick={onBack}>{tr("→ الأدوات", "← Tools")}</button>
       {!done ? (
         <>
           <div className={`breath p${phase}`} aria-hidden />
@@ -277,7 +277,7 @@ function ParentReport(props: { items: SavedAnalysis[]; name: string; parent: { p
 
   return (
     <main className="screen stack-lg">
-      <button className="link-btn" onClick={props.onBack}>{tr("← الأدوات", "← Tools")}</button>
+      <button className="link-btn" onClick={props.onBack}>{tr("→ الأدوات", "← Tools")}</button>
       <h2 style={{ fontSize: 24 }}>👨‍👩‍👦 {tr("تقرير الأهل", "Parent report")}</h2>
       <p className="muted">{tr("إنت اللي بتقرر تبعت إيه ولمين. التقرير فيه أرقام بس، من غير مقارنات ومن غير أي تفاصيل خاصة.", "You decide what to send and to whom. Just numbers — no comparisons, nothing private.")}</p>
       <pre className="card report-preview">{text}</pre>

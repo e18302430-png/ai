@@ -8,7 +8,7 @@ import { compressImage } from "../lib/api";
 import { useT } from "../ui/context";
 
 /** Manual payments (Vodafone Cash / InstaPay + receipt) approved by an admin. Paymob comes later. */
-export function Checkout({ paidUntil, onDone }: { paidUntil: string | null; onDone: () => void }) {
+export function Checkout({ paidUntil, notice, onDone }: { paidUntil: string | null; notice?: string | null; onDone: () => void }) {
   const { lang } = useT();
   const tr = (ar: string, en: string) => (lang === "ar" ? ar : en);
   // Short plans appear once the database knows how long each one lasts (migration 0027).
@@ -85,6 +85,7 @@ export function Checkout({ paidUntil, onDone }: { paidUntil: string | null; onDo
         <h2 style={{ fontSize: 24 }}>{tr("اشترك في توقّع", "Subscribe to Tawaqqa")}</h2>
         <button className="link-btn" onClick={onDone}>{tr("رجوع", "Back")}</button>
       </header>
+      {notice && <div className="banner" role="status">ℹ️ {notice}</div>}
       {active && <div className="banner">{tr(`باقتك شغالة لحد ${new Date(paidUntil!).toLocaleDateString("ar-EG")}. لو اشتركت تاني المدة هتتزود.`, `Your plan is active until ${new Date(paidUntil!).toLocaleDateString("en-GB")}. Buying again extends it.`)}</div>}
 
       {shortOk && (
