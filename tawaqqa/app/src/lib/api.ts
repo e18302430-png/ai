@@ -795,7 +795,7 @@ export const adminApi = {
   telegram: async () =>
     call<{ configured: boolean; token: boolean; bot?: string | null; expected: string; webhookSet?: boolean; webhookUrl?: string | null; pending?: number; lastError?: { message: string; at: string | null } | null; apiError?: string | null; tables?: boolean; linked?: number; last24h?: { in: number; failed: number } }>("/api/admin/telegram", { headers: await headers() }),
   testChain: async () =>
-    call<{ results: { name: string; label: string; model: string; ok: boolean; ms: number; reply?: string; error?: string }[]; missing: string[]; hints: string[] }>("/api/admin/ai-chain/test", { method: "POST", headers: await headers() }),
+    call<{ results: { name: string; label: string; model: string; ok: boolean; ms: number; reply?: string; error?: string; advice?: string }[]; missing: string[]; hints: string[] }>("/api/admin/ai-chain/test", { method: "POST", headers: await headers() }),
   telegramSetup: async () => call<{ ok: boolean; url: string; bot: string | null }>("/api/admin/telegram/setup", { method: "POST", headers: await headers() }),
   whatsapp: async () =>
     call<{ configured: boolean; provider?: string; env: Record<string, string | boolean | null>; webhook: string; connection?: { state: string; httpStatus?: number; sessionStatus?: string; messageWebhook?: boolean | null; reason?: string; redirectTo?: string }; tables: boolean; linked: number; last24h: { in: number; out: number; failed: number }; traces?: { trace_id: string; created_at: string; status: string; elapsed_ms: number; accepted_count: number; failed_count: number }[]; errors: { direction: string; status: string; error: string; created_at: string }[] }>("/api/admin/whatsapp", { headers: await headers() }),

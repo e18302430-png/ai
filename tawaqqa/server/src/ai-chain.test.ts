@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
-import { _resetBreakers, chainChat, chainProviders, chainStructured, extractJson, resting } from "./ai-chain.js";
+import { _resetBreakers, adviceFor, chainChat, chainProviders, chainStructured, cleanKey, extractJson, pickModel, resting } from "./ai-chain.js";
 
 const ok = (content: string) => new Response(JSON.stringify({ model: "m", choices: [{ message: { content } }], usage: { prompt_tokens: 5, completion_tokens: 3 } }), { status: 200 });
 
@@ -66,5 +66,41 @@ describe("chain self-test", () => {
     expect(r.hints.join("\n")).toContain("NVIDIA_API_KEY");
     expect(r.hints.join("\n")).toContain("CLOUDFLARE_ACCOUNT_ID");
     expect(r.missing).toContain("NVIDIA");
+  });
+});
+
+describe("self-healing chain", () => {
+  beforeEach(() => _resetBreakers());
+  afterEach(() => { vi.unstubAllGlobals(); delete process.env.SAMBANOVA_API_KEY; delete process.env.OPENROUTER_API_KEY; });
+
+  it("keys lose invisible characters, quotes and a pasted 'Bearer '", () => {
+    expect(cleanKey(' "gsk_abc​123"\n')).toBe("gsk_abc123");
+    expect(cleanKey("Bearer sk-1")).toBe("sk-1");
+  });
+
+  it("picks a current chat model when the configured one is retired", () => {
+    expect(pickModel(["Meta-Llama-Guard-3-8B", "DeepSeek-V3.1", "Meta-Llama-3.3-70B-Instruct-v2", "whisper-large"], "sambanova")).toBe("Meta-Llama-3.3-70B-Instruct-v2");
+    expect(pickModel(["openai/gpt-oss-120b", "qwen/qwen3-235b:free", "meta-llama/llama-3.3-70b-instruct:free"], "openrouter")).toBe("meta-llama/llama-3.3-70b-instruct:free");
+    expect(pickModel(["text-embedding-3"], "nvidia")).toBeNull();
+  });
+
+  it("410 Gone → asks /models, switches model, and answers in the same call", async () => {
+    process.env.SAMBANOVA_API_KEY = "k";
+    const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+      if (String(url).endsWith("/models")) return new Response(JSON.stringify({ data: [{ id: "gpt-oss-120b" }, { id: "Whisper-Large-v3" }] }), { status: 200 });
+      const model = JSON.parse(String(init?.body)).model;
+      if (model === "Meta-Llama-3.3-70B-Instruct") return new Response("{}", { status: 410 });
+      return new Response(JSON.stringify({ model, choices: [{ message: { content: "تمام" } }] }), { status: 200 });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const r = await chainChat({ system: "s", history: [], question: "q" });
+    expect(r.text).toBe("تمام");
+    expect(chainProviders().find((p) => p.name === "sambanova")?.model).toBe("gpt-oss-120b"); // remembered
+  });
+
+  it("advice explains what the owner should do", () => {
+    expect(adviceFor("cerebras", "401 bad key")).toContain("CEREBRAS_API_KEY");
+    expect(adviceFor("mistral", "402 busy / quota")).toContain("Experiment");
+    expect(adviceFor("groq", "network: Cannot convert argument to a ByteString")).toContain("حرف مخفي");
   });
 });

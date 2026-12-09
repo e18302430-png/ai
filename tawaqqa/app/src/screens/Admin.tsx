@@ -610,7 +610,7 @@ function SetupStatus() {
             {test && (
               <div className="tiny" style={{ marginTop: 8, lineHeight: 1.9 }}>
                 {test.results.map((r) => (
-                  <div key={r.name}>{r.ok ? "✅" : "❌"} <b>{r.label}</b> <span className="muted" dir="ltr">{r.model}</span> · {r.ok ? tr(`ردّ في ${(r.ms / 1000).toFixed(1)} ثانية`, `answered in ${(r.ms / 1000).toFixed(1)}s`) : <span dir="ltr">{r.error}</span>}</div>
+                  <div key={r.name}>{r.ok ? "✅" : "❌"} <b>{r.label}</b> <span className="muted" dir="ltr">{r.model}</span> · {r.ok ? tr(`ردّ في ${(r.ms / 1000).toFixed(1)} ثانية`, `answered in ${(r.ms / 1000).toFixed(1)}s`) : <span dir="ltr">{r.error}</span>}{!r.ok && r.advice && <div className="muted small" style={{ marginInlineStart: 22 }}>👈 {r.advice}</div>}</div>
                 ))}
                 {test.hints.map((h) => <div key={h}>⚠️ {h}</div>)}
                 {!!test.missing.length && <div className="muted">{tr("مش متوصّلين:", "Not connected:")} {test.missing.join(" · ")}</div>}
