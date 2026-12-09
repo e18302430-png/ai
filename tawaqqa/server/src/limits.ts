@@ -12,7 +12,7 @@ export const FREE: Record<Kind, number> = {
   analysis: n(process.env.FREE_ANALYSES, 1),
   tutor: n(process.env.FREE_TUTOR_QUESTIONS, 5),
   scan: n(process.env.FREE_SCANS, 3),
-  tutor_daily: n(process.env.FREE_TUTOR_PER_DAY, 1), // after the 5 welcome questions
+  tutor_daily: n(process.env.FREE_TUTOR_PER_DAY, 3), // after the 5 welcome questions: a reason to come back every day
   qbank: n(process.env.FREE_QBANK, 1),
   book: n(process.env.FREE_BOOK, 1),
   grade: n(process.env.FREE_GRADE, 2),

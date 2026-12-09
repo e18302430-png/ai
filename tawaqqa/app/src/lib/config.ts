@@ -43,6 +43,23 @@ export const PLAN = {
   ],
 };
 
+/**
+ * Short plans for the moment students actually buy (the night before an exam). Same features as the
+ * term plan, for a few days. Their codes are ones the payments table already accepts; approving gives
+ * the days below (supabase/migrations/0027_short_plans.sql). Shown only once that migration ran.
+ */
+export type PlanCode = "all" | "exam_pass" | "monthly";
+export const SHORT_PLANS = [
+  { code: "exam_pass" as const, egp: Number(env.VITE_PLAN_NIGHT_EGP || 39), days: 3, ar: "باقة ليلة الامتحان", en: "Exam-night pass", noteAr: "3 أيام كاملة · كل حاجة مفتوحة", noteEn: "3 full days · everything unlocked" },
+  { code: "monthly" as const, egp: Number(env.VITE_PLAN_WEEK_EGP || 69), days: 7, ar: "باقة الأسبوع", en: "One week", noteAr: "7 أيام · كل حاجة مفتوحة", noteEn: "7 days · everything unlocked" },
+];
+export const planName = (code: string, lang: "ar" | "en") => SHORT_PLANS.find((p) => p.code === code)?.[lang] ?? PLAN[lang];
+/** Admin approve button: what this payment buys. */
+export const planUntil = (code: string, from = new Date()): Date => {
+  const short = SHORT_PLANS.find((p) => p.code === code);
+  return short ? new Date(Math.max(Date.now(), +from) + short.days * 86_400_000) : termEnd(from);
+};
+
 /** End of the current term (31 Jan / 31 Jul); within 14 days of the end → next term. Mirrors SQL term_end(). */
 export function termEnd(d = new Date()): Date {
   const y = d.getFullYear();

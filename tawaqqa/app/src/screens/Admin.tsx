@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { AdminStudents, Broadcast, LeakTrace } from "./AdminStudents";
 import { adminApi, adminTestEmail, serviceStatus, type Services } from "../lib/api";
 import { admin, type Feedback, type Payment, type ProfileLite, type Ticket } from "../lib/cloudData";
-import { PLAN, termEnd, waLink } from "../lib/config";
+import { PLAN, planName, planUntil, waLink } from "../lib/config";
 import { useT } from "../ui/context";
 import { AdminHome, PaymentNumbers, type AdminSection } from "./AdminHome";
 
@@ -169,7 +169,7 @@ function PaymentCard({ p, who, onDone }: { p: Payment; who?: ProfileLite; onDone
           <input className="input" placeholder={tr("ملاحظة للطالب (اختياري للقبول، مطلوبة للرفض)", "Note to student (required to reject)")} value={note} onChange={(e) => setNote(e.target.value)} />
           <div className="row" style={{ gap: 8 }}>
             <button className="btn primary" style={{ flex: 1 }} disabled={busy} onClick={() => act(async () => { await admin.approveTerm(p.id, note); void adminApi.notify(p.user_id, "activated", undefined, p.amount_egp); })}>
-              {tr(`فعّل لحد ${termEnd().toLocaleDateString("ar-EG", { day: "numeric", month: "short" })}`, `Approve until ${termEnd().toLocaleDateString("en-GB", { day: "numeric", month: "short" })}`)}
+              {tr(`فعّل «${planName(p.plan_code, "ar")}» لحد ${planUntil(p.plan_code).toLocaleDateString("ar-EG", { day: "numeric", month: "short" })}`, `Approve ${planName(p.plan_code, "en")} until ${planUntil(p.plan_code).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}`)}
             </button>
             <button className="btn danger" style={{ flex: 1 }} disabled={busy || note.trim().length < 3} onClick={() => act(async () => { await admin.reject(p.id, note); void adminApi.notify(p.user_id, "rejected", note, p.amount_egp); })}>{tr("ارفض", "Reject")}</button>
           </div>
