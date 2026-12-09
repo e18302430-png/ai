@@ -32,6 +32,7 @@ import { sendMornings } from "./agent/tgMorning.js";
 import { answerCallback, botUsername, parseUpdate, sendTelegram, sendTyping, setupWebhook, tgConfigured, verifyTgSecret, webhookInfo } from "./agent/telegram.js";
 import { probeWahaSession, resolveWahaWebhook, sendWahaWhatsApp, verifyWahaSignature, wahaConfigured, wahaPublicNumber } from "./agent/waha.js";
 import { inExamBlackout, type Kind } from "./limits.js";
+import { createIntention, paymobConfigured, planPrice, readTransaction, verifyHmac, type PlanCode } from "./paymob.js";
 import { announcementEmail, computeDue, emailToTelegram, lastBatchError, lastEmailError, noticeEmail, sendBatch, sendEmail, testEmail, unsubscribeUrl, verifyUnsubscribe, welcomeEmail, type NoticeKind, type ProfileRow } from "./reminders.js";
 
 /**
@@ -176,8 +177,63 @@ app.get("/api/health", async (_req, res) => {
       stt: sttConfigured(),
       voice: ttsConfigured(),
       voice_provider: ttsProvider(),
+      paymob: paymobConfigured(),
     },
   });
+});
+
+// ---- Instant payment (Paymob) -------------------------------------------------------------
+const publicOrigin = (req: express.Request) => {
+  const host = String(req.header("x-forwarded-host") || req.header("host") || "");
+  const proto = String(req.header("x-forwarded-proto") || (host.startsWith("localhost") ? "http" : "https")).split(",")[0];
+  return process.env.PUBLIC_API_URL?.replace(/\/+$/, "") || `${proto}://${host}`;
+};
+app.post("/api/pay/paymob", express.json({ limit: "4kb" }), async (req, res, next) => {
+  try {
+    const who = await identify(req, res, { needProfile: true });
+    if (!who) return;
+    if (!cloud.cloudMode || !paymobConfigured()) return res.status(503).json({ error: "paymob_unavailable" });
+    if (!guard.allow(`paymob:${who.id}`, 6)) return res.status(429).json({ error: "rate_limited" });
+    const code = (["exam_pass", "monthly", "all"] as const).find((c) => c === req.body?.plan) as PlanCode | undefined;
+    if (!code) return res.status(400).json({ error: "bad_plan" });
+    const egp = planPrice(code);
+    const prof = (await cloud.admin!.from("profiles").select("full_name,email,whatsapp").eq("id", who.id).maybeSingle()).data as { full_name: string | null; email: string | null; whatsapp: string | null } | null;
+    const { data: pay, error } = await cloud.admin!.from("payments")
+      .insert({ user_id: who.id, plan_code: code, amount_egp: egp, method: "paymob", sender_phone: prof?.whatsapp ?? null })
+      .select("id").single();
+    if (error || !pay) return res.status(503).json({ error: "paymob_unavailable" });
+    // The web app is served from the same origin as the API (the Android shell has no public origin).
+    const appOrigin = (process.env.APP_URL || publicOrigin(req)).replace(/\/+$/, "");
+    try {
+      const { url } = await createIntention({
+        paymentId: (pay as { id: string }).id, code, egp, name: prof?.full_name ?? "", email: prof?.email ?? "", phone: prof?.whatsapp ?? null,
+        notificationUrl: `${publicOrigin(req)}/api/pay/paymob/webhook`, redirectionUrl: `${appOrigin}/?paid=paymob`,
+      });
+      res.json({ url, amount: egp });
+    } catch (e) {
+      // Don't leave a pending row that blocks the manual form.
+      await cloud.admin!.from("payments").delete().eq("id", (pay as { id: string }).id).eq("status", "pending");
+      console.error("paymob intention failed", (e as Error).message);
+      res.status(502).json({ error: "paymob_failed" });
+    }
+  } catch (e) {
+    next(e);
+  }
+});
+// Paymob's server-to-server result. Only a valid HMAC can activate anything.
+app.post("/api/pay/paymob/webhook", express.json({ limit: "256kb" }), async (req, res) => {
+  const obj = (req.body?.obj ?? null) as Record<string, unknown> | null;
+  if (!obj || req.body?.type !== "TRANSACTION") return res.status(200).json({ ok: true, ignored: true });
+  if (!verifyHmac(obj, req.query.hmac)) return res.status(401).json({ error: "bad_hmac" });
+  const t = readTransaction(obj);
+  if (!t.paid || !t.paymentId || !cloud.cloudMode) return res.json({ ok: true });
+  const { data: uid, error } = await cloud.admin!.rpc("paymob_approve", { p_id: t.paymentId, p_txn: t.txn, p_amount_cents: t.cents });
+  if (error) {
+    console.error("paymob approve failed", error.message);
+    return res.status(500).json({ error: "retry" }); // Paymob retries.
+  }
+  if (uid) void tellPaymentResult(String(uid), true).catch(() => {});
+  res.json({ ok: true });
 });
 
 app.get("/api/quota", async (req, res, next) => {

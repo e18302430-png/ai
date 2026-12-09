@@ -130,7 +130,15 @@ async function call<T>(path: string, init: RequestInit, signal?: AbortSignal): P
   return r.json();
 }
 
-export async function health(): Promise<{ ok: boolean; mock: boolean; schema?: string | null } | null> {
+/** Instant payment: returns Paymob's hosted checkout page for this plan (the server sets the price). */
+export async function payWithPaymob(plan: "exam_pass" | "monthly" | "all"): Promise<string> {
+  const r = await fetch(`${API_URL}/api/pay/paymob`, { method: "POST", headers: { ...(await headers()), "content-type": "application/json" }, body: JSON.stringify({ plan }) });
+  const data = (await r.json().catch(() => ({}))) as { url?: string; error?: string };
+  if (!r.ok || !data.url) throw new ApiError(data.error || "paymob_failed");
+  return data.url;
+}
+
+export async function health(): Promise<{ ok: boolean; mock: boolean; schema?: string | null; services?: { paymob?: boolean } } | null> {
   try {
     const r = await fetch(`${API_URL}/api/health`);
     return r.ok ? await r.json() : null;

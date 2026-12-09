@@ -87,6 +87,26 @@ export default function App() {
   const [route, setRoute] = useState<Route>({ name: "home" });
   const [items, setItems] = useState<SavedAnalysis[]>([]);
   const [quota, setQuota] = useState<QuotaStatus | null>(null);
+  // Back from Paymob's page (?paid=paymob&success=…): the signed webhook is what activates; this only shows progress.
+  const [paidReturn, setPaidReturn] = useState<null | "checking" | "done" | "failed">(() => {
+    const q = new URLSearchParams(location.search);
+    if (q.get("paid") !== "paymob") return null;
+    history.replaceState(history.state, "", location.pathname);
+    return q.get("success") === "false" ? "failed" : "checking";
+  });
+  useEffect(() => {
+    if (paidReturn !== "checking") return;
+    let tries = 0;
+    const id = window.setInterval(() => {
+      tries++;
+      void getQuota().then((q) => {
+        if (q) setQuota(q);
+        if (q?.paid) { setPaidReturn("done"); window.clearInterval(id); }
+        else if (tries >= 15) { setPaidReturn("failed"); window.clearInterval(id); }
+      });
+    }, 3000);
+    return () => window.clearInterval(id);
+  }, [paidReturn]);
   const [demo, setDemo] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [formKey, setFormKey] = useState(0);
@@ -747,6 +767,12 @@ export default function App() {
       {formAlive && (
         <div hidden={route.name !== "new"}>
           <NewAnalysis key={formKey} onBack={goHome} onSubmit={runAnalysis} error={error} place={decodePlace(profile?.track)} />
+        </div>
+      )}
+      {paidReturn && (
+        <div className={`paid-return ${paidReturn}`} role="status">
+          <span>{paidReturn === "checking" ? "⏳ بنأكد الدفع مع Paymob… ثواني" : paidReturn === "done" ? "🎉 اتفعّلت! كل حاجة مفتوحة دلوقتي" : "الدفع ماتمّش أو لسه بيتأكد. لو اتخصم منك فلوس كلّم الدعم وهنحلها فورًا."}</span>
+          {paidReturn !== "checking" && <button type="button" onClick={() => setPaidReturn(null)} aria-label="اقفل">×</button>}
         </div>
       )}
       {((pending && route.name !== "processing") || (doneJob && !(route.name === "ready" || route.name === "result") )) && (

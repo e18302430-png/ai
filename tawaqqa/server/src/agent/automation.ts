@@ -136,7 +136,7 @@ export async function adminStats(now = new Date()) {
     count(db.from("profiles").select("id", { count: "exact", head: true }).gte("created_at", dayStart)),
     count(db.from("profiles").select("id", { count: "exact", head: true }).gt("paid_until", now.toISOString())),
     count(db.from("analyses").select("id", { count: "exact", head: true }).gte("created_at", dayStart)),
-    count(db.from("payments").select("id", { count: "exact", head: true }).eq("status", "pending")),
+    count(db.from("payments").select("id", { count: "exact", head: true }).eq("status", "pending").neq("method", "paymob")),
     count(db.from("tickets").select("id", { count: "exact", head: true }).eq("status", "open")),
     count(db.from("telegram_links").select("user_id", { count: "exact", head: true }).is("opted_out_at", null)),
   ]);
