@@ -25,7 +25,7 @@ import "../ui/home-simple.css";
 import { LectureRecorder, LectureView } from "./LectureTool";
 import { attachLecture, boostOf, doctorOn, doctorSaidOf, topicsFor } from "../lib/doctorSaid";
 import { DoctorBadge, DoctorSaidStrip, LectureSavedNote } from "../ui/DoctorSaid";
-import { PLAN, waShare } from "../lib/config";
+import { FROM_EGP, PLAN, waShare } from "../lib/config";
 import { submitFeedback } from "../lib/cloudData";
 import { cloud } from "../lib/supabase";
 import { useNavState } from "../lib/nav";
@@ -305,7 +305,7 @@ function MapTab({ item, onChange, paid, onUpgrade }: { item: SavedAnalysis; onCh
         <Paywall
           headline={ar ? `فاضل ${L.count} موضوع، منهم ${L.high} احتمالهم عالي ولسه ما شفتهمش` : `${L.count} more topics — ${L.high} of them high-probability`}
           value={ar ? `المواضيع المقفولة فيها حوالي ${L.mass}% من وزن الامتحان المتوقع. افتحها وذاكر بالترتيب الصح.` : `Locked topics hold about ${L.mass}% of the expected exam weight.`}
-          cta={ar ? `افتح الخريطة كاملة — ${PLAN.egp} ج للترم` : `Unlock the full map — EGP ${PLAN.egp}/term`}
+          cta={ar ? `افتح الخريطة كاملة — من ${FROM_EGP} ج بس` : `Unlock the full map — from EGP ${FROM_EGP}`}
           onUpgrade={onUpgrade}
           subject={r.meta.subject}
         />

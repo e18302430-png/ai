@@ -50,6 +50,7 @@ const Checkout = lazyRetry(() => import("./screens/Checkout").then((m) => ({ def
 const AdminPanel = lazyRetry(() => import("./screens/AdminPanel").then((m) => ({ default: m.AdminPanel })));
 const ChallengePage = lazyRetry(() => import("./screens/ChallengePage").then((m) => ({ default: m.ChallengePage })));
 const Schedule = lazyRetry(() => import("./screens/Schedule").then((m) => ({ default: m.Schedule })));
+const Room = lazyRetry(() => import("./screens/Room").then((m) => ({ default: m.Room })));
 const Suggestions = lazyRetry(() => import("./screens/Suggestions").then((m) => ({ default: m.Suggestions })));
 const Bank = lazyRetry(() => import("./screens/Bank").then((m) => ({ default: m.Bank })));
 const WelcomeParty = lazyRetry(() => import("./ui/WelcomeParty").then((m) => ({ default: m.WelcomeParty })));
@@ -69,7 +70,7 @@ const TAB_FOR: Record<StartIntent, Tab | undefined> = {
 };
 
 type Route =
-  | { name: MainTab; draft?: StudyDraft; bookJobId?: string; bookFile?: File; resumeReading?: boolean; attemptId?: string; tool?: "scan" | "nafas" | "parent" | "focus" | "book" }
+  | { name: MainTab; post?: string; draft?: StudyDraft; bookJobId?: string; bookFile?: File; resumeReading?: boolean; attemptId?: string; tool?: "scan" | "nafas" | "parent" | "focus" | "book" }
   | { name: "reading"; id: string }
   | { name: "ask"; seed?: string }
   | { name: "new" }
@@ -77,7 +78,7 @@ type Route =
   | { name: "result"; id: string; tab?: Tab; taskId?: string }
   | { name: "ready"; id: string; tab?: Tab; others: number };
 
-const BOTTOM_NAV: string[] = ["home", "learn", "lectures", "bank", "suggestions", "schedule", "plan", "progress", "tools", "support", "settings", "admin", "checkout"];
+const BOTTOM_NAV: string[] = ["home", "learn", "lectures", "bank", "room", "suggestions", "schedule", "plan", "progress", "tools", "support", "settings", "admin", "checkout"];
 const challengeId = location.pathname.match(/^\/c\/([A-Za-z0-9]{6,12})\/?$/)?.[1] ?? null;
 
 type AuthState = "loading" | "signed_out" | "need_profile" | "suspended" | "ready";
@@ -87,7 +88,15 @@ export default function App() {
   const [loaded, setLoaded] = useState(false);
   const [auth, setAuth] = useState<AuthState>(cloud ? "loading" : "ready");
   const [profile, setProfile] = useState<Profile | null>(null);
-  const [route, setRoute] = useState<Route>({ name: "home" });
+  const [route, setRoute] = useState<Route>(() => {
+    // «🔔 حد رد على سؤالك» (Telegram) → ?room=<post id> opens that thread in «أوضة الدفعة».
+    const q = new URLSearchParams(location.search);
+    const post = q.get("room");
+    if (!post || !/^[0-9a-f-]{36}$/i.test(post)) return { name: "home" };
+    q.delete("room");
+    history.replaceState(history.state, "", location.pathname + (q.size ? `?${q}` : ""));
+    return { name: "room", post };
+  });
   const [items, setItems] = useState<SavedAnalysis[]>([]);
   const [quota, setQuota] = useState<QuotaStatus | null>(null);
   // Back from Paymob's page (?paid=paymob&success=…): the signed webhook is what activates; this only shows progress.
@@ -681,6 +690,7 @@ export default function App() {
           onUpload={(subject?: string) => { setGateError(null); setGatePreset(subject); setGateOpen(true); }}
           onTour={showTour}
           onAsk={(seed) => go({ name: "ask", seed })}
+          onRoom={cloud ? () => go({ name: "room" }) : undefined}
         />
       );
       break;
@@ -692,6 +702,9 @@ export default function App() {
       break;
     case "bank":
       screen = <Bank initial={{ level: (profile?.level ?? items[0]?.result.meta.level ?? "university") as "thanaweya" | "university" }} />;
+      break;
+    case "room":
+      screen = <Room key={route.post ?? "room"} track={profile?.track ?? null} subjects={[...new Set(items.map((x) => x.result.meta.subject).filter(Boolean))]} openId={route.post} onUpgrade={upgrade} />;
       break;
     case "suggestions":
       screen = <Suggestions name={displayName} />;

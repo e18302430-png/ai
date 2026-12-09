@@ -1,4 +1,4 @@
-import { PLAN } from "../lib/config";
+import { PLAN, SHORT_PLANS } from "../lib/config";
 import { useT } from "./context";
 import "./fight-private.css";
 
@@ -14,7 +14,7 @@ export function FightPrivate({ variant = "full", onStart }: { variant?: "full" |
     return (
       <div className="fp-mini" role="note">
         <b>🥊 {tr("بنحارب الدروس الخصوصية بالذكاء الاصطناعي", "We're fighting expensive private lessons — with AI")}</b>
-        <span>{tr(`مدرّس خاص معاك 24 ساعة، من ملزمتك وامتحانات دكتورك — بـ${PLAN.egp} جنيه للترم كله، يعني أقل من تمن حصة واحدة.`, `A private tutor 24/7 from your own notes and exams — EGP ${PLAN.egp} for the whole term, less than one lesson.`)}</span>
+        <span>{tr(`مدرّس خاص معاك 24 ساعة، من ملزمتك وامتحانات دكتورك — بـ${PLAN.egp} جنيه للترم كله (أقل من تمن حصة واحدة)، أو ${SHORT_PLANS[0].egp} جنيه بس لو امتحانك قرّب.`, `A private tutor 24/7 from your own notes and exams — EGP ${PLAN.egp} for the whole term, or EGP ${SHORT_PLANS[0].egp} if your exam is days away.`)}</span>
       </div>
     );
   const rounds: [string, string, string][] = [

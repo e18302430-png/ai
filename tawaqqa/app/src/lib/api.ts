@@ -812,6 +812,9 @@ export const adminApi = {
     call<{ ok: boolean; paid_until?: string }>(`/api/admin/students/${id}`, { method: "POST", headers: { ...(await headers()), "content-type": "application/json" }, body: JSON.stringify(body) }),
   overview: async () => call<AdminOverview>("/api/admin/overview", { headers: await headers() }),
   online: async () => call<AdminOnline>("/api/admin/online", { headers: await headers() }),
+  /** «💬 أوضة الدفعة»: what students reported (hidden after 3 reports), with the real author. */
+  roomFlagged: async () => call<{ posts: { id: string; room: string; user_id: string; body: string; reports: number; created_at: string }[]; replies: { id: string; post_id: string; user_id: string; body: string; reports: number; created_at: string }[] }>("/api/admin/room", { headers: await headers() }),
+  roomRestore: async (id: string) => call<{ ok: true }>("/api/admin/room/restore", { method: "POST", headers: { ...(await headers()), "content-type": "application/json" }, body: JSON.stringify({ id }) }),
   insights: async (days = 14) => call<AdminInsights>(`/api/admin/insights?days=${days}`, { headers: await headers() }),
   saveAutomation: async (patch: Partial<AutomationFlags>) =>
     call<{ automation: AutomationFlags }>("/api/admin/automation", { method: "POST", headers: { ...(await headers()), "content-type": "application/json" }, body: JSON.stringify(patch) }),
@@ -855,4 +858,45 @@ export interface Social { batch: number; faculty: number; kind: "uni" | "school"
 let socialP: Promise<Social | null> | null = null;
 export function social(): Promise<Social | null> {
   return (socialP ??= (async () => call<Social>("/api/social", { headers: await headers() }))().catch(() => { socialP = null; return null; }));
+}
+
+/* ---------- «💬 أوضة الدفعة»: anonymous batch rooms (server: room.ts, roomDb.ts) ---------- */
+export type RoomScope = "batch" | "all";
+export interface RoomPost { id: string; emoji: string; name: string; mine: boolean; subject: string; body: string; replies: number; votes: number; voted: boolean; solved: boolean; ai: boolean; created_at: string; last_at: string }
+export interface RoomReply { id: string; emoji: string; name: string; mine: boolean; op: boolean; ai: boolean; body: string; votes: number; voted: boolean; best: boolean; created_at: string }
+export interface RoomFeed { scope: RoomScope; room: RoomScope | null; hasBatch: boolean; me?: { emoji: string; name: string }; posts: RoomPost[]; hot: { subject: string; n: number }[]; week: { questions: number; people: number } }
+export interface RoomThread { post: RoomPost; replies: RoomReply[]; owner: boolean; scope: RoomScope }
+
+const jsonPost = async <T,>(path: string, body: unknown) => call<T>(path, { method: "POST", headers: { ...(await headers()), "content-type": "application/json" }, body: JSON.stringify(body) });
+export async function roomFeed(scope: RoomScope, opts: { sort?: "new" | "open"; subject?: string; before?: string } = {}): Promise<RoomFeed> {
+  const q = new URLSearchParams({ scope, sort: opts.sort ?? "new", ...(opts.subject ? { subject: opts.subject } : {}), ...(opts.before ? { before: opts.before } : {}) });
+  return call<RoomFeed>(`/api/room?${q}`, { headers: await headers() });
+}
+export const roomThread = async (id: string) => call<RoomThread>(`/api/room/post/${encodeURIComponent(id)}`, { headers: await headers() });
+export const roomPost = (scope: RoomScope, subject: string, body: string) => jsonPost<{ id: string }>("/api/room/post", { scope, subject, body });
+export const roomReply = (post: string, body: string) => jsonPost<{ id: string }>("/api/room/reply", { post, body });
+export const roomAi = (post: string) => jsonPost<{ id: string; quota?: QuotaStatus }>("/api/room/ai", { post });
+export const roomVote = (id: string) => jsonPost<{ votes: number; voted: boolean }>("/api/room/vote", { id });
+export const roomReport = (id: string, reason: string) => jsonPost<{ ok: true }>("/api/room/report", { id, reason });
+export const roomSolve = (post: string, reply: string) => jsonPost<{ ok: true }>("/api/room/solve", { post, reply });
+export const roomDelete = (id: string) => jsonPost<{ ok: true }>("/api/room/delete", { id });
+
+/** The student-facing reason for a room error code. */
+export function roomErrorText(code: string, ar: boolean): string {
+  const m: Record<string, [string, string]> = {
+    room_contact: ["ممنوع أرقام تليفونات أو لينكات أو حسابات هنا — عشان محدش يتعرف ومحدش يتنصب عليه 🔒", "No phone numbers, links or handles — everyone stays anonymous 🔒"],
+    room_leak: ["مفيش امتحانات متسربة ولا بيع هنا. اسألوا بعض في المنهج وتوقّع يساعدكم 💪", "No leaked exams or selling here. Ask about the syllabus 💪"],
+    room_rude: ["خلّي الكلام محترم — الأوضة دي لكل الدفعة 🙏", "Keep it respectful 🙏"],
+    room_short: ["اكتب سؤالك بتفصيل أكتر شوية", "Add a bit more detail"],
+    room_long: ["الرسالة طويلة قوي — اختصرها شوية", "Too long — shorten it a bit"],
+    rate_limited: ["استنى شوية قبل ما تكتب تاني ⏳", "Slow down a little ⏳"],
+    quota_exceeded: ["خلصت أسئلة المدرّس النهارده — اشترك أو استنى لبكرة", "Today's tutor questions are used up"],
+    already_answered: ["توقّع جاوب على السؤال ده قبل كده", "Tawaqqa already answered this"],
+    no_batch: ["كمّل بيانات كليتك/شعبتك من الإعدادات عشان تدخل أوضة دفعتك", "Complete your faculty/track in Settings to join your batch room"],
+    room_cloud_only: ["الأوضة محتاجة حساب", "Rooms need an account"],
+    room_not_ready: ["الأوضة بتتجهز وهتفتح قريب جدًا ⏳", "The room is being set up — opening very soon ⏳"],
+    not_found: ["الرسالة دي اتمسحت", "This was removed"],
+  };
+  const t = m[code];
+  return t ? t[ar ? 0 : 1] : aiBusyText(code, ar) ?? (ar ? "حصلت مشكلة، جرّب تاني" : "Something went wrong, try again");
 }

@@ -12,6 +12,8 @@ import { TelegramConnect } from "../ui/TelegramConnect";
 import { InviteFriends } from "../ui/InviteFriends";
 import { DailyBoost } from "../ui/DailyBoost";
 import { BatchProof } from "../ui/BatchProof";
+import { RoomEntry } from "../ui/RoomEntry";
+import { PlanLadder } from "../ui/PlanLadder";
 import { useMemo, useState } from "react";
 import { ASK_STARTS } from "./AskAnything";
 import "../ui/home-simple.css";
@@ -44,6 +46,8 @@ export function Home(props: {
   isAdmin?: boolean;
   onAdmin?: () => void;
   placeText?: string;
+  /** «💬 أوضة الدفعة» (cloud only). */
+  onRoom?: () => void;
 }) {
   const { t, lang } = useT();
   const { quota } = props;
@@ -129,6 +133,10 @@ export function Home(props: {
       {/* 2½ · «🔥 سلسلة المذاكرة» + «سؤال اليوم»: one small reason to open the app every day. */}
       {focus && <DailyBoost key={`dy-${focus.result.id}`} item={focus} onOpen={() => props.onOpen(focus.result.id, "exam")} />}
       {focus && <BatchProof today />}
+      {props.onRoom && <RoomEntry onOpen={props.onRoom} />}
+
+      {/* The plans, where a free student sees them every day: 39 · 49 · 250 (tap = Checkout with that plan). */}
+      {quota && !quota.paid && !props.isAdmin && <PlanLadder onPick={props.onUpgrade} />}
 
       {/* 3 · Two doors only: the whole subject, or add files to it. */}
       {focus && focusSubject && (

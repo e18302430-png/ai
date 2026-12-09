@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { IconChart, IconFlag, IconGear, IconHome, IconLogo, IconPlan, IconPlus, IconUser } from "./icons";
 import { useT } from "./context";
 
-export type MainTab = "home" | "learn" | "lectures" | "bank" | "suggestions" | "schedule" | "plan" | "progress" | "tools" | "support" | "settings" | "admin" | "checkout";
+export type MainTab = "home" | "learn" | "lectures" | "bank" | "room" | "suggestions" | "schedule" | "plan" | "progress" | "tools" | "support" | "settings" | "admin" | "checkout";
 
 const IconTools = () => (
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
@@ -18,6 +18,9 @@ const IconBankNav = () => (
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
     <path d="M4 19V6a2 2 0 0 1 2-2h12v15H6a2 2 0 0 0-2 2zM8 8h6M8 12h6" />
   </svg>
+);
+const IconChat = () => (
+  <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12Z" /><path d="M8.5 11h.01M12 11h.01M15.5 11h.01" /></svg>
 );
 const IconBulb = () => (
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
@@ -48,6 +51,7 @@ export function Shell(props: { active: MainTab | null; showBottomNav: boolean; i
     { id: "progress", label: ar ? "تقدّمي" : t.nav_progress, icon: <IconChart /> },
     // «المزيد»: one page with every tool and the account — nothing else competes in the bar.
     { id: "tools", label: ar ? "المزيد" : "More", icon: <IconTools /> },
+    { id: "room", label: ar ? "أوضة الدفعة" : "Batch room", icon: <IconChat /> },
     { id: "suggestions", label: t.nav_suggest, icon: <IconBulb /> },
     { id: "support", label: t.nav_support, icon: <IconHelp /> },
     { id: "settings", label: t.nav_profile, icon: <IconUser /> },
@@ -55,7 +59,7 @@ export function Shell(props: { active: MainTab | null; showBottomNav: boolean; i
   ];
   // Three places a student needs every day + «المزيد» for everything else (one page, see Tools.tsx).
   const primary: MainTab[] = ["home", "schedule", "progress", "tools"];
-  const more: MainTab[] = ["lectures", "plan", "bank", "suggestions", "support", "settings", "admin"];
+  const more: MainTab[] = ["lectures", "plan", "bank", "room", "suggestions", "support", "settings", "admin"];
   /** Pages opened from «المزيد» keep «المزيد» lit, so the student always sees where they are. */
   const lit = (id: MainTab) => props.active === id || (id === "tools" && more.includes(props.active as MainTab)) || (id === "tools" && props.active === "checkout");
   const by = (id: MainTab) => all.find((x) => x.id === id)!;

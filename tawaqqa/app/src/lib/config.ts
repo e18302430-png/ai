@@ -55,6 +55,13 @@ export const SHORT_PLANS = [
   // is deducted later if the student moves to the term plan (Checkout «ادفع الفرق بس»).
   { code: "monthly" as const, egp: Number(env.VITE_PLAN_WEEK_EGP || 49), days: 7, ar: "باقة امتحان المادة", en: "Subject exam pass", noteAr: "أسبوع تراجع فيه مادتك لحد الامتحان · كل حاجة مفتوحة", noteEn: "A week to revise your subject up to the exam · everything unlocked" },
 ];
+/** The cheapest way in («من 39 ج»), for every place that used to show only the term price. */
+export const FROM_EGP = Math.min(PLAN.egp, ...SHORT_PLANS.map((p) => p.egp));
+/** A plan tapped anywhere (home ladder, paywall…) is the one Checkout opens with. */
+export function choosePlan(code: PlanCode) { try { sessionStorage.setItem("tawaqqa.plan", code); } catch { /* private mode */ } }
+export function chosenPlan(): PlanCode | null {
+  try { const c = sessionStorage.getItem("tawaqqa.plan"); sessionStorage.removeItem("tawaqqa.plan"); return c === "all" || c === "exam_pass" || c === "monthly" ? c : null; } catch { return null; }
+}
 export const planName = (code: string, lang: "ar" | "en") => SHORT_PLANS.find((p) => p.code === code)?.[lang] ?? PLAN[lang];
 /** Admin approve button: what this payment buys. */
 export const planUntil = (code: string, from = new Date()): Date => {

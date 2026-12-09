@@ -1,4 +1,5 @@
 import type { Lang, Tier } from "./types";
+import { FROM_EGP } from "./config";
 
 const ar = {
   appName: "توقّع",
@@ -68,7 +69,7 @@ const ar = {
   home_empty_body: "ارفع محاضرات المادة وامتحانات السنين اللي فاتت لنفس المدرس، وإحنا نطلعلك خريطة بالمواضيع الأقرب تيجي في الامتحان، وامتحان تجريبي بأسلوبه، وخطة مذاكرة يوم بيوم.",
   new_analysis: "تحليل جديد",
   my_subjects: "موادي",
-  free_left: (n: number) => (n > 0 ? `فاضل ${n} تحليل مجاني` : "اشترك — 250 ج للترم"),
+  free_left: (n: number) => (n > 0 ? `فاضل ${n} تحليل مجاني` : `اشترك — من ${FROM_EGP} ج`),
   premium: "باقة مدفوعة",
   step_level: "إنت في أنهي مرحلة؟",
   thanaweya: "ثانوية عامة",
@@ -242,7 +243,7 @@ const en: Dict = {
   home_empty_body: "Upload the course lectures and past exams from the same teacher. You get a map of the topics most likely to come up, a mock exam in the examiner's style, and a day-by-day study plan.",
   new_analysis: "New analysis",
   my_subjects: "My subjects",
-  free_left: (n) => (n > 0 ? `${n} free analysis left` : "Subscribe — EGP 250/term"),
+  free_left: (n) => (n > 0 ? `${n} free analysis left` : `Subscribe — from EGP ${FROM_EGP}`),
   premium: "Premium",
   step_level: "What are you studying?",
   thanaweya: "Thanaweya Amma",
