@@ -794,6 +794,7 @@ export interface NotifyTest {
   email: { to: string | null; ok: boolean; configured: boolean; from: string | null; error: string | null };
   telegram: { status: "sent" | "not_linked" | "not_configured" | "failed"; error: string | null };
 }
+export interface AdminTgRow { user_id: string; name: string | null; email: string | null; track: string | null; paid: boolean; username: string | null; linked_at: string; last_at: string | null; stopped_at: string | null }
 export const adminApi = {
   /** A shared exam was approved → the student is thanked on Telegram + email and gets a gift analysis. */
   bankApproved: async (id: string) => call<{ rewarded: boolean; gift?: boolean }>("/api/admin/bank-approved", { method: "POST", headers: { ...(await headers()), "content-type": "application/json" }, body: JSON.stringify({ id }) }),
@@ -812,6 +813,8 @@ export const adminApi = {
     call<{ ok: boolean; paid_until?: string }>(`/api/admin/students/${id}`, { method: "POST", headers: { ...(await headers()), "content-type": "application/json" }, body: JSON.stringify(body) }),
   overview: async () => call<AdminOverview>("/api/admin/overview", { headers: await headers() }),
   online: async () => call<AdminOnline>("/api/admin/online", { headers: await headers() }),
+  /** «📲 المربوطين بتيليجرام». */
+  telegram: async () => call<{ rows: AdminTgRow[] }>("/api/admin/telegram", { headers: await headers() }),
   /** «💬 أوضة الدفعة»: what students reported (hidden after 3 reports), with the real author. */
   roomFlagged: async () => call<{ posts: { id: string; room: string; user_id: string; body: string; reports: number; created_at: string }[]; replies: { id: string; post_id: string; user_id: string; body: string; reports: number; created_at: string }[] }>("/api/admin/room", { headers: await headers() }),
   roomRestore: async (id: string) => call<{ ok: true }>("/api/admin/room/restore", { method: "POST", headers: { ...(await headers()), "content-type": "application/json" }, body: JSON.stringify({ id }) }),

@@ -2386,6 +2386,29 @@ app.post("/api/room/delete", json, async (req, res, next) => {
   }
 });
 
+/** Admin «📲 المربوطين بتيليجرام»: who linked the bot, since when, last message, and who stopped it. */
+app.get("/api/admin/telegram", async (req, res, next) => {
+  try {
+    if (!(await requireAdmin(req, res))) return;
+    if (!cloud.cloudMode) return res.json({ rows: [] });
+    const db = cloud.admin!;
+    const { data: links, error } = await db.from("telegram_links").select("user_id,username,verified_at,opted_out_at,last_inbound_at").order("verified_at", { ascending: false }).limit(1000);
+    if (error) throw new Error(error.message);
+    const list = (links as { user_id: string; username: string | null; verified_at: string; opted_out_at: string | null; last_inbound_at: string | null }[]) ?? [];
+    const ids = list.map((l) => l.user_id);
+    const { data: profs } = ids.length ? await db.from("profiles").select("id,full_name,email,track,plan,paid_until").in("id", ids) : { data: [] };
+    const by = new Map(((profs as { id: string; full_name: string | null; email: string | null; track: string | null; plan: string | null; paid_until: string | null }[]) ?? []).map((p) => [p.id, p]));
+    res.json({
+      rows: list.map((l) => {
+        const p = by.get(l.user_id);
+        return { user_id: l.user_id, name: p?.full_name ?? null, email: p?.email ?? null, track: p?.track ?? null, paid: !!p?.paid_until && new Date(p.paid_until) > new Date(), username: l.username, linked_at: l.verified_at, last_at: l.last_inbound_at, stopped_at: l.opted_out_at };
+      }),
+    });
+  } catch (e) {
+    next(e);
+  }
+});
+
 /** Admin: posts/replies hidden by reports (with the real author) and «رجّعها». */
 app.get("/api/admin/room", async (req, res, next) => {
   try {

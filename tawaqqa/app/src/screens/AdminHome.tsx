@@ -1,3 +1,4 @@
+import { AdminTelegramCard } from "../ui/AdminTelegram";
 import { AdminRoomCard } from "../ui/AdminRoom";
 import { AdminInsightsCard } from "../ui/AdminInsights";
 import { AdminOnlineCard } from "../ui/AdminOnline";
@@ -75,6 +76,8 @@ export function AdminHome({ go }: { go: (s: AdminSection) => void }) {
       <AdminOnlineCard />
 
       <AdminRoomCard />
+
+      <AdminTelegramCard />
 
       <AdminInsightsCard go={go} />
 
