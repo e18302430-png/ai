@@ -1,7 +1,8 @@
+import { lazyRetry } from "../lib/lazy";
 import { TutorStart, type StudyDraft } from "./TutorStart";
-import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-const TelegramDemo = lazy(() => import("./landing/TelegramDemo").then((m) => ({ default: m.TelegramDemo })));
-const DemoSample = lazy(() => import("../ui/DemoSample").then((m) => ({ default: m.DemoSample })));
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+const TelegramDemo = lazyRetry(() => import("./landing/TelegramDemo").then((m) => ({ default: m.TelegramDemo })));
+const DemoSample = lazyRetry(() => import("../ui/DemoSample").then((m) => ({ default: m.DemoSample })));
 import { brandRise, brandSting } from "../lib/brandSound";
 import { prefersReduced } from "./landing/fx";
 import { perDay } from "../lib/paywall";

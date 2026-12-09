@@ -69,9 +69,11 @@ fs.writeFileSync(
       routes: [
         { src: "^/assets/(.*)$", headers: { "cache-control": "public, max-age=31536000, immutable" }, continue: true },
         { src: "^/(.*)$", headers: { "x-content-type-options": "nosniff", "referrer-policy": "strict-origin-when-cross-origin", "x-frame-options": "DENY" }, continue: true },
+        { src: "^/(index\\.html)?$", headers: { "cache-control": "no-cache, must-revalidate" }, continue: true },
         { handle: "filesystem" },
         { src: "^/api/(.*)$", dest: "/api/index" },
-        { src: "^/(.*)$", dest: "/index.html" },
+        // The page itself is never cached: after a deploy every visit gets the new file names at once.
+        { src: "^/(.*)$", dest: "/index.html", headers: { "cache-control": "no-cache, must-revalidate" } },
       ],
     },
     null,

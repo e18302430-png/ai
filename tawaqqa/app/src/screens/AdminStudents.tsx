@@ -191,6 +191,7 @@ function StudentDrawer({ id, onClose, onChanged }: { id: string; onClose: () => 
                 {(d.journey ?? []).map((j, i) => (
                   <li key={i} className={j.kind === "problem" ? "warn" : ""}>
                     <span>{j.kind === "problem" ? `⚠️ مشكلة: ${j.code || "غير معروفة"}${j.path ? ` (في ${screenLabel(j.path)})` : ""}` : `👁️ فتح ${screenLabel(j.path)}`}</span>
+                    {j.kind === "problem" && j.message && <code className="tiny" dir="ltr" style={{ display: "block", whiteSpace: "pre-wrap", wordBreak: "break-word", opacity: 0.8 }}>{j.message}</code>}
                     <span className="tiny muted">{fmt(j.created_at)}</span>
                   </li>
                 ))}

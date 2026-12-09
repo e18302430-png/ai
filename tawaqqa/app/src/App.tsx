@@ -1,5 +1,7 @@
+import { lazyRetry } from "./lib/lazy";
+import { ErrorBoundary } from "./ui/ErrorBoundary";
 import { saveStudyDraft, takeStudyDraft, type StudyDraft } from "./screens/TutorStart";
-import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { App as CapApp } from "@capacitor/app";
 import { Capacitor } from "@capacitor/core";
 import { goBack, installNav, pushRoute, reArm, replaceRoute, setNavHandlers, useBackLayer } from "./lib/nav";
@@ -31,30 +33,30 @@ import type { StudyGoal, StudyContext } from "./lib/studyFlow";
 import { ensureExamFromAnalysis, listExams, listLectures, type Exam, type Lecture } from "./lib/schedule";
 
 // Screens a signed-in student needs load on demand, so the landing page stays light.
-const Learn = lazy(() => import("./screens/Learn").then((m) => ({ default: m.Learn })));
-const AskAnything = lazy(() => import("./screens/AskAnything").then((m) => ({ default: m.AskAnything })));
-const LectureTool = lazy(() => import("./screens/LecturePage").then((m) => ({ default: m.LectureTool })));
-const Onboarding = lazy(() => import("./screens/Onboarding").then((m) => ({ default: m.Onboarding })));
-const Home = lazy(() => import("./screens/Home").then((m) => ({ default: m.Home })));
-const PlanAll = lazy(() => import("./screens/PlanAll").then((m) => ({ default: m.PlanAll })));
-const Progress = lazy(() => import("./screens/Progress").then((m) => ({ default: m.Progress })));
-const NewAnalysis = lazy(() => import("./screens/NewAnalysis").then((m) => ({ default: m.NewAnalysis })));
-const Processing = lazy(() => import("./screens/Processing").then((m) => ({ default: m.Processing })));
-const Settings = lazy(() => import("./screens/Settings").then((m) => ({ default: m.Settings })));
-const Tools = lazy(() => import("./screens/Tools").then((m) => ({ default: m.Tools })));
-const Support = lazy(() => import("./screens/Support").then((m) => ({ default: m.Support })));
-const Checkout = lazy(() => import("./screens/Checkout").then((m) => ({ default: m.Checkout })));
-const AdminPanel = lazy(() => import("./screens/AdminPanel").then((m) => ({ default: m.AdminPanel })));
-const ChallengePage = lazy(() => import("./screens/ChallengePage").then((m) => ({ default: m.ChallengePage })));
-const Schedule = lazy(() => import("./screens/Schedule").then((m) => ({ default: m.Schedule })));
-const Suggestions = lazy(() => import("./screens/Suggestions").then((m) => ({ default: m.Suggestions })));
-const Bank = lazy(() => import("./screens/Bank").then((m) => ({ default: m.Bank })));
-const WelcomeParty = lazy(() => import("./ui/WelcomeParty").then((m) => ({ default: m.WelcomeParty })));
-const WelcomeTour = lazy(() => import("./ui/WelcomeTour").then((m) => ({ default: m.WelcomeTour })));
-const Ready = lazy(() => import("./screens/Ready").then((m) => ({ default: m.Ready })));
-const StartGate = lazy(() => import("./ui/StartGate").then((m) => ({ default: m.StartGate })));
-const Result = lazy(() => import("./screens/Result").then((m) => ({ default: m.Result })));
-const SharedReadingList = lazy(() => import("./ui/ReadingList").then((m) => ({ default: m.SharedReadingList })));
+const Learn = lazyRetry(() => import("./screens/Learn").then((m) => ({ default: m.Learn })));
+const AskAnything = lazyRetry(() => import("./screens/AskAnything").then((m) => ({ default: m.AskAnything })));
+const LectureTool = lazyRetry(() => import("./screens/LecturePage").then((m) => ({ default: m.LectureTool })));
+const Onboarding = lazyRetry(() => import("./screens/Onboarding").then((m) => ({ default: m.Onboarding })));
+const Home = lazyRetry(() => import("./screens/Home").then((m) => ({ default: m.Home })));
+const PlanAll = lazyRetry(() => import("./screens/PlanAll").then((m) => ({ default: m.PlanAll })));
+const Progress = lazyRetry(() => import("./screens/Progress").then((m) => ({ default: m.Progress })));
+const NewAnalysis = lazyRetry(() => import("./screens/NewAnalysis").then((m) => ({ default: m.NewAnalysis })));
+const Processing = lazyRetry(() => import("./screens/Processing").then((m) => ({ default: m.Processing })));
+const Settings = lazyRetry(() => import("./screens/Settings").then((m) => ({ default: m.Settings })));
+const Tools = lazyRetry(() => import("./screens/Tools").then((m) => ({ default: m.Tools })));
+const Support = lazyRetry(() => import("./screens/Support").then((m) => ({ default: m.Support })));
+const Checkout = lazyRetry(() => import("./screens/Checkout").then((m) => ({ default: m.Checkout })));
+const AdminPanel = lazyRetry(() => import("./screens/AdminPanel").then((m) => ({ default: m.AdminPanel })));
+const ChallengePage = lazyRetry(() => import("./screens/ChallengePage").then((m) => ({ default: m.ChallengePage })));
+const Schedule = lazyRetry(() => import("./screens/Schedule").then((m) => ({ default: m.Schedule })));
+const Suggestions = lazyRetry(() => import("./screens/Suggestions").then((m) => ({ default: m.Suggestions })));
+const Bank = lazyRetry(() => import("./screens/Bank").then((m) => ({ default: m.Bank })));
+const WelcomeParty = lazyRetry(() => import("./ui/WelcomeParty").then((m) => ({ default: m.WelcomeParty })));
+const WelcomeTour = lazyRetry(() => import("./ui/WelcomeTour").then((m) => ({ default: m.WelcomeTour })));
+const Ready = lazyRetry(() => import("./screens/Ready").then((m) => ({ default: m.Ready })));
+const StartGate = lazyRetry(() => import("./ui/StartGate").then((m) => ({ default: m.StartGate })));
+const Result = lazyRetry(() => import("./screens/Result").then((m) => ({ default: m.Result })));
+const SharedReadingList = lazyRetry(() => import("./ui/ReadingList").then((m) => ({ default: m.SharedReadingList })));
 
 /** What the student launched from «ابدأ بموادك» — shown live while the pipeline runs. */
 export interface Launch { intent: StartIntent; files: { name: string; kind: string; pages: number | null }[]; /** Several subjects uploaded at once: which one this is. */ batch?: { n: number; total: number; subject: string } }
@@ -557,7 +559,7 @@ export default function App() {
 
   const wrap = (node: React.ReactNode) => (
     <LangCtx.Provider value={ctx}>
-      <Suspense fallback={<div className="route-loading" aria-busy="true" />}>{node}</Suspense>
+      <ErrorBoundary resetKey={route.name}><Suspense fallback={<div className="route-loading" aria-busy="true" />}>{node}</Suspense></ErrorBoundary>
       {cloud && profile && auth === "ready" && profile.role !== "admin" && <Watermark name={profile.full_name ?? ""} phone={profile.whatsapp} id={profile.id} />}
     </LangCtx.Provider>
   );

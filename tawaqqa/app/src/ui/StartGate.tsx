@@ -1,11 +1,12 @@
+import { lazyRetry } from "../lib/lazy";
 /**
  * «ابدأ بموادك» — the student's first step, and the only way in: upload YOUR material
  * (a whole book, photos of pages, handouts and notes, past exams). Tawaqqa recognises each file,
  * asks «عايز تعمل إيه؟», then launches the workflow straight away. No sample subject, no empty start:
  * everything the platform does afterwards learns from these files.
  */
-import { Suspense, lazy, useEffect, useRef, useState } from "react";
-const DemoSample = lazy(() => import("./DemoSample").then((m) => ({ default: m.DemoSample })));
+import { Suspense, useEffect, useRef, useState } from "react";
+const DemoSample = lazyRetry(() => import("./DemoSample").then((m) => ({ default: m.DemoSample })));
 import { goBack, useNavState } from "../lib/nav";
 import { prepareDocument, type AnalyzeInput, type PendingFile } from "../lib/api";
 import { FACULTIES, THANAWEYA_TRACKS, UNIVERSITIES } from "../lib/catalog";
@@ -133,7 +134,7 @@ export function StartGate({ name, cloud, mandatory, hidden, error, place, onAnal
   useEffect(() => { heading.current?.focus({ preventScroll: true }); }, [step]);
 
   const book = items.find((m) => m.kind === "book");
-  const problem = selectionProblem(items, cloud, ar);
+  const problem = selectionProblem(items, cloud, ar, (m) => (m as Item).group);
   const totalPages = items.reduce((s, m) => s + (m.pages ?? (m.kind === "photo" ? 1 : 0)), 0);
   const plan = book?.pages ? bookPlan(book.pages, book.file.size) : null;
 

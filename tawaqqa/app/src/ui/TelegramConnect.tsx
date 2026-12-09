@@ -8,7 +8,7 @@ export function TelegramConnect({ admin, onStatus }: { admin?: boolean; /** Told
   const [link, setLink] = useState<{ url: string; bot: string; code: string; expiresInMin?: number } | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const load = () => telegram.status().then(setSt).catch(() => setSt({ configured: false, bot: null, linked: false, unavailable: true }));
+  const load = (fresh = false) => telegram.status(fresh).then(setSt).catch(() => setSt({ configured: false, bot: null, linked: false, unavailable: true }));
   useEffect(() => { if (st) onStatus?.(st); }, [st, onStatus]);
   useEffect(() => {
     if (cloud) load();
@@ -16,7 +16,7 @@ export function TelegramConnect({ admin, onStatus }: { admin?: boolean; /** Told
   // While the student is in Telegram, poll until the link appears.
   useEffect(() => {
     if (!link || st?.linked) return;
-    const id = setInterval(load, 3000);
+    const id = setInterval(() => load(true), 3000);
     return () => clearInterval(id);
   }, [link, st?.linked]);
   if (!cloud || !st) return null;
