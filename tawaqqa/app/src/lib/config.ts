@@ -18,7 +18,7 @@ export const waShare = (text: string) => `https://wa.me/?text=${encodeURICompone
  */
 export const PLAN = {
   code: "all" as const,
-  egp: Number(import.meta.env.VITE_PLAN_PRICE_EGP || 250),
+  egp: 250, // fixed in code (server: paymob.ts PRICES) — no Vercel variable can override it
   ar: "اشتراك توقّع الشامل",
   en: "Tawaqqa All-in",
   periodAr: "للترم كله — لحد آخر امتحان",
@@ -50,10 +50,10 @@ export const PLAN = {
  */
 export type PlanCode = "all" | "exam_pass" | "monthly";
 export const SHORT_PLANS = [
-  { code: "exam_pass" as const, egp: Number(env.VITE_PLAN_NIGHT_EGP || 39), days: 3, ar: "باقة ليلة الامتحان", en: "Exam-night pass", noteAr: "3 أيام كاملة · كل حاجة مفتوحة", noteEn: "3 full days · everything unlocked" },
+  { code: "exam_pass" as const, egp: 39, days: 3, ar: "باقة ليلة الامتحان", en: "Exam-night pass", noteAr: "3 أيام كاملة · كل حاجة مفتوحة", noteEn: "3 full days · everything unlocked" },
   // «باقة امتحان المادة»: a week to revise one subject up to its exam — the cheap first payment; its price
   // is deducted later if the student moves to the term plan (Checkout «ادفع الفرق بس»).
-  { code: "monthly" as const, egp: Number(env.VITE_PLAN_WEEK_EGP || 49), days: 7, ar: "باقة امتحان المادة", en: "Subject exam pass", noteAr: "أسبوع تراجع فيه مادتك لحد الامتحان · كل حاجة مفتوحة", noteEn: "A week to revise your subject up to the exam · everything unlocked" },
+  { code: "monthly" as const, egp: 49, days: 7, ar: "باقة امتحان المادة", en: "Subject exam pass", noteAr: "أسبوع تراجع فيه مادتك لحد الامتحان · كل حاجة مفتوحة", noteEn: "A week to revise your subject up to the exam · everything unlocked" },
 ];
 /** The cheapest way in («من 39 ج»), for every place that used to show only the term price. */
 export const FROM_EGP = Math.min(PLAN.egp, ...SHORT_PLANS.map((p) => p.egp));

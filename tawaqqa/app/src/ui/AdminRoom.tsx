@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { adminApi } from "../lib/api";
+import { adminApi, roomReady } from "../lib/api";
 import { StudentDrawer } from "../screens/AdminStudents";
 
 type Item = { id: string; user_id: string; body: string; reports: number; created_at: string; kind: "سؤال" | "رد" };
@@ -9,9 +9,18 @@ export function AdminRoomCard() {
   const [items, setItems] = useState<Item[] | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [open, setOpen] = useState<string | null>(null);
+  const [ready, setReady] = useState<boolean | null>(null);
+  useEffect(() => { void roomReady().then(setReady); }, []);
   const load = () => adminApi.roomFlagged().then((d) => setItems([...d.posts.map((p) => ({ ...p, kind: "سؤال" as const })), ...d.replies.map((r) => ({ ...r, kind: "رد" as const }))])).catch((e: Error) => setErr(e.message));
-  useEffect(() => { void load(); }, []);
-  if (err && /not_found|relation|room_/.test(err)) return null; // 0031 not run yet
+  useEffect(() => { if (ready) void load(); }, [ready]);
+  if (ready === false)
+    return (
+      <section className="ah-card">
+        <h3>💬 أوضة الدفعة مقفولة لسه</h3>
+        <p className="ai-setup">⚙️ عشان الأوضة تظهر للطلاب: افتح Supabase ← SQL Editor، الصق ملف <b>0031_batch_room.sql</b> ودوس Run (مرة واحدة). أول ما يخلص، تاب «💬 الدفعة» وكارت الرئيسية هيظهروا لوحدهم.</p>
+      </section>
+    );
+  if (err) return null;
   if (!items?.length) return null; // nothing reported: no card
   return (
     <section className="ah-card">

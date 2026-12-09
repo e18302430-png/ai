@@ -18,14 +18,13 @@ function integrationIds(): number[] {
   return (process.env.PAYMOB_INTEGRATION_IDS || "").split(/[,\s]+/).map(Number).filter((n) => Number.isInteger(n) && n > 0);
 }
 
-const num = (...vals: (string | undefined)[]) => { for (const v of vals) { const n = Number(v); if (Number.isFinite(n) && n > 0) return Math.round(n); } return 0; };
-
-/** Server-side prices (the client never decides what it pays). Same env vars the app reads. */
+/**
+ * Server-side prices (the client never decides what it pays). Fixed here and in app/src/lib/config.ts —
+ * no Vercel variables, so an old leftover variable can never show or charge a stale price.
+ */
+export const PRICES: Record<PlanCode, number> = { exam_pass: 39, monthly: 49, all: 250 };
 export function planPrice(code: PlanCode): number {
-  const e = process.env;
-  if (code === "exam_pass") return num(e.PLAN_NIGHT_EGP, e.VITE_PLAN_NIGHT_EGP) || 39;
-  if (code === "monthly") return num(e.PLAN_WEEK_EGP, e.VITE_PLAN_WEEK_EGP) || 49;
-  return num(e.PLAN_PRICE_EGP, e.VITE_PLAN_PRICE_EGP) || 250;
+  return PRICES[code] ?? PRICES.all;
 }
 
 export function planLabel(code: PlanCode): string {
