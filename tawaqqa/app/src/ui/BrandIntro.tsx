@@ -15,7 +15,7 @@ export function BrandIntro({ onDone }: { onDone: () => void }) {
   const ar = lang === "ar";
   const [stage, setStage] = useState<"gather" | "locked" | "leaving">("gather");
   const done = useRef(false);
-  useEffect(() => { brandRise(); }, []);
+  useEffect(() => { void brandRise(); }, []);
 
   const finish = () => {
     if (done.current) return;

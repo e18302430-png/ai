@@ -1,6 +1,7 @@
 import { TutorStart, type StudyDraft } from "./TutorStart";
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { brandRise, brandSting } from "../lib/brandSound";
+import { prefersReduced } from "./landing/fx";
 import { perDay } from "../lib/paywall";
 import { cloud } from "../lib/supabase";
 import { GoogleButton } from "../ui/GoogleButton";
@@ -90,7 +91,25 @@ export function Landing({ onLang, onLocalStart, onStudy }: { onLang: (l: Lang) =
   // The hero text waits for the word to lock in: the opening is the first thing the student feels.
   const [introDone, setIntroDone] = useState(false);
   const revealHero = useCallback(() => { brandSting(); setIntroDone(true); }, []);
-  useEffect(() => { brandRise(); }, []);
+  /**
+   * The opening waits as a glowing cloud until the sound can play with it: at once when the
+   * browser allows sound by itself, otherwise on the visitor's first touch (browsers never let a
+   * page start sound before that). Nobody waits more than 5 seconds.
+   */
+  const hold = useRef({ current: !prefersReduced() }).current;
+  const [waiting, setWaiting] = useState(hold.current);
+  useEffect(() => {
+    if (!hold.current) return;
+    const evs = ["pointerdown", "touchstart", "keydown"] as const;
+    let timer = 0;
+    const cleanup = () => { clearTimeout(timer); for (const e of evs) removeEventListener(e, onTouch, { capture: true }); };
+    const go = () => { if (!hold.current) return; hold.current = false; setWaiting(false); cleanup(); };
+    function onTouch() { void brandRise(); go(); }
+    for (const e of evs) addEventListener(e, onTouch, { capture: true, passive: true });
+    timer = window.setTimeout(go, 5000);
+    void brandRise().then((ok) => { if (ok) go(); });
+    return cleanup;
+  }, [hold]);
   const hero = useSectionProgress<HTMLElement>(2);
   const bentoRef = usePointerVars<HTMLDivElement>();
   const start = () => { onStudy(null); setSheet(true); };
@@ -166,7 +185,8 @@ export function Landing({ onLang, onLocalStart, onStudy }: { onLang: (l: Lang) =
       <section className={`wx-hero ${introDone ? "intro-done" : ""}`} id="top" ref={hero.ref}>
         <div className="wx-hero-pin">
           <div className="wx-hero-bg" aria-hidden />
-          <Particles word={tr("توقّع", "Tawaqqa")} bars={bars} progress={hero.progress} dir={ar ? "rtl" : "ltr"} onLock={revealHero} />
+          <Particles word={tr("توقّع", "Tawaqqa")} bars={bars} progress={hero.progress} dir={ar ? "rtl" : "ltr"} onLock={revealHero} hold={hold} />
+          {waiting && <div className="wx-touch" aria-hidden><span className="wx-touch-ring" /><span className="wx-touch-text">{tr("المس الشاشة ✨", "Tap anywhere ✨")}</span></div>}
           <div className="wx-hero-top">
             <span className="wx-pill"><i />{tr("لكل طالب في مصر — ثانوي، أزهري، بكالوريا، وكل الجامعات", "For every student in Egypt — secondary, Azhar, Baccalaureate & every university")}</span>
           </div>

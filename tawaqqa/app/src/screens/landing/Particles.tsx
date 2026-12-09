@@ -15,7 +15,12 @@ export interface Bar { pct: number; color: string }
  */
 const INTRO = { dust: 500, sweep: 1150, flight: [1350, 1850] as const, wave: 1100 };
 
-export function Particles({ word, bars, progress, dir, onLock, center = 0.36 }: { word: string; bars: Bar[]; progress: { current: number }; dir: "rtl" | "ltr"; onLock?: () => void; center?: number }) {
+/**
+ * `hold`: while `hold.current` is true the particles float as a glowing cloud and wait; the
+ * gathering starts the moment it turns false (the landing page releases it on the first touch,
+ * so the brand sound and the gathering start together).
+ */
+export function Particles({ word, bars, progress, dir, onLock, center = 0.36, hold }: { word: string; bars: Bar[]; progress: { current: number }; dir: "rtl" | "ltr"; onLock?: () => void; center?: number; hold?: { current: boolean } }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
@@ -150,6 +155,21 @@ export function Particles({ word, bars, progress, dir, onLock, center = 0.36 }: 
       ctx.ellipse(cx, cy, R, R * 0.62, 0, 0, 6.2832);
       ctx.stroke();
     };
+    // The waiting cloud: dust drifting and twinkling where each particle will start from.
+    let held = !!hold?.current;
+    const idleFrame = (now: number) => {
+      ctx.clearRect(0, 0, W, H);
+      const t = now / 1000;
+      for (const q of ps) {
+        const tw = 0.5 + 0.5 * Math.sin(t * 2.2 + q.tx * 0.07 + q.ty * 0.05);
+        ctx.globalAlpha = 0.3 + 0.55 * tw;
+        ctx.fillStyle = q.c;
+        ctx.beginPath();
+        ctx.arc(q.sx + Math.sin(t * 0.7 + q.ty) * 6, q.sy + Math.cos(t * 0.6 + q.tx) * 6, q.s * 1.1, 0, 6.2832);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+    };
     const tick = () => {
       if (!running) return;
       raf = requestAnimationFrame(tick);
@@ -158,7 +178,15 @@ export function Particles({ word, bars, progress, dir, onLock, center = 0.36 }: 
       if (!locked) {
         // Scrolling away skips the opening: the word is simply there.
         if (progress.current > 0.02) lock(now);
-        else return introFrame(now);
+        else if (held) {
+          if (hold?.current) return idleFrame(now);
+          // Released: the dust is already showing, so the first particles fly at once.
+          held = false;
+          t0 = now - INTRO.dust + 80;
+          clearTimeout(fallback);
+          fallback = window.setTimeout(fireLock, 6000);
+          return introFrame(now);
+        } else return introFrame(now);
       }
       const p = Math.min(1, Math.max(0, progress.current));
       const e = p < 0.5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2;
@@ -188,7 +216,7 @@ export function Particles({ word, bars, progress, dir, onLock, center = 0.36 }: 
     let resizeT = 0;
     const onResize = () => { clearTimeout(resizeT); resizeT = window.setTimeout(() => { if (!locked) lock(performance.now()); build(); }, 150); };
     // Never leave the page waiting on the opening (fonts or a hidden tab can stall it).
-    const fallback = window.setTimeout(fireLock, 6000);
+    let fallback = held ? 0 : window.setTimeout(fireLock, 6000);
 
     (document.fonts?.load(`700 120px "Readex Pro"`) ?? Promise.resolve()).catch(() => {}).finally(() => {
       if (!running) return;
