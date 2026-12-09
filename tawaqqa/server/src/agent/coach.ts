@@ -346,7 +346,10 @@ export function coachCommand(message: string, course: CoachCourse, now = new Dat
   const qs = r.mock_exam?.questions ?? [];
   if (/^سؤال$/.test(text)) {
     if (!qs.length) return { body: "مفيش امتحان متوقع للمادة دي. افتح تبويب «امتحان تجريبي» في الموقع." };
-    const i = pickIndex(qs, course, now);
+    // MCQ first: a native quiz the student answers with one tap. Essay questions only when there are no MCQs.
+    const isMcq = (x: (typeof qs)[number]) => !!x.options && x.options.length >= 2 && x.options.length <= 10 && x.correct_option !== null && x.correct_option >= 0 && x.correct_option < x.options.length;
+    const mcqIdx = qs.map((x, k) => ({ x, k })).filter(({ x }) => isMcq(x));
+    const i = mcqIdx.length ? mcqIdx[pickIndex(mcqIdx.map(({ x }) => x), course, now)].k : pickIndex(qs, course, now);
     const q = qs[i];
     const opts = q.options?.length ? "\n" + q.options.map((o, k) => `${k + 1}. ${o}`).join("\n") : "";
     const mcq = q.options && q.options.length >= 2 && q.options.length <= 10 && q.correct_option !== null && q.correct_option >= 0 && q.correct_option < q.options.length;
