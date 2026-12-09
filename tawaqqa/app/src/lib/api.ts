@@ -31,6 +31,8 @@ export interface AnalyzeInput {
   facultyId?: string;
   hints: string;
   files: PendingFile[];
+  /** «رفعنا 3 من 7»: called as each file reaches storage. */
+  onUpload?: (done: number, total: number) => void;
   /** Lets the app find the saved result later (page reload, app closed) — see fetchSaved. */
   requestId?: string;
   /** «📚 شارك امتحاناتك مع دفعتك» — the past exams go to the batch bank (after admin review). */
@@ -67,20 +69,47 @@ async function headers(): Promise<Record<string, string>> {
   return { "x-device-id": await getDeviceId() };
 }
 
-/** Cloud: upload straight to the private Storage bucket (Vercel caps request bodies at 4.5 MB). */
-async function uploadToStorage(files: File[]): Promise<{ path: string; mimetype: string; name: string }[]> {
+/** The type the server checks: phones often send PDFs with no type or "application/octet-stream". */
+export function uploadMime(file: { name: string; type: string }): string {
+  return documentFileType(file.name, file.type) || file.type;
+}
+
+/**
+ * Cloud: upload straight to the private Storage bucket (Vercel caps request bodies at 4.5 MB).
+ * Built for Egyptian mobile data: 3 files at a time (not all at once), each retried up to 4 times with
+ * a growing pause, and the login refreshed if it expired mid-way. One blink no longer loses everything.
+ * `onProgress(done, total)` lets the screen show «رفعنا 3 من 7».
+ */
+async function uploadToStorage(files: File[], onProgress?: (done: number, total: number) => void): Promise<{ path: string; mimetype: string; name: string }[]> {
   const s = await getSession();
   if (!supabase || !s) throw new ApiError("unauthorized");
   const batch = crypto.randomUUID();
-  return Promise.all(
-    files.map(async (file, i) => {
-      const safe = file.name.replace(/[^\w.-]+/g, "_").slice(-60) || "file";
-      const path = `${s.user.id}/${batch}/${i}-${safe}`;
-      const { error } = await supabase!.storage.from("uploads").upload(path, file, { contentType: file.type, upsert: false });
-      if (error) throw new ApiError("upload_failed");
-      return { path, mimetype: file.type, name: file.name };
-    }),
-  );
+  const out: { path: string; mimetype: string; name: string }[] = new Array(files.length);
+  let done = 0;
+  onProgress?.(0, files.length);
+  const one = async (file: File, i: number) => {
+    const mimetype = uploadMime(file);
+    const safe = file.name.replace(/[^\w.-]+/g, "_").slice(-60) || "file";
+    const path = `${s.user.id}/${batch}/${i}-${safe}`;
+    for (let attempt = 0; ; attempt++) {
+      const { error } = await supabase!.storage.from("uploads").upload(path, file, { contentType: mimetype, upsert: false });
+      if (!error) break;
+      const msg = String((error as { message?: string }).message ?? "");
+      // The previous try did arrive (only its answer was lost): the file is there.
+      if (attempt > 0 && /exists|duplicate/i.test(msg)) break;
+      if (/exceeded|too large|payload/i.test(msg)) throw new ApiError("too_large");
+      if (attempt >= 3) throw new ApiError(navigator.onLine === false ? "offline" : "upload_failed");
+      if (/jwt|token|unauthori[sz]ed|403/i.test(msg)) await supabase!.auth.refreshSession().catch(() => {});
+      await new Promise((r) => setTimeout(r, [1000, 3000, 7000][attempt]));
+    }
+    out[i] = { path, mimetype, name: file.name };
+    onProgress?.(++done, files.length);
+  };
+  let next = 0;
+  await Promise.all(Array.from({ length: Math.min(3, files.length) }, async () => {
+    while (next < files.length) { const i = next++; await one(files[i], i); }
+  }));
+  return out;
 }
 
 /** Polls for an analysis the server saved after the connection dropped (up to ~5 minutes). */
@@ -253,7 +282,7 @@ export async function analyze(input: AnalyzeInput, signal?: AbortSignal): Promis
       share_exams: !!input.shareExams,
   };
   if (cloud) {
-    const files = await uploadToStorage(input.files.map((f) => f.file));
+    const files = await uploadToStorage(input.files.map((f) => f.file), input.onUpload);
     try {
       return await call("/api/analyze", { method: "POST", headers: { ...(await headers()), "content-type": "application/json" }, body: JSON.stringify({ meta, files }) }, signal);
     } catch (e) {
