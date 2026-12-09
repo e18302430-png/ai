@@ -4,7 +4,7 @@ import type { AdminSection } from "../screens/AdminHome";
 import "./admin-insights.css";
 
 export const PAGE: Record<string, string> = {
-  ask: "بيسأل المدرّس", reading: "بيقرا ملخص", suggestions: "الاقتراحات", loading: "بيفتح التطبيق",
+  ask: "بيسأل المدرّس", signin_open: "فتح شاشة التسجيل", reading: "بيقرا ملخص", suggestions: "الاقتراحات", loading: "بيفتح التطبيق",
   landing: "صفحة البداية (مش مسجل)", home: "الرئيسية", result: "صفحة المادة", processing: "بيحلل", ready: "التحليل جاهز", plan: "الخطة",
   progress: "التقدم", settings: "الإعدادات", support: "الدعم", tools: "الأدوات", learn: "ذاكر من غير رفع", lectures: "المحاضرات", bank: "مكتبة المادة",
   schedule: "الجدول", checkout: "الدفع", admin: "الإدارة", need_profile: "بيكمّل التسجيل", suspended: "حساب موقوف", new: "تحليل جديد",
@@ -55,7 +55,8 @@ export function AdminInsightsCard({ go }: { go: (s: AdminSection) => void }) {
           <div className="ai-funnel" aria-label="من زيارة لتحليل">
             {[
               { k: "👥 زاروا", n: d.range.visitors, base: d.range.visitors },
-              { k: "✍️ سجّلوا", n: d.range.signups, base: d.range.visitors },
+              ...(d.range.opened !== undefined ? [{ k: "🔑 فتحوا التسجيل", n: d.range.opened, base: d.range.visitors }] : []),
+              { k: "✍️ سجّلوا", n: d.range.signups, base: d.range.opened ?? d.range.visitors },
               { k: "📤 حللوا مادة", n: d.range.analysed, base: d.range.signups },
             ].map((f, i) => (
               <div key={f.k} className="ai-step">

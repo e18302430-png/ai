@@ -1,7 +1,7 @@
 import { InviteFriends } from "../ui/InviteFriends";
 import { useEffect, useState } from "react";
 import { PAY_INSTAPAY, PAY_VODAFONE_CASH, PLAN, SHORT_PLANS, planName, termEnd, waShare, type PlanCode } from "../lib/config";
-import { parentPayText, perDay } from "../lib/paywall";
+import { isUniStudent, parentPayText, perDay, perSubject } from "../lib/paywall";
 import { myPayments, paySettings, submitPayment, type PayMethod, type PaySettings, type Payment } from "../lib/cloudData";
 import { health, paymentSubmitted, payWithPaymob } from "../lib/api";
 import { cloud, normalizeEgyptPhone } from "../lib/supabase";
@@ -108,7 +108,7 @@ export function Checkout({ paidUntil, notice, onDone }: { paidUntil: string | nu
         <button className="link-btn" onClick={onDone}>{tr("رجوع", "Back")}</button>
       </header>
       {notice && <div className="banner" role="status">ℹ️ {notice}</div>}
-      <InviteFriends compact />
+      {isUniStudent() && <InviteFriends compact />}
       {active && <div className="banner">{tr(`باقتك شغالة لحد ${new Date(paidUntil!).toLocaleDateString("ar-EG")}. لو اشتركت تاني المدة هتتزود.`, `Your plan is active until ${new Date(paidUntil!).toLocaleDateString("en-GB")}. Buying again extends it.`)}</div>}
 
       {shortOk && (
@@ -126,6 +126,7 @@ export function Checkout({ paidUntil, notice, onDone }: { paidUntil: string | nu
       {credit > 0 && !short && <div className="banner upgrade-credit" role="status">🎁 {tr(`الـ${credit} جنيه اللي دفعتهم في الباقة القصيرة اتخصموا: كمّل الترم كله بـ${plan.egp} جنيه بس.`, `The EGP ${credit} you paid for the short pass is deducted: the whole term is EGP ${plan.egp}.`)}</div>}
       <PlanCard short={short} price={plan.egp} />
       <BatchProof />
+      {!isUniStudent() && <InviteFriends compact />}
 
       {instant && !(credit > 0 && !short) && (
         <section className="card stack pay-instant">
@@ -201,13 +202,15 @@ function PlanCard({ short, price }: { short?: (typeof SHORT_PLANS)[number]; pric
         <b className="plan-name">{short ? short[lang] : PLAN[lang]}</b>
         <div className="plan-price">{!short && price !== undefined && price < PLAN.egp && <s className="muted">{PLAN.egp}</s>}<span>{short ? short.egp : price ?? PLAN.egp}</span><small>{tr("جنيه", "EGP")}</small></div>
         <span className="muted">{short ? (lang === "ar" ? short.noteAr : short.noteEn) : <>{lang === "ar" ? PLAN.periodAr : PLAN.periodEn} · {tr(`شغال لحد ${until}`, `active until ${until}`)}</>}</span>
-        {!short && <span className="tiny muted">{tr(`الترم كله بتمن حصة واحدة · حوالي ${perDay().egp} ج في اليوم لحد آخر الترم`, `The whole term for the price of one tutoring session · about EGP ${perDay().egp}/day`)}</span>}
+        {!short && <span className="tiny muted">{isUniStudent()
+          ? tr(`حوالي ${perSubject()} ج للمادة طول الترم · أرخص من كورس مراجعة مادة واحدة في السنتر`, `About EGP ${perSubject()} per subject for the term · less than one subject's revision course`)
+          : tr(`الترم كله بتمن حصة واحدة · حوالي ${perDay().egp} ج في اليوم لحد آخر الترم`, `The whole term for the price of one tutoring session · about EGP ${perDay().egp}/day`)}</span>}
       </div>
       <ul className="plan-features">
         {(lang === "ar" ? PLAN.featuresAr : PLAN.featuresEn).map((f) => <li key={f}>{f}</li>)}
       </ul>
-      <a className="plan-parent" href={waShare(parentPayText(lang, tr("المذاكرة", "my subjects"), location.origin, short ? { egp: short.egp, name: short[lang] } : { egp: price ?? PLAN.egp }))} target="_blank" rel="noreferrer">
-        👨‍👩‍👦 {tr("ولي أمرك هيدفع؟ ابعتله رسالة جاهزة على واتساب", "Parent paying? Send them a ready message on WhatsApp")}
+      <a className={`plan-parent ${isUniStudent() ? "quiet" : ""}`} href={waShare(parentPayText(lang, tr("المذاكرة", "my subjects"), location.origin, short ? { egp: short.egp, name: short[lang] } : { egp: price ?? PLAN.egp }))} target="_blank" rel="noreferrer">
+        👨‍👩‍👦 {isUniStudent() ? tr("أهلك هيدفعوا؟ ابعتلهم رسالة جاهزة", "Family paying? Send them a ready message") : tr("ولي أمرك هيدفع؟ ابعتله رسالة جاهزة على واتساب", "Parent paying? Send them a ready message on WhatsApp")}
       </a>
       <div className="plan-guarantee">🛡️ {tr("مش عاجبك؟ فلوسك ترجعلك كاملة خلال 7 أيام من الاشتراك (مرة واحدة لكل طالب).", "Not for you? Full refund within 7 days (once per student).")}</div>
     </section>

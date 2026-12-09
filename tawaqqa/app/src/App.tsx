@@ -205,8 +205,9 @@ export default function App() {
   }, [current, sched.exams]);
   useEffect(() => {
     if (auth !== "ready") return;
+    setParentFacts({ level: profile?.level ?? null });
     void import("./lib/cloudData").then((m) => m.paySettings({ vodafone_cash: PAY_VODAFONE_CASH, instapay: PAY_INSTAPAY })).then((s) => setParentFacts({ vodafone: s.vodafone_cash })).catch(() => {});
-  }, [auth]);
+  }, [auth, profile?.level]);
   const refreshSchedule = useCallback(async () => setSched({ lectures: await listLectures(), exams: await listExams() }), []);
   const refreshData = useCallback(async () => {
     getQuota().then(setQuota);

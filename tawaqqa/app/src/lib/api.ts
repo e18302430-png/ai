@@ -809,7 +809,7 @@ export interface AdminInsights {
   ready: boolean;
   days: { day: string; visits: number; visitors: number; signups: number; analyses: number }[];
   today: { visitors: number; signedIn: number; now: number };
-  range: { visitors: number; signedIn: number; signups: number; analysed: number; visits: number };
+  range: { visitors: number; signedIn: number; signups: number; analysed: number; visits: number; opened?: number };
   devices: { name: string; n: number }[];
   pages: { name: string; n: number }[];
   problems: { code: string; ar: string; fix: string; tone: "bad" | "warn" | "info"; count: number; students: number; last: string; sample: string }[];

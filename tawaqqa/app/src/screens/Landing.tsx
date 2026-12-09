@@ -9,6 +9,7 @@ import { perDay } from "../lib/paywall";
 import { cloud } from "../lib/supabase";
 import { GoogleButton } from "../ui/GoogleButton";
 import { EmailLogin } from "../ui/EmailLogin";
+import { trackVisit } from "../lib/track";
 import { GOOGLE_LOGIN, PLAN, SUPPORT_WHATSAPP, waLink } from "../lib/config";
 import { testimonials } from "../lib/cloudData";
 import { FACULTIES, UNIVERSITIES } from "../lib/catalog";
@@ -59,6 +60,8 @@ export function Landing({ onLang, onLocalStart, onStudy }: { onLang: (l: Lang) =
   const tr = (a: string, e: string) => (ar ? a : e);
   const [name, setName] = useState("");
   const [sheet, setSheet] = useState(false);
+  // Funnel step for the admin: «فتحوا التسجيل» (between «زاروا» and «سجّلوا»).
+  useEffect(() => { if (sheet) trackVisit("signin_open"); }, [sheet]);
   const [faculty, setFaculty] = useState("");
   const [demo, setDemo] = useState(false);
   const [allTools, setAllTools] = useState(false);

@@ -50,7 +50,7 @@ export interface Insights {
   ready: boolean;
   days: { day: string; visits: number; visitors: number; signups: number; analyses: number }[];
   today: { visitors: number; signedIn: number; now: number };
-  range: { visitors: number; signedIn: number; signups: number; analysed: number; visits: number };
+  range: { visitors: number; signedIn: number; signups: number; analysed: number; visits: number; opened?: number };
   devices: { name: string; n: number }[];
   pages: { name: string; n: number }[];
   problems: { code: string; ar: string; fix: string; tone: string; count: number; students: number; last: string; sample: string }[];
@@ -106,9 +106,9 @@ export function buildInsights(input: {
     ready: input.ready,
     days: [...series.values()].map((s) => ({ day: s.day, visits: s.visits, visitors: s.visitors.size, signups: s.signups, analyses: s.analyses })),
     today: { visitors: new Set(todayV.map((v) => v.visitor)).size, signedIn: new Set(todayV.filter((v) => v.user_id).map((v) => v.user_id)).size, now: new Set(visits.filter((v) => now.getTime() - new Date(v.created_at).getTime() < 5 * 60_000).map((v) => v.visitor)).size },
-    range: { visitors: new Set(visits.map((v) => v.visitor)).size, signedIn: new Set(visits.filter((v) => v.user_id).map((v) => v.user_id)).size, signups: signups.length, analysed: new Set(analyses.map((a) => a.user_id)).size, visits: visits.length },
+    range: { opened: new Set(visits.filter((v) => v.path === "signin_open").map((v) => v.visitor)).size, visitors: new Set(visits.map((v) => v.visitor)).size, signedIn: new Set(visits.filter((v) => v.user_id).map((v) => v.user_id)).size, signups: signups.length, analysed: new Set(analyses.map((a) => a.user_id)).size, visits: visits.length },
     devices: count(visits, (v) => v.device || "—").slice(0, 4),
-    pages: count(visits, (v) => v.path || "—").slice(0, 8),
+    pages: count(visits.filter((v) => v.path !== "signin_open"), (v) => v.path || "—").slice(0, 8),
     problems,
     tickets: count(tickets.filter((t) => t.status === "open"), (t) => t.category).map((x) => ({ category: x.name, open: x.n })),
   };

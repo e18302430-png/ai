@@ -22,7 +22,7 @@ describe("📈 الزيارات ومشاكل الطلاب", () => {
       days: 7, now, ready: true,
     });
     expect(ins.today).toEqual({ visitors: 2, signedIn: 1, now: 1 });
-    expect(ins.range).toEqual({ visitors: 3, signedIn: 1, signups: 1, analysed: 1, visits: 4 });
+    expect(ins.range).toEqual({ opened: 0, visitors: 3, signedIn: 1, signups: 1, analysed: 1, visits: 4 });
     expect(ins.days).toHaveLength(7);
     expect(ins.days.at(-1)!.visits).toBe(3);
     expect(ins.problems.map((p) => p.code)).toEqual(["js_error", "timeout", "network"]);

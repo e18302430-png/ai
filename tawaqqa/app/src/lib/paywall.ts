@@ -24,8 +24,17 @@ export function perDay(now = new Date()) {
  * What the parent message can say about the student's real study, kept fresh by App (no network).
  * A parent pays for proof their child is studying seriously — not for "AI".
  */
-export interface ParentFacts { subjects: string[]; topTopics: string[]; topSubject: string; exam: { subject: string; days: number } | null; vodafone: string }
-let facts: ParentFacts = { subjects: [], topTopics: [], topSubject: "", exam: null, vodafone: "" };
+export interface ParentFacts { subjects: string[]; topTopics: string[]; topSubject: string; exam: { subject: string; days: number } | null; vodafone: string; level: "thanaweya" | "university" | null }
+let facts: ParentFacts = { subjects: [], topTopics: [], topSubject: "", exam: null, vodafone: "", level: null };
+/**
+ * Who pays: a Thanaweya/Azhar student's parent pays; a university student pays from their own pocket
+ * (or gets the term free by bringing 3 classmates). Each sees the route that actually works for them.
+ */
+export const isUniStudent = () => facts.level === "university";
+/** University framing: per subject for the whole term, against one subject's revision course. */
+export function perSubject(subjects = Math.max(facts.subjects.length, 6)) {
+  return Math.max(1, Math.round(PLAN.egp / Math.max(1, subjects)));
+}
 export const setParentFacts = (f: Partial<ParentFacts>) => { facts = { ...facts, ...f }; };
 
 export function parentPayText(lang: "ar" | "en", subject: string, link: string, plan: { egp: number; name?: string } = { egp: PLAN.egp }) {
@@ -45,7 +54,7 @@ export function parentPayText(lang: "ar" | "en", subject: string, link: string, 
   }
   return [
     "ماما/بابا 💜",
-    `أنا بذاكر على منصة «توقّع»: بترتّبلي دروس ${subject} حسب احتمال إنها تيجي في الامتحان من امتحانات المدرس القديمة، وفيها مدرّس ذكي وخطة يوم بيوم لحد الامتحان.`,
+    `أنا بذاكر على منصة «توقّع»: بترتّبلي دروس ${subject} حسب احتمال إنها تيجي في الامتحان من امتحانات ${facts.level === "university" ? "الدكتور" : "المدرس"} القديمة، وفيها مدرّس ذكي وخطة يوم بيوم لحد الامتحان.`,
     subs.length ? `📚 حللت لحد دلوقتي: ${subs.join("، ")}${subs.length > 1 ? ` (${subs.length} مواد)` : ""}` : "",
     f.topTopics.length ? `🎯 أهم دروس ${f.topSubject} عندي: ${f.topTopics.join(" · ")}` : "",
     f.exam ? `⏳ امتحان ${f.exam.subject} ${f.exam.days <= 1 ? "بكرة" : `بعد ${f.exam.days} أيام`}` : "",
