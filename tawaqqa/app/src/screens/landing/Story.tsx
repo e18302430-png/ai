@@ -88,7 +88,7 @@ export function Story({ ar }: { ar: boolean }) {
   ];
 
   return (
-    <section className="wx-story" ref={ref} style={{ height: `${N * 90 + 40}vh` }} id="story">
+    <section className="wx-story" ref={ref} style={{ height: `${N * 65 + 40}vh` }} id="story">
       <div className="wx-story-pin">
         <div className="lp-wrap wx-story-grid">
           <div className="wx-story-copy">

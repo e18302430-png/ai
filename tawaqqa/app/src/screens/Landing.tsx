@@ -1,5 +1,7 @@
 import { TutorStart, type StudyDraft } from "./TutorStart";
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+const TelegramDemo = lazy(() => import("./landing/TelegramDemo").then((m) => ({ default: m.TelegramDemo })));
+const DemoSample = lazy(() => import("../ui/DemoSample").then((m) => ({ default: m.DemoSample })));
 import { brandRise, brandSting } from "../lib/brandSound";
 import { prefersReduced } from "./landing/fx";
 import { perDay } from "../lib/paywall";
@@ -10,11 +12,10 @@ import { GOOGLE_LOGIN, PLAN, SUPPORT_WHATSAPP, waLink } from "../lib/config";
 import { testimonials } from "../lib/cloudData";
 import { FACULTIES, UNIVERSITIES } from "../lib/catalog";
 import { subjectsFor } from "../lib/subjects";
-import { PlanBuilder, UniMarquee, VsChatGPT, useReveal } from "./LandingMotion";
+import { UniMarquee, useReveal } from "./LandingMotion";
 import { useCountUp } from "../ui/motion";
 import { Particles, type Bar } from "./landing/Particles";
 import { Story } from "./landing/Story";
-import { TelegramDemo } from "./landing/TelegramDemo";
 import { useCycle, useMagnets, usePointerVars, useScrollProgress, useSectionProgress } from "./landing/fx";
 import { IconLogo } from "../ui/icons";
 import { useT } from "../ui/context";
@@ -58,6 +59,8 @@ export function Landing({ onLang, onLocalStart, onStudy }: { onLang: (l: Lang) =
   const [name, setName] = useState("");
   const [sheet, setSheet] = useState(false);
   const [faculty, setFaculty] = useState("");
+  const [demo, setDemo] = useState(false);
+  const [allTools, setAllTools] = useState(false);
   const [stage, setStage] = useState<Stage>(() => {
     try {
       return (localStorage.getItem(STAGE_KEY) as Stage) || "school";
@@ -170,7 +173,7 @@ export function Landing({ onLang, onLocalStart, onStudy }: { onLang: (l: Lang) =
             <a href="#story">{tr("الرحلة", "Journey")}</a>
             <a href="#telegram">{tr("تيليجرام", "Telegram")}</a>
             <a href="#services">{tr("الأدوات", "Tools")}</a>
-            <a href="#vs">{tr("ليه مش ChatGPT؟", "Why not ChatGPT?")}</a>
+            <a href="#try">{tr("جرّب دلوقتي", "Try it")}</a>
             <a href="#pricing">{tr("السعر", "Pricing")}</a>
             <a href="#faq">{tr("الأسئلة", "FAQ")}</a>
           </nav>
@@ -199,7 +202,7 @@ export function Landing({ onLang, onLocalStart, onStudy }: { onLang: (l: Lang) =
             </p>
             <div className="wx-hero-cta">
               <button className="btn wx-dark wx-cta" data-magnet onClick={start}>{tr(`ابدأ مجانًا — ${cur.title}`, `Start free — ${cur.title}`)} <Ico d={I.arrow} size={18} /></button>
-              <a className="wx-link" href="#story">{tr("شوف الرحلة ↓", "See the journey ↓")}</a>
+              <button type="button" className="wx-link wx-demo-btn" onClick={() => setDemo(true)}>{tr("👀 شوف مثال جاهز", "👀 See a ready example")}</button>
             </div>
             <ul className="wx-trust">
               <li><Ico d={I.check} size={15} /> {tr("من غير فيزا", "No card needed")}</li>
@@ -243,7 +246,7 @@ export function Landing({ onLang, onLocalStart, onStudy }: { onLang: (l: Lang) =
             <span className="wx-wa-free">✈️ {tr("مجاني تمامًا · رسمي · من غير ما تسيب رقمك", "Completely free · official · no phone number needed")}</span>
           </div>
           {/* The demo plays first; the details follow it. */}
-          <div className="wx-wa-phone"><TelegramDemo ar={ar} /></div>
+          <div className="wx-wa-phone"><Suspense fallback={null}><TelegramDemo ar={ar} /></Suspense></div>
           <div className="wx-wa-copy">
             <p className="wx-wa-lede">{tr("نفس المخ اللي على الموقع، بنفس موادك وتاريخك. اسأل في أي درس وإنت في المواصلات، اختبر نفسك بأسئلة بتتصحح في ثانية، وراجع ببطاقات بتعرف إمتى تفكّرك.", "The same brain as the website, with your material and history. Ask about any lesson on the bus, test yourself with instantly-marked questions, and review with cards that know when to remind you.")}</p>
             <ul className="wx-wa-list">
@@ -265,7 +268,7 @@ export function Landing({ onLang, onLocalStart, onStudy }: { onLang: (l: Lang) =
           <span className="wx-kicker">{tr("كل الأدوات", "Every tool")}</span>
           <Split className="wx-h2" text={tr("كل اللي محتاجه للمذاكرة.. في مكان واحد.", "Everything you need to study, in one place.")} />
           <div className="wx-bento lp-reveal" ref={bentoRef}>
-            {services.map((s, i) => (
+            {(allTools ? services : services.slice(0, 4)).map((s, i) => (
               <article key={s.t} className={`wx-card ${s.cls}`} data-glow style={{ ["--i" as string]: i }}>
                 <span className="wx-card-ico"><Ico d={s.icon} size={24} /></span>
                 <b>{s.t}</b>
@@ -273,11 +276,11 @@ export function Landing({ onLang, onLocalStart, onStudy }: { onLang: (l: Lang) =
               </article>
             ))}
           </div>
+          {!allTools && <button type="button" className="btn wx-ghost wx-more-tools" onClick={() => setAllTools(true)}>{tr(`+ ${services.length - 4} أدوات كمان`, `+ ${services.length - 4} more tools`)}</button>}
           <p className="wx-honest"><Ico d={I.shield} size={18} /> {tr("مفيش امتحانات مسرّبة — بنحلل بس الامتحانات القديمة اللي إنت بترفعها. وأدوات الحل بتقف وقت امتحانات الثانوية العامة الرسمية.", "No leaked exams — we only analyse past papers you upload. Solving tools pause during official exam hours.")}</p>
         </div>
       </section>
 
-      <VsChatGPT ar={ar} onStart={start} />
 
       {/* ── try it now ── */}
       <section className="wx-section wx-try-sec" id="try">
@@ -310,7 +313,6 @@ export function Landing({ onLang, onLocalStart, onStudy }: { onLang: (l: Lang) =
         </div>
       </section>
 
-      <PlanBuilder ar={ar} />
 
       {quotes.length >= 3 && (
         <section className="wx-quotes-sec">
@@ -392,6 +394,7 @@ export function Landing({ onLang, onLocalStart, onStudy }: { onLang: (l: Lang) =
         </div>
       </footer>
 
+      {demo && <Suspense fallback={null}><DemoSample stage={stage} onClose={() => setDemo(false)} onStart={() => { setDemo(false); start(); }} /></Suspense>}
       {sheet && (
         <div className="lp-sheet-back" onClick={closeSheet}>
           <div className="lp-sheet" role="dialog" aria-modal="true" aria-label={tr("ابدأ مجانًا", "Start free")} onClick={(e) => e.stopPropagation()}>

@@ -1,8 +1,5 @@
-import { SharedReadingList } from "./ui/ReadingList";
 import { saveStudyDraft, takeStudyDraft, type StudyDraft } from "./screens/TutorStart";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Learn } from "./screens/Learn";
-import { AskAnything } from "./screens/AskAnything";
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { App as CapApp } from "@capacitor/app";
 import { Capacitor } from "@capacitor/core";
 import { goBack, installNav, pushRoute, reArm, replaceRoute, setNavHandlers, useBackLayer } from "./lib/nav";
@@ -16,34 +13,15 @@ import type { Lang, QuotaStatus, SavedAnalysis } from "./lib/types";
 import { toISODate } from "./lib/plan";
 import { LangCtx } from "./ui/context";
 import { Shell, type MainTab } from "./ui/Shell";
-import { LectureTool } from "./screens/LecturePage";
 import { Landing } from "./screens/Landing";
-import { Onboarding } from "./screens/Onboarding";
-import { Home } from "./screens/Home";
-import { PlanAll } from "./screens/PlanAll";
-import { Progress } from "./screens/Progress";
-import { NewAnalysis } from "./screens/NewAnalysis";
-import { Processing } from "./screens/Processing";
-import { Result, type Tab } from "./screens/Result";
-import { Settings } from "./screens/Settings";
-import { Tools } from "./screens/Tools";
-import { Support } from "./screens/Support";
-import { Checkout } from "./screens/Checkout";
-import { AdminPanel } from "./screens/AdminPanel";
+import type { Tab } from "./screens/Result";
 import { decodePlace, placeLabel } from "./lib/studentProfile";
 import { installCopyFingerprint } from "./lib/fingerprint";
 import { installProblemTracking, trackVisit } from "./lib/track";
 import { SUPPORT_WHATSAPP, waLink } from "./lib/config";
 import { Watermark } from "./ui/Watermark";
-import { ChallengePage } from "./screens/ChallengePage";
-import { Schedule } from "./screens/Schedule";
-import { Suggestions } from "./screens/Suggestions";
-import { Bank } from "./screens/Bank";
-import { WelcomeParty } from "./ui/WelcomeParty";
 import { markStudyDay } from "./lib/streak";
-import { WelcomeTour } from "./ui/WelcomeTour";
-import { Ready } from "./screens/Ready";
-import { StartGate, type StartIntent } from "./ui/StartGate";
+import type { StartIntent } from "./ui/StartGate";
 import { BrandIntro } from "./ui/BrandIntro";
 import { shouldPlayIntro } from "./lib/intro";
 import { lastGoal, makeGoal, rememberGoal } from "./lib/goal";
@@ -51,6 +29,32 @@ import { carryOver, currentVersions, existingSubject, priorHints } from "./lib/l
 import type { StudyTarget } from "./lib/types";
 import type { StudyGoal, StudyContext } from "./lib/studyFlow";
 import { ensureExamFromAnalysis, listExams, listLectures, type Exam, type Lecture } from "./lib/schedule";
+
+// Screens a signed-in student needs load on demand, so the landing page stays light.
+const Learn = lazy(() => import("./screens/Learn").then((m) => ({ default: m.Learn })));
+const AskAnything = lazy(() => import("./screens/AskAnything").then((m) => ({ default: m.AskAnything })));
+const LectureTool = lazy(() => import("./screens/LecturePage").then((m) => ({ default: m.LectureTool })));
+const Onboarding = lazy(() => import("./screens/Onboarding").then((m) => ({ default: m.Onboarding })));
+const Home = lazy(() => import("./screens/Home").then((m) => ({ default: m.Home })));
+const PlanAll = lazy(() => import("./screens/PlanAll").then((m) => ({ default: m.PlanAll })));
+const Progress = lazy(() => import("./screens/Progress").then((m) => ({ default: m.Progress })));
+const NewAnalysis = lazy(() => import("./screens/NewAnalysis").then((m) => ({ default: m.NewAnalysis })));
+const Processing = lazy(() => import("./screens/Processing").then((m) => ({ default: m.Processing })));
+const Settings = lazy(() => import("./screens/Settings").then((m) => ({ default: m.Settings })));
+const Tools = lazy(() => import("./screens/Tools").then((m) => ({ default: m.Tools })));
+const Support = lazy(() => import("./screens/Support").then((m) => ({ default: m.Support })));
+const Checkout = lazy(() => import("./screens/Checkout").then((m) => ({ default: m.Checkout })));
+const AdminPanel = lazy(() => import("./screens/AdminPanel").then((m) => ({ default: m.AdminPanel })));
+const ChallengePage = lazy(() => import("./screens/ChallengePage").then((m) => ({ default: m.ChallengePage })));
+const Schedule = lazy(() => import("./screens/Schedule").then((m) => ({ default: m.Schedule })));
+const Suggestions = lazy(() => import("./screens/Suggestions").then((m) => ({ default: m.Suggestions })));
+const Bank = lazy(() => import("./screens/Bank").then((m) => ({ default: m.Bank })));
+const WelcomeParty = lazy(() => import("./ui/WelcomeParty").then((m) => ({ default: m.WelcomeParty })));
+const WelcomeTour = lazy(() => import("./ui/WelcomeTour").then((m) => ({ default: m.WelcomeTour })));
+const Ready = lazy(() => import("./screens/Ready").then((m) => ({ default: m.Ready })));
+const StartGate = lazy(() => import("./ui/StartGate").then((m) => ({ default: m.StartGate })));
+const Result = lazy(() => import("./screens/Result").then((m) => ({ default: m.Result })));
+const SharedReadingList = lazy(() => import("./ui/ReadingList").then((m) => ({ default: m.SharedReadingList })));
 
 /** What the student launched from «ابدأ بموادك» — shown live while the pipeline runs. */
 export interface Launch { intent: StartIntent; files: { name: string; kind: string; pages: number | null }[]; /** Several subjects uploaded at once: which one this is. */ batch?: { n: number; total: number; subject: string } }
@@ -533,7 +537,7 @@ export default function App() {
 
   const wrap = (node: React.ReactNode) => (
     <LangCtx.Provider value={ctx}>
-      {node}
+      <Suspense fallback={<div className="route-loading" aria-busy="true" />}>{node}</Suspense>
       {cloud && profile && auth === "ready" && profile.role !== "admin" && <Watermark name={profile.full_name ?? ""} phone={profile.whatsapp} id={profile.id} />}
     </LangCtx.Provider>
   );
