@@ -25,7 +25,7 @@ import "../ui/home-simple.css";
 import { LectureRecorder, LectureView } from "./LectureTool";
 import { attachLecture, boostOf, doctorOn, doctorSaidOf, topicsFor } from "../lib/doctorSaid";
 import { DoctorBadge, DoctorSaidStrip, LectureSavedNote } from "../ui/DoctorSaid";
-import { FROM_EGP, PLAN, waShare } from "../lib/config";
+import { FROM_EGP, waShare } from "../lib/config";
 import { submitFeedback } from "../lib/cloudData";
 import { cloud } from "../lib/supabase";
 import { useNavState } from "../lib/nav";

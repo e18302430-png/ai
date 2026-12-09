@@ -18,7 +18,7 @@ export function AdminTelegramCard() {
   const [q, setQ] = useState("");
   const [all, setAll] = useState(false);
   const [open, setOpen] = useState<string | null>(null);
-  useEffect(() => { adminApi.telegram().then((d) => setRows(d.rows)).catch((e: Error) => setErr(e.message)); }, []);
+  useEffect(() => { adminApi.telegramLinks().then((d) => setRows(d.rows)).catch((e: Error) => setErr(e.message)); }, []);
   const active = rows?.filter((r) => !r.stopped_at) ?? [];
   const stopped = (rows?.length ?? 0) - active.length;
   const needle = q.trim().toLowerCase();
