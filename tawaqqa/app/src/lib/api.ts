@@ -820,7 +820,7 @@ export const adminApi = {
   overview: async () => call<AdminOverview>("/api/admin/overview", { headers: await headers() }),
   online: async () => call<AdminOnline>("/api/admin/online", { headers: await headers() }),
   /** «📲 المربوطين بتيليجرام». */
-  telegramLinks: async () => call<{ rows: AdminTgRow[] }>("/api/admin/telegram", { headers: await headers() }),
+  telegramLinks: async () => call<{ rows: AdminTgRow[] }>("/api/admin/telegram/links", { headers: await headers() }),
   /** «💬 أوضة الدفعة»: what students reported (hidden after 3 reports), with the real author. */
   roomFlagged: async () => call<{ posts: { id: string; room: string; user_id: string; body: string; reports: number; created_at: string }[]; replies: { id: string; post_id: string; user_id: string; body: string; reports: number; created_at: string }[] }>("/api/admin/room", { headers: await headers() }),
   roomRestore: async (id: string) => call<{ ok: true }>("/api/admin/room/restore", { method: "POST", headers: { ...(await headers()), "content-type": "application/json" }, body: JSON.stringify({ id }) }),

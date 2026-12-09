@@ -41,6 +41,13 @@ export const PROBLEMS: Record<string, { ar: string; fix: string; tone: "bad" | "
   unauthorized: { ar: "الجلسة خلصت ومحتاج يسجل دخول تاني", fix: "طبيعي.", tone: "info" },
   need_profile: { ar: "حساب من غير بيانات (رقم/اسم)", fix: "طبيعي — بيكمّلها في التسجيل.", tone: "info" },
   js_error: { ar: "التطبيق وقع عند الطالب (خطأ في الصفحة)", fix: "ابعتلي الرسالة اللي ظاهرة تحت وأصلحها.", tone: "bad" },
+  render_error: { ar: "شاشة وقعت عند الطالب", fix: "التطبيق بيعيد التحميل لوحده بعد أي تحديث؛ لو بيتكرر بعد كده ابعتلي الرسالة.", tone: "bad" },
+  upload_fetch: { ar: "السيرفر ماعرفش يجيب الملفات اللي الطالب رفعها", fix: "غالبًا الرفع اتقطع في النص — الطالب يرفع تاني. السبب الدقيق مكتوب تحت.", tone: "warn" },
+  ai_error: { ar: "الذكاء الاصطناعي رجّع خطأ", fix: "السلسلة بتجرب المزود اللي بعده لوحدها؛ لو بيتكرر جرّب «🧪 جرّب السلسلة».", tone: "warn" },
+  aborted: { ar: "التحليل اتقطع قبل ما يخلص", fix: "غالبًا الطالب قفل الصفحة أو النت فصل — الرصيد بيرجع.", tone: "info" },
+  unconfigured: { ar: "مفيش مزود ذكاء اصطناعي شغال", fix: "شوف «فحص الخدمات» في الأدمن.", tone: "bad" },
+  missing_file: { ar: "ملف مرفوع اختفى قبل التحليل", fix: "الطالب يرفع تاني.", tone: "warn" },
+  upload_failed: { ar: "الرفع فشل عند الطالب", fix: "نت ضعيف غالبًا — التطبيق بيعيد المحاولة 4 مرات لوحده.", tone: "warn" },
   generic: { ar: "خطأ مش معروف", fix: "لو بيتكرر ابعتلي التفاصيل.", tone: "warn" },
 };
 
@@ -89,7 +96,11 @@ export function buildInsights(input: {
   // Problems: what the app reported + analyses that failed on the server.
   const raw: { code: string; who: string; at: string; sample: string }[] = [
     ...events.filter((e) => e.kind === "problem").map((e) => ({ code: e.code || "generic", who: e.user_id ?? e.visitor, at: e.created_at, sample: String((e.detail as { message?: string; where?: string } | null)?.message ?? (e.detail as { where?: string } | null)?.where ?? e.path ?? "") })),
-    ...jobs.filter((j) => j.status === "failed" || j.status === "refunded").map((j) => ({ code: j.error || (j.status === "refunded" ? "timeout" : "internal"), who: j.user_id, at: j.created_at, sample: j.status === "refunded" ? "اتعمله استرداد تلقائي" : "تحليل فشل على السيرفر" })),
+    ...jobs.filter((j) => (j.status === "failed" || j.status === "refunded") && j.error !== "cancelled").map((j) => {
+      // Stored as «code: real reason» since the fix; older rows are just the code.
+      const [code, ...why] = (j.error || (j.status === "refunded" ? "timeout" : "internal")).split(": ");
+      return { code: code.trim(), who: j.user_id, at: j.created_at, sample: why.join(": ") || (j.status === "refunded" ? "اتعمله استرداد تلقائي" : "تحليل فشل على السيرفر") };
+    }),
   ];
   const byCode = new Map<string, { count: number; who: Set<string>; last: string; sample: string }>();
   for (const p of raw) {
@@ -101,7 +112,8 @@ export function buildInsights(input: {
   const tone = { bad: 0, warn: 1, info: 2 } as Record<string, number>;
   const problems = [...byCode].map(([code, g]) => {
     const info = PROBLEMS[code] ?? PROBLEMS.generic;
-    return { code, ar: info.ar, fix: info.fix, tone: info.tone, count: g.count, students: g.who.size, last: g.last, sample: g.sample };
+    // An unknown code still shows itself, so «خطأ مش معروف» always comes with something to act on.
+    return { code, ar: PROBLEMS[code] ? info.ar : `${info.ar} (${code})`, fix: info.fix, tone: info.tone, count: g.count, students: g.who.size, last: g.last, sample: g.sample };
   }).sort((a, b) => tone[a.tone] - tone[b.tone] || b.students - a.students || b.count - a.count);
   // The funnel compares like with like: sign-ups and analyses only since visits started being recorded
   // (before migration 0026 there were sign-ups but no visits, which made «0%» and «21 of 0»).

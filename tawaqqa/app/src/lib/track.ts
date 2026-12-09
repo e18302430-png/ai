@@ -66,7 +66,7 @@ const problems = new Map<string, number>();
 /** A problem the student hit (at most 3 of the same code per session). */
 export function trackProblem(code: string, where: string, message = "") {
   if (IGNORE.has(code)) return;
-  if (code === "js_error" && NOISE.test(message)) return;
+  if ((code === "js_error" || code === "render_error") && NOISE.test(message.split(" @ ")[0].split(" | ")[0].trim())) return;
   const n = (problems.get(code) ?? 0) + 1;
   problems.set(code, n);
   if (n > 3) return;
@@ -81,6 +81,8 @@ export function installProblemTracking() {
   window.addEventListener("error", (e) => {
     // Errors from scripts that aren't ours (extensions, injected ads) aren't our bug.
     if (e.filename && !e.filename.startsWith(location.origin)) return;
+    // «Script error.» = a cross-origin script (Google sign-in, extensions): the browser hides it, it isn't ours.
+    if (!e.filename && /^Script error\.?$/i.test(e.message || "")) return;
     if (isChunkError(e.error ?? e.message) && reloadOnce()) return;
     trackProblem("js_error", location.pathname, `${e.message} @ ${(e.filename || "").split("/").pop()}:${e.lineno}`);
   });
