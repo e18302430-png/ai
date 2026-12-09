@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { adminApi, type AdminOnline } from "../lib/api";
 import { StudentDrawer } from "../screens/AdminStudents";
 import { DEVICE, PAGE } from "./AdminInsights";
+import { decodePlace, placeLabel } from "../lib/studentProfile";
 import "./admin-online.css";
 
 const mins = (iso: string) => Math.max(1, Math.round((Date.now() - new Date(iso).getTime()) / 60_000));
@@ -49,7 +50,7 @@ export function AdminOnlineCard() {
                     <span className="ao-who">
                       <b>{who}</b>
                       <small>
-                        {r.user_id ? [r.level === "university" ? "جامعة" : r.level ? "ثانوي" : "", r.track].filter(Boolean).join(" · ") || "—" : "لسه بيتفرج"}
+                        {r.user_id ? placeLabel(decodePlace(r.track), "ar") || [r.level === "university" ? "جامعة" : r.level ? "ثانوي" : ""].filter(Boolean).join("") || "—" : "لسه بيتفرج"}
                         {r.plan === "paid" && <em className="ao-paid">⭐ مشترك</em>}
                       </small>
                     </span>

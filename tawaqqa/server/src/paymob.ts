@@ -24,12 +24,12 @@ const num = (...vals: (string | undefined)[]) => { for (const v of vals) { const
 export function planPrice(code: PlanCode): number {
   const e = process.env;
   if (code === "exam_pass") return num(e.PLAN_NIGHT_EGP, e.VITE_PLAN_NIGHT_EGP) || 39;
-  if (code === "monthly") return num(e.PLAN_WEEK_EGP, e.VITE_PLAN_WEEK_EGP) || 69;
+  if (code === "monthly") return num(e.PLAN_WEEK_EGP, e.VITE_PLAN_WEEK_EGP) || 49;
   return num(e.PLAN_PRICE_EGP, e.VITE_PLAN_PRICE_EGP) || 250;
 }
 
 export function planLabel(code: PlanCode): string {
-  return code === "exam_pass" ? "باقة ليلة الامتحان (3 أيام)" : code === "monthly" ? "باقة الأسبوع (7 أيام)" : "اشتراك الترم كله";
+  return code === "exam_pass" ? "باقة ليلة الامتحان (3 أيام)" : code === "monthly" ? "باقة امتحان المادة (7 أيام)" : "اشتراك الترم كله";
 }
 
 export async function createIntention(o: {

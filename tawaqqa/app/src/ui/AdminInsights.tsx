@@ -51,21 +51,30 @@ export function AdminInsightsCard({ go }: { go: (s: AdminSection) => void }) {
             <div className="ai-tile"><b>{d.range.visitors}</b><small>👥 زوار آخر {days} يوم</small></div>
           </div>
 
-          {/* Funnel: visitors → sign-ups → analysed */}
-          <div className="ai-funnel" aria-label="من زيارة لتحليل">
-            {[
-              { k: "👥 زاروا", n: d.range.visitors, base: d.range.visitors },
-              ...(d.range.opened !== undefined ? [{ k: "🔑 فتحوا التسجيل", n: d.range.opened, base: d.range.visitors }] : []),
-              { k: "✍️ سجّلوا", n: d.range.signups, base: d.range.opened ?? d.range.visitors },
-              { k: "📤 حللوا مادة", n: d.range.analysed, base: d.range.signups },
-            ].map((f, i) => (
-              <div key={f.k} className="ai-step">
-                <span>{f.k}</span>
-                <b>{f.n}</b>
-                {i > 0 && <small>{pct(f.n, f.base)}% من اللي قبلهم</small>}
-              </div>
-            ))}
-          </div>
+          {/* Funnel: visitors → opened sign-in → sign-ups → analysed, all over the same period */}
+          {(() => {
+            const f = d.funnel ?? { since: "", visitors: d.range.visitors, opened: d.range.opened ?? 0, signups: d.range.signups, analysed: d.range.analysed };
+            const steps = [
+              { k: "👥 زاروا", n: f.visitors },
+              ...(f.opened > 0 ? [{ k: "🔑 فتحوا التسجيل", n: f.opened }] : []),
+              { k: "✍️ سجّلوا", n: f.signups },
+              { k: "📤 حللوا مادة", n: f.analysed },
+            ];
+            return (
+              <>
+                <div className="ai-funnel" aria-label="من زيارة لتحليل">
+                  {steps.map((x, i) => (
+                    <div key={x.k} className="ai-step">
+                      <span>{x.k}</span>
+                      <b>{x.n}</b>
+                      {i > 0 && <small>{pct(x.n, steps[i - 1].n)}% من اللي قبلهم</small>}
+                    </div>
+                  ))}
+                </div>
+                {f.since && <p className="muted tiny" style={{ margin: "4px 0 0" }}>القمع محسوب من {new Date(f.since).toLocaleDateString("ar-EG", { day: "numeric", month: "long" })} (من ساعة ما بدأنا نسجّل الزيارات) علشان الأرقام تبقى مقارنة صح.</p>}
+              </>
+            );
+          })()}
 
           {/* Visitors per day — one series, hover for the day's numbers */}
           <div className="ai-chart-wrap">

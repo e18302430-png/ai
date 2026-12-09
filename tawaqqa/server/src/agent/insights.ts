@@ -48,6 +48,7 @@ const cairoDay = (d: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: "Afri
 
 export interface Insights {
   ready: boolean;
+  funnel: { since: string; visitors: number; opened: number; signups: number; analysed: number };
   days: { day: string; visits: number; visitors: number; signups: number; analyses: number }[];
   today: { visitors: number; signedIn: number; now: number };
   range: { visitors: number; signedIn: number; signups: number; analysed: number; visits: number; opened?: number };
@@ -102,8 +103,19 @@ export function buildInsights(input: {
     const info = PROBLEMS[code] ?? PROBLEMS.generic;
     return { code, ar: info.ar, fix: info.fix, tone: info.tone, count: g.count, students: g.who.size, last: g.last, sample: g.sample };
   }).sort((a, b) => tone[a.tone] - tone[b.tone] || b.students - a.students || b.count - a.count);
+  // The funnel compares like with like: sign-ups and analyses only since visits started being recorded
+  // (before migration 0026 there were sign-ups but no visits, which made «0%» and «21 of 0»).
+  const since = visits.reduce((m, v) => (v.created_at < m ? v.created_at : m), visits[0]?.created_at ?? now.toISOString());
+  const funnel = {
+    since,
+    visitors: new Set(visits.map((v) => v.visitor)).size,
+    opened: new Set(visits.filter((v) => v.path === "signin_open").map((v) => v.visitor)).size,
+    signups: signups.filter((u) => u.created_at >= since).length,
+    analysed: new Set(analyses.filter((a) => a.created_at >= since).map((a) => a.user_id)).size,
+  };
   return {
     ready: input.ready,
+    funnel,
     days: [...series.values()].map((s) => ({ day: s.day, visits: s.visits, visitors: s.visitors.size, signups: s.signups, analyses: s.analyses })),
     today: { visitors: new Set(todayV.map((v) => v.visitor)).size, signedIn: new Set(todayV.filter((v) => v.user_id).map((v) => v.user_id)).size, now: new Set(visits.filter((v) => now.getTime() - new Date(v.created_at).getTime() < 5 * 60_000).map((v) => v.visitor)).size },
     range: { opened: new Set(visits.filter((v) => v.path === "signin_open").map((v) => v.visitor)).size, visitors: new Set(visits.map((v) => v.visitor)).size, signedIn: new Set(visits.filter((v) => v.user_id).map((v) => v.user_id)).size, signups: signups.length, analysed: new Set(analyses.map((a) => a.user_id)).size, visits: visits.length },
