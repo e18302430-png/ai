@@ -52,6 +52,8 @@ export function Result(props: {
   /** Free trial: only the top 3 topics are visible on the map. */
   paid?: boolean;
   onUpgrade?: () => void;
+  /** «💬 اسأل دفعتك» on a topic → the batch room with the question started. */
+  onAskBatch?: (topic: string) => void;
   demo: boolean;
   onNew?: () => void;
   onBack: () => void;
@@ -197,7 +199,7 @@ export function Result(props: {
           <h3 className="res-map-title">🔮 {ar ? "هييجي إيه في الامتحان؟" : "What's likely to come?"}</h3>
         </>
       )}
-      {tab === "map" && <MapTab item={item} onChange={props.onChange} paid={props.paid ?? true} onUpgrade={props.onUpgrade} />}
+      {tab === "map" && <MapTab item={item} onChange={props.onChange} paid={props.paid ?? true} onUpgrade={props.onUpgrade} onAskBatch={props.onAskBatch} />}
       {tab === "files" && <FilesTab item={item} sub={fileSub} setSub={setFileSub} onChange={props.onChange} onUpgrade={props.onUpgrade} onAttempt={props.onAttempt} onAsk={() => { try { sessionStorage.setItem("tawaqqa.tutorStart", "explain"); } catch { /* opens anyway */ } setTab("tutor"); window.scrollTo({ top: 0, behavior: "smooth" }); }} />}
       {tab === "route" && <RouteTab item={item} onChange={props.onChange} paid={props.paid ?? true} onUpgrade={props.onUpgrade} />}
       {tab === "exam" && <ExamTab item={item} paid={props.paid ?? true} onUpgrade={props.onUpgrade} onChange={props.onChange} />}
@@ -231,7 +233,7 @@ const GROUPS: { tiers: RankedTopic["tier"][]; ar: [string, string]; en: [string,
   { tiers: ["possible", "unlikely"], ar: ["💤 احتمال أقل", "آخر حاجة لو الوقت سمح"], en: ["💤 Less likely", "Last, if time allows"], cls: "cool" },
 ];
 
-function MapTab({ item, onChange, paid, onUpgrade }: { item: SavedAnalysis; onChange: (a: SavedAnalysis) => void; paid: boolean; onUpgrade?: () => void }) {
+function MapTab({ item, onChange, paid, onUpgrade, onAskBatch }: { item: SavedAnalysis; onChange: (a: SavedAnalysis) => void; paid: boolean; onUpgrade?: () => void; onAskBatch?: (topic: string) => void }) {
   const { t, lang } = useT();
   const ar = lang === "ar";
   const r = item.result;
@@ -292,6 +294,7 @@ function MapTab({ item, onChange, paid, onUpgrade }: { item: SavedAnalysis; onCh
                         }
                       }}
                       analysisId={r.id}
+                      onAskBatch={onAskBatch}
                     />
                   </div>
                 );
@@ -367,6 +370,7 @@ function TopicCard(props: {
   onMastery: (m: 0 | 1 | 2) => void;
   analysisId: string;
   doctor?: DoctorSaid | null;
+  onAskBatch?: (topic: string) => void;
 }) {
   const { t, lang } = useT();
   const { tp } = props;
@@ -439,6 +443,7 @@ function TopicCard(props: {
                 ))}
               </div>
             </div>
+            {props.onAskBatch && <button type="button" className="btn ghost sm" onClick={() => props.onAskBatch!(tp.name)}>💬 {lang === "ar" ? "اسأل دفعتك فيه" : "Ask your batch"}</button>}
             <ReportButton analysisId={props.analysisId} itemRef={`topic:${tp.id}`} content={JSON.stringify({ name: tp.name, why: tp.why, key_points: tp.key_points, forms: tp.likely_question_forms })} />
           </div>
         </div>

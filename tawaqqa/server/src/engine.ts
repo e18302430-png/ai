@@ -719,6 +719,11 @@ export async function generalLearn(a: { action: "explain" | "concepts" | "ask"; 
   return teachingChat(system, a.history, ask, a.observe);
 }
 /** «اسأل أي حاجة» (open box): essays, paragraphs, problems, translations — any subject, any stage. */
+/** «🤖 موظف توقّع»: a short support reply (same Gemini → free chain → Claude ladder as the tutor). */
+export async function supportAnswer(system: string, question: string): Promise<string | null> {
+  if (isMockMode()) return null;
+  return teachingChat(system, [], question);
+}
 export async function freeAnswer(a: { stage: string; question: string; history: { role: "user" | "assistant"; content: string }[]; lang: Mode }): Promise<string> {
   if (isMockMode()) return baseLang(a.lang) === "ar" ? `(عرض تجريبي) ده رد على: «${a.question.slice(0, 80)}»\n\nفي النسخة الحقيقية هتلاقي المقال/البرجراف/الحل كامل هنا.` : `(demo) Answer to: "${a.question.slice(0, 80)}"`;
   const system = `${FREE_SYSTEM}\n\nStudent stage: ${a.stage}\n${langDirective(a.lang, "chat")}`;
