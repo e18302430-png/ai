@@ -136,6 +136,8 @@ export const admin = {
   async payments(status: "pending" | "approved" | "rejected" | "all") {
     let q = supabase!.from("payments").select("*").order("created_at", { ascending: false }).limit(200);
     if (status !== "all") q = q.eq("status", status);
+    // An unfinished instant payment (Paymob) is a checkout the student left, not something to review.
+    if (status === "pending") q = q.neq("method", "paymob");
     const { data, error } = await q;
     if (error) throw error;
     return (data as Payment[]) ?? [];

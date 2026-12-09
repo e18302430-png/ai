@@ -217,7 +217,7 @@ export async function adminReply(adminId: string, what: "menu" | "report" | "pen
   }
   if (what === "report") return [{ kind: "buttons", body: reportText(await adminStats(), cairoDay()), buttons: MENU_BUTTONS.slice(1) }];
   if (what === "pending") {
-    const { data } = await db.from("payments").select("id,user_id,amount_egp,method,sender_phone,reference,created_at").eq("status", "pending").order("created_at", { ascending: true }).limit(5);
+    const { data } = await db.from("payments").select("id,user_id,amount_egp,method,sender_phone,reference,created_at").eq("status", "pending").neq("method", "paymob").order("created_at", { ascending: true }).limit(5);
     const rows = (data ?? []) as { id: string; user_id: string; amount_egp: number; method: string; sender_phone: string; reference: string | null }[];
     if (!rows.length) return [{ kind: "text", body: "✅ مفيش أي دفع مستني تأكيدك دلوقتي." }];
     const out: OutMsg[] = [{ kind: "text", body: `💰 ${rows.length === 5 ? "أقدم 5" : rows.length} مدفوعات مستنية:` }];

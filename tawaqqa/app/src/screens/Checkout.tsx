@@ -3,18 +3,21 @@ import { useEffect, useState } from "react";
 import { PAY_INSTAPAY, PAY_VODAFONE_CASH, PLAN, SHORT_PLANS, planName, termEnd, waShare, type PlanCode } from "../lib/config";
 import { parentPayText, perDay } from "../lib/paywall";
 import { myPayments, paySettings, submitPayment, type PayMethod, type PaySettings, type Payment } from "../lib/cloudData";
-import { health, paymentSubmitted } from "../lib/api";
+import { health, paymentSubmitted, payWithPaymob } from "../lib/api";
 import { cloud, normalizeEgyptPhone } from "../lib/supabase";
 import { compressImage } from "../lib/api";
 import { useT } from "../ui/context";
 
-/** Manual payments (Vodafone Cash / InstaPay + receipt) approved by an admin. Paymob comes later. */
+/** Instant payment (Paymob: card or any mobile wallet) when it is switched on, plus manual transfer + receipt approved by an admin. */
 export function Checkout({ paidUntil, notice, onDone }: { paidUntil: string | null; notice?: string | null; onDone: () => void }) {
   const { lang } = useT();
   const tr = (ar: string, en: string) => (lang === "ar" ? ar : en);
   // Short plans appear once the database knows how long each one lasts (migration 0027).
   const [shortOk, setShortOk] = useState(false);
-  useEffect(() => { void health().then((h) => setShortOk(Number(h?.schema) >= 27)); }, []);
+  const [instant, setInstant] = useState(false);
+  const [paying, setPaying] = useState(false);
+  const [payErr, setPayErr] = useState<string | null>(null);
+  useEffect(() => { void health().then((h) => { setShortOk(Number(h?.schema) >= 27); setInstant(!!h?.services?.paymob && Number(h?.schema) >= 29); }); }, []);
   const [code, setCode] = useState<PlanCode>("all");
   const short = shortOk ? SHORT_PLANS.find((p) => p.code === code) : undefined;
   const plan = short ? { code: short.code, egp: short.egp } : { code: PLAN.code, egp: PLAN.egp };
@@ -44,7 +47,19 @@ export function Checkout({ paidUntil, notice, onDone }: { paidUntil: string | nu
   const senderOk = method === "instapay" ? sender.trim().length >= 3 : !!normalizeEgyptPhone(sender);
   const ready = senderOk && !!receipt && !busy;
   const active = paidUntil && new Date(paidUntil) > new Date();
-  const pending = history.some((p) => p.status === "pending");
+  const pending = history.some((p) => p.status === "pending" && p.method !== "paymob");
+  const shown = history.filter((p) => !(p.method === "paymob" && p.status === "pending"));
+
+  async function payNow() {
+    setPaying(true);
+    setPayErr(null);
+    try {
+      location.href = await payWithPaymob(plan.code);
+    } catch {
+      setPaying(false);
+      setPayErr(tr("الدفع الفوري مش متاح دلوقتي. جرّب كمان شوية، أو حوّل بالطريقة اللي تحت.", "Instant payment isn't available right now. Try again soon, or use the transfer below."));
+    }
+  }
 
   async function submit() {
     setBusy(true);
@@ -104,6 +119,16 @@ export function Checkout({ paidUntil, notice, onDone }: { paidUntil: string | nu
       )}
       <PlanCard short={short} />
 
+      {instant && (
+        <section className="card stack pay-instant">
+          <h3>{tr("⚡ ادفع فورًا واتفعّل في ثانية", "⚡ Pay now, unlocked in seconds")}</h3>
+          <p className="muted small" style={{ margin: 0 }}>{tr("بالكارت (ميزة / فيزا / ماستركارد) أو أي محفظة موبايل: فودافون كاش، أورنج، اتصالات، WE. صفحة الدفع آمنة من Paymob، وإحنا مش بنشوف بيانات الكارت.", "Card (Meeza / Visa / Mastercard) or any mobile wallet. Secure Paymob page; we never see your card.")}</p>
+          {payErr && <div className="error" role="alert">{payErr}</div>}
+          <button className="btn primary block" disabled={paying} onClick={payNow}>{paying ? tr("بنجهّز صفحة الدفع…", "Opening checkout…") : tr(`ادفع ${plan.egp} جنيه دلوقتي`, `Pay EGP ${plan.egp} now`)}</button>
+          <small className="muted" style={{ textAlign: "center" }}>{tr("أو حوّل يدوي بالطريقة اللي تحت ↓", "Or transfer manually below ↓")}</small>
+        </section>
+      )}
+
       <section className="card stack">
         <h3>{tr("1. حوّل المبلغ", "1. Send the payment")}</h3>
         <div className="seg block" role="group">
@@ -141,10 +166,10 @@ export function Checkout({ paidUntil, notice, onDone }: { paidUntil: string | nu
         </button>
       </section>
 
-      {history.length > 0 && (
+      {shown.length > 0 && (
         <section className="stack">
           <h3>{tr("طلباتك", "Your requests")}</h3>
-          {history.map((p) => (
+          {shown.map((p) => (
             <div key={p.id} className="card row between wrap">
               <span>{planName(p.plan_code, lang)} · {p.amount_egp} {tr("ج", "EGP")}</span>
               <span className={`status ${p.status}`}>{p.status === "pending" ? tr("بيتراجع", "Pending") : p.status === "approved" ? tr("اتفعّلت ✓", "Activated ✓") : tr("مرفوض", "Rejected")}</span>
