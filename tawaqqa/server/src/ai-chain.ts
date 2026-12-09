@@ -67,6 +67,38 @@ export const PROVIDERS: Record<string, Def> = {
 
 const DEFAULT_ORDER = Object.keys(PROVIDERS);
 
+/**
+ * Keys pasted into Vercel often carry invisible passengers: quotes, "Bearer ", a newline, or zero-width
+ * characters picked up when copying from a chat or a page. Any of them makes fetch throw before the
+ * request even leaves («network») or the provider answer 401. API keys are plain ASCII: keep only that.
+ */
+export function cleanKey(raw: string | undefined): string {
+  return (raw ?? "").replace(/[^\x21-\x7E]/g, "").replace(/^["'`]+|["'`]+$/g, "").replace(/^Bearer/i, "");
+}
+
+/**
+ * Providers retire models all the time (404 / 410 Gone). Instead of the chain silently losing a
+ * provider until someone edits Vercel, we ask it which models it has and pick the best one we like.
+ */
+const discovered = new Map<string, string>();
+const PREFER = [/gpt-oss-120b/i, /llama-3\.3-70b/i, /llama-4-(maverick|scout)/i, /qwen3?[-.\w]*(235b|72b|32b)/i, /deepseek[-\w]*(v3|chat|r1)/i, /glm-4/i, /gpt-oss-20b/i, /mistral-(small|medium)|mixtral/i, /llama[-\w]*70b/i];
+const NOT_CHAT = /embed|whisper|tts|speech|guard|rerank|image|vision|audio|ocr|moderation|transcri|safety/i;
+export function pickModel(ids: string[], provider: string): string | null {
+  const usable = ids.filter((id) => !NOT_CHAT.test(id) && (provider !== "openrouter" || id.endsWith(":free")));
+  for (const re of PREFER) { const hit = usable.find((id) => re.test(id)); if (hit) return hit; }
+  return provider === "openrouter" ? usable[0] ?? null : null;
+}
+async function discover(p: ChainProvider): Promise<string | null> {
+  try {
+    const r = await fetch(`${p.base}/models`, { headers: { Authorization: `Bearer ${p.key}`, ...(p.headers ?? {}) }, signal: AbortSignal.timeout(10_000) });
+    if (!r.ok) return null;
+    const data = (await r.json()) as { data?: { id?: string }[] };
+    const pick = pickModel((data.data ?? []).map((m) => String(m.id ?? "")).filter(Boolean), p.name);
+    if (pick && pick !== p.model) { discovered.set(p.name, pick); console.info(`chain: ${p.name} model ${p.model} retired → using ${pick}`); return pick; }
+  } catch { /* discovery is best-effort */ }
+  return null;
+}
+
 /** Providers switched on in Vercel, in order. */
 export function chainProviders(env: NodeJS.ProcessEnv = process.env): ChainProvider[] {
   const order = (env.AI_ORDER || "").split(/[,\s]+/).map((s) => s.trim().toLowerCase()).filter((s) => s in PROVIDERS);
@@ -74,9 +106,9 @@ export function chainProviders(env: NodeJS.ProcessEnv = process.env): ChainProvi
   const out: ChainProvider[] = [];
   for (const name of names) {
     const d = PROVIDERS[name];
-    const key = env[d.keyEnv]?.trim();
+    const key = cleanKey(env[d.keyEnv]);
     const base = typeof d.base === "function" ? d.base() : d.base;
-    const model = env[`${name.toUpperCase()}_MODEL`]?.trim() || d.model;
+    const model = env[`${name.toUpperCase()}_MODEL`]?.trim() || discovered.get(name) || d.model;
     if (!key || !base || !model) continue;
     out.push({ name, label: d.label, base, key, model, maxChars: d.maxChars, json: d.json !== false, headers: d.headers });
   }
@@ -141,11 +173,12 @@ async function callOne(p: ChainProvider, msgs: Msg[], o: { json: boolean; maxTok
   const onAbort = () => ctrl.abort(new Error("aborted"));
   o.signal?.addEventListener("abort", onAbort, { once: true });
   try {
+    let model = p.model;
     const send = (withJson: boolean) => fetch(`${p.base}/chat/completions`, {
       method: "POST",
       headers: { Authorization: `Bearer ${p.key}`, "Content-Type": "application/json", ...(p.headers ?? {}) },
       body: JSON.stringify({
-        model: p.model,
+        model,
         messages: fit(msgs, p.maxChars),
         max_tokens: o.maxTokens,
         temperature: 0.4,
@@ -156,23 +189,29 @@ async function callOne(p: ChainProvider, msgs: Msg[], o: { json: boolean; maxTok
     let r = await send(o.json && p.json);
     // Some models reject response_format: retry once without it (we still parse JSON ourselves).
     if (r.status === 400 && o.json && p.json) r = await send(false);
+    // Model retired or renamed: find the provider's current one and try again once.
+    if (r.status === 404 || r.status === 410 || (r.status === 400 && /model/i.test(await r.clone().text().catch(() => "")))) {
+      const next = await discover(p);
+      if (next) { model = next; r = await send(o.json && p.json); if (r.status === 400 && o.json && p.json) r = await send(false); }
+    }
     if (r.status === 429 || r.status === 402) {
       const after = Number(r.headers.get("retry-after"));
       rest(p.name, Number.isFinite(after) && after > 0 ? Math.min(after, 3600) * 1000 : 60_000, `${r.status} busy / quota`);
       throw new ChainError("rate_limited", `${p.name} ${r.status}`);
     }
     if (r.status === 401 || r.status === 403) { rest(p.name, 3_600_000, `${r.status} bad key`); throw new ChainError("upstream", `${p.name} ${r.status}`); }
-    if (r.status === 404) { rest(p.name, 3_600_000, "404 model not found"); throw new ChainError("upstream", `${p.name} 404`); }
+    if (r.status === 404 || r.status === 410) { rest(p.name, 3_600_000, `${r.status} model not found`); throw new ChainError("upstream", `${p.name} ${r.status}`); }
     if (r.status === 413) throw new ChainError("upstream", `${p.name} too large`);
     if (!r.ok) { rest(p.name, 30_000, `${r.status} error`); throw new ChainError("upstream", `${p.name} ${r.status}`); }
     const data = (await r.json()) as { model?: string; choices?: { message?: { content?: string | null } }[]; usage?: { prompt_tokens?: number; completion_tokens?: number } };
     const text = (data.choices?.[0]?.message?.content ?? "").replace(/<think>[\s\S]*?<\/think>/g, "").trim();
     if (!text) throw new ChainError("bad_output", `${p.name} empty`);
-    return { text, model: data.model || p.model, input: data.usage?.prompt_tokens ?? 0, output: data.usage?.completion_tokens ?? 0 };
+    return { text, model: data.model || model, input: data.usage?.prompt_tokens ?? 0, output: data.usage?.completion_tokens ?? 0 };
   } catch (e) {
     if (e instanceof ChainError) throw e;
     if (o.signal?.aborted) throw new ChainError("aborted", "cancelled");
-    rest(p.name, 30_000, ctrl.signal.aborted ? "timeout" : "network");
+    const why = ((e as Error & { cause?: Error }).cause?.message || (e as Error).message || "").replace(p.key, "***").slice(0, 80);
+    rest(p.name, 30_000, ctrl.signal.aborted ? "timeout" : `network${why ? `: ${why}` : ""}`);
     throw new ChainError("upstream", `${p.name} ${(e as Error).message}`);
   } finally {
     clearTimeout(timer);
@@ -303,8 +342,21 @@ export async function chainStructured<T>(a: { system: string; text: string; sche
   return { data: r.value, provider: r.provider.name, model: r.model, input: r.input, output: r.output };
 }
 
+/** What the owner should do about each failure, in plain Egyptian Arabic (shown under the test). */
+export function adviceFor(name: string, error: string): string {
+  const d = PROVIDERS[name];
+  const env = d?.keyEnv ?? "المفتاح";
+  if (/^40[13]/.test(error)) return `المفتاح مرفوض: اعمل مفتاح جديد من موقع ${d?.label ?? name} وحطه في Vercel مكان ${env} (من غير مسافات أو علامات تنصيص)، وبعدين Redeploy.`;
+  if (/^402/.test(error)) return name === "mistral" ? "Mistral محتاج تفعّل الخطة المجانية «Experiment» وتأكد رقم موبايلك من console.mistral.ai ← Billing." : name === "huggingface" ? "الرصيد المجاني الشهري في Hugging Face خلص، بيرجع أول الشهر لوحده. مفيش حاجة تعملها." : `الحصة المجانية في ${d?.label ?? name} خلصت دلوقتي، بترجع لوحدها.`;
+  if (/^429/.test(error)) return "مشغول دلوقتي أو الحصة الدقيقة خلصت، بيرجع لوحده خلال دقايق.";
+  if (/^(404|410)/.test(error)) return `الموديل اتشال من عندهم، ومالقيناش بديل مناسب أوتوماتيك. لو عايز تحدد واحد: حط في Vercel متغير ${name.toUpperCase()}_MODEL باسم موديل موجود.`;
+  if (/^network/.test(error)) return /header|ByteString|character/i.test(error) ? `في حرف مخفي في ${env}: امسحه من Vercel واكتبه تاني بنسخ من موقعهم مباشرة.` : "السيرفر ماقدرش يوصل لهم المرة دي، غالبًا مؤقت. جرّب تاني بعد دقيقة.";
+  if (/^timeout/.test(error)) return "اتأخر في الرد. مش مشكلة: السلسلة بتعدّيه للي بعده.";
+  return "";
+}
+
 /** Admin «🧪 جرّب السلسلة»: ask every configured provider a tiny question, in parallel. */
-export async function testChain(): Promise<{ results: { name: string; label: string; model: string; ok: boolean; ms: number; reply?: string; error?: string }[]; missing: string[]; hints: string[] }> {
+export async function testChain(): Promise<{ results: { name: string; label: string; model: string; ok: boolean; ms: number; reply?: string; error?: string; advice?: string }[]; missing: string[]; hints: string[] }> {
   const list = chainProviders();
   const results = await Promise.all(list.map(async (p) => {
     const t0 = Date.now();
@@ -313,7 +365,8 @@ export async function testChain(): Promise<{ results: { name: string; label: str
       const r = await callOne(p, [{ role: "user", content: "رد بكلمة واحدة بس: تمام" }], { json: false, maxTokens: 200, timeoutMs: 30_000 });
       return { name: p.name, label: p.label, model: r.model, ok: true, ms: Date.now() - t0, reply: r.text.slice(0, 40) };
     } catch (e) {
-      return { name: p.name, label: p.label, model: p.model, ok: false, ms: Date.now() - t0, error: lastError.get(p.name) ?? (e as Error).message.replace(p.key, "***").slice(0, 120) };
+      const error = lastError.get(p.name) ?? (e as Error).message.replace(p.key, "***").slice(0, 120);
+      return { name: p.name, label: p.label, model: discovered.get(p.name) ?? p.model, ok: false, ms: Date.now() - t0, error, advice: adviceFor(p.name, error) };
     }
   }));
   const on = new Set(list.map((p) => p.name));
