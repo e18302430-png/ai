@@ -14,6 +14,7 @@ import type { Mode } from "./langmode.js";
 import { podcastChars, podcastKey, synthesize, ttsConfigured, ttsProvider } from "./tts.js";
 import * as bank from "./bank.js";
 import { insights, recordEvent } from "./agent/insights.js";
+import { online, touchPresence } from "./agent/presence.js";
 import * as quota from "./quota.js";
 import * as guard from "./guard.js";
 import * as cloud from "./cloud.js";
@@ -987,7 +988,7 @@ app.post("/api/qbank", json, async (req, res, next) => {
 
 /* ───────── «📈 الزيارات ومشاكل الطلاب» ───────── */
 const TrackBody = z.object({
-  kind: z.enum(["visit", "problem"]),
+  kind: z.enum(["visit", "problem", "ping"]),
   visitor: z.string().regex(/^[A-Za-z0-9_-]{4,64}$/),
   path: z.string().max(120).optional(),
   code: z.string().max(60).optional(),
@@ -1000,11 +1001,15 @@ app.post("/api/track", express.json({ limit: "8kb" }), async (req, res) => {
   // Never fails the app: analytics are best-effort.
   try {
     const body = TrackBody.safeParse(req.body);
-    if (!body.success || !guard.allow(`track:${ipOf(req)}`, 300)) return res.status(204).end();
+    // Pings (1/min per open tab) get their own, wider allowance: a whole dorm can share one IP.
+    if (!body.success || !(body.data.kind === "ping" ? guard.allow(`ping:${ipOf(req)}`, 3000) : guard.allow(`track:${ipOf(req)}`, 300))) return res.status(204).end();
     const user = cloud.cloudMode ? await cloud.userFrom(req).catch(() => null) : null;
-    await recordEvent(body.data, user?.id ?? null);
+    const b = body.data;
+    // «🟢 أونلاين دلوقتي»: a ping only refreshes presence; visits are also logged as events.
+    if (b.kind !== "problem") await touchPresence(b.visitor, user?.id ?? null, b.path ?? "", b.device ?? "");
+    if (b.kind !== "ping") await recordEvent({ ...b, kind: b.kind }, user?.id ?? null);
     // «آخر ظهور» follows the student while they browse, not only when they call the AI.
-    if (user?.id && body.data.kind === "visit" && Date.now() - (seenAt.get(user.id) ?? 0) > 120_000) {
+    if (user?.id && b.kind !== "problem" && Date.now() - (seenAt.get(user.id) ?? 0) > 120_000) {
       seenAt.set(user.id, Date.now());
       if (seenAt.size > 5000) seenAt.clear();
       await cloud.touchSeen(user.id).catch(() => {});
@@ -1013,6 +1018,14 @@ app.post("/api/track", express.json({ limit: "8kb" }), async (req, res) => {
     console.error("track", (e as Error).message);
   }
   res.status(204).end();
+});
+app.get("/api/admin/online", async (req, res, next) => {
+  try {
+    if (!(await requireAdmin(req, res))) return;
+    res.json(await online());
+  } catch (e) {
+    next(e);
+  }
 });
 app.get("/api/admin/insights", async (req, res, next) => {
   try {

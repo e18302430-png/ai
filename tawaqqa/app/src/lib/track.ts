@@ -29,10 +29,32 @@ async function send(body: Record<string, unknown>) {
   } catch { /* analytics never break the app */ }
 }
 
+let here = "";
+let lastBeat = 0;
+/** «🟢 أونلاين دلوقتي»: a tiny ping once a minute while the app is on screen (never when hidden). */
+async function beat() {
+  if (!cloud || document.visibilityState !== "visible" || Date.now() - lastBeat < 50_000) return;
+  lastBeat = Date.now();
+  try {
+    const token = await accessToken().catch(() => null);
+    void fetch(`${API_URL}/api/track`, { method: "POST", keepalive: true, headers: { "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify({ kind: "ping", path: here, visitor: visitor(), device: device() }) }).catch(() => {});
+  } catch { /* presence never breaks the app */ }
+}
+let beating = false;
+function startPresence() {
+  if (beating || typeof window === "undefined") return;
+  beating = true;
+  setInterval(() => void beat(), 60_000);
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") void beat(); });
+}
+
 const seen = new Set<string>();
-/** Once per page per session. */
+/** Once per page per session (and keeps «أونلاين دلوقتي» showing the current page). */
 export function trackVisit(path: string) {
+  startPresence();
+  if (here !== path) { here = path; if (seen.has(path)) { lastBeat = 0; void beat(); } }
   if (seen.has(path)) return;
+  lastBeat = Date.now(); // the visit itself counts as this minute's ping
   seen.add(path);
   void send({ kind: "visit", path });
 }

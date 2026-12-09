@@ -3,12 +3,13 @@ import { adminApi, type AdminInsights } from "../lib/api";
 import type { AdminSection } from "../screens/AdminHome";
 import "./admin-insights.css";
 
-const PAGE: Record<string, string> = {
+export const PAGE: Record<string, string> = {
+  ask: "بيسأل المدرّس", reading: "بيقرا ملخص", suggestions: "الاقتراحات", loading: "بيفتح التطبيق",
   landing: "صفحة البداية (مش مسجل)", home: "الرئيسية", result: "صفحة المادة", processing: "بيحلل", ready: "التحليل جاهز", plan: "الخطة",
   progress: "التقدم", settings: "الإعدادات", support: "الدعم", tools: "الأدوات", learn: "ذاكر من غير رفع", lectures: "المحاضرات", bank: "مكتبة المادة",
   schedule: "الجدول", checkout: "الدفع", admin: "الإدارة", need_profile: "بيكمّل التسجيل", suspended: "حساب موقوف", new: "تحليل جديد",
 };
-const DEVICE: Record<string, string> = { mobile: "📱 موبايل (متصفح)", desktop: "💻 كمبيوتر", app: "🤖 تطبيق أندرويد" };
+export const DEVICE: Record<string, string> = { mobile: "📱 موبايل (متصفح)", desktop: "💻 كمبيوتر", app: "🤖 تطبيق أندرويد" };
 const TICKET: Record<string, string> = { bug: "🐞 مشكلة في الموقع", payment: "💰 الدفع", analysis: "🔮 التحليل", content_report: "🚩 بلاغ عن محتوى", suggestion: "💡 اقتراح", other: "💬 تاني" };
 const ago = (iso: string) => {
   const m = Math.round((Date.now() - new Date(iso).getTime()) / 60_000);
@@ -45,7 +46,6 @@ export function AdminInsightsCard({ go }: { go: (s: AdminSection) => void }) {
       {!d ? <p className="muted small">بنحمّل…</p> : (
         <>
           <div className="ai-tiles">
-            <div className="ai-tile live"><b>{d.today.now}</b><small>🟢 فاتحين دلوقتي</small></div>
             <div className="ai-tile"><b>{d.today.visitors}</b><small>👀 زوار النهارده</small></div>
             <div className="ai-tile"><b>{d.today.signedIn}</b><small>🔑 طلاب دخلوا النهارده</small></div>
             <div className="ai-tile"><b>{d.range.visitors}</b><small>👥 زوار آخر {days} يوم</small></div>
