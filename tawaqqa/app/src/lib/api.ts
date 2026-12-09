@@ -782,6 +782,7 @@ export const adminApi = {
   act: async (id: string, body: { action: string; reason?: string; days?: number; n?: number; confirm?: string }) =>
     call<{ ok: boolean; paid_until?: string }>(`/api/admin/students/${id}`, { method: "POST", headers: { ...(await headers()), "content-type": "application/json" }, body: JSON.stringify(body) }),
   overview: async () => call<AdminOverview>("/api/admin/overview", { headers: await headers() }),
+  online: async () => call<AdminOnline>("/api/admin/online", { headers: await headers() }),
   insights: async (days = 14) => call<AdminInsights>(`/api/admin/insights?days=${days}`, { headers: await headers() }),
   saveAutomation: async (patch: Partial<AutomationFlags>) =>
     call<{ automation: AutomationFlags }>("/api/admin/automation", { method: "POST", headers: { ...(await headers()), "content-type": "application/json" }, body: JSON.stringify(patch) }),
@@ -814,3 +815,7 @@ export interface AdminInsights {
   problems: { code: string; ar: string; fix: string; tone: "bad" | "warn" | "info"; count: number; students: number; last: string; sample: string }[];
   tickets: { category: string; open: number }[];
 }
+
+/** «🟢 مين أونلاين دلوقتي» (server: agent/presence.ts). */
+export interface AdminOnlineRow { visitor: string; user_id: string | null; name: string; phone: string; level: string; track: string; plan: "paid" | "free"; path: string; device: string; since: string; last_seen: string; analysing: boolean }
+export interface AdminOnline { ready: boolean; now: { total: number; students: number; guests: number }; last15: number; today: number; rows: AdminOnlineRow[] }
