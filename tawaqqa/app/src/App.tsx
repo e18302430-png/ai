@@ -113,6 +113,9 @@ export default function App() {
   const endTour = () => { setTour(false); try { localStorage.setItem(tourKey, "1"); } catch { /* private mode */ } setAccount((a) => ({ started: false, ...(a ?? {}), tour: true })); if (cloud) supabase?.auth.updateUser({ data: { tawaqqa_tour: true } }).catch(() => {}); bumpTour((n) => n + 1); };
   // The tour is for brand-new accounts only: anyone who already has a subject (or saw it anywhere) skips it.
   const tourSeen = (() => { try { return !!localStorage.getItem(tourKey); } catch { return true; } })() || !!account?.tour || items.length > 0 || !!account?.started;
+  // «مش معايا ملفات دلوقتي»: remembered per device so the upload screen doesn't block them again.
+  const [gateSkipped, setGateSkipped] = useState(() => { try { return localStorage.getItem("tawaqqa.gateSkip.v1") === "1"; } catch { return false; } });
+  const skipGate = () => { try { localStorage.setItem("tawaqqa.gateSkip.v1", "1"); } catch { /* private mode */ } setGateSkipped(true); };
   const tourOpen = tour || (!tourSeen && !!account && dataLoaded && (cloud ? auth === "ready" && !!profile : settings.onboarded));
   const [intro, setIntro] = useState(shouldPlayIntro);
   const [gateHidden, setGateHidden] = useState(false);
@@ -454,6 +457,12 @@ export default function App() {
       setPending(null);
       if ((e as Error).name === "AbortError") return false;
       const code = e instanceof ApiError ? e.code : "generic";
+      // Out of free analyses: straight to the subscription page, not an error box with no way forward.
+      if (code === "quota_exceeded") {
+        setGateOpen(false); setGateHidden(false);
+        swap({ name: "checkout" });
+        return false;
+      }
       const message = (
         code === "quota_exceeded" ? t.err_quota
         : code === "network" ? t.err_network
@@ -718,7 +727,7 @@ export default function App() {
 
   const isMain = BOTTOM_NAV.includes(route.name);
   // «ابدأ بموادك» is the only way in until the student has uploaded something.
-  const needsMaterials = dataLoaded && hasBooks === false && items.length === 0 && route.name !== "processing" && !challengeId && !entryLink
+  const needsMaterials = dataLoaded && hasBooks === false && items.length === 0 && route.name !== "processing" && route.name !== "learn" && !challengeId && !entryLink && !gateSkipped
     && !!account && !account.started && !pending
     && (cloud ? auth === "ready" && !!profile && profile.role !== "admin" : settings.onboarded);
   const gateVisible = needsMaterials || gateOpen || (gateHidden && route.name === "processing");
@@ -757,6 +766,7 @@ export default function App() {
           error={gateError}
           place={decodePlace(profile?.track)}
           onClose={needsMaterials ? undefined : () => { setGateOpen(false); setGateError(null); }}
+          onSkip={needsMaterials ? skipGate : undefined}
           onAnalyze={(jobs, intent, goal) => {
             finishGuide();
             rememberGoal(goal);

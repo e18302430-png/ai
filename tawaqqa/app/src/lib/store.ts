@@ -26,12 +26,20 @@ async function set(key: string, value: unknown) {
   await Preferences.set({ key, value: JSON.stringify(value) });
 }
 
-export async function getDeviceId(): Promise<string> {
-  const existing = await get<string | null>(K.device, null);
-  if (existing) return existing;
-  const id = crypto.randomUUID();
-  await set(K.device, id);
-  return id;
+/**
+ * One id per device. The first page load fires several requests at once; without a shared promise
+ * each could mint its own id and the account would look like it was opened on several devices.
+ */
+let deviceId: Promise<string> | null = null;
+export function getDeviceId(): Promise<string> {
+  deviceId ??= (async () => {
+    const existing = await get<string | null>(K.device, null);
+    if (existing) return existing;
+    const id = crypto.randomUUID();
+    await set(K.device, id);
+    return id;
+  })().catch((e) => { deviceId = null; throw e; });
+  return deviceId;
 }
 
 export const getSettings = async () => ({ ...DEFAULT_SETTINGS, ...(await get<Partial<Settings>>(K.settings, {})) });

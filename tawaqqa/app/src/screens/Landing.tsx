@@ -94,10 +94,12 @@ export function Landing({ onLang, onLocalStart, onStudy }: { onLang: (l: Lang) =
   /**
    * The opening waits as a glowing cloud until the sound can play with it: at once when the
    * browser allows sound by itself, otherwise on the visitor's first touch (browsers never let a
-   * page start sound before that). Nobody waits more than 5 seconds.
+   * page start sound before that). Nobody waits more than 3 seconds.
    */
   const hold = useRef({ current: !prefersReduced() }).current;
   const [waiting, setWaiting] = useState(hold.current);
+  // The words never wait for the animation: the promise is readable from the first second.
+  useEffect(() => { if (hold.current) setIntroDone(true); }, [hold]);
   useEffect(() => {
     if (!hold.current) return;
     const evs = ["pointerdown", "touchstart", "keydown"] as const;
@@ -106,7 +108,7 @@ export function Landing({ onLang, onLocalStart, onStudy }: { onLang: (l: Lang) =
     const go = () => { if (!hold.current) return; hold.current = false; setWaiting(false); cleanup(); };
     function onTouch() { void brandRise(); go(); }
     for (const e of evs) addEventListener(e, onTouch, { capture: true, passive: true });
-    timer = window.setTimeout(go, 5000);
+    timer = window.setTimeout(go, 3000);
     void brandRise().then((ok) => { if (ok) go(); });
     return cleanup;
   }, [hold]);
@@ -222,8 +224,8 @@ export function Landing({ onLang, onLocalStart, onStudy }: { onLang: (l: Lang) =
 
       <section className="wx-numbers">
         <div className="lp-wrap wx-num-grid lp-reveal">
-          <div><b data-count="880" data-prefix="+" data-suffix={tr(" ألف", "k")}>{tr("+880 ألف", "+880k")}</b><span>{tr("طالب ثانوية عامة في 2026", "Thanaweya students in 2026")}</span></div>
-          <div><b data-count="4" data-prefix="+" data-suffix={tr(" مليون", "M")}>{tr("+4 مليون", "+4M")}</b><span>{tr("طالب جامعي في مصر", "university students in Egypt")}</span></div>
+          <div><b data-count="880" data-prefix="+" data-suffix={tr(" ألف", "k")}>{tr("+880 ألف", "+880k")}</b><span>{tr("عدد طلاب الثانوية العامة في مصر 2026", "Thanaweya students in Egypt, 2026")}</span></div>
+          <div><b data-count="4" data-prefix="+" data-suffix={tr(" مليون", "M")}>{tr("+4 مليون", "+4M")}</b><span>{tr("عدد طلاب الجامعات في مصر", "University students in Egypt")}</span></div>
           <div><b dir="ltr" data-count={UNIVERSITIES.length} data-prefix="" data-suffix="">{UNIVERSITIES.length}</b><span>{tr("جامعة · 27 محافظة", "universities · 27 governorates")}</span></div>
           <div><b dir="ltr" data-count={PLAN.egp} data-prefix="" data-suffix="">{PLAN.egp}</b><span>{tr("جنيه للترم كله", "EGP for the whole term")}</span></div>
         </div>

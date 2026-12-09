@@ -12,6 +12,10 @@ import "./ready.css";
  * made, gives ONE obvious next step (fitting what was uploaded), and explains the three places the
  * student will ever need — so nobody wonders where the home page is.
  */
+/** Some files arrive without a real name (only their kind): never show "past_exam" to a student. */
+const KIND_NAME: Record<string, [string, string]> = { past_exam: ["امتحان قديم", "Past exam"], lecture: ["محاضرة", "Lecture"], book: ["كتاب", "Book"], notes: ["ملزمة", "Notes"], syllabus: ["المنهج", "Syllabus"], exam: ["امتحان", "Exam"] };
+const fileTitle = (title: string | undefined, kind: string, ar: boolean) => (title && !KIND_NAME[title] ? title : KIND_NAME[title || kind]?.[ar ? 0 : 1] ?? KIND_NAME[kind]?.[ar ? 0 : 1] ?? title ?? "");
+
 export function Ready({ item, preferred, others, onOpen, onHome }: {
   item: SavedAnalysis;
   /** The tab the student asked for at upload, if any. */
@@ -65,7 +69,7 @@ export function Ready({ item, preferred, others, onOpen, onHome }: {
         {files.length > 0 && (
           <p className="rd-found">
             {tr("اتعرّفنا على: ", "We recognised: ")}
-            {files.slice(0, 4).map((f, i) => <span key={i}>{f.kind === "past_exam" ? "🧾" : f.kind === "lecture" ? "🎓" : f.kind === "book" ? "📚" : "📄"} {f.title}</span>)}
+            {files.slice(0, 4).map((f, i) => <span key={i}>{f.kind === "past_exam" ? "🧾" : f.kind === "lecture" ? "🎓" : f.kind === "book" ? "📚" : "📄"} {fileTitle(f.title, f.kind, ar)}</span>)}
             {files.length > 4 && <span>+{files.length - 4}</span>}
           </p>
         )}

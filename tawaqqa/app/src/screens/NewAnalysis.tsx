@@ -10,7 +10,7 @@ import { IconBack, IconCamera, IconUpload } from "../ui/icons";
 import type { StudyPlace } from "../lib/studentProfile";
 import { useT } from "../ui/context";
 
-const MAX_FILES = 40;
+const MAX_FILES = 20; // the server accepts at most 20 files per analysis
 const PICK_KEY = "tawaqqa.pick";
 
 /** Where the student studies. Azhar secondary is sent to the engine as Thanaweya with an Azhar track. */
