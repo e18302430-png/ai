@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
-import { PAY_INSTAPAY, PAY_VODAFONE_CASH, PLAN, termEnd, waShare } from "../lib/config";
+import { PAY_INSTAPAY, PAY_VODAFONE_CASH, PLAN, SHORT_PLANS, planName, termEnd, waShare, type PlanCode } from "../lib/config";
 import { parentPayText, perDay } from "../lib/paywall";
 import { myPayments, paySettings, submitPayment, type PayMethod, type PaySettings, type Payment } from "../lib/cloudData";
-import { paymentSubmitted } from "../lib/api";
+import { health, paymentSubmitted } from "../lib/api";
 import { cloud, normalizeEgyptPhone } from "../lib/supabase";
 import { compressImage } from "../lib/api";
 import { useT } from "../ui/context";
@@ -11,7 +11,12 @@ import { useT } from "../ui/context";
 export function Checkout({ paidUntil, onDone }: { paidUntil: string | null; onDone: () => void }) {
   const { lang } = useT();
   const tr = (ar: string, en: string) => (lang === "ar" ? ar : en);
-  const plan = PLAN;
+  // Short plans appear once the database knows how long each one lasts (migration 0027).
+  const [shortOk, setShortOk] = useState(false);
+  useEffect(() => { void health().then((h) => setShortOk(Number(h?.schema) >= 27)); }, []);
+  const [code, setCode] = useState<PlanCode>("all");
+  const short = shortOk ? SHORT_PLANS.find((p) => p.code === code) : undefined;
+  const plan = short ? { code: short.code, egp: short.egp } : { code: PLAN.code, egp: PLAN.egp };
   // Numbers come from the admin panel (fallback: build-time env) — change them any time without a redeploy.
   const [nums, setNums] = useState<PaySettings>({ vodafone_cash: PAY_VODAFONE_CASH, instapay: PAY_INSTAPAY });
   const [method, setMethod] = useState<PayMethod>(PAY_VODAFONE_CASH || !PAY_INSTAPAY ? "vodafone_cash" : "instapay");
@@ -53,7 +58,7 @@ export function Checkout({ paidUntil, onDone }: { paidUntil: string | null; onDo
         receipt: receipt ? await compressImage(receipt) : null,
       });
       if (paymentId) void paymentSubmitted(paymentId);
-      setMsg({ ok: true, text: tr("وصلنا طلبك ✅ فتحنالك كل حاجة دلوقتي لمدة 24 ساعة لحد ما نراجع التحويل (غالبًا أقل من ساعتين)، وبعدها الاشتراك بيتفعّل للترم كله.", "Request received ✅ Everything is unlocked for 24 hours while we verify the transfer (usually under 2 hours).") });
+      setMsg({ ok: true, text: tr(`وصلنا طلبك ✅ كل حاجة اتفتحتلك دلوقتي فورًا، وكمّل مذاكرة عادي. بنراجع التحويل (غالبًا أقل من ساعتين) وبعدها ${short ? `«${short.ar}» بتشتغل ${short.days} أيام` : "الاشتراك بيتفعّل للترم كله"}.`, "Request received ✅ Everything is unlocked right now, keep studying. We verify the transfer (usually under 2 hours), then your plan starts.") });
       setReceipt(null);
       setReference("");
       refresh();
@@ -82,7 +87,19 @@ export function Checkout({ paidUntil, onDone }: { paidUntil: string | null; onDo
       </header>
       {active && <div className="banner">{tr(`باقتك شغالة لحد ${new Date(paidUntil!).toLocaleDateString("ar-EG")}. لو اشتركت تاني المدة هتتزود.`, `Your plan is active until ${new Date(paidUntil!).toLocaleDateString("en-GB")}. Buying again extends it.`)}</div>}
 
-      <PlanCard />
+      {shortOk && (
+        <div className="plan-pick" role="radiogroup" aria-label={tr("اختار الباقة", "Choose a plan")}>
+          {SHORT_PLANS.map((p) => (
+            <button key={p.code} type="button" role="radio" aria-checked={code === p.code} className="plan-opt" onClick={() => setCode(p.code)}>
+              <b>{p[lang]}</b><span className="plan-opt-price">{p.egp} {tr("ج", "EGP")}</span><small>{lang === "ar" ? p.noteAr : p.noteEn}</small>
+            </button>
+          ))}
+          <button type="button" role="radio" aria-checked={code === "all"} className="plan-opt best" onClick={() => setCode("all")}>
+            <b>{tr("الترم كله", "Whole term")}</b><span className="plan-opt-price">{PLAN.egp} {tr("ج", "EGP")}</span><small>{tr("الأوفر · لحد آخر امتحان", "Best value · until your last exam")}</small>
+          </button>
+        </div>
+      )}
+      <PlanCard short={short} />
 
       <section className="card stack">
         <h3>{tr("1. حوّل المبلغ", "1. Send the payment")}</h3>
@@ -126,7 +143,7 @@ export function Checkout({ paidUntil, onDone }: { paidUntil: string | null; onDo
           <h3>{tr("طلباتك", "Your requests")}</h3>
           {history.map((p) => (
             <div key={p.id} className="card row between wrap">
-              <span>{PLAN[lang]} · {p.amount_egp} {tr("ج", "EGP")}</span>
+              <span>{planName(p.plan_code, lang)} · {p.amount_egp} {tr("ج", "EGP")}</span>
               <span className={`status ${p.status}`}>{p.status === "pending" ? tr("بيتراجع", "Pending") : p.status === "approved" ? tr("اتفعّلت ✓", "Activated ✓") : tr("مرفوض", "Rejected")}</span>
               {p.admin_note && <span className="muted small" style={{ flexBasis: "100%" }}>{p.admin_note}</span>}
             </div>
@@ -137,18 +154,18 @@ export function Checkout({ paidUntil, onDone }: { paidUntil: string | null; onDo
   );
 }
 
-function PlanCard() {
+function PlanCard({ short }: { short?: (typeof SHORT_PLANS)[number] }) {
   const { lang } = useT();
   const tr = (ar: string, en: string) => (lang === "ar" ? ar : en);
   const until = termEnd().toLocaleDateString(lang === "ar" ? "ar-EG" : "en-GB", { day: "numeric", month: "long", year: "numeric" });
   return (
     <section className="plan-hero">
       <div className="plan-hero-top">
-        <span className="pill brand">{tr("اشتراك واحد · كل حاجة", "One plan · everything")}</span>
-        <b className="plan-name">{PLAN[lang]}</b>
-        <div className="plan-price"><span>{PLAN.egp}</span><small>{tr("جنيه", "EGP")}</small></div>
-        <span className="muted">{lang === "ar" ? PLAN.periodAr : PLAN.periodEn} · {tr(`شغال لحد ${until}`, `active until ${until}`)}</span>
-        <span className="tiny muted">{tr(`الترم كله بتمن حصة واحدة · حوالي ${perDay().egp} ج في اليوم لحد آخر الترم`, `The whole term for the price of one tutoring session · about EGP ${perDay().egp}/day`)}</span>
+        <span className="pill brand">{tr("كل حاجة مفتوحة", "Everything unlocked")}</span>
+        <b className="plan-name">{short ? short[lang] : PLAN[lang]}</b>
+        <div className="plan-price"><span>{short ? short.egp : PLAN.egp}</span><small>{tr("جنيه", "EGP")}</small></div>
+        <span className="muted">{short ? (lang === "ar" ? short.noteAr : short.noteEn) : <>{lang === "ar" ? PLAN.periodAr : PLAN.periodEn} · {tr(`شغال لحد ${until}`, `active until ${until}`)}</>}</span>
+        {!short && <span className="tiny muted">{tr(`الترم كله بتمن حصة واحدة · حوالي ${perDay().egp} ج في اليوم لحد آخر الترم`, `The whole term for the price of one tutoring session · about EGP ${perDay().egp}/day`)}</span>}
       </div>
       <ul className="plan-features">
         {(lang === "ar" ? PLAN.featuresAr : PLAN.featuresEn).map((f) => <li key={f}>{f}</li>)}

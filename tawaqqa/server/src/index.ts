@@ -98,7 +98,8 @@ async function identify(req: express.Request, res: express.Response, opts: { nee
       res.status(403).json({ error: "suspended", reason: p.suspended_reason ?? null });
       return null;
     }
-    if (opts.needProfile && !p?.whatsapp) {
+    // Onboarding saves the track (the phone is optional now), so either one marks a finished profile.
+    if (opts.needProfile && !p?.whatsapp && !p?.track) {
       res.status(403).json({ error: "need_profile" });
       return null;
     }
@@ -451,7 +452,7 @@ app.post("/api/tutor", json, async (req, res, next) => {
     let kind: "tutor" | "tutor_daily" = "tutor";
     charged = cloud.cloudMode ? await cloud.consume(who.id, "tutor") : quota.consume(who.id, "tutor");
     if (!charged) {
-      // Free users: after the welcome questions, one free question per day (paid users have tutor_daily = 0).
+      // Free users: after the welcome questions, a few free questions per day (FREE.tutor_daily) (paid users have tutor_daily = 0).
       kind = "tutor_daily";
       charged = cloud.cloudMode ? await cloud.consume(who.id, "tutor_daily") : quota.consume(who.id, "tutor_daily");
     }

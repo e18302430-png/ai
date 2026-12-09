@@ -11,7 +11,7 @@ const AZHAR_ONLY = new Set(["usul", "sharia_law", "islamic", "arabic_lang", "daw
 
 export interface OnboardingData {
   full_name: string;
-  whatsapp: string;
+  whatsapp: string | null;
   whatsapp_consent: boolean;
   level: "thanaweya" | "university";
   track: string;
@@ -70,10 +70,12 @@ export function Onboarding({ profile, onSave }: { profile: Profile; onSave: (p: 
         : trackId && gov ? { kind: "school", system: "thanaweya", trackId, gov } : null;
 
   const first = name.trim().split(/\s+/)[0] ?? "";
-  const ok0 = name.trim().length > 1 && !!normalized && minor !== null && (!minor || guardian);
+  // The phone is optional (asked again only when paying); if typed, it must be a real Egyptian number.
+  const phoneOk = !phone.trim() || !!normalized;
+  const ok0 = name.trim().length > 1 && phoneOk && minor !== null && (!minor || guardian);
   const ok1 = !!place;
   const ok2 = goal !== null && consent;
-  const missing0 = name.trim().length < 2 ? tr("اكتب اسمك.", "Type your name.") : !normalized ? tr("اكتب رقم موبايل مصري صحيح (01…).", "Enter a valid Egyptian mobile (01…).") : minor === null ? tr("اختار سنّك.", "Choose your age.") : minor && !guardian ? tr("لازم موافقة ولي الأمر.", "Guardian consent is needed.") : null;
+  const missing0 = name.trim().length < 2 ? tr("اكتب اسمك.", "Type your name.") : !phoneOk ? tr("الرقم مش مظبوط. اكتب رقم مصري صحيح (01…) أو سيبه فاضي.", "Enter a valid Egyptian mobile (01…) or leave it empty.") : minor === null ? tr("اختار سنّك.", "Choose your age.") : minor && !guardian ? tr("لازم موافقة ولي الأمر.", "Guardian consent is needed.") : null;
   const missing1 = !gov ? tr("اختار محافظتك.", "Choose your governorate.") : stage === "uni" ? (!uniId ? tr("اختار جامعتك.", "Choose your university.") : !facultyId ? tr("اختار كليتك.", "Choose your faculty.") : null) : !(stage === "azhar" ? azTrackId : trackId) ? tr("اختار صفّك وشعبتك.", "Choose your grade and track.") : null;
   const missing2 = goal === null ? tr("اختار هدفك.", "Pick your goal.") : !consent ? tr("وافق على التواصل بخصوص حسابك.", "Agree to account contact.") : null;
 
@@ -89,7 +91,7 @@ export function Onboarding({ profile, onSave }: { profile: Profile; onSave: (p: 
   async function save() {
     if (!ok0 || !ok1 || !ok2 || busy) return;
     setBusy(true);
-    const e = await onSave({ full_name: name.trim(), whatsapp: normalized!, whatsapp_consent: consent, level: stage === "uni" ? "university" : "thanaweya", track: encodePlace(place!), is_minor: !!minor, guardian_consent: guardian, goal: goal! });
+    const e = await onSave({ full_name: name.trim(), whatsapp: normalized ?? null, whatsapp_consent: consent, level: stage === "uni" ? "university" : "thanaweya", track: encodePlace(place!), is_minor: !!minor, guardian_consent: guardian, goal: goal! });
     setBusy(false);
     setErr(e);
   }
@@ -135,13 +137,13 @@ export function Onboarding({ profile, onSave }: { profile: Profile; onSave: (p: 
               <input className="input" value={name} maxLength={60} onChange={(e) => setName(e.target.value)} autoComplete="name" placeholder={tr("مثلًا: محمد أحمد", "e.g. Mohamed Ahmed")} />
             </label>
             <label className="ob-field">
-              <span>{tr("رقم موبايلك", "Mobile number")}</span>
+              <span>{tr("رقم موبايلك (اختياري)", "Mobile number (optional)")}</span>
               <div className="ob-phone" dir="ltr">
                 <span aria-hidden>🇪🇬 +20</span>
-                <input className="input" inputMode="tel" autoComplete="tel" placeholder="01xxxxxxxxx" value={phone} onChange={(e) => setPhone(e.target.value)} onBlur={() => setTouched(true)} aria-invalid={touched && !normalized} />
+                <input className="input" inputMode="tel" autoComplete="tel" placeholder="01xxxxxxxxx" value={phone} onChange={(e) => setPhone(e.target.value)} onBlur={() => setTouched(true)} aria-invalid={touched && !phoneOk} />
                 {normalized && <i aria-label={tr("رقم صحيح", "valid")}>✓</i>}
               </div>
-              {touched && !normalized ? <small className="ob-bad">{t.wa_invalid}</small> : <small className="ob-hint">{tr("للدعم وتأكيد الاشتراك بس. مش هنبعتلك إعلانات.", "For support and subscription only. No ads.")}</small>}
+              {touched && !phoneOk ? <small className="ob-bad">{t.wa_invalid}</small> : <small className="ob-hint">{tr("تقدر تسيبه فاضي. لو كتبته: للدعم وتأكيد الاشتراك بس، مش هنبعتلك إعلانات.", "You can leave it empty. If you add it: support and subscription only, no ads.")}</small>}
             </label>
             <div className="ob-field">
               <span>{tr("سنّك", "Your age")}</span>

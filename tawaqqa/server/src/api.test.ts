@@ -137,7 +137,7 @@ describe("api", () => {
     expect(spam.status).toBe(400);
   });
 
-  it("free tutor: 5 welcome questions, then 1 per day, then the paywall", async () => {
+  it("free tutor: 5 welcome questions, then 3 per day, then the paywall", async () => {
     const ask = () =>
       fetch(`${base}/api/tutor`, {
         method: "POST",
@@ -145,8 +145,8 @@ describe("api", () => {
         body: JSON.stringify({ analysisId: "a", context: "Course: Physics\n- Ohm's law", history: [], question: "اشرحلي قانون أوم", lang: "ar" }),
       });
     const codes: number[] = [];
-    for (let i = 0; i < 7; i++) codes.push((await ask()).status);
-    expect(codes).toEqual([200, 200, 200, 200, 200, 200, 402]);
+    for (let i = 0; i < 9; i++) codes.push((await ask()).status);
+    expect(codes).toEqual([200, 200, 200, 200, 200, 200, 200, 200, 402]);
   });
 
   it("open box «اسأل أي حاجة»: answers any task and shares the tutor quota", async () => {

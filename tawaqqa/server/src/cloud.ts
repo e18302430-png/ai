@@ -32,7 +32,7 @@ export async function userFrom(req: express.Request): Promise<User | null> {
 
 export async function profileOf(uid: string) {
   const { data } = await admin!.from("profiles").select("*").eq("id", uid).maybeSingle();
-  return data as { whatsapp: string | null; paid_until: string | null; role: string; status?: string; suspended_reason?: string | null; max_devices?: number; last_seen?: string | null } | null;
+  return data as { whatsapp: string | null; track?: string | null; paid_until: string | null; role: string; status?: string; suspended_reason?: string | null; max_devices?: number; last_seen?: string | null } | null;
 }
 
 /** Subscribed right now (term or 24-hour provisional access). */

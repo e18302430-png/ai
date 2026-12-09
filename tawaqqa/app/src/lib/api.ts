@@ -130,7 +130,7 @@ async function call<T>(path: string, init: RequestInit, signal?: AbortSignal): P
   return r.json();
 }
 
-export async function health(): Promise<{ ok: boolean; mock: boolean } | null> {
+export async function health(): Promise<{ ok: boolean; mock: boolean; schema?: string | null } | null> {
   try {
     const r = await fetch(`${API_URL}/api/health`);
     return r.ok ? await r.json() : null;

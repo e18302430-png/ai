@@ -221,7 +221,8 @@ export default function App() {
       let localStarted = false;
       try { localStarted = !!localStorage.getItem(`tawaqqa.started.v1:${p.id}`) || !!localStorage.getItem(`tawaqqa.tour.v1:${p.id}`); } catch { /* private mode */ }
       setAccount({ tour: !!meta.tawaqqa_tour || localStarted, started: !!meta.tawaqqa_started || localStarted });
-      if (!p.whatsapp || !decodePlace(p.track)) return setAuth("need_profile");
+      // The track is saved only by onboarding, so it marks a finished profile (the phone is optional).
+      if (!decodePlace(p.track)) return setAuth("need_profile");
       setAuth("ready");
       if (loadedFor.current === p.id) return;
       loadedFor.current = p.id;
