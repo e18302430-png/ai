@@ -119,7 +119,15 @@ export default function App() {
   const [welcome, setWelcome] = useState(false);
   const [dataLoaded, setDataLoaded] = useState(false);
   const [hasBooks, setHasBooks] = useState<boolean | null>(null);
-  const [gateOpen, setGateOpen] = useState(false);
+  // «ارفع أول صورة» from the activation email/Telegram (?start=upload) opens the upload screen straight away.
+  const [gateOpen, setGateOpen] = useState(() => {
+    const q = new URLSearchParams(location.search);
+    if (q.get("start") !== "upload") return false;
+    q.delete("start");
+    history.replaceState(history.state, "", location.pathname + (q.size ? `?${q}` : ""));
+    try { localStorage.removeItem("tawaqqa.gateSkip.v1"); } catch { /* private mode */ }
+    return true;
+  });
   /** «➕ ضيف لمادة X»: the gate opens with that subject's name filled in. */
   const [gatePreset, setGatePreset] = useState<string | undefined>();
   /** The one-time tour right after the account is created. */
@@ -139,8 +147,7 @@ export default function App() {
     if (cloud) supabase?.auth.updateUser({ data: { tawaqqa_started: true } }).catch(() => {});
   }, []);
   const endTour = () => { setTour(false); try { localStorage.setItem(tourKey, "1"); } catch { /* private mode */ } setAccount((a) => ({ started: false, ...(a ?? {}), tour: true })); if (cloud) supabase?.auth.updateUser({ data: { tawaqqa_tour: true } }).catch(() => {}); bumpTour((n) => n + 1); };
-  // The tour is for brand-new accounts only: anyone who already has a subject (or saw it anywhere) skips it.
-  const tourSeen = (() => { try { return !!localStorage.getItem(tourKey); } catch { return true; } })() || !!account?.tour || items.length > 0 || !!account?.started;
+  // The tour never opens on its own any more: upload comes first (it's still one tap away in Settings/Home).
   // «مش معايا ملفات دلوقتي»: remembered per device so the upload screen doesn't block them again.
   // Why the student landed on the subscription page (e.g. the free analysis is used up).
   const [checkoutNote, setCheckoutNote] = useState<string | null>(null);
@@ -148,7 +155,7 @@ export default function App() {
   const [toolsNonce, setToolsNonce] = useState(0);
   const [gateSkipped, setGateSkipped] = useState(() => { try { return localStorage.getItem("tawaqqa.gateSkip.v1") === "1"; } catch { return false; } });
   const skipGate = () => { try { localStorage.setItem("tawaqqa.gateSkip.v1", "1"); } catch { /* private mode */ } setGateSkipped(true); };
-  const tourOpen = tour || (!tourSeen && !!account && dataLoaded && (cloud ? auth === "ready" && !!profile : settings.onboarded));
+  const tourOpen = tour;
   const [intro, setIntro] = useState(shouldPlayIntro);
   const [gateHidden, setGateHidden] = useState(false);
   const [gateError, setGateError] = useState<string | null>(null);
@@ -620,7 +627,9 @@ export default function App() {
             // The goal is asked once, here: every later screen (upload, route, journey) reads it.
             rememberGoal(makeGoal(goal));
             supabase?.auth.updateUser({ data: { tawaqqa_goal: goal } }).catch(() => {});
-            showTour();
+            // Activation: the first screen after signup is «ارفع موادك» alone. The welcome tour used to come
+            // first and most new students left before uploading; Telegram is asked on the Ready screen instead.
+            endTour();
             sendWelcome();
             setAuth("ready");
             refreshData();

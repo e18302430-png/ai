@@ -37,7 +37,7 @@ import { inExamBlackout, type Kind } from "./limits.js";
 import { chainStatus, testChain } from "./ai-chain.js";
 import { shrinkToFit } from "./shrink.js";
 import { createIntention, paymobConfigured, planPrice, readTransaction, verifyHmac, type PlanCode } from "./paymob.js";
-import { announcementEmail, computeDue, emailToTelegram, lastBatchError, lastEmailError, noticeEmail, sendBatch, sendEmail, testEmail, unsubscribeUrl, verifyUnsubscribe, welcomeEmail, type NoticeKind, type ProfileRow } from "./reminders.js";
+import { announcementEmail, computeDue, emailToTelegram, startEmail, startKey, startTargets, lastBatchError, lastEmailError, noticeEmail, sendBatch, sendEmail, testEmail, unsubscribeUrl, verifyUnsubscribe, welcomeEmail, type NoticeKind, type ProfileRow } from "./reminders.js";
 
 /**
  * One Express app, two modes:
@@ -2133,6 +2133,23 @@ app.post("/api/challenges/:id/attempt", json, async (req, res, next) => {
 
 /* ───────────────────────── email reminders (Vercel cron, every 15 min) ───────────────────────── */
 
+/** Activation: one «ارفع أول صورة» email (+ Telegram if linked) to signups that never uploaded anything. */
+async function startNudges(now: Date, appUrl: string) {
+  const data = await cloud.startData(now);
+  const targets = startTargets(data.profiles, data.started, data.sent, now).slice(0, Number(process.env.START_NUDGES_PER_RUN || 25));
+  const sent: { key: string; user_id: string }[] = [];
+  for (const p of targets) {
+    const m = startEmail(p, appUrl);
+    const [ok, tg] = await Promise.all([
+      sendEmail(p.email!, m.subject, m.html, { unsubscribeUrl: unsubscribeUrl(appUrl, p.id) }).catch(() => false),
+      tellStudent(p.id, { kind: "text", body: emailToTelegram(m.subject, m.html) }).catch(() => false),
+    ]);
+    if (ok || tg) sent.push({ key: startKey(p.id), user_id: p.id });
+  }
+  await cloud.markSent(sent);
+  return sent.length;
+}
+
 app.get("/api/cron/reminders", async (req, res, next) => {
   try {
     const secret = process.env.CRON_SECRET;
@@ -2172,7 +2189,8 @@ app.get("/api/cron/reminders", async (req, res, next) => {
     const report = await dailyAdminReport(now).catch(() => 0); // once a day per admin (claimed)
     const expiry = await expiryReminders(now, appUrl).catch(() => 0);
     const weekly = auto.weekly_digest ? await sendWeeklyDigests(now).catch((e: Error) => { console.error("weekly", e.message); return 0; }) : 0;
-    res.json({ ok: true, due: due.length, sent: sent.length, telegram, jobs, report, expiry, weekly });
+    const start = await startNudges(now, appUrl).catch((e: Error) => { console.error("start", e.message); return 0; });
+    res.json({ ok: true, due: due.length, sent: sent.length, telegram, jobs, report, expiry, weekly, start });
   } catch (e) {
     next(e);
   }

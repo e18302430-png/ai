@@ -376,7 +376,7 @@ function cairoMonth() {
 }
 
 /* ───────── reminders (cron) ───────── */
-import type { ExamRow, FocusTopic, LectureRow, ProfileRow } from "./reminders.js";
+import type { ExamRow, FocusTopic, LectureRow, ProfileRow, StartCandidate } from "./reminders.js";
 
 export async function reminderData(now: Date) {
   const since = new Date(now.getTime() - 3 * 86_400_000).toISOString();
@@ -402,6 +402,24 @@ export async function reminderData(now: Date) {
     exams: (exams.data as ExamRow[]) ?? [],
     focus,
     doneLast7,
+    sent: new Set(((sent.data as { key: string }[]) ?? []).map((r) => r.key)),
+  };
+}
+
+/** Signups that never started an analysis (for the one-time activation nudge). */
+export async function startData(now: Date) {
+  const since = new Date(now.getTime() - 8 * 86_400_000).toISOString();
+  const [profiles, analyses, jobs, sent] = await Promise.all([
+    admin!.from("profiles").select("id,email,full_name,lang,email_lectures,email_exams,email_daily,email_weekly,created_at,role").not("email", "is", null).gte("created_at", since),
+    admin!.from("analyses").select("user_id").gte("created_at", since),
+    admin!.from("analysis_jobs").select("user_id").gte("created_at", since),
+    admin!.from("reminders_sent").select("key").like("key", "start:%"),
+  ]);
+  if (profiles.error) throw new Error(profiles.error.message);
+  const started = new Set([...((analyses.data as { user_id: string }[]) ?? []), ...((jobs.data as { user_id: string }[]) ?? [])].map((r) => r.user_id));
+  return {
+    profiles: (profiles.data as StartCandidate[]) ?? [],
+    started,
     sent: new Set(((sent.data as { key: string }[]) ?? []).map((r) => r.key)),
   };
 }
