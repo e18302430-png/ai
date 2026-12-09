@@ -11,6 +11,7 @@ import { academicTurn, listCourses, type Course, type TurnResult } from "./orche
 import { downloadTgFile } from "./telegram.js";
 import { solveExamUpload } from "../engine.js";
 import { tutorContext } from "../tutor.js";
+import { QUICK, understand } from "./intent.js";
 import type { SolvedUploadT } from "../schemas.js";
 import { extractCode, hashCode, isOptIn, isOptOut, sendWhatsApp, type Inbound, type OutMsg } from "./whatsapp.js";
 
@@ -220,6 +221,15 @@ export async function handleInbound(d: Deps, m: Inbound): Promise<string> {
     await reply(d, m.from, link.user_id, { kind: "text", body: "المذاكرة مش متاحة دلوقتي. جرّب تاني بعد شوية." });
     return "study_paused";
   }
+  // Understand plain words first («اعملي خطة», «معايا ساعتين», «أنا اللي هعمل الخطة», «شكرًا»…):
+  // instant, free, and it still works when the AI is busy.
+  const meant = isCoachCommand(m.text) ? null : understand(m.text, d.siteUrl);
+  if (meant?.kind === "reply") {
+    const tg = d.channel === "telegram";
+    await reply(d, m.from, link.user_id, tg && meant.buttons?.length ? { kind: "buttons", body: meant.body, buttons: meant.buttons } : { kind: "text", body: meant.body, menu: meant.menu });
+    return "understood";
+  }
+  if (meant?.kind === "coach") m = { ...m, text: meant.cmd };
   // The coach: instant answers from the analysed course (no AI call, no quota).
   if (d.course && isCoachCommand(m.text)) {
     let courseId = link.active_analysis && !link.active_analysis.startsWith("subj:") ? link.active_analysis : null;
@@ -296,6 +306,9 @@ export async function handleInbound(d: Deps, m: Inbound): Promise<string> {
     ai_error: "المدرّس اتأخر في الرد المرة دي 🙏 ابعت سؤالك تاني بشكل أقصر، أو جرّب «📝 اختبرني بسؤال» من القائمة.",
   };
   if (r.error === "choose_course" && r.courses?.length) await reply(d, m.from, link.user_id, courseList(r.courses));
+  else if ((r.error === "ai_error" || !msg[r.error]) && d.channel === "telegram")
+    // The AI didn't answer: never a dead end — offer what works without it, from the student's own course.
+    await reply(d, m.from, link.user_id, { kind: "buttons", body: "المدرّس مزحوم ثانية 🙏 ابعت سؤالك تاني كمان شوية، ولحد ما يرد اختار حاجة من دول — بتشتغل على طول من مادتك:", buttons: QUICK });
   else await reply(d, m.from, link.user_id, { kind: "text", body: msg[r.error] ?? msg.ai_error });
   return r.error;
 }

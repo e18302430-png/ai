@@ -4,6 +4,7 @@
  * resolution, same grounded tutor, same conversation history in Postgres.
  */
 import * as cloud from "../cloud.js";
+import { BOT_GUIDE } from "./intent.js";
 import { allow } from "../guard.js";
 import { inExamBlackout } from "../limits.js";
 import * as quota from "../quota.js";
@@ -119,6 +120,7 @@ export async function academicTurn(input: TurnInput): Promise<TurnResult> {
     if (evidence) context += `\n\n<student_learning_evidence>\n${evidence}\n</student_learning_evidence>`;
   }
   if (!context) return input.subject ? generalTurn(input) : { ok: false, error: "no_material" };
+  if (input.channel === "whatsapp" || input.channel === "telegram") context += `\n\n${BOT_GUIDE}`;
 
   // Quota (shared by every channel)
   let kind: "tutor" | "tutor_daily" = "tutor";
@@ -178,7 +180,7 @@ async function generalTurn(input: TurnInput): Promise<TurnResult> {
     /* store unavailable → no history */
   }
   try {
-    const body = await generalLearn({ action: "ask", stage: stageFromPlace((prof as { track?: string } | null)?.track), subject: subject || "(not specified)", lesson: input.lesson ?? "", question: input.text, history: past, lang: input.lang ?? "ar", learningContext: evidence });
+    const body = await generalLearn({ action: "ask", stage: stageFromPlace((prof as { track?: string } | null)?.track), subject: subject || "(not specified)", lesson: input.lesson ?? "", question: input.text, history: past, lang: input.lang ?? "ar", learningContext: input.channel === "whatsapp" || input.channel === "telegram" ? `${evidence ?? ""}\n\n${BOT_GUIDE}`.trim() : evidence });
     const reply = `${generalLabel(input.lang ?? "ar")}\n\n${body}`;
     if (conv) {
       await append(conv, { role: "user", channel: input.channel, content: input.text, provider_id: input.providerId ?? null }).catch(() => {});
