@@ -564,6 +564,13 @@ function SetupStatus() {
   const tr = (ar: string, en: string) => (lang === "ar" ? ar : en);
   const [s, setS] = useState<Services | null>(null);
   useEffect(() => { serviceStatus().then(setS); }, []);
+  const [test, setTest] = useState<Awaited<ReturnType<typeof adminApi.testChain>> | null>(null);
+  const [testing, setTesting] = useState(false);
+  const runTest = async () => {
+    setTesting(true);
+    try { setTest(await adminApi.testChain()); } catch { setTest({ results: [], missing: [], hints: [tr("الاختبار مااشتغلش. اتأكد إن آخر نسخة نزلت (Redeploy).", "Test failed. Redeploy the latest version.")] }); }
+    setTesting(false);
+  };
   if (!s) return null;
   const rows: { k: keyof Services; label: string; need: string; free: string }[] = [
     { k: "supabase", label: tr("قاعدة البيانات والدخول (Supabase)", "Database & login (Supabase)"), need: "SUPABASE_URL + SUPABASE_SERVICE_ROLE_KEY", free: tr("مجاني", "Free") },
@@ -598,6 +605,16 @@ function SetupStatus() {
                   <li key={c.name}>{c.resting ? "😴" : "🟢"} <b>{c.name}</b> <span className="muted" dir="ltr">{c.model}</span>{c.resting ? tr(` · مرتاح ${c.restSeconds} ثانية (${c.lastError ?? ""})`, ` · resting ${c.restSeconds}s (${c.lastError ?? ""})`) : ""}</li>
                 ))}
               </ol>
+            )}
+            <button type="button" className="btn ghost" style={{ marginTop: 8 }} disabled={testing} onClick={runTest}>{testing ? tr("بنسأل كل واحد… (لحد 30 ثانية)", "Asking each one…") : tr("🧪 جرّب السلسلة دلوقتي", "🧪 Test the chain now")}</button>
+            {test && (
+              <div className="tiny" style={{ marginTop: 8, lineHeight: 1.9 }}>
+                {test.results.map((r) => (
+                  <div key={r.name}>{r.ok ? "✅" : "❌"} <b>{r.label}</b> <span className="muted" dir="ltr">{r.model}</span> · {r.ok ? tr(`ردّ في ${(r.ms / 1000).toFixed(1)} ثانية`, `answered in ${(r.ms / 1000).toFixed(1)}s`) : <span dir="ltr">{r.error}</span>}</div>
+                ))}
+                {test.hints.map((h) => <div key={h}>⚠️ {h}</div>)}
+                {!!test.missing.length && <div className="muted">{tr("مش متوصّلين:", "Not connected:")} {test.missing.join(" · ")}</div>}
+              </div>
             )}
           </div>
         </div>

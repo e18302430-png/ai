@@ -235,3 +235,32 @@ export async function chainStructured<T>(a: { system: string; text: string; sche
   });
   return { data: r.value, provider: r.provider.name, model: r.model, input: r.input, output: r.output };
 }
+
+/** Admin «🧪 جرّب السلسلة»: ask every configured provider a tiny question, in parallel. */
+export async function testChain(): Promise<{ results: { name: string; label: string; model: string; ok: boolean; ms: number; reply?: string; error?: string }[]; missing: string[]; hints: string[] }> {
+  const list = chainProviders();
+  const results = await Promise.all(list.map(async (p) => {
+    const t0 = Date.now();
+    try {
+      restUntil.delete(p.name); // a test always really asks
+      const r = await callOne(p, [{ role: "user", content: "رد بكلمة واحدة بس: تمام" }], { json: false, maxTokens: 200, timeoutMs: 30_000 });
+      return { name: p.name, label: p.label, model: r.model, ok: true, ms: Date.now() - t0, reply: r.text.slice(0, 40) };
+    } catch (e) {
+      return { name: p.name, label: p.label, model: p.model, ok: false, ms: Date.now() - t0, error: lastError.get(p.name) ?? (e as Error).message.replace(p.key, "***").slice(0, 120) };
+    }
+  }));
+  const on = new Set(list.map((p) => p.name));
+  const missing = Object.entries(PROVIDERS).filter(([n, d]) => !on.has(n) && d.free).map(([, d]) => d.label);
+  const hints: string[] = [];
+  if (process.env.CLOUDFLARE_API_TOKEN && !process.env.CLOUDFLARE_ACCOUNT_ID) hints.push("Cloudflare: فيه CLOUDFLARE_API_TOKEN بس ناقص CLOUDFLARE_ACCOUNT_ID");
+  if (!process.env.CLOUDFLARE_API_TOKEN && process.env.CLOUDFLARE_ACCOUNT_ID) hints.push("Cloudflare: فيه CLOUDFLARE_ACCOUNT_ID بس ناقص CLOUDFLARE_API_TOKEN");
+  // Keys saved under a near-miss name (lowercase, spaces, NVIDIA_KEY…) are a common slip.
+  const known = new Set(Object.values(PROVIDERS).map((d) => d.keyEnv));
+  for (const k of Object.keys(process.env)) {
+    const norm = k.trim().toUpperCase();
+    if (known.has(k) || /^(GITHUB_TOKEN|VERCEL_|NEXT_)/.test(norm)) continue;
+    const near = [...known].find((x) => x === norm || (x.split("_")[0] === norm.split("_")[0] && /KEY|TOKEN/.test(norm)));
+    if (near && !process.env[near]) hints.push(`المتغير «${k}» اسمه غلط، لازم يكون بالظبط «${near}»`);
+  }
+  return { results, missing, hints };
+}
