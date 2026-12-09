@@ -44,7 +44,7 @@ export const PROVIDERS: Record<string, Def> = {
     label: "OpenRouter", keyEnv: "OPENROUTER_API_KEY", base: "https://openrouter.ai/api/v1", model: "meta-llama/llama-3.3-70b-instruct:free", maxChars: 90_000, free: true,
     headers: { "X-Title": "Tawaqqa" },
   },
-  nvidia: { label: "NVIDIA", keyEnv: "NVIDIA_API_KEY", base: "https://integrate.api.nvidia.com/v1", model: "meta/llama-3.3-70b-instruct", maxChars: 90_000, json: false, free: true },
+  nvidia: { label: "NVIDIA", keyEnv: "NVIDIA_API_KEY", base: "https://integrate.api.nvidia.com/v1", model: "openai/gpt-oss-120b", maxChars: 90_000, json: false, free: true },
   sambanova: { label: "SambaNova", keyEnv: "SAMBANOVA_API_KEY", base: "https://api.sambanova.ai/v1", model: "Meta-Llama-3.3-70B-Instruct", maxChars: 60_000, json: false, free: true },
   cloudflare: {
     label: "Cloudflare Workers AI", keyEnv: "CLOUDFLARE_API_TOKEN",
