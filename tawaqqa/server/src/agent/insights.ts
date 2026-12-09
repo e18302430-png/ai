@@ -117,15 +117,21 @@ export function buildInsights(input: {
 export async function insights(days = 14, now = new Date()): Promise<Insights> {
   const db = cloud.admin!;
   const since = new Date(now.getTime() - days * 86_400_000).toISOString();
-  const [ev, jobs, signups, analyses, tickets] = await Promise.all([
+  const [ev, jobs, signups, analyses, tickets, admins] = await Promise.all([
     db.from("app_events").select("kind,visitor,user_id,path,code,detail,device,created_at").gte("created_at", since).order("created_at", { ascending: false }).limit(20000),
     db.from("analysis_jobs").select("user_id,status,error,created_at").gte("created_at", since).limit(5000),
     db.from("profiles").select("created_at").gte("created_at", since).limit(10000),
     db.from("analyses").select("user_id,created_at").gte("created_at", since).limit(10000),
     db.from("tickets").select("category,status").eq("status", "open").limit(1000),
+    db.from("profiles").select("id").eq("role", "admin").limit(50),
   ]);
+  // The admin's own browsing isn't a student visit: drop admin accounts and every device they used.
+  const adminIds = new Set(((admins.data ?? []) as { id: string }[]).map((a) => a.id));
+  const rows = (ev.data ?? []) as { visitor: string; user_id: string | null; path: string }[];
+  const adminDevices = new Set(rows.filter((e) => (e.user_id && adminIds.has(e.user_id)) || e.path === "admin").map((e) => e.visitor));
+  const events = rows.filter((e) => !adminDevices.has(e.visitor) && !(e.user_id && adminIds.has(e.user_id)));
   return buildInsights({
-    events: (ev.data ?? []) as never, jobs: (jobs.data ?? []) as never, signups: (signups.data ?? []) as never, analyses: (analyses.data ?? []) as never, tickets: (tickets.data ?? []) as never,
+    events: events as never, jobs: (jobs.data ?? []) as never, signups: (signups.data ?? []) as never, analyses: (analyses.data ?? []) as never, tickets: (tickets.data ?? []) as never,
     days, now, ready: !ev.error,
   });
 }

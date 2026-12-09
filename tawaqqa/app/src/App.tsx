@@ -20,7 +20,8 @@ import type { Tab } from "./screens/Result";
 import { decodePlace, placeLabel } from "./lib/studentProfile";
 import { installCopyFingerprint } from "./lib/fingerprint";
 import { installProblemTracking, trackVisit } from "./lib/track";
-import { SUPPORT_WHATSAPP, waLink } from "./lib/config";
+import { PAY_INSTAPAY, PAY_VODAFONE_CASH, SUPPORT_WHATSAPP, waLink } from "./lib/config";
+import { setParentFacts } from "./lib/paywall";
 import { Watermark } from "./ui/Watermark";
 import { markStudyDay } from "./lib/streak";
 import type { StartIntent } from "./ui/StartGate";
@@ -188,6 +189,24 @@ export default function App() {
   // One entry per subject (newest upload) for lists, plans and progress; older uploads stay openable.
   const current = useMemo(() => currentVersions(items), [items]);
 
+  // The parent message («ابعت لولي أمرك») quotes the student's real study: subjects, top lessons, next exam.
+  useEffect(() => {
+    const now = Date.now();
+    const fromSchedule = sched.exams.map((e) => ({ subject: e.subject, at: new Date(e.exam_at).getTime() }));
+    const fromAnalyses = current.map((a) => ({ subject: a.result.meta.subject, at: new Date(a.examDate || a.result.meta.examDate || "").getTime() }));
+    const next = [...fromSchedule, ...fromAnalyses].filter((e) => Number.isFinite(e.at) && e.at > now).sort((a, b) => a.at - b.at)[0];
+    const top = current[0]?.result;
+    setParentFacts({
+      subjects: [...new Set(current.map((a) => a.result.meta.subject).filter(Boolean))],
+      topSubject: top?.meta.subject ?? "",
+      topTopics: top ? top.topics.slice(0, 3).map((t) => t.name) : [],
+      exam: next ? { subject: next.subject, days: Math.max(1, Math.ceil((next.at - now) / 86_400_000)) } : null,
+    });
+  }, [current, sched.exams]);
+  useEffect(() => {
+    if (auth !== "ready") return;
+    void import("./lib/cloudData").then((m) => m.paySettings({ vodafone_cash: PAY_VODAFONE_CASH, instapay: PAY_INSTAPAY })).then((s) => setParentFacts({ vodafone: s.vodafone_cash })).catch(() => {});
+  }, [auth]);
   const refreshSchedule = useCallback(async () => setSched({ lectures: await listLectures(), exams: await listExams() }), []);
   const refreshData = useCallback(async () => {
     getQuota().then(setQuota);

@@ -10,3 +10,8 @@
 .inv-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 .inv-actions .btn { flex: 1 1 160px; }
 .inv-card.compact .inv-head b { font-size: 15px; }
+
+/* «👥 دفعتك هنا» + upgrade credit */
+.batch-proof { font-size: .88em; padding: 8px 12px; border-radius: 12px; background: rgba(34, 197, 94, .1); border: 1px solid rgba(34, 197, 94, .25); text-align: center; }
+.upgrade-credit { border-color: rgba(234, 179, 8, .4); }
+.plan-price s { font-size: .45em; margin-inline-end: 8px; }

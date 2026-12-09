@@ -7,6 +7,7 @@ import { health, paymentSubmitted, payWithPaymob } from "../lib/api";
 import { cloud, normalizeEgyptPhone } from "../lib/supabase";
 import { compressImage } from "../lib/api";
 import { useT } from "../ui/context";
+import { BatchProof } from "../ui/BatchProof";
 
 /** Instant payment (Paymob: card or any mobile wallet) when it is switched on, plus manual transfer + receipt approved by an admin. */
 export function Checkout({ paidUntil, notice, onDone }: { paidUntil: string | null; notice?: string | null; onDone: () => void }) {
@@ -20,7 +21,13 @@ export function Checkout({ paidUntil, notice, onDone }: { paidUntil: string | nu
   useEffect(() => { void health().then((h) => { setShortOk(Number(h?.schema) >= 27); setInstant(!!h?.services?.paymob && Number(h?.schema) >= 29); }); }, []);
   const [code, setCode] = useState<PlanCode>("all");
   const short = shortOk ? SHORT_PLANS.find((p) => p.code === code) : undefined;
-  const plan = short ? { code: short.code, egp: short.egp } : { code: PLAN.code, egp: PLAN.egp };
+  const [history, setHistory] = useState<Payment[]>([]);
+  // «ادفع الفرق بس»: a short pass bought in the last 14 days counts toward the term plan.
+  const credit = (() => {
+    const p = history.find((x) => x.status === "approved" && (x.plan_code === "exam_pass" || x.plan_code === "monthly") && Date.now() - new Date(x.created_at).getTime() < 14 * 86_400_000);
+    return p && Number(p.amount_egp) > 0 && Number(p.amount_egp) < PLAN.egp ? Number(p.amount_egp) : 0;
+  })();
+  const plan = short ? { code: short.code, egp: short.egp } : { code: PLAN.code, egp: PLAN.egp - credit };
   // Numbers come from the admin panel (fallback: build-time env) — change them any time without a redeploy.
   const [nums, setNums] = useState<PaySettings>({ vodafone_cash: PAY_VODAFONE_CASH, instapay: PAY_INSTAPAY });
   const [method, setMethod] = useState<PayMethod>(PAY_VODAFONE_CASH || !PAY_INSTAPAY ? "vodafone_cash" : "instapay");
@@ -35,7 +42,6 @@ export function Checkout({ paidUntil, notice, onDone }: { paidUntil: string | nu
   const [receipt, setReceipt] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
-  const [history, setHistory] = useState<Payment[]>([]);
   const [copied, setCopied] = useState(false);
 
   const refresh = () => cloud && myPayments().then(setHistory).catch(() => {});
@@ -70,7 +76,7 @@ export function Checkout({ paidUntil, notice, onDone }: { paidUntil: string | nu
         amount_egp: plan.egp,
         method,
         sender_phone: method === "vodafone_cash" ? normalizeEgyptPhone(sender)! : sender.trim().slice(0, 80),
-        reference: reference.trim().slice(0, 80),
+        reference: (credit && !short ? `${reference.trim()} [ترقية: خصم ${credit} ج]` : reference.trim()).trim().slice(0, 80),
         receipt: receipt ? await compressImage(receipt) : null,
       });
       if (paymentId) void paymentSubmitted(paymentId);
@@ -117,9 +123,11 @@ export function Checkout({ paidUntil, notice, onDone }: { paidUntil: string | nu
           </button>
         </div>
       )}
-      <PlanCard short={short} />
+      {credit > 0 && !short && <div className="banner upgrade-credit" role="status">🎁 {tr(`الـ${credit} جنيه اللي دفعتهم في الباقة القصيرة اتخصموا: كمّل الترم كله بـ${plan.egp} جنيه بس.`, `The EGP ${credit} you paid for the short pass is deducted: the whole term is EGP ${plan.egp}.`)}</div>}
+      <PlanCard short={short} price={plan.egp} />
+      <BatchProof />
 
-      {instant && (
+      {instant && !(credit > 0 && !short) && (
         <section className="card stack pay-instant">
           <h3>{tr("⚡ ادفع فورًا واتفعّل في ثانية", "⚡ Pay now, unlocked in seconds")}</h3>
           <p className="muted small" style={{ margin: 0 }}>{tr("بالكارت (ميزة / فيزا / ماستركارد) أو أي محفظة موبايل: فودافون كاش، أورنج، اتصالات، WE. صفحة الدفع آمنة من Paymob، وإحنا مش بنشوف بيانات الكارت.", "Card (Meeza / Visa / Mastercard) or any mobile wallet. Secure Paymob page; we never see your card.")}</p>
@@ -182,7 +190,7 @@ export function Checkout({ paidUntil, notice, onDone }: { paidUntil: string | nu
   );
 }
 
-function PlanCard({ short }: { short?: (typeof SHORT_PLANS)[number] }) {
+function PlanCard({ short, price }: { short?: (typeof SHORT_PLANS)[number]; price?: number }) {
   const { lang } = useT();
   const tr = (ar: string, en: string) => (lang === "ar" ? ar : en);
   const until = termEnd().toLocaleDateString(lang === "ar" ? "ar-EG" : "en-GB", { day: "numeric", month: "long", year: "numeric" });
@@ -191,14 +199,14 @@ function PlanCard({ short }: { short?: (typeof SHORT_PLANS)[number] }) {
       <div className="plan-hero-top">
         <span className="pill brand">{tr("كل حاجة مفتوحة", "Everything unlocked")}</span>
         <b className="plan-name">{short ? short[lang] : PLAN[lang]}</b>
-        <div className="plan-price"><span>{short ? short.egp : PLAN.egp}</span><small>{tr("جنيه", "EGP")}</small></div>
+        <div className="plan-price">{!short && price !== undefined && price < PLAN.egp && <s className="muted">{PLAN.egp}</s>}<span>{short ? short.egp : price ?? PLAN.egp}</span><small>{tr("جنيه", "EGP")}</small></div>
         <span className="muted">{short ? (lang === "ar" ? short.noteAr : short.noteEn) : <>{lang === "ar" ? PLAN.periodAr : PLAN.periodEn} · {tr(`شغال لحد ${until}`, `active until ${until}`)}</>}</span>
         {!short && <span className="tiny muted">{tr(`الترم كله بتمن حصة واحدة · حوالي ${perDay().egp} ج في اليوم لحد آخر الترم`, `The whole term for the price of one tutoring session · about EGP ${perDay().egp}/day`)}</span>}
       </div>
       <ul className="plan-features">
         {(lang === "ar" ? PLAN.featuresAr : PLAN.featuresEn).map((f) => <li key={f}>{f}</li>)}
       </ul>
-      <a className="plan-parent" href={waShare(parentPayText(lang, tr("المذاكرة", "my subjects"), location.origin))} target="_blank" rel="noreferrer">
+      <a className="plan-parent" href={waShare(parentPayText(lang, tr("المذاكرة", "my subjects"), location.origin, short ? { egp: short.egp, name: short[lang] } : { egp: price ?? PLAN.egp }))} target="_blank" rel="noreferrer">
         👨‍👩‍👦 {tr("ولي أمرك هيدفع؟ ابعتله رسالة جاهزة على واتساب", "Parent paying? Send them a ready message on WhatsApp")}
       </a>
       <div className="plan-guarantee">🛡️ {tr("مش عاجبك؟ فلوسك ترجعلك كاملة خلال 7 أيام من الاشتراك (مرة واحدة لكل طالب).", "Not for you? Full refund within 7 days (once per student).")}</div>

@@ -819,3 +819,10 @@ export interface AdminInsights {
 /** «🟢 مين أونلاين دلوقتي» (server: agent/presence.ts). */
 export interface AdminOnlineRow { visitor: string; user_id: string | null; name: string; phone: string; level: string; track: string; plan: "paid" | "free"; path: string; device: string; since: string; last_seen: string; analysing: boolean }
 export interface AdminOnline { ready: boolean; now: { total: number; students: number; guests: number }; last15: number; today: number; rows: AdminOnlineRow[] }
+
+/** «👥 دفعتك هنا»: real counts from the student's batch (server: social.ts). Cached for the session. */
+export interface Social { batch: number; faculty: number; kind: "uni" | "school" | null }
+let socialP: Promise<Social | null> | null = null;
+export function social(): Promise<Social | null> {
+  return (socialP ??= (async () => call<Social>("/api/social", { headers: await headers() }))().catch(() => { socialP = null; return null; }));
+}

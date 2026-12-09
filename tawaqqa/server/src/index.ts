@@ -15,6 +15,7 @@ import { podcastChars, podcastKey, synthesize, ttsConfigured, ttsProvider } from
 import * as bank from "./bank.js";
 import { insights, recordEvent } from "./agent/insights.js";
 import { online, touchPresence } from "./agent/presence.js";
+import { placeKeys } from "./social.js";
 import * as quota from "./quota.js";
 import * as guard from "./guard.js";
 import * as cloud from "./cloud.js";
@@ -1019,6 +1020,28 @@ app.post("/api/track", express.json({ limit: "8kb" }), async (req, res) => {
   }
   res.status(204).end();
 });
+/* ── «👥 دفعتك هنا»: real counts of students on the platform from the student's own batch (cached 10 min) ── */
+const socialCache = new Map<string, { at: number; v: { batch: number; faculty: number; kind: "uni" | "school" | null } }>();
+app.get("/api/social", async (req, res, next) => {
+  try {
+    const who = await identify(req, res);
+    if (!who) return;
+    if (!cloud.cloudMode) return res.json({ batch: 0, faculty: 0, kind: null });
+    const keys = placeKeys((await cloud.profileOf(who.id))?.track);
+    if (!keys) return res.json({ batch: 0, faculty: 0, kind: null });
+    const hit = socialCache.get(keys.batch);
+    if (hit && Date.now() - hit.at < 600_000) return res.json(hit.v);
+    const count = async (pattern: string) => (await cloud.admin!.from("profiles").select("id", { count: "exact", head: true }).like("track", pattern)).count ?? 0;
+    const [batch, faculty] = await Promise.all([count(keys.batch), count(keys.faculty)]);
+    const v = { batch, faculty, kind: keys.kind };
+    socialCache.set(keys.batch, { at: Date.now(), v });
+    if (socialCache.size > 2000) socialCache.clear();
+    res.json(v);
+  } catch (e) {
+    next(e);
+  }
+});
+
 app.get("/api/admin/online", async (req, res, next) => {
   try {
     if (!(await requireAdmin(req, res))) return;
