@@ -54,8 +54,9 @@ const SUPPORTS_FALLBACKS = /^claude-(opus-5|fable-5|sonnet-5-5)/;
 let client: Anthropic | null = null;
 const getClient = () => (client ??= new Anthropic());
 
+/** Demo data only when asked (MOCK_AI=1) or when NO AI at all is set — a chain-only setup is real AI. */
 export const isMockMode = () =>
-  process.env.MOCK_AI === "1" || (!geminiConfigured() && !process.env.ANTHROPIC_API_KEY && !process.env.ANTHROPIC_AUTH_TOKEN);
+  process.env.MOCK_AI === "1" || (!geminiConfigured() && !process.env.ANTHROPIC_API_KEY && !process.env.ANTHROPIC_AUTH_TOKEN && !chainConfigured());
 
 /** Which AI is answering: Gemini when GEMINI_API_KEY is set (primary), else Claude. */
 export const aiProvider = (): "gemini" | "claude" | "demo" => (isMockMode() ? "demo" : geminiConfigured() ? "gemini" : "claude");
@@ -72,21 +73,31 @@ function blocksToParts(blocks: Anthropic.Beta.BetaContentBlockParam[], extra: Up
 }
 
 /** Our content blocks → plain text for text-only providers (PDF text is extracted; images can't be read). */
-async function blocksToText(blocks: Anthropic.Beta.BetaContentBlockParam[]): Promise<string> {
+/**
+ * Uploads as plain text for the text-only free chain. `lost` counts what text can't carry (photos,
+ * scanned PDFs with no text layer): an analysis that silently skipped a past paper would rank the
+ * wrong topics, so the caller never sends a call with lost files down the chain.
+ */
+async function blocksToText(blocks: Anthropic.Beta.BetaContentBlockParam[]): Promise<{ text: string; lost: number }> {
   const out: string[] = [];
+  let lost = 0;
   for (const b of blocks) {
     if (b.type === "text") out.push(b.text);
+    else if (b.type === "image") lost++;
     else if (b.type === "document" && b.source.type === "base64" && b.source.media_type === "application/pdf") {
       try {
         const { extractText, getDocumentProxy } = await import("unpdf");
         const pdf = await getDocumentProxy(new Uint8Array(Buffer.from(b.source.data, "base64")));
-        const { text } = await extractText(pdf, { mergePages: true });
+        const { text, totalPages } = await extractText(pdf, { mergePages: true });
         const body = String(text).trim();
-        if (body) out.push(`<document title="${b.title ?? "file.pdf"}">\n${body}\n</document>`);
-      } catch { /* unreadable PDF: the next provider in line (Claude) can still read it */ }
+        // A scan has (almost) no text layer: under ~40 letters a page is a picture, not text.
+        if (body.replace(/\s+/g, "").length < 40 * Math.max(1, totalPages)) lost++;
+        else out.push(`<document title="${b.title ?? "file.pdf"}">\n${body}\n</document>`);
+      } catch { lost++; /* unreadable PDF: the next provider in line (Claude) can still read it */ }
     } else if (b.type === "document" && b.source.type === "text") out.push(b.source.data);
+    else if (b.type === "document") lost++;
   }
-  return out.join("\n\n");
+  return { text: out.join("\n\n"), lost };
 }
 
 const claudeReady = () => !!(process.env.ANTHROPIC_API_KEY || process.env.ANTHROPIC_AUTH_TOKEN);
@@ -159,8 +170,8 @@ async function callStructured<T>(args: {
   }
   if (canChain()) {
     try {
-      const text = await blocksToText(args.content);
-      if (text.trim().length >= 40) {
+      const { text, lost } = await blocksToText(args.content);
+      if (lost === 0 && text.trim().length >= 40) {
         const r = await chainStructured({ system: args.system, text, schema: args.schema, jsonSchema: args.jsonSchema, maxTokens: args.maxTokens, signal: args.signal });
         console.info(`chain served ${args.task ?? "smart"} via ${r.provider}`);
         return { data: r.data, usage: { input_tokens: r.input, output_tokens: r.output, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 } as Anthropic.Beta.BetaUsage };
@@ -172,6 +183,8 @@ async function callStructured<T>(args: {
     }
   }
   if (failure && !claudeReady()) throw failure;
+  // Nothing left that can read this (e.g. scanned pages with only text-only providers set): say so clearly.
+  if (!claudeReady()) throw new AnalysisError("unreadable", "These files need an AI that reads images/scans (Gemini); only text AIs are set");
   const withFallback = SUPPORTS_FALLBACKS.test(args.model);
   let message: Anthropic.Beta.BetaMessage;
   try {
