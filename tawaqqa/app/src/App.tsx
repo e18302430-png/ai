@@ -70,7 +70,7 @@ const TAB_FOR: Record<StartIntent, Tab | undefined> = {
 };
 
 type Route =
-  | { name: MainTab; post?: string; draft?: StudyDraft; bookJobId?: string; bookFile?: File; resumeReading?: boolean; attemptId?: string; tool?: "scan" | "nafas" | "parent" | "focus" | "book" }
+  | { name: MainTab; post?: string; ask?: { subject: string; topic: string }; draft?: StudyDraft; bookJobId?: string; bookFile?: File; resumeReading?: boolean; attemptId?: string; tool?: "scan" | "nafas" | "parent" | "focus" | "book" }
   | { name: "reading"; id: string }
   | { name: "ask"; seed?: string }
   | { name: "new" }
@@ -704,7 +704,7 @@ export default function App() {
       screen = <Bank initial={{ level: (profile?.level ?? items[0]?.result.meta.level ?? "university") as "thanaweya" | "university" }} />;
       break;
     case "room":
-      screen = <Room key={route.post ?? "room"} track={profile?.track ?? null} subjects={[...new Set(items.map((x) => x.result.meta.subject).filter(Boolean))]} openId={route.post} onUpgrade={upgrade} />;
+      screen = <Room key={route.post ?? route.ask?.topic ?? "room"} ask={route.ask} track={profile?.track ?? null} subjects={[...new Set(items.map((x) => x.result.meta.subject).filter(Boolean))]} openId={route.post} onUpgrade={upgrade} />;
       break;
     case "suggestions":
       screen = <Suggestions name={displayName} />;
@@ -789,6 +789,7 @@ export default function App() {
           onNew={openNew}
           items={current}
           onOpen={(id) => go({ name: "result", id })}
+          onAskBatch={cloud ? (topic) => go({ name: "room", ask: { subject: item.result.meta.subject, topic } }) : undefined}
           onBack={goHome}
           onChange={updateItem}
           onDelete={async () => {

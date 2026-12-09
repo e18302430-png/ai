@@ -768,7 +768,7 @@ export type KnowledgeSourceReview = {
   rights_status?: string; official?: boolean; permission_evidence?: string | null; admin_notes?: string | null;
 };
 
-export interface AutomationFlags { admin_payment_alerts: boolean; daily_admin_report: boolean; expiry_reminders: boolean; auto_refund_stuck: boolean; weekly_digest: boolean }
+export interface AutomationFlags { admin_payment_alerts: boolean; daily_admin_report: boolean; expiry_reminders: boolean; auto_refund_stuck: boolean; weekly_digest: boolean; ops_bot?: boolean; room_daily?: boolean }
 export interface AdminOverview {
   stats: { students: number; newToday: number; paidNow: number; analysesToday: number; pending: number; openTickets: number; tgLinked: number; revenueMonth: number; revenueToday: number; refundedToday: number } | null;
   automation: AutomationFlags;
@@ -819,6 +819,8 @@ export const adminApi = {
     call<{ ok: boolean; paid_until?: string }>(`/api/admin/students/${id}`, { method: "POST", headers: { ...(await headers()), "content-type": "application/json" }, body: JSON.stringify(body) }),
   overview: async () => call<AdminOverview>("/api/admin/overview", { headers: await headers() }),
   online: async () => call<AdminOnline>("/api/admin/online", { headers: await headers() }),
+  /** «🤖 موظف توقّع»: what the bot did in the last 24 h. */
+  ops: async () => call<{ ready: boolean; today: Record<string, number>; recent: { id: string; kind: string; code: string; action: string; ok: boolean; created_at: string; user_id: string | null; name: string | null }[] }>("/api/admin/ops", { headers: await headers() }),
   /** «📲 المربوطين بتيليجرام». */
   telegramLinks: async () => call<{ rows: AdminTgRow[] }>("/api/admin/telegram/links", { headers: await headers() }),
   /** «💬 أوضة الدفعة»: what students reported (hidden after 3 reports), with the real author. */
@@ -827,7 +829,7 @@ export const adminApi = {
   insights: async (days = 14) => call<AdminInsights>(`/api/admin/insights?days=${days}`, { headers: await headers() }),
   saveAutomation: async (patch: Partial<AutomationFlags>) =>
     call<{ automation: AutomationFlags }>("/api/admin/automation", { method: "POST", headers: { ...(await headers()), "content-type": "application/json" }, body: JSON.stringify(patch) }),
-  runAutomation: async (what: "report" | "expiry" | "sweep" | "weekly") =>
+  runAutomation: async (what: "report" | "expiry" | "sweep" | "weekly" | "ops" | "room") =>
     call<Record<string, number>>("/api/admin/automation/run", { method: "POST", headers: { ...(await headers()), "content-type": "application/json" }, body: JSON.stringify({ what }) }),
   notify: async (userId: string, kind: "activated" | "rejected", note?: string, amount?: number) =>
     call<{ ok: boolean }>("/api/admin/notify", { method: "POST", headers: { ...(await headers()), "content-type": "application/json" }, body: JSON.stringify({ userId, kind, note, amount }) }).catch(() => ({ ok: false })),
@@ -871,9 +873,10 @@ export function social(): Promise<Social | null> {
 
 /* ---------- «💬 أوضة الدفعة»: anonymous batch rooms (server: room.ts, roomDb.ts) ---------- */
 export type RoomScope = "batch" | "all";
-export interface RoomPost { id: string; emoji: string; name: string; mine: boolean; subject: string; body: string; replies: number; votes: number; voted: boolean; solved: boolean; ai: boolean; created_at: string; last_at: string }
-export interface RoomReply { id: string; emoji: string; name: string; mine: boolean; op: boolean; ai: boolean; body: string; votes: number; voted: boolean; best: boolean; created_at: string }
-export interface RoomFeed { scope: RoomScope; room: RoomScope | null; hasBatch: boolean; me?: { emoji: string; name: string }; posts: RoomPost[]; hot: { subject: string; n: number }[]; week: { questions: number; people: number } }
+export interface RoomPost { id: string; emoji: string; name: string; mine: boolean; subject: string; body: string; replies: number; votes: number; voted: boolean; solved: boolean; ai: boolean; created_at: string; last_at: string; daily?: boolean; topic?: string; hero?: boolean }
+export interface RoomReply { id: string; emoji: string; name: string; mine: boolean; op: boolean; ai: boolean; body: string; votes: number; voted: boolean; best: boolean; hero?: boolean; created_at: string }
+export interface RoomHero { emoji: string; name: string; points: number; rank: number; me: boolean }
+export interface RoomFeed { scope: RoomScope; room: RoomScope | null; hasBatch: boolean; me?: { emoji: string; name: string }; posts: RoomPost[]; hot: { subject: string; n: number }[]; week: { questions: number; people: number }; heroes?: RoomHero[]; myPoints?: number; digest?: { summary: string; topics: string[] } | null }
 export interface RoomThread { post: RoomPost; replies: RoomReply[]; owner: boolean; scope: RoomScope }
 
 const jsonPost = async <T,>(path: string, body: unknown) => call<T>(path, { method: "POST", headers: { ...(await headers()), "content-type": "application/json" }, body: JSON.stringify(body) });
@@ -889,7 +892,7 @@ export function roomPulse(): Promise<number> {
   return pulse.n;
 }
 export const roomThread = async (id: string) => call<RoomThread>(`/api/room/post/${encodeURIComponent(id)}`, { headers: await headers() });
-export const roomPost = (scope: RoomScope, subject: string, body: string) => jsonPost<{ id: string }>("/api/room/post", { scope, subject, body });
+export const roomPost = (scope: RoomScope, subject: string, body: string, topic = "") => jsonPost<{ id: string }>("/api/room/post", { scope, subject, body, topic });
 export const roomReply = (post: string, body: string) => jsonPost<{ id: string }>("/api/room/reply", { post, body });
 export const roomAi = (post: string) => jsonPost<{ id: string; quota?: QuotaStatus }>("/api/room/ai", { post });
 export const roomVote = (id: string) => jsonPost<{ votes: number; voted: boolean }>("/api/room/vote", { id });

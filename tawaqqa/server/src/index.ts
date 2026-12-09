@@ -26,6 +26,8 @@ import { tutorContext } from "./tutor.js";
 import { academicTurn, stageFromPlace } from "./agent/orchestrator.js";
 import { alias, moderate, roomKey } from "./room.js";
 import * as roomDb from "./roomDb.js";
+import * as ops from "./agent/ops.js";
+import * as roomDaily from "./agent/roomDaily.js";
 import { conversationFor, history as convHistory } from "./agent/store.js";
 import { sendWeeklyDigests } from "./agent/weekly.js";
 import { accountChanged, adminIntent, adminOfChat, adminReply, analysisRefunded, broadcastTelegram, paymentReceived, tellAdmins, tellStudentEverywhere, ticketAnswered, ticketReceived } from "./agent/notify.js";
@@ -372,6 +374,7 @@ app.post("/api/analyze", async (req, res, next) => {
           const code = (e as Error).message;
           const known = ["too_large", "unsupported_type", "missing_file", "no_material", "unreadable"].includes(code);
           if (tracked) await cloud.finishJob(jobId!, "failed", known ? code : `upload_fetch: ${code}`.slice(0, 200));
+          await ops.onProblem(who.id, known ? code : "upload_fetch", appUrlOf(req), "analysis_failed");
           return res.status(code === "too_large" ? 413 : code === "unsupported_type" ? 415 : 400).json({ error: code });
         }
         // «📚 شارك مع دفعتك»: the student's own past exams go to the bank for admin review (in parallel).
@@ -400,7 +403,11 @@ app.post("/api/analyze", async (req, res, next) => {
             refund: () => cloud.refund(who.id, "analysis"),
             save: (r) => { if (used?.used.length) r.bankUsed = used.used; return cloud.saveAnalysis(who.id, r, meta.examDate); },
             quota: () => cloud.quotaStatus(who.id),
-            finish: tracked ? (status, error) => cloud.finishJob(jobId!, status, error) : undefined,
+            finish: tracked ? async (status, error) => {
+              await cloud.finishJob(jobId!, status, error);
+              // «🤖 موظف توقّع»: the student hears what happened and what to do, right now.
+              if (status === "failed" && error) await ops.onProblem(who.id, error, appUrlOf(req), "analysis_failed");
+            } : undefined,
             cancelled: tracked ? () => cloud.jobCancelled(jobId!) : undefined,
           }, startedAt);
         } finally {
@@ -1002,6 +1009,7 @@ const TrackBody = z.object({
 });
 /** Last time each student's «آخر ظهور» was written from a visit (at most every 2 minutes). */
 const seenAt = new Map<string, number>();
+let lastSweepTry = 0;
 app.post("/api/track", express.json({ limit: "8kb" }), async (req, res) => {
   // Never fails the app: analytics are best-effort.
   try {
@@ -1013,6 +1021,9 @@ app.post("/api/track", express.json({ limit: "8kb" }), async (req, res) => {
     // «🟢 أونلاين دلوقتي»: a ping only refreshes presence; visits are also logged as events.
     if (b.kind !== "problem") await touchPresence(b.visitor, user?.id ?? null, b.path ?? "", b.device ?? "");
     if (b.kind !== "ping") await recordEvent({ ...b, kind: b.kind }, user?.id ?? null);
+    if (b.kind === "problem" && b.code) await ops.onProblem(user?.id ?? null, b.code, appUrlOf(req));
+    // The app's own pings are the bot's heartbeat (claimed: ≤ once per 5 min across all servers).
+    if (Date.now() - lastSweepTry > 60_000) { lastSweepTry = Date.now(); await ops.sweep(appUrlOf(req)).catch(() => null); }
     // «آخر ظهور» follows the student while they browse, not only when they call the AI.
     if (user?.id && b.kind !== "problem" && Date.now() - (seenAt.get(user.id) ?? 0) > 120_000) {
       seenAt.set(user.id, Date.now());
@@ -1869,6 +1880,7 @@ app.post("/api/support/submitted", json, async (req, res, next) => {
     if ((data as { user_id: string } | null)?.user_id !== who.id) return res.status(404).json({ error: "not_found" });
     if (!guard.allow(`ticketnote:${who.id}`, 10)) return res.json({ ok: false });
     await ticketReceived(id, appUrlOf(req));
+    await ops.onTicket(id, appUrlOf(req));
     res.json({ ok: true });
   } catch (e) {
     next(e);
@@ -1899,7 +1911,7 @@ app.get("/api/admin/overview", async (req, res, next) => {
     next(e);
   }
 });
-const AutomationBody = z.object({ admin_payment_alerts: z.boolean(), daily_admin_report: z.boolean(), expiry_reminders: z.boolean(), auto_refund_stuck: z.boolean(), weekly_digest: z.boolean() }).partial();
+const AutomationBody = z.object({ admin_payment_alerts: z.boolean(), daily_admin_report: z.boolean(), expiry_reminders: z.boolean(), auto_refund_stuck: z.boolean(), weekly_digest: z.boolean(), ops_bot: z.boolean(), room_daily: z.boolean() }).partial();
 app.post("/api/admin/automation", json, async (req, res, next) => {
   try {
     const me = await requireAdmin(req, res);
@@ -1922,6 +1934,8 @@ app.post("/api/admin/automation/run", json, async (req, res, next) => {
     if (what === "report") return res.json({ sent: await dailyAdminReport(new Date(), true) });
     if (what === "expiry") return res.json({ sent: await expiryReminders(new Date(), appUrlOf(req)) });
     if (what === "weekly") return res.json({ sent: await sendWeeklyDigests(new Date(), true) });
+    if (what === "ops") return res.json(await ops.sweep(appUrlOf(req)));
+    if (what === "room") return res.json({ sent: (await roomDaily.postDailyQuestions(new Date())) + (await roomDaily.weeklyRoomDigests(new Date(), true)) });
     if (what === "sweep") {
       const r = await cloud.sweepStuckJobs();
       await Promise.all(r.users.map((u) => analysisRefunded(u, appUrlOf(req))));
@@ -2194,7 +2208,13 @@ app.get("/api/cron/reminders", async (req, res, next) => {
     const expiry = await expiryReminders(now, appUrl).catch(() => 0);
     const weekly = auto.weekly_digest ? await sendWeeklyDigests(now).catch((e: Error) => { console.error("weekly", e.message); return 0; }) : 0;
     const start = await startNudges(now, appUrl).catch((e: Error) => { console.error("start", e.message); return 0; });
-    res.json({ ok: true, due: due.length, sent: sent.length, telegram, jobs, report, expiry, weekly, start });
+    // «💬 أوضة الدفعة» keeps itself alive: سؤال اليوم, Friday summary, one Telegram line per student.
+    const room = {
+      daily: await roomDaily.postDailyQuestions(now).catch((e: Error) => { console.error("room daily", e.message); return 0; }),
+      digests: await roomDaily.weeklyRoomDigests(now).catch((e: Error) => { console.error("room digest", e.message); return 0; }),
+      telegram: await roomDaily.telegramRoomDigest(now, appUrl).catch((e: Error) => { console.error("room tg", e.message); return 0; }),
+    };
+    res.json({ ok: true, due: due.length, sent: sent.length, telegram, jobs, report, expiry, weekly, start, room });
   } catch (e) {
     next(e);
   }
@@ -2255,7 +2275,7 @@ app.get("/api/room/post/:id", async (req, res, next) => {
   }
 });
 
-const RoomPost = z.object({ scope: RoomScope, subject: z.string().max(60).default(""), body: z.string().max(4000) });
+const RoomPost = z.object({ scope: RoomScope, subject: z.string().max(60).default(""), topic: z.string().max(200).default(""), body: z.string().max(4000) });
 app.post("/api/room/post", json, async (req, res, next) => {
   try {
     const r = await roomsOf(req, res);
@@ -2269,7 +2289,7 @@ app.post("/api/room/post", json, async (req, res, next) => {
     const subj = moderate(b.data.subject || "عام", 60);
     if (b.data.subject && !subj.ok && subj.why !== "short") return res.status(422).json({ error: `room_${subj.why}`, message: ROOM_REFUSAL[subj.why] });
     if (!guard.allow(`room-post:${r.who.id}`, 6) || (await roomDb.postsToday(r.who.id)) >= 20) return res.status(429).json({ error: "rate_limited" });
-    const id = await roomDb.createPost(room, r.who.id, b.data.subject.trim(), m.text);
+    const id = await roomDb.createPost(room, r.who.id, b.data.subject.trim(), m.text, b.data.topic);
     cloud.logActivity(r.who.id, "room_post", { scope: b.data.scope, subject: b.data.subject.slice(0, 60) });
     res.json({ id });
   } catch (e) {
@@ -2406,6 +2426,17 @@ app.get("/api/admin/telegram/links", async (req, res, next) => {
         return { user_id: l.user_id, name: p?.full_name ?? null, email: p?.email ?? null, track: p?.track ?? null, paid: !!p?.paid_until && new Date(p.paid_until) > new Date(), username: l.username, linked_at: l.verified_at, last_at: l.last_inbound_at, stopped_at: l.opted_out_at };
       }),
     });
+  } catch (e) {
+    next(e);
+  }
+});
+
+/** Admin «🤖 موظف توقّع»: what the bot did in the last 24 h. */
+app.get("/api/admin/ops", async (req, res, next) => {
+  try {
+    if (!(await requireAdmin(req, res))) return;
+    if (!cloud.cloudMode) return res.json({ ready: false, today: {}, recent: [] });
+    res.json(await ops.report());
   } catch (e) {
     next(e);
   }

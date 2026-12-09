@@ -73,3 +73,18 @@ export function hotSubjects(posts: { subject: string; created_at: string }[], no
   }
   return [...counts.values()].sort((a, b) => b.n - a.n).slice(0, top);
 }
+
+/**
+ * 🏅 Helper points (pure): 2 per answer, +1 per «👍 مفيد» it got, +5 when the asker picked it as the solution.
+ * Asking never scores (so nobody farms points by posting), and the AI's replies (user_id null) never count.
+ */
+export function heroPoints(posts: { id: string; user_id: string; solved: string | null }[], replies: { id: string; post_id: string; user_id: string | null; votes: number }[]) {
+  const owner = new Map(posts.map((p) => [p.id, p.user_id]));
+  const best = new Set(posts.map((p) => p.solved).filter(Boolean) as string[]);
+  const pts = new Map<string, number>();
+  for (const r of replies) {
+    if (!r.user_id || owner.get(r.post_id) === r.user_id) continue; // answering your own question doesn't count
+    pts.set(r.user_id, (pts.get(r.user_id) ?? 0) + 2 + Math.max(0, r.votes) + (best.has(r.id) ? 5 : 0));
+  }
+  return [...pts].map(([uid, points]) => ({ uid, points })).sort((a, b) => b.points - a.points);
+}

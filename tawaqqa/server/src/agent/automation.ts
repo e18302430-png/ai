@@ -18,8 +18,12 @@ export interface Automation {
   expiry_reminders: boolean;
   auto_refund_stuck: boolean;
   weekly_digest: boolean;
+  /** «🤖 موظف توقّع»: acts on student problems the moment they happen (agent/ops.ts). */
+  ops_bot: boolean;
+  /** «🌅 سؤال اليوم» in every active batch room + the weekly batch summary. */
+  room_daily: boolean;
 }
-export const AUTOMATION_DEFAULTS: Automation = { admin_payment_alerts: true, daily_admin_report: true, expiry_reminders: true, auto_refund_stuck: true, weekly_digest: true };
+export const AUTOMATION_DEFAULTS: Automation = { admin_payment_alerts: true, daily_admin_report: true, expiry_reminders: true, auto_refund_stuck: true, weekly_digest: true, ops_bot: true, room_daily: true };
 
 export async function automation(): Promise<Automation> {
   const s = await cloud.setting<Partial<Automation>>("automation").catch(() => null);

@@ -1,3 +1,4 @@
+import { AdminOpsCard } from "../ui/AdminOps";
 import { AdminTelegramCard } from "../ui/AdminTelegram";
 import { AdminRoomCard } from "../ui/AdminRoom";
 import { AdminInsightsCard } from "../ui/AdminInsights";
@@ -12,7 +13,9 @@ import "./admin-home.css";
 
 export type AdminSection = "home" | "money" | "students" | "support" | "reach" | "content" | "safety";
 
-const AUTOMATIONS: { key: keyof AutomationFlags; icon: string; title: string; how: string; run?: "report" | "expiry" | "sweep" | "weekly"; runLabel?: string }[] = [
+const AUTOMATIONS: { key: keyof AutomationFlags; icon: string; title: string; how: string; run?: "report" | "expiry" | "sweep" | "weekly" | "ops" | "room"; runLabel?: string }[] = [
+  { key: "ops_bot", icon: "🤖", title: "موظف توقّع: بيحل مشاكل الطلاب لوحده", how: "أول ما طالب يقابل مشكلة (تحليل فشل، ملف مش مقروء، رفع اتقطع…) بيبعتله الحل على تيليجرام في ثواني، بيرد على رسايل الدعم رد مبدئي، بيرجّع رصيد أي تحليل علّق خلال دقايق، بيفكّرك بأي دفع مستني، وبينبهك 🚨 لو نفس المشكلة حصلت لطلاب كتير. عمره ما بيوافق على دفع لوحده.", run: "ops", runLabel: "افحص دلوقتي" },
+  { key: "room_daily", icon: "🌅", title: "سؤال اليوم في أوضة كل دفعة + ملخص الأسبوع", how: "كل يوم توقّع بينزّل سؤال في كل أوضة فيها طلاب من المواضيع المتوقعة في موادهم، وكل أسبوع بيلخّص أكتر حاجات الدفعة اتلخبطت فيها.", run: "room", runLabel: "نزّل سؤال النهارده" },
   { key: "admin_payment_alerts", icon: "💰", title: "إشعار فوري بأي دفع جديد", how: "أول ما طالب يبعت إيصال، يوصلك على تيليجرام بالإيصال وزرارين: ✅ فعّل · ❌ ارفض. الطالب بيتفعّل ويتبلّغ لوحده." },
   { key: "daily_admin_report", icon: "📊", title: "تقرير يومي على تيليجرام", how: "كل يوم: الطلاب الجداد، التحليلات، الفلوس، واللي مستنيك.", run: "report", runLabel: "ابعت التقرير دلوقتي" },
   { key: "weekly_digest", icon: "📊", title: "ملخص أسبوعي للطلاب (كل جمعة)", how: "كل جمعة الصبح كل طالب مربوط بتيليجرام بيوصله: درجته المتوقعة في كل مادة، فاضله كام لهدفه، وأغلى درس يذاكره الأسبوع الجاي.", run: "weekly", runLabel: "ابعته دلوقتي" },
@@ -76,6 +79,8 @@ export function AdminHome({ go }: { go: (s: AdminSection) => void }) {
       <AdminOnlineCard />
 
       <AdminRoomCard />
+
+      <AdminOpsCard />
 
       <AdminTelegramCard />
 
@@ -176,7 +181,7 @@ function AutoRow({ a, on, disabled, onSaved }: { a: (typeof AUTOMATIONS)[number]
             setBusy(true);
             try {
               const r = await adminApi.runAutomation(a.run!);
-              setMsg(a.run === "sweep" ? `✓ رجّعنا ${r.refunded ?? 0} · اكتمل ${r.done ?? 0}` : `✓ اتبعت ${r.sent ?? 0}`);
+              setMsg(a.run === "sweep" ? `✓ رجّعنا ${r.refunded ?? 0} · اكتمل ${r.done ?? 0}` : a.run === "ops" ? (r.ran ? `✓ فحص: رجّع ${r.refunded ?? 0} · دفع مستني ${r.payments ?? 0} · تنبيهات ${r.alerts ?? 0}` : "✓ اتفحص من أقل من 5 دقايق") : `✓ اتبعت ${r.sent ?? 0}`);
             } catch (e) { setMsg((e as Error).message); } finally { setBusy(false); }
           }}>{busy ? "…" : a.runLabel}</button>
         )}

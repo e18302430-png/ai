@@ -12,7 +12,7 @@ import "./room.css";
  * shown — each student is an animal nickname that only holds inside that room. Questions, answers, «👍 مفيد»,
  * «✅ ده الحل», and «🤖 خلّي توقّع يجاوب» when nobody has answered yet.
  */
-export function Room({ track, subjects, openId, onUpgrade }: { track: string | null; subjects: string[]; openId?: string; onUpgrade: () => void }) {
+export function Room({ track, subjects, openId, ask, onUpgrade }: { track: string | null; subjects: string[]; openId?: string; ask?: { subject: string; topic: string }; onUpgrade: () => void }) {
   const { lang } = useT();
   const ar = lang === "ar";
   const tr = (a: string, e: string) => (ar ? a : e);
@@ -80,7 +80,27 @@ export function Room({ track, subjects, openId, onUpgrade }: { track: string | n
         <p className="rm-pulse">⚡ {tr(`${feed.week.questions} سؤال من ${feed.week.people} طالب الأسبوع ده`, `${feed.week.questions} questions from ${feed.week.people} students this week`)}</p>
       )}
 
-      <Composer key={scope} scope={scope} subjects={subjects} onPosted={(id) => { setSort("new"); setSubject(""); void load(); setOpen(id); }} />
+      {feed?.digest && (
+        <section className="rm-digest" aria-label={tr("ملخص الأسبوع", "Weekly summary")}>
+          <b>📊 {tr("ملخص دفعتك الأسبوع ده", "Your batch this week")}</b>
+          <p dir="auto">{feed.digest.summary}</p>
+          {feed.digest.topics.length > 0 && <div className="rm-digest-topics">{feed.digest.topics.map((x) => <span key={x}>{x}</span>)}</div>}
+        </section>
+      )}
+
+      {feed?.heroes && feed.heroes.length > 0 && (
+        <section className="rm-heroes" aria-label={tr("أبطال الدفعة", "Batch heroes")}>
+          <b>🏅 {tr("أبطال الدفعة الأسبوع ده", "This week's heroes")}</b>
+          <ol>
+            {feed.heroes.map((h) => (
+              <li key={h.rank} data-me={h.me}><span aria-hidden>{["🥇", "🥈", "🥉"][h.rank - 1]}</span>{h.emoji} {h.name}{h.me && <i>{tr("إنت", "you")}</i>}<small>{h.points} {tr("نقطة", "pts")}</small></li>
+            ))}
+          </ol>
+          <small className="rm-heroes-how">{(feed.myPoints ?? 0) > 0 ? tr(`إنت معاك ${feed.myPoints} نقطة 💪 `, `You have ${feed.myPoints} pts 💪 `) : ""}{tr("كل رد = 2، كل 👍 = 1، و«ده الحل» = 5", "Each answer = 2, each 👍 = 1, «the answer» = 5")}</small>
+        </section>
+      )}
+
+      <Composer key={scope + (ask?.topic ?? "")} scope={scope} subjects={subjects} ask={ask} onPosted={(id) => { setSort("new"); setSubject(""); void load(); setOpen(id); }} />
 
       {feed && feed.hot.length > 0 && (
         <div className="rm-hot" aria-label={tr("الأكتر سؤالًا", "Most asked")}>
@@ -139,9 +159,9 @@ function PostCard({ p, onOpen }: { p: RoomPost; onOpen: () => void }) {
   const ar = lang === "ar";
   return (
     <li>
-      <button className="rm-post" data-solved={p.solved} onClick={onOpen}>
-        <span className="rm-who"><span className="rm-ava" aria-hidden>{p.emoji}</span><b>{p.name}</b>{p.mine && <i>{ar ? "إنت" : "you"}</i>}<small>{ago(p.last_at, ar)}</small></span>
-        {p.subject && <span className="rm-subj">{p.subject}</span>}
+      <button className="rm-post" data-solved={p.solved} data-daily={!!p.daily} onClick={onOpen}>
+        <span className="rm-who"><span className="rm-ava" aria-hidden>{p.emoji}</span><b>{p.name}</b>{p.hero && <span className="rm-hero" title={ar ? "من أبطال الدفعة" : "Batch hero"}>🏅</span>}{p.mine && <i>{ar ? "إنت" : "you"}</i>}<small>{ago(p.last_at, ar)}</small></span>
+        {p.subject && <span className="rm-subj">{p.subject}{p.topic ? ` · ${p.topic}` : ""}</span>}
         <span className="rm-body" dir="auto">{p.body.length > 240 ? p.body.slice(0, 240) + "…" : p.body}</span>
         <span className="rm-meta">
           <span>💬 {p.replies}</span>
@@ -155,21 +175,23 @@ function PostCard({ p, onOpen }: { p: RoomPost; onOpen: () => void }) {
   );
 }
 
-function Composer({ scope, subjects, onPosted }: { scope: RoomScope; subjects: string[]; onPosted: (id: string) => void }) {
+function Composer({ scope, subjects, ask, onPosted }: { scope: RoomScope; subjects: string[]; ask?: { subject: string; topic: string }; onPosted: (id: string) => void }) {
   const { lang } = useT();
   const ar = lang === "ar";
   const tr = (a: string, e: string) => (ar ? a : e);
-  const [body, setBody] = useState("");
-  const [subj, setSubj] = useState("");
+  // From «💬 اسأل دفعتك» on a topic: the question is started, the student only adds what's stuck.
+  const [body, setBody] = useState(ask ? tr(`حد فاهم «${ask.topic}»؟ واقف معايا في `, `Does anyone get «${ask.topic}»? I'm stuck on `) : "");
+  const [subj, setSubj] = useState(ask?.subject ?? "");
+  const [topic, setTopic] = useState(ask?.topic ?? "");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
-  const [focus, setFocus] = useState(false);
+  const [focus, setFocus] = useState(!!ask);
   const send = async () => {
     if (busy || body.trim().length < 3) return;
     setBusy(true); setErr(null);
     try {
-      const { id } = await roomPost(scope, subj, body);
-      setBody(""); setSubj(""); setFocus(false);
+      const { id } = await roomPost(scope, subj, body, topic);
+      setBody(""); setSubj(""); setTopic(""); setFocus(false);
       onPosted(id);
     } catch (e) {
       setErr(roomErrorText(e instanceof ApiError ? e.code : "generic", ar));
@@ -178,7 +200,8 @@ function Composer({ scope, subjects, onPosted }: { scope: RoomScope; subjects: s
   const ideas = [tr("حد فاهم … ؟", "Does anyone get … ?"), tr("الدكتور قال إيه عن شكل الامتحان؟", "What did the lecturer say about the exam format?"), tr("إيه أصعب جزء في المادة دي؟", "What's the hardest part of this subject?")];
   return (
     <div className="rm-compose" data-open={focus || !!body}>
-      <textarea dir="auto" rows={focus || body ? 3 : 1} maxLength={1200} value={body} onFocus={() => setFocus(true)} onChange={(e) => setBody(e.target.value)}
+      {topic && <p className="rm-topic-tag">🎯 {topic} <button type="button" aria-label={tr("شيل الموضوع", "Remove topic")} onClick={() => setTopic("")}>×</button></p>}
+      <textarea dir="auto" autoFocus={!!ask} rows={focus || body ? 3 : 1} maxLength={1200} value={body} onFocus={() => setFocus(true)} onChange={(e) => setBody(e.target.value)}
         placeholder={scope === "batch" ? tr("اسأل دفعتك… من غير ما حد يعرف إنت مين", "Ask your batch… anonymously") : tr("اسأل كل طلاب توقّع…", "Ask every student…")} />
       {(focus || body) && (
         <>
@@ -258,14 +281,14 @@ function Thread({ id, onBack, onUpgrade }: { id: string; onBack: () => void; onU
   return (
     <main className="screen stack-lg rm">
       <button className="link-btn rm-back" onClick={onBack}>→ {tr("رجوع للأوضة", "Back to the room")}</button>
-      <article className="rm-q">
-        <span className="rm-who"><span className="rm-ava" aria-hidden>{p.emoji}</span><b>{p.name}</b>{p.mine && <i>{tr("إنت", "you")}</i>}<small>{ago(p.created_at, ar)}</small></span>
-        {p.subject && <span className="rm-subj">{p.subject}</span>}
+      <article className="rm-q" data-daily={!!p.daily}>
+        <span className="rm-who"><span className="rm-ava" aria-hidden>{p.emoji}</span><b>{p.name}</b>{p.hero && <span className="rm-hero">🏅</span>}{p.mine && <i>{tr("إنت", "you")}</i>}<small>{ago(p.created_at, ar)}</small></span>
+        {p.subject && <span className="rm-subj">{p.subject}{p.topic ? ` · ${p.topic}` : ""}</span>}
         <p className="rm-body" dir="auto">{p.body}</p>
         <Actions mine={p.mine} votes={p.votes} voted={p.voted} onVote={() => vote(p.id)} onReport={() => report(p.id)} onDelete={() => remove(p.id)} />
       </article>
 
-      {!hasAi && (
+      {!hasAi && !p.daily && (
         <button className="rm-ai-btn" disabled={aiBusy} onClick={askAi}>
           {aiBusy ? tr("🤖 توقّع بيكتب الإجابة…", "🤖 Tawaqqa is writing…") : humans ? tr("🤖 خلّي توقّع يضيف إجابته كمان", "🤖 Add Tawaqqa's answer too") : tr("🤖 محدش رد لسه؟ خلّي توقّع يجاوب", "🤖 No answer yet? Let Tawaqqa answer")}
           <small>{tr("بتتحسب سؤال واحد من أسئلة المدرّس بتاعتك", "Counts as one of your tutor questions")}</small>
@@ -276,7 +299,7 @@ function Thread({ id, onBack, onUpgrade }: { id: string; onBack: () => void; onU
         {t.replies.map((r) => (
           <li key={r.id} className="rm-reply" data-ai={r.ai} data-best={r.best}>
             <span className="rm-who">
-              <span className="rm-ava" aria-hidden>{r.emoji}</span><b>{r.name}</b>
+              <span className="rm-ava" aria-hidden>{r.emoji}</span><b>{r.name}</b>{r.hero && <span className="rm-hero" title={tr("من أبطال الدفعة", "Batch hero")}>🏅</span>}
               {r.op && <i>{tr("صاحب السؤال", "asker")}</i>}{r.mine && <i>{tr("إنت", "you")}</i>}
               <small>{ago(r.created_at, ar)}</small>
               {r.best && <span className="rm-ok">✅ {tr("ده الحل", "the answer")}</span>}
