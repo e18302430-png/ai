@@ -147,12 +147,13 @@ async function callStructured<T>(args: {
       const r = await geminiStructured({ task: args.task ?? "smart", system: args.system, parts: blocksToParts(args.content, args.rawFiles), schema: args.schema, jsonSchema: args.jsonSchema, effort: args.effort, maxTokens: args.maxTokens, signal: args.signal });
       return { data: r.data, usage: { input_tokens: r.usage.input, output_tokens: r.usage.output + r.usage.thinking, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 } as Anthropic.Beta.BetaUsage };
     } catch (e) {
-      const retryable = e instanceof GeminiError && (e.code === "rate_limited" || e.code === "upstream" || e.code === "bad_output");
+      // "aborted" without the student cancelling = Gemini timed out: the next provider should try.
+      const retryable = e instanceof GeminiError && (e.code === "rate_limited" || e.code === "upstream" || e.code === "bad_output" || (e.code === "aborted" && !args.signal?.aborted));
       if (!(retryable && (claudeReady() || canChain()) && !args.rawFiles?.length && !args.signal?.aborted)) {
         if (e instanceof GeminiError) throw new AnalysisError(e.code, e.message);
         throw e;
       }
-      failure = new AnalysisError((e as GeminiError).code, (e as GeminiError).message);
+      failure = new AnalysisError((e as GeminiError).code === "aborted" ? "upstream" : (e as GeminiError).code, (e as GeminiError).message);
       console.warn("gemini failed, moving down the chain:", failure.code);
     }
   }
