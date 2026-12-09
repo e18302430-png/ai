@@ -51,7 +51,9 @@ export const PLAN = {
 export type PlanCode = "all" | "exam_pass" | "monthly";
 export const SHORT_PLANS = [
   { code: "exam_pass" as const, egp: Number(env.VITE_PLAN_NIGHT_EGP || 39), days: 3, ar: "باقة ليلة الامتحان", en: "Exam-night pass", noteAr: "3 أيام كاملة · كل حاجة مفتوحة", noteEn: "3 full days · everything unlocked" },
-  { code: "monthly" as const, egp: Number(env.VITE_PLAN_WEEK_EGP || 69), days: 7, ar: "باقة الأسبوع", en: "One week", noteAr: "7 أيام · كل حاجة مفتوحة", noteEn: "7 days · everything unlocked" },
+  // «باقة امتحان المادة»: a week to revise one subject up to its exam — the cheap first payment; its price
+  // is deducted later if the student moves to the term plan (Checkout «ادفع الفرق بس»).
+  { code: "monthly" as const, egp: Number(env.VITE_PLAN_WEEK_EGP || 49), days: 7, ar: "باقة امتحان المادة", en: "Subject exam pass", noteAr: "أسبوع تراجع فيه مادتك لحد الامتحان · كل حاجة مفتوحة", noteEn: "A week to revise your subject up to the exam · everything unlocked" },
 ];
 export const planName = (code: string, lang: "ar" | "en") => SHORT_PLANS.find((p) => p.code === code)?.[lang] ?? PLAN[lang];
 /** Admin approve button: what this payment buys. */

@@ -807,6 +807,7 @@ export const adminApi = {
 /** «📈 الزيارات ومشاكل الطلاب» (server: agent/insights.ts). */
 export interface AdminInsights {
   ready: boolean;
+  funnel?: { since: string; visitors: number; opened: number; signups: number; analysed: number };
   days: { day: string; visits: number; visitors: number; signups: number; analyses: number }[];
   today: { visitors: number; signedIn: number; now: number };
   range: { visitors: number; signedIn: number; signups: number; analysed: number; visits: number; opened?: number };
