@@ -65,6 +65,8 @@ export function Landing({ onLang, onLocalStart, onStudy }: { onLang: (l: Lang) =
   const [faculty, setFaculty] = useState("");
   const [demo, setDemo] = useState(false);
   const [allTools, setAllTools] = useState(false);
+  // Did the visitor actually choose a stage? Until then the hero speaks to everyone, not to Thanaweya.
+  const [stagePicked, setStagePicked] = useState(() => { try { return !!localStorage.getItem(STAGE_KEY); } catch { return false; } });
   const [stage, setStage] = useState<Stage>(() => {
     try {
       return (localStorage.getItem(STAGE_KEY) as Stage) || "school";
@@ -77,12 +79,13 @@ export function Landing({ onLang, onLocalStart, onStudy }: { onLang: (l: Lang) =
     testimonials().then(setQuotes).catch(() => {});
   }, []);
   useEffect(() => {
+    if (!stagePicked) return; // remember only a real choice, not the default
     try {
       localStorage.setItem(STAGE_KEY, stage);
     } catch {
       /* private mode */
     }
-  }, [stage]);
+  }, [stage, stagePicked]);
   const closeSheet = () => { onStudy(null); setSheet(false); };
   useEffect(() => {
     if (!sheet) return;
@@ -205,7 +208,7 @@ export function Landing({ onLang, onLocalStart, onStudy }: { onLang: (l: Lang) =
               {tr("ارفع ", "Upload the ")}<span className="wx-rotor" aria-live="polite"><b key={w}>{words[w]}</b></span>{tr(" — وتوقّع يرتّبلك المنهج من الأهم للأقل، ويبنيلك خطة لحد الامتحان.", " — Tawaqqa ranks your syllabus by what matters and builds your plan to exam day.")}
             </p>
             <div className="wx-hero-cta">
-              <button className="btn wx-dark wx-cta" data-magnet onClick={start}>{tr(`ابدأ مجانًا — ${cur.title}`, `Start free — ${cur.title}`)} <Ico d={I.arrow} size={18} /></button>
+              <button className="btn wx-dark wx-cta" data-magnet onClick={start}>{stagePicked ? tr(`ابدأ مجانًا — ${cur.title}`, `Start free — ${cur.title}`) : tr("ابدأ مجانًا — أي مرحلة", "Start free — any stage")} <Ico d={I.arrow} size={18} /></button>
               <button type="button" className="wx-link wx-demo-btn" onClick={() => setDemo(true)}>{tr("👀 شوف مثال جاهز", "👀 See a ready example")}</button>
             </div>
             <ul className="wx-trust">
@@ -294,7 +297,7 @@ export function Landing({ onLang, onLocalStart, onStudy }: { onLang: (l: Lang) =
             <Split className="wx-h2 start" text={tr("قولّنا إنت مين.. والباقي علينا.", "Tell us who you are. We'll do the rest.")} />
             <div className="wx-stage" role="radiogroup" aria-label={tr("إنت في أنهي مرحلة؟", "Which stage are you in?")}>
               {stages.map((s) => (
-                <button key={s.id} role="radio" aria-checked={stage === s.id} onClick={() => setStage(s.id)}>
+                <button key={s.id} role="radio" aria-checked={stage === s.id} onClick={() => { setStage(s.id); setStagePicked(true); }}>
                   <b>{s.title}</b>
                   <small>{s.sub}</small>
                 </button>
