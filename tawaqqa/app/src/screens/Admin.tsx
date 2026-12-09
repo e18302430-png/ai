@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { AdminStudents, Broadcast, LeakTrace } from "./AdminStudents";
 import { adminApi, adminTestEmail, serviceStatus, type Services } from "../lib/api";
 import { admin, type Feedback, type Payment, type ProfileLite, type Ticket } from "../lib/cloudData";
-import { PLAN, planName, planUntil, termEnd, waLink } from "../lib/config";
+import { PLAN, planName, planUntil, waLink } from "../lib/config";
 import { useT } from "../ui/context";
 import { AdminHome, PaymentNumbers, type AdminSection } from "./AdminHome";
 
