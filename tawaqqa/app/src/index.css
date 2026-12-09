@@ -1609,3 +1609,8 @@ textarea.input { min-height: 96px; resize: vertical; }
 .paid-return.failed { background: #FFF3E6; color: #8a4b00; }
 .paid-return button { border: 0; background: none; font-size: 22px; cursor: pointer; color: inherit; }
 .pay-instant { border: 2px solid #4B3BFF; }
+/* «💬 الدفعة» tab: unanswered-questions dot */
+.nav-room-ico { position: relative; display: inline-grid; }
+.nav-dot { position: absolute; top: -2px; inset-inline-end: -4px; width: 10px; height: 10px; border-radius: 50%; background: var(--bad); border: 2px solid var(--card); animation: nav-dot 1.6s ease-in-out infinite; }
+@keyframes nav-dot { 50% { transform: scale(1.25); } }
+@media (prefers-reduced-motion: reduce) { .nav-dot { animation: none; } }

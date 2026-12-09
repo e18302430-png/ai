@@ -1,3 +1,5 @@
+import { AdminTelegramCard } from "../ui/AdminTelegram";
+import { AdminRoomCard } from "../ui/AdminRoom";
 import { AdminInsightsCard } from "../ui/AdminInsights";
 import { AdminOnlineCard } from "../ui/AdminOnline";
 import { useCallback, useEffect, useState } from "react";
@@ -72,6 +74,10 @@ export function AdminHome({ go }: { go: (s: AdminSection) => void }) {
       </section>
 
       <AdminOnlineCard />
+
+      <AdminRoomCard />
+
+      <AdminTelegramCard />
 
       <AdminInsightsCard go={go} />
 

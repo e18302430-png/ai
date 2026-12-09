@@ -1,4 +1,5 @@
 import { PLAN, waShare } from "../lib/config";
+import { PlanLadder } from "./PlanLadder";
 import { isUniStudent, parentPayText, perDay, perSubject } from "../lib/paywall";
 import { useT } from "./context";
 import { BatchProof } from "./BatchProof";
@@ -15,6 +16,7 @@ export function Paywall(props: { headline: string; value: string; cta: string; o
       {props.onUpgrade && <button className="btn primary" onClick={props.onUpgrade}>{props.cta}</button>}
       {!props.compact && (
         <>
+          {props.onUpgrade && <PlanLadder compact title="" onPick={props.onUpgrade} />}
           <BatchProof />
           <span className="tiny muted">
             {isUniStudent()

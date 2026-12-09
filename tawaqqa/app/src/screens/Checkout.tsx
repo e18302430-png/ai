@@ -1,6 +1,6 @@
 import { InviteFriends } from "../ui/InviteFriends";
 import { useEffect, useState } from "react";
-import { PAY_INSTAPAY, PAY_VODAFONE_CASH, PLAN, SHORT_PLANS, planName, termEnd, waShare, type PlanCode } from "../lib/config";
+import { PAY_INSTAPAY, PAY_VODAFONE_CASH, PLAN, SHORT_PLANS, chosenPlan, planName, termEnd, waShare, type PlanCode } from "../lib/config";
 import { isUniStudent, parentPayText, perDay, perSubject } from "../lib/paywall";
 import { myPayments, paySettings, submitPayment, type PayMethod, type PaySettings, type Payment } from "../lib/cloudData";
 import { health, paymentSubmitted, payWithPaymob } from "../lib/api";
@@ -19,7 +19,7 @@ export function Checkout({ paidUntil, notice, onDone }: { paidUntil: string | nu
   const [paying, setPaying] = useState(false);
   const [payErr, setPayErr] = useState<string | null>(null);
   useEffect(() => { void health().then((h) => { setShortOk(Number(h?.schema) >= 27); setInstant(!!h?.services?.paymob && Number(h?.schema) >= 29); }); }, []);
-  const [code, setCode] = useState<PlanCode>("all");
+  const [code, setCode] = useState<PlanCode>(() => chosenPlan() ?? "all");
   const short = shortOk ? SHORT_PLANS.find((p) => p.code === code) : undefined;
   const [history, setHistory] = useState<Payment[]>([]);
   // «ادفع الفرق بس»: a short pass bought in the last 14 days counts toward the term plan.

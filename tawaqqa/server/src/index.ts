@@ -24,6 +24,8 @@ import * as suggestions from "./suggestions.js";
 import * as learning from "./learning.js";
 import { tutorContext } from "./tutor.js";
 import { academicTurn, stageFromPlace } from "./agent/orchestrator.js";
+import { alias, moderate, roomKey } from "./room.js";
+import * as roomDb from "./roomDb.js";
 import { conversationFor, history as convHistory } from "./agent/store.js";
 import { sendWeeklyDigests } from "./agent/weekly.js";
 import { accountChanged, adminIntent, adminOfChat, adminReply, analysisRefunded, broadcastTelegram, paymentReceived, tellAdmins, tellStudentEverywhere, ticketAnswered, ticketReceived } from "./agent/notify.js";
@@ -2191,6 +2193,238 @@ app.get("/api/cron/reminders", async (req, res, next) => {
     const weekly = auto.weekly_digest ? await sendWeeklyDigests(now).catch((e: Error) => { console.error("weekly", e.message); return 0; }) : 0;
     const start = await startNudges(now, appUrl).catch((e: Error) => { console.error("start", e.message); return 0; });
     res.json({ ok: true, due: due.length, sent: sent.length, telegram, jobs, report, expiry, weekly, start });
+  } catch (e) {
+    next(e);
+  }
+});
+
+/* ───────────────────────── «💬 أوضة الدفعة» anonymous batch rooms ───────────────────────── */
+
+const ROOM_REFUSAL: Record<string, string> = {
+  contact: "ممنوع أرقام تليفونات أو لينكات أو حسابات هنا — عشان محدش يتعرف ومحدش يتنصب عليه 🔒",
+  leak: "مفيش امتحانات متسربة ولا بيع هنا. اسألوا بعض في المنهج وتوقّع يساعدكم 💪",
+  rude: "خلّي الكلام محترم — الأوضة دي لكل الدفعة 🙏",
+  short: "اكتب سؤالك بتفصيل أكتر شوية",
+  long: "الرسالة طويلة قوي — اختصرها شوية",
+};
+const RoomScope = z.enum(["batch", "all"]);
+
+/** The student's rooms: their batch (when the profile has one) and «الكل». */
+async function roomsOf(req: express.Request, res: express.Response) {
+  if (!cloud.cloudMode) { res.status(503).json({ error: "room_cloud_only" }); return null; }
+  const who = await identify(req, res, { needProfile: true });
+  if (!who) return null;
+  const prof = (await cloud.profileOf(who.id)) as { track?: string | null } | null;
+  const batch = roomKey(prof?.track, "batch");
+  const pick = (scope: string) => (scope === "all" ? "all" : batch);
+  return { who, batch, track: prof?.track ?? null, rooms: batch ? [batch, "all"] : ["all"], pick };
+}
+
+app.get("/api/room", async (req, res, next) => {
+  try {
+    const r = await roomsOf(req, res);
+    if (!r) return;
+    const scope = RoomScope.catch("batch").parse(req.query.scope);
+    const room = r.pick(scope);
+    if (!room) return res.json({ scope, room: null, posts: [], hot: [], week: { questions: 0, people: 0 }, hasBatch: false });
+    const sort = req.query.sort === "open" ? "open" : "new";
+    const subject = typeof req.query.subject === "string" ? req.query.subject.slice(0, 60) : undefined;
+    const before = typeof req.query.before === "string" && !Number.isNaN(Date.parse(req.query.before)) ? req.query.before : undefined;
+    const me = alias(room, r.who.id);
+    res.json({ scope, room: scope, hasBatch: !!r.batch, me, ...(await roomDb.feed(room, r.who.id, { sort, subject, before })) });
+  } catch (e) {
+    // 0031_batch_room.sql not run yet: say so instead of a generic error.
+    if (/room_posts|room_replies|room_marks|does not exist|schema cache/i.test((e as Error).message)) return res.status(503).json({ error: "room_not_ready" });
+    next(e);
+  }
+});
+
+app.get("/api/room/post/:id", async (req, res, next) => {
+  try {
+    const r = await roomsOf(req, res);
+    if (!r) return;
+    for (const room of r.rooms) {
+      const t = await roomDb.thread(room, String(req.params.id), r.who.id);
+      if (t) return res.json({ ...t, scope: room === "all" ? "all" : "batch" });
+    }
+    res.status(404).json({ error: "not_found" });
+  } catch (e) {
+    next(e);
+  }
+});
+
+const RoomPost = z.object({ scope: RoomScope, subject: z.string().max(60).default(""), body: z.string().max(4000) });
+app.post("/api/room/post", json, async (req, res, next) => {
+  try {
+    const r = await roomsOf(req, res);
+    if (!r) return;
+    const b = RoomPost.safeParse(req.body);
+    if (!b.success) return res.status(400).json({ error: "bad_meta" });
+    const room = r.pick(b.data.scope);
+    if (!room) return res.status(400).json({ error: "no_batch" });
+    const m = moderate(b.data.body);
+    if (!m.ok) return res.status(422).json({ error: `room_${m.why}`, message: ROOM_REFUSAL[m.why] });
+    const subj = moderate(b.data.subject || "عام", 60);
+    if (b.data.subject && !subj.ok && subj.why !== "short") return res.status(422).json({ error: `room_${subj.why}`, message: ROOM_REFUSAL[subj.why] });
+    if (!guard.allow(`room-post:${r.who.id}`, 6) || (await roomDb.postsToday(r.who.id)) >= 20) return res.status(429).json({ error: "rate_limited" });
+    const id = await roomDb.createPost(room, r.who.id, b.data.subject.trim(), m.text);
+    cloud.logActivity(r.who.id, "room_post", { scope: b.data.scope, subject: b.data.subject.slice(0, 60) });
+    res.json({ id });
+  } catch (e) {
+    next(e);
+  }
+});
+
+const RoomReply = z.object({ post: z.string().uuid(), body: z.string().max(4000) });
+app.post("/api/room/reply", json, async (req, res, next) => {
+  try {
+    const r = await roomsOf(req, res);
+    if (!r) return;
+    const b = RoomReply.safeParse(req.body);
+    if (!b.success) return res.status(400).json({ error: "bad_meta" });
+    let post = null;
+    for (const room of r.rooms) post = post ?? (await roomDb.postIn(room, b.data.post));
+    if (!post) return res.status(404).json({ error: "not_found" });
+    const m = moderate(b.data.body, 2000);
+    if (!m.ok && m.why !== "short") return res.status(422).json({ error: `room_${m.why}`, message: ROOM_REFUSAL[m.why] });
+    const text = m.ok ? m.text : b.data.body.trim();
+    if (!text) return res.status(400).json({ error: "bad_meta" });
+    if (!guard.allow(`room-reply:${r.who.id}`, 40)) return res.status(429).json({ error: "rate_limited" });
+    const id = await roomDb.addReply(post.id, r.who.id, text);
+    // «🔔 حد رد على سؤالك» on Telegram — at most once an hour per question, never for your own reply.
+    if (post.user_id !== r.who.id && guard.allow(`room-tg:${post.id}`, 1)) {
+      const appUrl = (process.env.APP_URL || `https://${req.header("host")}`).replace(/\/$/, "");
+      void tellStudent(post.user_id, { kind: "text", body: `🔔 حد من ${post.room === "all" ? "طلاب توقّع" : "دفعتك"} رد على سؤالك${post.subject ? ` في ${post.subject}` : ""}:\n«${text.slice(0, 180)}»\n\nشوف الرد: ${appUrl}/?room=${post.id}` }).catch(() => false);
+    }
+    res.json({ id });
+  } catch (e) {
+    next(e);
+  }
+});
+
+/** «🤖 خلّي توقّع يجاوب»: one AI answer per question, from the tutor quota of whoever asks for it. */
+app.post("/api/room/ai", json, async (req, res, next) => {
+  try {
+    const r = await roomsOf(req, res);
+    if (!r) return;
+    const id = String((req.body as { post?: string })?.post ?? "");
+    let post = null;
+    for (const room of r.rooms) post = post ?? (await roomDb.postIn(room, id));
+    if (!post) return res.status(404).json({ error: "not_found" });
+    if (await roomDb.hasAiReply(post.id)) return res.status(409).json({ error: "already_answered" });
+    if (inExamBlackout()) return res.status(423).json({ error: "exam_blackout" });
+    if (!guard.allow(`room-ai:${r.who.id}`, 10) || !guard.allow(`room-ai-post:${post.id}`, 1)) return res.status(429).json({ error: "rate_limited" });
+    let kind: Kind = "tutor";
+    if (!(await charge(r.who, "tutor"))) {
+      kind = "tutor_daily";
+      if (!(await charge(r.who, "tutor_daily"))) return res.status(402).json({ error: "quota_exceeded" });
+    }
+    try {
+      const q = `${post.subject ? `[المادة: ${post.subject}] ` : ""}${post.body}\n\n(السؤال ده من طالب في أوضة دفعته. جاوب باختصار ووضوح، وفي الآخر سطر واحد يشجّع زمايله يضيفوا لو حد عنده طريقة تانية.)`;
+      const text = (await freeAnswer({ stage: stageFromPlace(r.track), question: q, history: [], lang: "ar" })).slice(0, 3900);
+      const rid = await roomDb.addReply(post.id, null, text);
+      res.json({ id: rid, quota: await cloud.quotaStatus(r.who.id) });
+    } catch (e) {
+      await refundKind(r.who, kind);
+      throw e;
+    }
+  } catch (e) {
+    next(e);
+  }
+});
+
+const RoomMark = z.object({ id: z.string().uuid(), reason: z.string().max(200).default("") });
+app.post("/api/room/vote", json, async (req, res, next) => {
+  try {
+    const r = await roomsOf(req, res);
+    if (!r) return;
+    const b = RoomMark.safeParse(req.body);
+    if (!b.success) return res.status(400).json({ error: "bad_meta" });
+    if (!guard.allow(`room-vote:${r.who.id}`, 200)) return res.status(429).json({ error: "rate_limited" });
+    const out = await roomDb.toggleVote(r.rooms, r.who.id, b.data.id);
+    if (!out) return res.status(404).json({ error: "not_found" });
+    res.json(out);
+  } catch (e) {
+    next(e);
+  }
+});
+app.post("/api/room/report", json, async (req, res, next) => {
+  try {
+    const r = await roomsOf(req, res);
+    if (!r) return;
+    const b = RoomMark.safeParse(req.body);
+    if (!b.success) return res.status(400).json({ error: "bad_meta" });
+    if (!guard.allow(`room-report:${r.who.id}`, 30)) return res.status(429).json({ error: "rate_limited" });
+    if (!(await roomDb.report(r.rooms, r.who.id, b.data.id, b.data.reason))) return res.status(404).json({ error: "not_found" });
+    res.json({ ok: true });
+  } catch (e) {
+    next(e);
+  }
+});
+app.post("/api/room/solve", json, async (req, res, next) => {
+  try {
+    const r = await roomsOf(req, res);
+    if (!r) return;
+    const b = z.object({ post: z.string().uuid(), reply: z.string().uuid() }).safeParse(req.body);
+    if (!b.success) return res.status(400).json({ error: "bad_meta" });
+    for (const room of r.rooms) if (await roomDb.markSolved(room, r.who.id, b.data.post, b.data.reply)) return res.json({ ok: true });
+    res.status(404).json({ error: "not_found" });
+  } catch (e) {
+    next(e);
+  }
+});
+app.post("/api/room/delete", json, async (req, res, next) => {
+  try {
+    const r = await roomsOf(req, res);
+    if (!r) return;
+    const b = RoomMark.safeParse(req.body);
+    if (!b.success) return res.status(400).json({ error: "bad_meta" });
+    if (!(await roomDb.removeOwn(r.rooms, r.who.id, b.data.id))) return res.status(404).json({ error: "not_found" });
+    res.json({ ok: true });
+  } catch (e) {
+    next(e);
+  }
+});
+
+/** Admin «📲 المربوطين بتيليجرام»: who linked the bot, since when, last message, and who stopped it. */
+app.get("/api/admin/telegram", async (req, res, next) => {
+  try {
+    if (!(await requireAdmin(req, res))) return;
+    if (!cloud.cloudMode) return res.json({ rows: [] });
+    const db = cloud.admin!;
+    const { data: links, error } = await db.from("telegram_links").select("user_id,username,verified_at,opted_out_at,last_inbound_at").order("verified_at", { ascending: false }).limit(1000);
+    if (error) throw new Error(error.message);
+    const list = (links as { user_id: string; username: string | null; verified_at: string; opted_out_at: string | null; last_inbound_at: string | null }[]) ?? [];
+    const ids = list.map((l) => l.user_id);
+    const { data: profs } = ids.length ? await db.from("profiles").select("id,full_name,email,track,plan,paid_until").in("id", ids) : { data: [] };
+    const by = new Map(((profs as { id: string; full_name: string | null; email: string | null; track: string | null; plan: string | null; paid_until: string | null }[]) ?? []).map((p) => [p.id, p]));
+    res.json({
+      rows: list.map((l) => {
+        const p = by.get(l.user_id);
+        return { user_id: l.user_id, name: p?.full_name ?? null, email: p?.email ?? null, track: p?.track ?? null, paid: !!p?.paid_until && new Date(p.paid_until) > new Date(), username: l.username, linked_at: l.verified_at, last_at: l.last_inbound_at, stopped_at: l.opted_out_at };
+      }),
+    });
+  } catch (e) {
+    next(e);
+  }
+});
+
+/** Admin: posts/replies hidden by reports (with the real author) and «رجّعها». */
+app.get("/api/admin/room", async (req, res, next) => {
+  try {
+    if (!(await requireAdmin(req, res))) return;
+    res.json(await roomDb.flagged());
+  } catch (e) {
+    next(e);
+  }
+});
+app.post("/api/admin/room/restore", json, async (req, res, next) => {
+  try {
+    if (!(await requireAdmin(req, res))) return;
+    const id = String((req.body as { id?: string })?.id ?? "");
+    if (!/^[0-9a-f-]{36}$/i.test(id)) return res.status(400).json({ error: "bad_meta" });
+    await roomDb.restore(id);
+    res.json({ ok: true });
   } catch (e) {
     next(e);
   }

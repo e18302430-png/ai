@@ -303,8 +303,9 @@
 .wx-quote footer { font-size: 13px; color: var(--wx-muted); }
 
 /* ── pricing ── */
-.wx-pricing { display: grid; gap: 18px; margin: 44px auto 0; max-width: 920px; }
-@media (min-width: 780px) { .wx-pricing { grid-template-columns: 1.1fr 1fr; align-items: center; } }
+.wx-pricing { display: grid; gap: 18px; margin: 44px auto 0; max-width: 1100px; }
+@media (min-width: 780px) { .wx-pricing { grid-template-columns: 1fr 1fr; align-items: center; } .wx-pricing > .paid { grid-column: 1 / -1; } }
+@media (min-width: 1040px) { .wx-pricing { grid-template-columns: 1.15fr 1fr 1fr; } .wx-pricing > .paid { grid-column: auto; } }
 .wx-plan { position: relative; display: grid; gap: 14px; padding: 30px; border-radius: 32px; background: #fff; border: 1px solid var(--wx-line); }
 .wx-plan.paid { background: radial-gradient(80% 60% at 100% 0%, rgba(122, 77, 255, .35), transparent 70%), #0A0C12; color: #fff; border: 0; box-shadow: 0 50px 100px -40px rgba(91, 77, 255, .7); }
 .wx-plan.paid::before { content: ""; position: absolute; inset: 0; border-radius: inherit; padding: 1.5px; pointer-events: none; background: conic-gradient(from var(--wxa, 0deg), #3B5BFF, #7A4DFF, #E0459B, #FF6A3D, #FFB020, #3B5BFF); -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; animation: wx-spin 5s linear infinite; }
@@ -370,3 +371,21 @@
 @keyframes wx-touch-pulse { 0% { transform: scale(0.6); opacity: 0.95; } 100% { transform: scale(1.6); opacity: 0; } }
 @keyframes wx-touch-blink { 0%, 100% { opacity: 0.55; } 50% { opacity: 1; } }
 .wx-more-tools { display: block; margin: 14px auto 0; }
+
+/* «💬 أوضة الدفعة» */
+.wx-room-grid { display: grid; gap: 32px; align-items: center; }
+@media (min-width: 900px) { .wx-room-grid { grid-template-columns: 1.1fr 1fr; } }
+.wx-room-copy { display: grid; gap: 16px; justify-items: start; }
+.wx-room-points { list-style: none; padding: 0; margin: 0; display: grid; gap: 10px; font-size: 16px; line-height: 1.7; }
+.wx-room-phone { position: relative; display: grid; gap: 12px; padding: 18px; border-radius: 32px; color: #fff; max-width: 420px; width: 100%; justify-self: center;
+  background: radial-gradient(120% 120% at 100% 0%, #7A4DFF, transparent 55%), linear-gradient(160deg, #0A0C12, #14204F); box-shadow: 0 50px 100px -40px rgba(91, 77, 255, .7); }
+.wx-room-top { display: flex; justify-content: space-between; align-items: center; padding: 2px 4px 6px; border-bottom: 1px solid rgb(255 255 255 / .12); }
+.wx-room-top small { font-size: 11px; opacity: .6; }
+.wx-room-msg { display: flex; gap: 10px; align-items: flex-start; }
+.wx-room-msg > span { flex: none; width: 36px; height: 36px; display: grid; place-items: center; border-radius: 50%; background: rgb(255 255 255 / .12); font-size: 19px; }
+.wx-room-msg > div { background: rgb(255 255 255 / .08); border: 1px solid rgb(255 255 255 / .1); border-radius: 18px; padding: 8px 12px; }
+.wx-room-msg b { font-size: 13px; display: flex; gap: 6px; align-items: center; }
+.wx-room-msg b i { font-style: normal; font-size: 11px; color: #5BE3A8; }
+.wx-room-msg p { margin: 4px 0 0; font-size: 14px; line-height: 1.7; opacity: .92; }
+.wx-room-msg.ai > div { background: rgb(122 77 255 / .25); border-color: rgb(122 77 255 / .5); }
+.wx-room-msg.best > div { border-color: #5BE3A8; }
