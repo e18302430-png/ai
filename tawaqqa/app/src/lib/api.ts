@@ -821,7 +821,7 @@ export interface AdminOnlineRow { visitor: string; user_id: string | null; name:
 export interface AdminOnline { ready: boolean; now: { total: number; students: number; guests: number }; last15: number; today: number; rows: AdminOnlineRow[] }
 
 /** «👥 دفعتك هنا»: real counts from the student's batch (server: social.ts). Cached for the session. */
-export interface Social { batch: number; faculty: number; kind: "uni" | "school" | null }
+export interface Social { batch: number; faculty: number; kind: "uni" | "school" | null; activeToday?: number }
 let socialP: Promise<Social | null> | null = null;
 export function social(): Promise<Social | null> {
   return (socialP ??= (async () => call<Social>("/api/social", { headers: await headers() }))().catch(() => { socialP = null; return null; }));

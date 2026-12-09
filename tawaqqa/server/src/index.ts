@@ -1021,7 +1021,7 @@ app.post("/api/track", express.json({ limit: "8kb" }), async (req, res) => {
   res.status(204).end();
 });
 /* ── «👥 دفعتك هنا»: real counts of students on the platform from the student's own batch (cached 10 min) ── */
-const socialCache = new Map<string, { at: number; v: { batch: number; faculty: number; kind: "uni" | "school" | null } }>();
+const socialCache = new Map<string, { at: number; v: { batch: number; faculty: number; kind: "uni" | "school" | null; activeToday?: number } }>();
 app.get("/api/social", async (req, res, next) => {
   try {
     const who = await identify(req, res);
@@ -1032,8 +1032,17 @@ app.get("/api/social", async (req, res, next) => {
     const hit = socialCache.get(keys.batch);
     if (hit && Date.now() - hit.at < 600_000) return res.json(hit.v);
     const count = async (pattern: string) => (await cloud.admin!.from("profiles").select("id", { count: "exact", head: true }).like("track", pattern)).count ?? 0;
-    const [batch, faculty] = await Promise.all([count(keys.batch), count(keys.faculty)]);
-    const v = { batch, faculty, kind: keys.kind };
+    // «🔥 X من دفعتك فتحوا توقّع النهارده»: batch members seen today (presence, migration 0030; missing → 0).
+    const activeToday = async () => {
+      const { data: mates } = await cloud.admin!.from("profiles").select("id").like("track", keys.batch).limit(1000);
+      const ids = ((mates ?? []) as { id: string }[]).map((m) => m.id);
+      if (!ids.length) return 0;
+      const day = new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Cairo", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+      const { data: seen, error } = await cloud.admin!.from("presence").select("user_id").in("user_id", ids).gte("last_seen", new Date(`${day}T00:00:00+02:00`).toISOString()).limit(5000);
+      return error ? 0 : new Set(((seen ?? []) as { user_id: string }[]).map((r) => r.user_id)).size; // people, not devices
+    };
+    const [batch, faculty, today] = await Promise.all([count(keys.batch), count(keys.faculty), activeToday().catch(() => 0)]);
+    const v = { batch, faculty, kind: keys.kind, activeToday: today };
     socialCache.set(keys.batch, { at: Date.now(), v });
     if (socialCache.size > 2000) socialCache.clear();
     res.json(v);

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { trackMark } from "../lib/markHistory";
 import { backtest, examPath, marksBank, type MarkLesson } from "../lib/marks";
 import { nextStep, type StepTab } from "../lib/nextStep";
 import type { SavedAnalysis } from "../lib/types";
@@ -31,6 +32,8 @@ export function ExamPath({ item, onOpen, home }: { item: SavedAnalysis; onOpen: 
   const path = examPath(item, lang);
   const step = nextStep(item, lang);
   const [allLessons, setAllLessons] = useState(false);
+  // «درجتك بتطلع»: today's mark is saved once a day; the home card shows how far it moved.
+  const [move] = useState(() => (home ? trackMark(item.result.meta.subject, bank.now) : null));
   const best = bank.lessons[0];
   const proof = backtest(item.result);
   const fromBank = item.result.bankUsed ?? [];
@@ -162,7 +165,7 @@ export function ExamPath({ item, onOpen, home }: { item: SavedAnalysis; onOpen: 
         {nextEl}
         <section className="ep-mini" aria-label={tr("درجتك", "Your mark")}>
           <div className="ep-mini-top">
-            <span>{tr("درجتك المتوقعة", "Expected mark")} <b>{bank.now}</b><small>/100</small></span>
+            <span>{tr("درجتك المتوقعة", "Expected mark")} <b>{bank.now}</b><small>/100</small>{move && move.delta !== 0 && <em className={move.delta > 0 ? "ep-up" : "ep-down"} title={tr(`من ${move.since} يوم`, `in ${move.since} days`)}><bdi dir="ltr">{move.delta > 0 ? `↑ +${move.delta}` : `↓ ${move.delta}`}</bdi> {tr(move.since >= 7 ? "الأسبوع ده" : `في ${move.since} ${move.since === 1 ? "يوم" : "أيام"}`, move.since >= 7 ? "this week" : `in ${move.since}d`)}</em>}</span>
             {goal !== null && <span>🎯 {tr("هدفك", "Goal")} <b>{goal}</b></span>}
             {bank.days !== null && bank.days >= 0 && <span>⏳ {tr(`${bank.days} يوم`, `${bank.days} days`)}</span>}
           </div>

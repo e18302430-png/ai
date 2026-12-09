@@ -10,6 +10,8 @@ import { SubjectBoard } from "../ui/SubjectBoard";
 import type { Tab } from "./Result";
 import { TelegramConnect } from "../ui/TelegramConnect";
 import { InviteFriends } from "../ui/InviteFriends";
+import { DailyBoost } from "../ui/DailyBoost";
+import { BatchProof } from "../ui/BatchProof";
 import { useMemo, useState } from "react";
 import { ASK_STARTS } from "./AskAnything";
 import "../ui/home-simple.css";
@@ -123,6 +125,10 @@ export function Home(props: {
           <small className="hm-empty-steps">{lang === "ar" ? "① ترفع  ② نحلل في دقايق  ③ تبدأ تذاكر" : "① Upload  ② We analyse in minutes  ③ Start studying"}</small>
         </section>
       )}
+
+      {/* 2½ · «🔥 سلسلة المذاكرة» + «سؤال اليوم»: one small reason to open the app every day. */}
+      {focus && <DailyBoost key={`dy-${focus.result.id}`} item={focus} onOpen={() => props.onOpen(focus.result.id, "exam")} />}
+      {focus && <BatchProof today />}
 
       {/* 3 · Two doors only: the whole subject, or add files to it. */}
       {focus && focusSubject && (

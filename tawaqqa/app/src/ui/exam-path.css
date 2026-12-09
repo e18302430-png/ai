@@ -93,3 +93,6 @@
 .ep-mini .ep-goal { background: var(--ink); top: -4px; height: 16px; }
 @media (min-width: 760px) { .ep-home .ep-go { width: auto; } }
 .ep-mini .ep-fill { background: linear-gradient(90deg, var(--brand), var(--brand-2)); box-shadow: none; }
+.ep-up, .ep-down { font-style: normal; font-size: 12px; font-weight: 700; margin-inline-start: 8px; padding: 1px 7px; border-radius: 999px; }
+.ep-up { color: #15803d; background: rgba(34, 197, 94, .14); }
+.ep-down { color: #b45309; background: rgba(245, 158, 11, .14); }
