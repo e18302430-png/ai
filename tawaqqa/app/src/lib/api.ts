@@ -112,14 +112,23 @@ export async function fetchSaved(id: string): Promise<AnalysisResult | null> {
 }
 
 async function call<T>(path: string, init: RequestInit, signal?: AbortSignal): Promise<T> {
-  let r: Response;
-  try {
-    r = await fetch(`${API_URL}${path}`, { ...init, signal });
-  } catch (e) {
-    if ((e as Error).name === "AbortError") throw e;
-    trackProblem("network", path);
-    throw new ApiError("network");
+  let r: Response | null = null;
+  // Reads are retried quietly (a weak connection or a deploy switching over is a few seconds).
+  const safe = !init.method || init.method === "GET";
+  for (let i = 0; ; i++) {
+    try {
+      r = await fetch(`${API_URL}${path}`, { ...init, signal });
+      // 502/503/504 while a new version starts: try a read again before giving up.
+      if (safe && i < 2 && (r.status === 502 || r.status === 503 || r.status === 504)) { await new Promise((ok) => setTimeout(ok, 1000 * (i + 1))); continue; }
+      break;
+    } catch (e) {
+      if ((e as Error).name === "AbortError") throw e;
+      if (safe && i < 2) { await new Promise((ok) => setTimeout(ok, 800 * (i + 1))); continue; }
+      trackProblem(navigator.onLine === false ? "offline" : "network", path);
+      throw new ApiError("network");
+    }
   }
+  if (!r) throw new ApiError("network");
   if (!r.ok) {
     const body = await r.json().catch(() => ({}));
     const code = body.error || (r.status >= 500 ? "internal" : "generic");
@@ -483,8 +492,16 @@ export const whatsapp = {
   unlink: async () => call<{ ok: boolean }>("/api/whatsapp/unlink", { method: "POST", headers: await headers() }),
 };
 export interface TgStatus { configured: boolean; bot: string | null; linked: boolean; username?: string | null; since?: string | null; optedOut?: boolean; unavailable?: boolean }
+let tgStatusP: { at: number; p: Promise<TgStatus> } | null = null;
 export const telegram = {
-  status: async () => call<TgStatus>("/api/telegram/status", { headers: await headers() }),
+  /** Shared for 20s: several cards asking at once make one request. */
+  status: async (fresh = false) => {
+    if (!fresh && tgStatusP && Date.now() - tgStatusP.at < 20_000) return tgStatusP.p;
+    const p = (async () => call<TgStatus>("/api/telegram/status", { headers: await headers() }))();
+    tgStatusP = { at: Date.now(), p };
+    p.catch(() => { tgStatusP = null; });
+    return p;
+  },
   code: async () => call<{ code: string; expiresInMin: number; bot: string; link: string }>("/api/telegram/link-code", { method: "POST", headers: await headers() }),
   unlink: async () => call<{ ok: boolean }>("/api/telegram/unlink", { method: "POST", headers: await headers() }),
 };
@@ -694,7 +711,7 @@ export interface AdminStudentDetail {
   payments: { id: string; amount_egp: number; method: string; status: string; created_at: string }[];
   devices: { device: string; ip: string | null; user_agent: string | null; first_seen: string; last_seen: string }[];
   activity: { action: string; detail: Record<string, unknown>; ip: string | null; created_at: string }[];
-  journey?: { kind: string; path: string; code: string; created_at: string }[];
+  journey?: { kind: string; path: string; code: string; message?: string | null; created_at: string }[];
   tickets: { category: string; message: string; status: string; created_at: string }[];
 }
 

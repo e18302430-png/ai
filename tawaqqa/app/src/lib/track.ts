@@ -5,6 +5,7 @@
  */
 import { API_URL } from "./api";
 import { accessToken, cloud } from "./supabase";
+import { isChunkError, reloadOnce } from "./lazy";
 
 const KEY = "tawaqqa.visitor";
 function visitor(): string {
@@ -36,11 +37,14 @@ export function trackVisit(path: string) {
   void send({ kind: "visit", path });
 }
 
-const IGNORE = new Set(["running", "aborted", "AbortError"]);
+const IGNORE = new Set(["running", "aborted", "AbortError", "offline"]);
+/** Browser noise that isn't a bug in the app (extensions, benign resize warnings, cross-origin scripts). */
+const NOISE = /ResizeObserver loop|^Script error\.?$|chrome-extension:|moz-extension:|safari-extension:|webkit-masked-url|Non-Error promise rejection captured/i;
 const problems = new Map<string, number>();
 /** A problem the student hit (at most 3 of the same code per session). */
 export function trackProblem(code: string, where: string, message = "") {
   if (IGNORE.has(code)) return;
+  if (code === "js_error" && NOISE.test(message)) return;
   const n = (problems.get(code) ?? 0) + 1;
   problems.set(code, n);
   if (n > 3) return;
@@ -52,10 +56,16 @@ let installed = false;
 export function installProblemTracking() {
   if (installed || typeof window === "undefined") return;
   installed = true;
-  window.addEventListener("error", (e) => trackProblem("js_error", location.pathname, `${e.message} @ ${(e.filename || "").split("/").pop()}:${e.lineno}`));
+  window.addEventListener("error", (e) => {
+    // Errors from scripts that aren't ours (extensions, injected ads) aren't our bug.
+    if (e.filename && !e.filename.startsWith(location.origin)) return;
+    if (isChunkError(e.error ?? e.message) && reloadOnce()) return;
+    trackProblem("js_error", location.pathname, `${e.message} @ ${(e.filename || "").split("/").pop()}:${e.lineno}`);
+  });
   window.addEventListener("unhandledrejection", (e) => {
     const r = e.reason as { name?: string; message?: string; code?: string } | undefined;
     if (r?.name === "AbortError" || r?.name === "ApiError") return; // API errors are reported where they happen
+    if (isChunkError(r) && reloadOnce()) return;
     trackProblem("js_error", location.pathname, String(r?.message ?? r ?? "unhandled"));
   });
 }

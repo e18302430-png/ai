@@ -85,7 +85,10 @@ export function pagesLabel(n: number, ar: boolean): string {
 }
 
 /** Is the selection ready, and if not, why (shown to the student as is). */
-export function selectionProblem(items: Material[], cloud: boolean, ar: boolean): string | null {
+/** The server reads at most 22 MB per analysis; we stop at 20 so a student never waits for a failure. */
+export const MAX_ANALYSIS_MB = 20;
+
+export function selectionProblem(items: Material[], cloud: boolean, ar: boolean, groupOf: (m: Material) => string = () => ""): string | null {
   const tr = (a: string, e: string) => (ar ? a : e);
   if (!items.length) return tr("ارفع ملف واحد على الأقل عشان نبدأ.", "Upload at least one file to start.");
   const books = items.filter((m) => m.kind === "book");
@@ -94,6 +97,11 @@ export function selectionProblem(items: Material[], cloud: boolean, ar: boolean)
   if (books.length === 1 && !cloud) return tr("قراءة الكتاب الكامل محتاجة تسجيل دخول بحسابك. أو ارفع الفصول المهمة كملفات أصغر من 10 ميجا.", "Reading a whole book needs a signed-in account. Or upload key chapters under 10 MB each.");
   const big = items.find((m) => m.kind !== "book" && m.file.size > 10 * 1024 * 1024);
   if (big) return tr(`«${big.file.name.slice(0, 40)}» أكبر من 10 ميجا. لو ده كتاب كامل اختار نوعه «كتاب»، أو اضغطه (مثلًا بـ ilovepdf).`, `“${big.file.name.slice(0, 40)}” is over 10 MB. If it's a whole book mark it as a book, or compress it.`);
+  // Each subject is analysed on its own: its files together must fit in one analysis.
+  const totals = new Map<string, number>();
+  for (const m of items) if (m.kind !== "book") totals.set(groupOf(m), (totals.get(groupOf(m)) ?? 0) + m.file.size);
+  const heavy = [...totals.values()].find((t) => t > MAX_ANALYSIS_MB * 1024 * 1024);
+  if (heavy) return tr(`ملفات المادة الواحدة مع بعض ${Math.round(heavy / 1048576)} ميجا، والحد ${MAX_ANALYSIS_MB} ميجا. ابدأ بأهم الملفات (الامتحانات القديمة الأول)، وضيف الباقي بعد التحليل.`, `This subject's files total ${Math.round(heavy / 1048576)} MB (limit ${MAX_ANALYSIS_MB} MB). Start with the key files (past exams first) and add the rest after.`);
   if (books.length === 1 && books[0].file.size > 50 * 1024 * 1024) return tr("الكتاب أكبر من 50 ميجا. اضغطه (مثلًا بـ ilovepdf) أو قسّمه نصّين.", "The book is over 50 MB. Compress it or split it in two.");
   return null;
 }

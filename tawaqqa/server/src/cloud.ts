@@ -122,7 +122,7 @@ export async function adminStudent(id: string) {
     admin!.from("tickets").select("category, message, status, created_at").eq("user_id", id).order("created_at", { ascending: false }).limit(20),
   ]);
   // The student's own journey: which screens they opened and any problem they hit.
-  const { data: journey } = await admin!.from("app_events").select("kind, path, code, created_at").eq("user_id", id).order("created_at", { ascending: false }).limit(120);
+  const { data: journey } = await admin!.from("app_events").select("kind, path, code, detail, created_at").eq("user_id", id).order("created_at", { ascending: false }).limit(120);
   if (!profile) return null;
   const u = auth.data?.user;
   return {
@@ -134,7 +134,7 @@ export async function adminStudent(id: string) {
     devices: devices ?? [],
     activity: activity ?? [],
     tickets: tickets ?? [],
-    journey: (journey as { kind: string; path: string; code: string; created_at: string }[] | null) ?? [],
+    journey: ((journey as { kind: string; path: string; code: string; detail?: { message?: string } | null; created_at: string }[] | null) ?? []).map((j) => ({ kind: j.kind, path: j.path, code: j.code, message: j.detail?.message?.slice(0, 200) ?? null, created_at: j.created_at })),
   };
 }
 
