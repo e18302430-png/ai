@@ -53,7 +53,11 @@ app.set("trust proxy", process.env.VERCEL || process.env.TRUST_PROXY === "1" ? 1
 app.use(
   cors({
     // Web platform is same-origin; these are for the Android app (Capacitor) and local dev.
-    origin: (process.env.CORS_ORIGINS || "https://localhost,capacitor://localhost").split(",").map((s) => s.trim()),
+    // Off Vercel (local dev), any http://localhost port is allowed too so `npm run dev` just works.
+    origin: [
+      ...(process.env.CORS_ORIGINS || "https://localhost,capacitor://localhost").split(",").map((s) => s.trim()),
+      ...(process.env.VERCEL || process.env.NODE_ENV === "production" ? [] : [/^http:\/\/localhost:\d+$/]),
+    ],
     allowedHeaders: ["content-type", "authorization", "x-device-id", "x-visitor-id"],
     exposedHeaders: ["x-file-name"],
   }),

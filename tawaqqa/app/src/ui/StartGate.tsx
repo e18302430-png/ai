@@ -266,7 +266,7 @@ export function StartGate({ name, cloud, mandatory, hidden, error, place, onAnal
               <div className="sg-drop-actions">
                 <button type="button" className="btn primary" onClick={() => openPick(active)}>{tr("📤 اختار ملفات (كذا ملف مرة واحدة)", "📤 Choose files (several at once)")}</button>
               </div>
-              <span className="sg-drop-hint">{tr("أو اسحب الملفات وحطها هنا · PDF أو صور · لحد 40 ملف", "or drag files here · PDF or images · up to 40 files")}</span>
+              <span className="sg-drop-hint">{tr("أو اسحب الملفات وحطها هنا · PDF أو صور · لحد 20 ملف للمادة", "or drag files here · PDF or images · up to 20 files per subject")}</span>
               <input ref={pick} type="file" accept="application/pdf,image/*" multiple hidden onChange={(e) => { void add(e.target.files); e.target.value = ""; }} />
               <input ref={cam} type="file" accept="image/*" capture="environment" hidden onChange={(e) => { void add(e.target.files); e.target.value = ""; }} />
             </div>
@@ -410,7 +410,7 @@ export function StartGate({ name, cloud, mandatory, hidden, error, place, onAnal
             )}
             <div className="sg-fields">
               {intent !== "book" && filled.map((g, n) => (
-                <label className="field" key={g.id}><span>{filled.length > 1 ? tr(`اسم المادة ${n + 1}`, `Subject ${n + 1}`) : tr("اسم المادة", "Subject")} <small className="muted">· {items.filter((m) => m.group === g.id).length} {tr("ملف", "files")}</small></span>
+                <label className="field" key={g.id}><span>{filled.length > 1 ? tr(`اسم المادة ${n + 1}`, `Subject ${n + 1}`) : tr("اسم المادة", "Subject")} <small className="muted">· {((n) => n === 1 ? tr("ملف واحد", "1 file") : n === 2 ? tr("ملفين", "2 files") : n <= 10 ? tr(`${n} ملفات`, `${n} files`) : tr(`${n} ملف`, `${n} files`))(items.filter((m) => m.group === g.id).length)}</small></span>
                   <input className="input" dir="auto" maxLength={120} list={subjects.length ? "sg-known" : undefined} value={g.name} onChange={(e) => rename(g.id, e.target.value)} placeholder={tr("مثلًا: فيزياء", "e.g. Physics")} />
                   {known(g.name) && <small className="sg-joins">🔗 {tr(`هيتضاف لمادة «${known(g.name)}» — مش هتتكرر`, `Joins “${known(g.name)}” — no duplicate`)}</small>}
                   {place?.kind === "uni" && (
