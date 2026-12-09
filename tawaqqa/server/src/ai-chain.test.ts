@@ -50,3 +50,21 @@ describe("AI chain", () => {
     expect(extractJson('تمام: {"a": 1} خلصت')).toEqual({ a: 1 });
   });
 });
+
+describe("chain self-test", () => {
+  afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
+  it("reports who answered, who failed, and near-miss variable names", async () => {
+    const { testChain } = await import("./ai-chain.js");
+    vi.stubEnv("GROQ_API_KEY", "a");
+    vi.stubEnv("MISTRAL_API_KEY", "b");
+    vi.stubEnv("NVIDIA_KEY", "c");
+    vi.stubEnv("CLOUDFLARE_API_TOKEN", "d");
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => (String(url).includes("groq") ? ok("تمام") : new Response("{}", { status: 401 }))));
+    const r = await testChain();
+    expect(r.results.find((x) => x.name === "groq")).toMatchObject({ ok: true, reply: "تمام" });
+    expect(r.results.find((x) => x.name === "mistral")).toMatchObject({ ok: false, error: "401 bad key" });
+    expect(r.hints.join("\n")).toContain("NVIDIA_API_KEY");
+    expect(r.hints.join("\n")).toContain("CLOUDFLARE_ACCOUNT_ID");
+    expect(r.missing).toContain("NVIDIA");
+  });
+});

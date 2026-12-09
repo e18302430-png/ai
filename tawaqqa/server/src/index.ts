@@ -32,7 +32,7 @@ import { sendMornings } from "./agent/tgMorning.js";
 import { answerCallback, botUsername, parseUpdate, sendTelegram, sendTyping, setupWebhook, tgConfigured, verifyTgSecret, webhookInfo } from "./agent/telegram.js";
 import { probeWahaSession, resolveWahaWebhook, sendWahaWhatsApp, verifyWahaSignature, wahaConfigured, wahaPublicNumber } from "./agent/waha.js";
 import { inExamBlackout, type Kind } from "./limits.js";
-import { chainStatus } from "./ai-chain.js";
+import { chainStatus, testChain } from "./ai-chain.js";
 import { createIntention, paymobConfigured, planPrice, readTransaction, verifyHmac, type PlanCode } from "./paymob.js";
 import { announcementEmail, computeDue, emailToTelegram, lastBatchError, lastEmailError, noticeEmail, sendBatch, sendEmail, testEmail, unsubscribeUrl, verifyUnsubscribe, welcomeEmail, type NoticeKind, type ProfileRow } from "./reminders.js";
 
@@ -772,6 +772,15 @@ app.post("/api/telegram/unlink", async (req, res, next) => {
     await cloud.admin!.from("telegram_links").delete().eq("user_id", who.id);
     cloud.logActivity(who.id, "telegram_unlinked", {});
     res.json({ ok: true });
+  } catch (e) {
+    next(e);
+  }
+});
+/** Admin: really ask every chain provider a tiny question (never returns keys). */
+app.post("/api/admin/ai-chain/test", async (req, res, next) => {
+  try {
+    if (!(await requireAdmin(req, res))) return;
+    res.json(await testChain());
   } catch (e) {
     next(e);
   }
