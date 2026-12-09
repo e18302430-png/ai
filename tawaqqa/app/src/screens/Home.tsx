@@ -8,6 +8,7 @@ import { buildLibrary } from "../lib/library";
 import { SubjectBoard } from "../ui/SubjectBoard";
 import type { Tab } from "./Result";
 import { TelegramConnect } from "../ui/TelegramConnect";
+import { InviteFriends } from "../ui/InviteFriends";
 import { useMemo, useState } from "react";
 import { ASK_STARTS } from "./AskAnything";
 import "../ui/home-simple.css";
@@ -138,6 +139,8 @@ export function Home(props: {
         </button>
       )}
       {paywall}
+
+      {!quota?.paid && <InviteFriends />}
 
       <TelegramConnect admin={props.isAdmin} />
     </main>

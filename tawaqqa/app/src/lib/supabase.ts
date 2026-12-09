@@ -120,3 +120,37 @@ export function normalizeEgyptPhone(input: string): string | null {
   if (digits.startsWith("0")) digits = digits.slice(1);
   return /^1[0125]\d{8}$/.test(digits) ? `+20${digits}` : null;
 }
+
+// ---- «هات 3 من دفعتك والترم ببلاش» --------------------------------------------------------
+const REF_KEY = "tawaqqa.ref";
+
+/** Remember an invite code from the link (?ref=ABC123) until the student has an account. */
+export function captureRefFromUrl() {
+  try {
+    const code = new URLSearchParams(location.search).get("ref");
+    if (code && /^[A-Za-z0-9]{4,12}$/.test(code)) localStorage.setItem(REF_KEY, code.toUpperCase());
+  } catch { /* private mode */ }
+}
+
+/** After sign-in: tell the server who invited this student (once), then forget the code. */
+export async function claimPendingRef() {
+  if (!supabase) return;
+  let code: string | null = null;
+  try { code = localStorage.getItem(REF_KEY); } catch { return; }
+  if (!code) return;
+  const { error } = await supabase.rpc("claim_referral", { p_code: code });
+  // A missing function (migration not run yet) keeps the code for later; anything else is final.
+  if (!error || !/function|schema cache/i.test(error.message)) {
+    try { localStorage.removeItem(REF_KEY); } catch { /* ignore */ }
+  }
+}
+
+export type Referrals = { code: string; joined: number; active: number; goal: number; rewarded: boolean };
+
+export async function myReferrals(): Promise<Referrals | null> {
+  if (!supabase) return null;
+  const [c, r] = await Promise.all([supabase.rpc("my_ref_code"), supabase.rpc("my_referrals")]);
+  if (c.error || r.error || !c.data) return null;
+  const d = r.data as { joined: number; active: number; goal: number; rewarded: boolean };
+  return { code: String(c.data), ...d };
+}

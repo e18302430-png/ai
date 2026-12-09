@@ -1,0 +1,12 @@
+.inv-card { display: flex; flex-direction: column; gap: 12px; border: 1.5px dashed color-mix(in srgb, #4B3BFF 35%, transparent); background: linear-gradient(135deg, color-mix(in srgb, #4B3BFF 7%, var(--card, #fff)), var(--card, #fff)); }
+.inv-head { display: flex; gap: 12px; align-items: flex-start; }
+.inv-head b { display: block; font-size: 17px; line-height: 1.5; }
+.inv-head small { display: block; color: var(--muted, #667); line-height: 1.7; margin-top: 2px; }
+.inv-gift { font-size: 30px; line-height: 1; }
+.inv-dots { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.inv-dots span { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; font-weight: 800; font-size: 14px; background: color-mix(in srgb, #4B3BFF 10%, transparent); color: #4B3BFF; }
+.inv-dots span.on { background: #4B3BFF; color: #fff; }
+.inv-dots em { font-style: normal; font-size: 13px; color: var(--muted, #667); }
+.inv-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.inv-actions .btn { flex: 1 1 160px; }
+.inv-card.compact .inv-head b { font-size: 15px; }

@@ -1,3 +1,4 @@
+import { InviteFriends } from "../ui/InviteFriends";
 import { useEffect, useState } from "react";
 import { PAY_INSTAPAY, PAY_VODAFONE_CASH, PLAN, SHORT_PLANS, planName, termEnd, waShare, type PlanCode } from "../lib/config";
 import { parentPayText, perDay } from "../lib/paywall";
@@ -86,6 +87,7 @@ export function Checkout({ paidUntil, notice, onDone }: { paidUntil: string | nu
         <button className="link-btn" onClick={onDone}>{tr("رجوع", "Back")}</button>
       </header>
       {notice && <div className="banner" role="status">ℹ️ {notice}</div>}
+      <InviteFriends compact />
       {active && <div className="banner">{tr(`باقتك شغالة لحد ${new Date(paidUntil!).toLocaleDateString("ar-EG")}. لو اشتركت تاني المدة هتتزود.`, `Your plan is active until ${new Date(paidUntil!).toLocaleDateString("en-GB")}. Buying again extends it.`)}</div>}
 
       {shortOk && (

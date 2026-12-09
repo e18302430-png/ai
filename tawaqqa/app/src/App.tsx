@@ -11,7 +11,7 @@ import { analyze, ApiError, cancelAnalysisOnServer, fetchSaved, getQuota, health
 import { loadPending, savePending, PENDING_MAX_MS, type PendingJob } from "./lib/pending";
 import { JobBanner } from "./ui/JobBanner";
 import * as store from "./lib/store";
-import { cloud, consumeEmailLink, loadProfile, signOut, supabase, updateProfile, type Profile } from "./lib/supabase";
+import { claimPendingRef, cloud, consumeEmailLink, loadProfile, signOut, supabase, updateProfile, type Profile } from "./lib/supabase";
 import type { Lang, QuotaStatus, SavedAnalysis } from "./lib/types";
 import { toISODate } from "./lib/plan";
 import { LangCtx } from "./ui/context";
@@ -219,6 +219,7 @@ export default function App() {
       }
       if ((p as Profile & { status?: string }).status === "suspended") return setAuth("suspended");
       installCopyFingerprint(p.id);
+      void claimPendingRef().catch(() => {});
       const meta = (await supabase!.auth.getUser().catch(() => null))?.data.user?.user_metadata ?? {};
       // A new device: bring back the goal the student chose at sign-up.
       if (!lastGoal() && typeof meta.tawaqqa_goal === "number") rememberGoal(makeGoal(meta.tawaqqa_goal));
