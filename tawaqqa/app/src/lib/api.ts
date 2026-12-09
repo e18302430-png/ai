@@ -409,14 +409,27 @@ export function tutorContext(a: AnalysisResult): string {
   for (const q of a.mock_exam.questions.slice(0, 12)) lines.push(`Q${q.n}: ${q.prompt}`, `  answer: ${q.model_answer}`);
   return lines.join("\n").slice(0, 18_000);
 }
+/**
+ * One quiet second try when every AI was busy at that moment (the server already refunded the question):
+ * most «busy» moments last seconds, so the student just sees the answer arrive a bit later instead of an error.
+ */
+async function onceMore<T>(run: () => Promise<T>): Promise<T> {
+  try {
+    return await run();
+  } catch (e) {
+    if (!(e instanceof ApiError) || e.code === "aborted" || !AI_BUSY.has(e.code)) throw e;
+    await new Promise((r) => setTimeout(r, 2500));
+    return run();
+  }
+}
 /** «✍️ اسأل أي حاجة»: the open box — essays, paragraphs, problems, translations, any subject. */
 export async function askAnything(question: string, history: ChatTurn[], lang: Mode = "ar"): Promise<{ text: string; quota?: QuotaStatus }> {
-  return call("/api/ask", { method: "POST", headers: { ...(await headers()), "content-type": "application/json" }, body: JSON.stringify({ question, history: history.slice(-10), lang }) });
+  return onceMore(async () => call("/api/ask", { method: "POST", headers: { ...(await headers()), "content-type": "application/json" }, body: JSON.stringify({ question, history: history.slice(-10), lang }) }));
 }
 export type TutorStyle = "explain" | "socratic" | "feynman" | "drill";
 export async function askTutor(a: AnalysisResult, history: ChatTurn[], question: string, lang: Mode, style: TutorStyle = "explain"): Promise<{ answer: string; quota?: QuotaStatus }> {
   const body = { analysisId: a.id, history: history.slice(-10), question, lang, style, context: cloud ? undefined : tutorContext(a) };
-  return call("/api/tutor", { method: "POST", headers: { ...(await headers()), "content-type": "application/json" }, body: JSON.stringify(body) });
+  return onceMore(async () => call("/api/tutor", { method: "POST", headers: { ...(await headers()), "content-type": "application/json" }, body: JSON.stringify(body) }));
 }
 
 /* ---------- «صوتك بيفرق» suggestions ---------- */
@@ -545,7 +558,7 @@ export const telegram = {
 export interface LearnQuiz { id: string; questions: { stem: string; options: string[] }[]; coverage_note: string }
 export interface LearnQuizResult { score: number; total: number; results: { chosen: number; correct_option: number; correct: boolean; explanation: string; concept?: string; source?: { id: string } }[] }
 export async function learn(body: { action: "explain" | "concepts" | "quiz" | "ask"; system: "thanaweya" | "azhar" | "bac" | "university"; track: string; curriculumKey?: string; subjectKey?: string; subject: string; lesson?: string; focusConcept?: string; sourceId?: string; question?: string; lang: Mode }) {
-  return call<{ text?: string; quiz?: LearnQuiz; label?: string; quota?: QuotaStatus }>("/api/learn", { method: "POST", headers: { ...(await headers()), "content-type": "application/json" }, body: JSON.stringify(body) });
+  return onceMore(async () => call<{ text?: string; quiz?: LearnQuiz; label?: string; quota?: QuotaStatus }>("/api/learn", { method: "POST", headers: { ...(await headers()), "content-type": "application/json" }, body: JSON.stringify(body) }));
 }
 export interface ActiveLearnAttempt {
   quiz: LearnQuiz;

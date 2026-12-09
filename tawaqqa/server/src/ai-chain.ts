@@ -219,39 +219,56 @@ async function callOne(p: ChainProvider, msgs: Msg[], o: { json: boolean; maxTok
   }
 }
 
-/** Try every awake provider in order until one answers. */
-async function runChain<T>(msgs: Msg[], o: { json: boolean; maxTokens: number; timeoutMs: number; signal?: AbortSignal; accept: (text: string) => T; budgetMs?: number }): Promise<{ value: T; provider: ChainProvider; model: string; input: number; output: number }> {
+/**
+ * Try the awake providers until one answers. `parallel` > 1 races that many at once (a student is waiting:
+ * the fastest healthy provider wins and the rest are cancelled), then the next group, and so on.
+ */
+async function runChain<T>(msgs: Msg[], o: { json: boolean; maxTokens: number; timeoutMs: number; signal?: AbortSignal; accept: (text: string) => T; budgetMs?: number; parallel?: number }): Promise<{ value: T; provider: ChainProvider; model: string; input: number; output: number }> {
   const list = chainProviders();
   if (!list.length) throw new ChainError("unconfigured", "no chain providers");
   const deadline = Date.now() + (o.budgetMs ?? 240_000);
-  let sawBusy = false;
-  for (const p of list) {
-    if (resting(p.name)) { sawBusy = true; continue; }
+  const awake = list.filter((p) => !resting(p.name));
+  let sawBusy = awake.length < list.length;
+  const width = Math.max(1, o.parallel ?? 1);
+  for (let i = 0; i < awake.length; i += width) {
     if (o.signal?.aborted) throw new ChainError("aborted", "cancelled");
     const left = deadline - Date.now();
     if (left < 5_000) break;
+    const group = awake.slice(i, i + width);
+    const ctrl = new AbortController(); // cancels the losers of this group
+    const onAbort = () => ctrl.abort();
+    o.signal?.addEventListener("abort", onAbort, { once: true });
     try {
-      const r = await callOne(p, msgs, { ...o, timeoutMs: Math.min(o.timeoutMs, left) });
-      try {
-        return { value: o.accept(r.text), provider: p, model: r.model, input: r.input, output: r.output };
-      } catch {
-        console.warn(`chain: ${p.name} returned unusable output, trying next`);
-        continue;
-      }
+      return await Promise.any(group.map(async (p) => {
+        const r = await callOne(p, msgs, { ...o, signal: ctrl.signal, timeoutMs: Math.min(o.timeoutMs, left) });
+        try {
+          return { value: o.accept(r.text), provider: p, model: r.model, input: r.input, output: r.output };
+        } catch {
+          console.warn(`chain: ${p.name} returned unusable output, trying next`);
+          throw new ChainError("bad_output", `${p.name} unusable`);
+        }
+      }));
     } catch (e) {
-      const c = e as ChainError;
-      if (c.code === "aborted") throw c;
-      if (c.code === "rate_limited") sawBusy = true;
-      console.warn("chain:", c.message);
+      if (o.signal?.aborted) throw new ChainError("aborted", "cancelled");
+      for (const c of (e as AggregateError).errors ?? [e]) {
+        if ((c as ChainError).code === "rate_limited") sawBusy = true;
+        console.warn("chain:", (c as Error).message);
+      }
+    } finally {
+      ctrl.abort();
+      o.signal?.removeEventListener("abort", onAbort);
     }
   }
   throw new ChainError(sawBusy ? "rate_limited" : "upstream", "every provider failed");
 }
 
-export async function chainChat(a: { system: string; history: { role: "user" | "assistant"; content: string }[]; question: string; maxTokens?: number; signal?: AbortSignal }) {
+export async function chainChat(a: { system: string; history: { role: "user" | "assistant"; content: string }[]; question: string; maxTokens?: number; signal?: AbortSignal; fast?: boolean }) {
   const turns = a.history.slice(-10).filter((h, i) => !(i === 0 && h.role === "assistant"));
   const msgs: Msg[] = [{ role: "system", content: a.system }, ...turns.map((t) => ({ role: t.role, content: t.content })), { role: "user", content: a.question }];
-  const r = await runChain(msgs, { json: false, maxTokens: a.maxTokens ?? 3000, timeoutMs: 60_000, budgetMs: 120_000, signal: a.signal, accept: (t) => t });
+  // fast: a student is staring at «بيفكّر…» — race 3 providers at a time and give up well inside a minute.
+  const r = await runChain(msgs, a.fast
+    ? { json: false, maxTokens: a.maxTokens ?? 3000, timeoutMs: 28_000, budgetMs: 50_000, parallel: 3, signal: a.signal, accept: (t) => t }
+    : { json: false, maxTokens: a.maxTokens ?? 3000, timeoutMs: 60_000, budgetMs: 120_000, signal: a.signal, accept: (t) => t });
   return { text: r.value, provider: r.provider.name, model: r.model, input: r.input, output: r.output };
 }
 

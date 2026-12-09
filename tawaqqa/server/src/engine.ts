@@ -565,28 +565,42 @@ export async function tutorAnswer(
 }
 
 async function teachingChat(system: string, history: Parameters<typeof tutorAnswer>[1], question: string, observe?: TeachingObserver): Promise<string> {
-  // Gemini → every free provider set in Vercel → Claude (only when TUTOR_CLAUDE_FALLBACK=1).
+  // Gemini and the free chain, hedged: Gemini starts first; if it hasn't answered in AI_HEDGE_MS (9 s) or
+  // fails, the chain starts too (3 providers raced at a time) and the first real answer wins. Before this a
+  // slow Gemini held the student for 50 s and the chain then walked provider by provider — «الذكاء وقف».
   let failure: AnalysisError | null = null;
+  const hedgeMs = Number(process.env.AI_HEDGE_MS) || 9_000;
+  let answered = false;
+  const tries: Promise<string>[] = [];
+  let gem: Promise<string> | null = null;
   if (geminiConfigured()) {
-    try {
-      const result = await geminiChat({ system, history, question });
+    gem = geminiChat({ system, history, question }).then((result) => {
       if (!result.text.trim()) throw new AnalysisError("bad_output", "AI returned an empty answer");
-      observe?.({ provider: "gemini", servedModel: result.model, ...result.usage });
+      if (!answered) observe?.({ provider: "gemini", servedModel: result.model, ...result.usage });
+      answered = true;
       return result.text;
-    } catch (error) {
-      if (!(error instanceof GeminiError)) throw error;
-      const transient = error.code === "upstream" || error.code === "rate_limited" || error.code === "aborted" || error.code === "bad_output"; // aborted = Gemini timed out
-      if (!transient) throw new AnalysisError(error.code, error.message);
-      failure = new AnalysisError(error.code === "aborted" ? "upstream" : error.code, error.message);
-    }
+    });
+    tries.push(gem);
   }
   if (chainConfigured()) {
-    try {
-      const r = await chainChat({ system, history, question });
-      observe?.({ provider: "chain", servedModel: `${r.provider}:${r.model}`, input: r.input, output: r.output });
+    tries.push((async () => {
+      if (gem) await Promise.race([new Promise((r) => setTimeout(r, hedgeMs)), gem.then(() => null, () => null)]);
+      if (answered) throw new AnalysisError("upstream", "not needed");
+      const r = await chainChat({ system, history, question, fast: true });
+      if (!answered) observe?.({ provider: "chain", servedModel: `${r.provider}:${r.model}`, input: r.input, output: r.output });
+      answered = true;
       return r.text;
+    })());
+  }
+  if (tries.length) {
+    try {
+      return await Promise.any(tries);
     } catch (e) {
-      failure = new AnalysisError(e instanceof ChainError && e.code === "rate_limited" ? "rate_limited" : (failure?.code ?? "upstream"), (e as Error).message);
+      const errs = ((e as AggregateError).errors ?? [e]) as Error[];
+      const refused = errs.find((x) => x instanceof GeminiError && x.code === "refused");
+      if (refused && errs.length === 1) throw new AnalysisError("refused", refused.message);
+      const busy = errs.some((x) => (x instanceof GeminiError || x instanceof ChainError || x instanceof AnalysisError) && (x as { code?: string }).code === "rate_limited");
+      failure = new AnalysisError(busy ? "rate_limited" : "upstream", errs.map((x) => x?.message).join(" | ").slice(0, 300));
     }
   }
   // Claude is the main teacher only when Gemini isn't set; behind Gemini it needs TUTOR_CLAUDE_FALLBACK=1.
