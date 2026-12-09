@@ -21,8 +21,12 @@ export function RoomEntry({ onOpen }: { onOpen: () => void }) {
       : ar ? "اسأل دفعتك أي حاجة من غير اسمك — ومحدش يعرف إنت مين" : "Ask your batch anything — anonymously";
   return (
     <button type="button" className="rm-entry" onClick={onOpen}>
-      <span aria-hidden>💬</span>
-      <span><b>{ar ? "أوضة الدفعة" : "Batch room"}</b><small>{line}</small></span>
+      <span className="rm-entry-ico" aria-hidden>💬{!!open && <i className="rm-live" />}</span>
+      <span className="rm-entry-main">
+        <span className="rm-entry-tags"><i>🔒 {ar ? "من غير أسماء" : "Anonymous"}</i><i>✨ {ar ? "جديد" : "New"}</i></span>
+        <b>{ar ? "أوضة الدفعة" : "Batch room"}</b>
+        <small>{line}</small>
+      </span>
       <em>{ar ? "ادخل ←" : "Open →"}</em>
     </button>
   );

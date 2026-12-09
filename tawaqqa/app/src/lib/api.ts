@@ -875,6 +875,13 @@ export async function roomFeed(scope: RoomScope, opts: { sort?: "new" | "open"; 
   const q = new URLSearchParams({ scope, sort: opts.sort ?? "new", ...(opts.subject ? { subject: opts.subject } : {}), ...(opts.before ? { before: opts.before } : {}) });
   return call<RoomFeed>(`/api/room?${q}`, { headers: await headers() });
 }
+/** How many batch questions wait for an answer (bottom-bar dot). Cached 2 min; 0 on any error. */
+let pulse: { at: number; n: Promise<number> } | null = null;
+export function roomPulse(): Promise<number> {
+  if (pulse && Date.now() - pulse.at < 120_000) return pulse.n;
+  pulse = { at: Date.now(), n: roomFeed("batch", { sort: "open" }).then((f) => (f.room ? f.posts.length : 0)).catch(() => 0) };
+  return pulse.n;
+}
 export const roomThread = async (id: string) => call<RoomThread>(`/api/room/post/${encodeURIComponent(id)}`, { headers: await headers() });
 export const roomPost = (scope: RoomScope, subject: string, body: string) => jsonPost<{ id: string }>("/api/room/post", { scope, subject, body });
 export const roomReply = (post: string, body: string) => jsonPost<{ id: string }>("/api/room/reply", { post, body });

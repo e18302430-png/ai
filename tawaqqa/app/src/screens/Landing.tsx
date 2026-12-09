@@ -180,6 +180,7 @@ export function Landing({ onLang, onLocalStart, onStudy }: { onLang: (l: Lang) =
             <a href="#story">{tr("الرحلة", "Journey")}</a>
             <a href="#telegram">{tr("تيليجرام", "Telegram")}</a>
             <a href="#services">{tr("الأدوات", "Tools")}</a>
+            <a href="#room">{tr("أوضة الدفعة 💬", "Batch room 💬")}</a>
             <a href="#try">{tr("جرّب دلوقتي", "Try it")}</a>
             <a href="#pricing">{tr("السعر", "Pricing")}</a>
             <a href="#faq">{tr("الأسئلة", "FAQ")}</a>
@@ -288,6 +289,30 @@ export function Landing({ onLang, onLocalStart, onStudy }: { onLang: (l: Lang) =
         </div>
       </section>
 
+
+      {/* ── «💬 أوضة الدفعة» ── */}
+      <section className="wx-section wx-room-sec" id="room">
+        <div className="lp-wrap wx-room-grid">
+          <div className="wx-room-copy lp-reveal">
+            <span className="wx-kicker">{tr("جديد · أوضة الدفعة", "New · Batch room")}</span>
+            <Split className="wx-h2" text={tr("دفعتك كلها في أوضة واحدة.. ومحدش يعرف إنت مين.", "Your whole batch in one room — and nobody knows who you are.")} />
+            <p className="wx-sub">{tr("اسأل في الحاجة اللي مكسوف تسأل فيها قدّام الناس. كل طالب بيظهر باسم حيوان بس (🦊 ثعلب 27) — لا اسم ولا صورة ولا رقم.", "Ask what you'd be shy to ask in public. Everyone shows as an animal nickname only — no name, photo or number.")}</p>
+            <ul className="wx-room-points">
+              <li>🎓 {tr("أوضة لكل دفعة: نفس الكلية والفرقة، أو نفس شعبة الثانوي أو الأزهر", "A room per batch: same faculty and year, or same Thanaweya/Azhar track")}</li>
+              <li>🤖 {tr("محدش رد؟ توقّع يجاوب في ثواني", "No answer yet? Tawaqqa answers in seconds")}</li>
+              <li>✅ {tr("صاحب السؤال بيعلّم على الحل الصح — والأفضل بيطلع فوق", "The asker marks the right answer — the best rises to the top")}</li>
+              <li>🛡️ {tr("مفيش أرقام ولا لينكات ولا امتحانات متسربة — أوضة مذاكرة نضيفة", "No numbers, links or leaked exams — a clean study room")}</li>
+            </ul>
+            <button className="btn primary" data-magnet onClick={start}>{tr("ادخل أوضة دفعتك ببلاش", "Join your batch room — free")}</button>
+          </div>
+          <div className="wx-room-phone lp-reveal" aria-label={tr("مثال توضيحي", "Illustration")}>
+            <div className="wx-room-top"><b>💬 {tr("أوضة الدفعة", "Batch room")}</b><small>{tr("مثال توضيحي", "Illustration")}</small></div>
+            <div className="wx-room-msg"><span>🦊</span><div><b>{tr("ثعلب 27", "Fox 27")}</b><p>{tr("حد فاهم الفرق بين الـ mitosis والـ meiosis؟ مش داخلة دماغي 😅", "Anyone get mitosis vs meiosis? 😅")}</p></div></div>
+            <div className="wx-room-msg ai"><span>🤖</span><div><b>{tr("توقّع", "Tawaqqa")}</b><p>{tr("الـ mitosis بتطلّع خليتين زي الأم، والـ meiosis بتطلّع 4 بنص الكروموسومات… 👇", "Mitosis makes 2 identical cells; meiosis makes 4 with half the chromosomes… 👇")}</p></div></div>
+            <div className="wx-room-msg best"><span>🦁</span><div><b>{tr("أسد 18", "Lion 18")} <i>✅ {tr("ده الحل", "answer")}</i></b><p>{tr("افتكرها كده: mi = مثل بعض، mei = نُص 👌", "Remember: mi = mirror, mei = halve 👌")}</p></div></div>
+          </div>
+        </div>
+      </section>
 
       {/* ── try it now ── */}
       <section className="wx-section wx-try-sec" id="try">

@@ -15,7 +15,7 @@ import { LectureTool } from "./LecturePage";
 import { useT } from "../ui/context";
 
 /** Pages «المزيد» opens. */
-export type MoreNav = "ask" | "progress" | "bank" | "room" | "suggestions" | "lectures" | "plan" | "settings" | "checkout" | "support";
+export type MoreNav = "ask" | "progress" | "bank" | "room" | "schedule" | "suggestions" | "lectures" | "plan" | "settings" | "checkout" | "support";
 
 type ToolId = "scan" | "nafas" | "parent" | "focus" | "calc" | "book" | "grade" | "lecture" | null;
 
@@ -71,6 +71,7 @@ export function Tools(props: {
       { id: "lectures", emoji: "🎙️", title: tr("سجّل محاضرة", "Record a lecture"), body: tr("نكتبها ونلخّصها ونعلّم على «مهم»", "Transcript, summary, 'important' moments"), go: nav("lectures") },
       { id: "book", emoji: "📘", title: tr("لخّص كتاب", "Summarise a book"), body: tr("ملخص كل فصل وأسئلته", "Every chapter summarised"), go: open("book") },
       { id: "grade", emoji: "✍️", title: tr("صحّحلي إجابتي", "Grade my answer"), body: tr("صوّر حلّك وخد درجتك", "Photograph it, get your mark"), go: open("grade") },
+      ...(cloud ? [{ id: "schedule", emoji: "🗓️", title: tr("جدولي", "My schedule"), body: tr("المحاضرات والامتحانات والتذكيرات", "Lectures, exams, reminders"), go: nav("schedule") }] : []),
       { id: "plan", emoji: "📅", title: tr("خطة كل موادي", "All my plans"), body: tr("مهام النهارده في كل المواد", "Today's tasks, every subject"), go: nav("plan") },
       { id: "sheet", emoji: "📄", title: tr("ورقة ليلة الامتحان", "Night-before sheet"), body: tr("أهم حاجة في صفحة واحدة", "The essentials on one page"), go: inSubject("summary"), off: !first },
       { id: "challenge", emoji: "🏆", title: tr("تحدّي الدفعة", "Class challenge"), body: tr("ابعت امتحان لصحابك", "Send a mock to your class"), go: inSubject("exam"), off: !first },

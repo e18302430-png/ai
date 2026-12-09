@@ -114,6 +114,9 @@ export function Home(props: {
       {/* 0 · The open box: any question at all, no tabs — before anything else. */}
       {props.onAsk && <HomeAsk onAsk={props.onAsk} />}
 
+      {/* 0½ · «💬 أوضة الدفعة»: the batch, live — high on the page on purpose (it's why students come back). */}
+      {props.onRoom && <RoomEntry onOpen={props.onRoom} />}
+
       {/* 1 · Every subject, today's priority first — everything below follows the one picked. */}
       {subjects.length > 1 && focusSubject && <SubjectBoard subjects={subjects} focus={focusSubject.key} onFocus={setFocusKey} colorOf={colorOf} />}
 
@@ -133,7 +136,6 @@ export function Home(props: {
       {/* 2½ · «🔥 سلسلة المذاكرة» + «سؤال اليوم»: one small reason to open the app every day. */}
       {focus && <DailyBoost key={`dy-${focus.result.id}`} item={focus} onOpen={() => props.onOpen(focus.result.id, "exam")} />}
       {focus && <BatchProof today />}
-      {props.onRoom && <RoomEntry onOpen={props.onRoom} />}
 
       {/* The plans, where a free student sees them every day: 39 · 49 · 250 (tap = Checkout with that plan). */}
       {quota && !quota.paid && !props.isAdmin && <PlanLadder onPick={props.onUpgrade} />}
