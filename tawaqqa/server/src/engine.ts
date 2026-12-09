@@ -4,6 +4,7 @@ import { FREE_SYSTEM, BLIND_SYSTEM, BOOK_SYSTEM, CHECK_SYSTEM, SOLVE_SYSTEM, GEN
 import { baseLang, langDirective, resolveMode, type Mode } from "./langmode.js";
 import { timestamped, type Transcript } from "./stt.js";
 import { geminiChat, geminiConfigured, geminiStructured, GeminiError, type GPart, type GTask } from "./ai-gemini.js";
+import { chainChat, chainConfigured, chainStructured, ChainError } from "./ai-chain.js";
 import { facultyStyle } from "./faculty.js";
 import { confidenceFor, rankTopics } from "./scoring.js";
 import {
@@ -70,6 +71,26 @@ function blocksToParts(blocks: Anthropic.Beta.BetaContentBlockParam[], extra: Up
   return [...extra.map((file) => ({ file })), ...out];
 }
 
+/** Our content blocks → plain text for text-only providers (PDF text is extracted; images can't be read). */
+async function blocksToText(blocks: Anthropic.Beta.BetaContentBlockParam[]): Promise<string> {
+  const out: string[] = [];
+  for (const b of blocks) {
+    if (b.type === "text") out.push(b.text);
+    else if (b.type === "document" && b.source.type === "base64" && b.source.media_type === "application/pdf") {
+      try {
+        const { extractText, getDocumentProxy } = await import("unpdf");
+        const pdf = await getDocumentProxy(new Uint8Array(Buffer.from(b.source.data, "base64")));
+        const { text } = await extractText(pdf, { mergePages: true });
+        const body = String(text).trim();
+        if (body) out.push(`<document title="${b.title ?? "file.pdf"}">\n${body}\n</document>`);
+      } catch { /* unreadable PDF: the next provider in line (Claude) can still read it */ }
+    } else if (b.type === "document" && b.source.type === "text") out.push(b.source.data);
+  }
+  return out.join("\n\n");
+}
+
+const claudeReady = () => !!(process.env.ANTHROPIC_API_KEY || process.env.ANTHROPIC_AUTH_TOKEN);
+
 /** Turn uploads into Claude content blocks (PDF → document, image → image, text → text). */
 export function toContentBlocks(
   files: UploadedFile[],
@@ -117,22 +138,39 @@ async function callStructured<T>(args: {
   /** Raw files only Gemini can read directly (lecture audio). */
   rawFiles?: UploadedFile[];
 }): Promise<{ data: T; usage: Anthropic.Beta.BetaUsage }> {
+  // The chain: Gemini → every free provider set in Vercel (ai-chain.ts) → Claude (paid, last).
+  // Audio lectures stay on Gemini (only it reads raw audio). A cancelled request is never retried.
+  let failure: AnalysisError | null = null;
+  const canChain = () => chainConfigured() && !args.rawFiles?.length && !args.signal?.aborted;
   if (geminiConfigured()) {
     try {
       const r = await geminiStructured({ task: args.task ?? "smart", system: args.system, parts: blocksToParts(args.content, args.rawFiles), schema: args.schema, jsonSchema: args.jsonSchema, effort: args.effort, maxTokens: args.maxTokens, signal: args.signal });
       return { data: r.data, usage: { input_tokens: r.usage.input, output_tokens: r.usage.output + r.usage.thinking, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 } as Anthropic.Beta.BetaUsage };
     } catch (e) {
-      // Gemini busy or down: a student's analysis should not fail when Claude is configured too.
-      // (Audio lectures stay on Gemini: only it reads raw audio. A cancelled request is never retried.)
-      const claudeReady = !!(process.env.ANTHROPIC_API_KEY || process.env.ANTHROPIC_AUTH_TOKEN);
       const retryable = e instanceof GeminiError && (e.code === "rate_limited" || e.code === "upstream" || e.code === "bad_output");
-      if (!(retryable && claudeReady && !args.rawFiles?.length && !args.signal?.aborted)) {
+      if (!(retryable && (claudeReady() || canChain()) && !args.rawFiles?.length && !args.signal?.aborted)) {
         if (e instanceof GeminiError) throw new AnalysisError(e.code, e.message);
         throw e;
       }
-      console.warn("gemini failed, falling back to claude:", (e as GeminiError).code);
+      failure = new AnalysisError((e as GeminiError).code, (e as GeminiError).message);
+      console.warn("gemini failed, moving down the chain:", failure.code);
     }
   }
+  if (canChain()) {
+    try {
+      const text = await blocksToText(args.content);
+      if (text.trim().length >= 40) {
+        const r = await chainStructured({ system: args.system, text, schema: args.schema, jsonSchema: args.jsonSchema, maxTokens: args.maxTokens, signal: args.signal });
+        console.info(`chain served ${args.task ?? "smart"} via ${r.provider}`);
+        return { data: r.data, usage: { input_tokens: r.input, output_tokens: r.output, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 } as Anthropic.Beta.BetaUsage };
+      }
+    } catch (e) {
+      if (e instanceof ChainError && e.code === "aborted") throw new AnalysisError("aborted", "Cancelled");
+      failure = new AnalysisError(e instanceof ChainError && e.code === "rate_limited" ? "rate_limited" : (failure?.code ?? "upstream"), (e as Error).message);
+      console.warn("chain failed:", (e as Error).message);
+    }
+  }
+  if (failure && !claudeReady()) throw failure;
   const withFallback = SUPPORTS_FALLBACKS.test(args.model);
   let message: Anthropic.Beta.BetaMessage;
   try {
@@ -480,7 +518,7 @@ export async function scanNotes(files: UploadedFile[], lang: Mode, signal?: Abor
 }
 
 export type TeachingUsage = {
-  provider: "gemini" | "claude";
+  provider: "gemini" | "claude" | "chain";
   servedModel: string | null;
   input: number;
   output: number;
@@ -513,6 +551,8 @@ export async function tutorAnswer(
 }
 
 async function teachingChat(system: string, history: Parameters<typeof tutorAnswer>[1], question: string, observe?: TeachingObserver): Promise<string> {
+  // Gemini → every free provider set in Vercel → Claude (only when TUTOR_CLAUDE_FALLBACK=1).
+  let failure: AnalysisError | null = null;
   if (geminiConfigured()) {
     try {
       const result = await geminiChat({ system, history, question });
@@ -521,12 +561,22 @@ async function teachingChat(system: string, history: Parameters<typeof tutorAnsw
       return result.text;
     } catch (error) {
       if (!(error instanceof GeminiError)) throw error;
-      const canFallback = process.env.TUTOR_CLAUDE_FALLBACK === "1"
-        && (process.env.ANTHROPIC_API_KEY || process.env.ANTHROPIC_AUTH_TOKEN)
-        && (error.code === "upstream" || error.code === "rate_limited" || error.code === "aborted"); // aborted = Gemini timed out
-      if (!canFallback) throw new AnalysisError(error.code, error.message);
+      const transient = error.code === "upstream" || error.code === "rate_limited" || error.code === "aborted" || error.code === "bad_output"; // aborted = Gemini timed out
+      if (!transient) throw new AnalysisError(error.code, error.message);
+      failure = new AnalysisError(error.code === "aborted" ? "upstream" : error.code, error.message);
     }
   }
+  if (chainConfigured()) {
+    try {
+      const r = await chainChat({ system, history, question });
+      observe?.({ provider: "chain", servedModel: `${r.provider}:${r.model}`, input: r.input, output: r.output });
+      return r.text;
+    } catch (e) {
+      failure = new AnalysisError(e instanceof ChainError && e.code === "rate_limited" ? "rate_limited" : (failure?.code ?? "upstream"), (e as Error).message);
+    }
+  }
+  // Claude is the main teacher only when Gemini isn't set; behind Gemini it needs TUTOR_CLAUDE_FALLBACK=1.
+  if (failure && !(claudeReady() && (!geminiConfigured() || process.env.TUTOR_CLAUDE_FALLBACK === "1"))) throw failure;
   const withFallback = SUPPORTS_FALLBACKS.test(MODEL_TUTOR);
   // Mid-conversation turns must alternate; the first must be from the user.
   const turns = history.slice(-10).filter((h, i) => !(i === 0 && h.role === "assistant"));

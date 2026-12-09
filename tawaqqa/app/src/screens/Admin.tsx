@@ -587,6 +587,20 @@ function SetupStatus() {
             </div>
           </div>
         ))}
+        <div className="setup-row" style={{ alignItems: "flex-start" }}>
+          <span aria-hidden>{s.ai_chain?.length ? "🔗" : "⬜"}</span>
+          <div style={{ minWidth: 0 }}>
+            <b className="small">{tr(`سلسلة الذكاء الاحتياطية: ${s.ai_chain?.length ?? 0} متوصّل`, `Backup AI chain: ${s.ai_chain?.length ?? 0} connected`)}</b>
+            <div className="tiny muted">{tr("لو Gemini خلص أو وقع، المنصة بتنقل للي بعده على طول. ضيف أي مفتاح منهم في Vercel:", "If Gemini is busy, the next one answers. Add any key in Vercel:")} <code dir="ltr">GROQ_API_KEY · CEREBRAS_API_KEY · MISTRAL_API_KEY · OPENROUTER_API_KEY · NVIDIA_API_KEY …</code></div>
+            {!!s.ai_chain?.length && (
+              <ol className="tiny" style={{ margin: "6px 0 0", paddingInlineStart: 18 }}>
+                {s.ai_chain.map((c) => (
+                  <li key={c.name}>{c.resting ? "😴" : "🟢"} <b>{c.name}</b> <span className="muted" dir="ltr">{c.model}</span>{c.resting ? tr(` · مرتاح ${c.restSeconds} ثانية (${c.lastError ?? ""})`, ` · resting ${c.restSeconds}s (${c.lastError ?? ""})`) : ""}</li>
+                ))}
+              </ol>
+            )}
+          </div>
+        </div>
       </div>
     </details>
   );
