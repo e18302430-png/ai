@@ -12,6 +12,13 @@ const ago = (d?: string | null) => {
 };
 const paid = (r: { paid_until: string | null }) => !!r.paid_until && Date.parse(r.paid_until) > Date.now();
 
+/** Screen names from the app's visit tracking, in plain Arabic. */
+const SCREENS: Record<string, string> = {
+  landing: "الصفحة الرئيسية (قبل الدخول)", loading: "شاشة التحميل", need_profile: "استكمال البيانات (الاسم والرقم)", suspended: "شاشة الحساب الموقوف",
+  new: "رفع ملفات / مادة جديدة", processing: "التحليل شغّال", ready: "التحليل خلص", result: "نتيجة المادة", ask: "اسأل المدرّس", reading: "القراءة", home: "الرئيسية",
+};
+const screenLabel = (p: string) => `«${SCREENS[p] ?? (p || "—")}»`;
+
 const ACTION_AR: Record<string, string> = {
   "use:analysis": "عمل تحليل مادة", "use:tutor": "سأل المدرّس", "use:tutor_daily": "سأل المدرّس (اليومي)", "use:scan": "نضّف صفحات", "use:qbank": "ولّد بنك أسئلة",
   "use:book": "لخّص كتاب", "use:grade": "صحّح إجابة", "use:audio": "فرّغ محاضرة صوتية", "use:voice": "بودكاست بصوت بشري",
@@ -87,7 +94,7 @@ function StudentDrawer({ id, onClose, onChanged }: { id: string; onClose: () => 
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [reason, setReason] = useState("");
   const [confirmDel, setConfirmDel] = useState("");
-  const [tab, setTab] = useState<"info" | "activity" | "devices" | "money">("info");
+  const [tab, setTab] = useState<"info" | "journey" | "activity" | "devices" | "money">("info");
   const load = useCallback(() => {
     adminApi.student(id).then(setD).catch(() => setMsg({ ok: false, text: "مقدرناش نفتح بيانات الطالب." }));
   }, [id]);
@@ -163,7 +170,7 @@ function StudentDrawer({ id, onClose, onChanged }: { id: string; onClose: () => 
             </section>
 
             <div className="studio-tabs" role="tablist">
-              {([["info", "البيانات"], ["activity", `النشاط (${d.activity.length})`], ["devices", `الأجهزة (${d.devices.length})`], ["money", "الاشتراك والاستخدام"]] as const).map(([k, l]) => <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)}>{l}</button>)}
+              {([["info", "البيانات"], ["journey", `رحلته (${d.journey?.length ?? 0})`], ["activity", `النشاط (${d.activity.length})`], ["devices", `الأجهزة (${d.devices.length})`], ["money", "الاشتراك والاستخدام"]] as const).map(([k, l]) => <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)}>{l}</button>)}
             </div>
 
             {tab === "info" && (
@@ -177,6 +184,18 @@ function StudentDrawer({ id, onClose, onChanged }: { id: string; onClose: () => 
                 <span>المواد ({d.analyses.length})</span><b>{d.analyses.map((a) => a.subject).join("، ") || "—"}</b>
                 <span>تذاكر الدعم</span><b>{d.tickets.length ? d.tickets.map((t) => `${t.category}: ${t.message.slice(0, 40)}`).join(" | ") : "—"}</b>
               </div>
+            )}
+            {tab === "journey" && (
+              <ol className="adm-feed">
+                <li className="muted small">كل شاشة فتحها الطالب وأي مشكلة قابلها، الأحدث فوق. لو آخر حاجة «مشكلة» يبقى غالبًا ده اللي وقّفه.</li>
+                {(d.journey ?? []).map((j, i) => (
+                  <li key={i} className={j.kind === "problem" ? "warn" : ""}>
+                    <span>{j.kind === "problem" ? `⚠️ مشكلة: ${j.code || "غير معروفة"}${j.path ? ` (في ${screenLabel(j.path)})` : ""}` : `👁️ فتح ${screenLabel(j.path)}`}</span>
+                    <span className="tiny muted">{fmt(j.created_at)}</span>
+                  </li>
+                ))}
+                {!d.journey?.length && <li className="muted small">لسه مفيش زيارات مسجّلة بعد ما سجّل.</li>}
+              </ol>
             )}
             {tab === "activity" && (
               <ol className="adm-feed">

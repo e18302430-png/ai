@@ -89,8 +89,14 @@ export async function loadProfile(): Promise<Profile | null> {
   if (!supabase) return null;
   const s = await getSession();
   if (!s) return null;
-  const { data } = await supabase.from("profiles").select("*").eq("id", s.user.id).maybeSingle();
-  return (data as Profile) ?? null;
+  // A weak connection must never look like "signed out": retry, and if it still fails, throw
+  // so the caller keeps the student signed in and tries again instead of showing the landing page.
+  for (let i = 0; i < 3; i++) {
+    const { data, error } = await supabase.from("profiles").select("*").eq("id", s.user.id).maybeSingle();
+    if (!error) return (data as Profile) ?? null;
+    await new Promise((r) => setTimeout(r, 700 * (i + 1)));
+  }
+  throw new Error("profile_unreachable");
 }
 
 export async function updateProfile(patch: Partial<Pick<Profile, "full_name" | "whatsapp" | "whatsapp_consent" | "level" | "track" | "lang">> & { is_minor?: boolean; guardian_consent?: boolean }) {

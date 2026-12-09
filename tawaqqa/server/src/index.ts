@@ -916,6 +916,8 @@ const TrackBody = z.object({
   device: z.string().max(20).optional(),
   detail: z.record(z.string(), z.unknown()).optional(),
 });
+/** Last time each student's «آخر ظهور» was written from a visit (at most every 2 minutes). */
+const seenAt = new Map<string, number>();
 app.post("/api/track", express.json({ limit: "8kb" }), async (req, res) => {
   // Never fails the app: analytics are best-effort.
   try {
@@ -923,6 +925,12 @@ app.post("/api/track", express.json({ limit: "8kb" }), async (req, res) => {
     if (!body.success || !guard.allow(`track:${ipOf(req)}`, 300)) return res.status(204).end();
     const user = cloud.cloudMode ? await cloud.userFrom(req).catch(() => null) : null;
     await recordEvent(body.data, user?.id ?? null);
+    // «آخر ظهور» follows the student while they browse, not only when they call the AI.
+    if (user?.id && body.data.kind === "visit" && Date.now() - (seenAt.get(user.id) ?? 0) > 120_000) {
+      seenAt.set(user.id, Date.now());
+      if (seenAt.size > 5000) seenAt.clear();
+      await cloud.touchSeen(user.id).catch(() => {});
+    }
   } catch (e) {
     console.error("track", (e as Error).message);
   }

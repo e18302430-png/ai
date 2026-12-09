@@ -685,6 +685,7 @@ export interface AdminStudentDetail {
   payments: { id: string; amount_egp: number; method: string; status: string; created_at: string }[];
   devices: { device: string; ip: string | null; user_agent: string | null; first_seen: string; last_seen: string }[];
   activity: { action: string; detail: Record<string, unknown>; ip: string | null; created_at: string }[];
+  journey?: { kind: string; path: string; code: string; created_at: string }[];
   tickets: { category: string; message: string; status: string; created_at: string }[];
 }
 

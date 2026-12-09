@@ -105,6 +105,11 @@ export async function adminStudents(q: { search?: string; status?: string; limit
   return rows.map((r) => ({ ...r, analyses: counts.get(r.id as string) ?? 0 }));
 }
 
+/** The student is browsing: move «آخر ظهور» without touching devices. */
+export async function touchSeen(uid: string): Promise<void> {
+  await admin!.from("profiles").update({ last_seen: new Date().toISOString() }).eq("id", uid);
+}
+
 export async function adminStudent(id: string) {
   const [{ data: profile }, auth, { data: analyses }, { data: usage }, { data: payments }, { data: devices }, { data: activity }, { data: tickets }] = await Promise.all([
     admin!.from("profiles").select("*").eq("id", id).maybeSingle(),
@@ -116,6 +121,8 @@ export async function adminStudent(id: string) {
     admin!.from("activity").select("action, detail, ip, created_at").eq("user_id", id).order("created_at", { ascending: false }).limit(200),
     admin!.from("tickets").select("category, message, status, created_at").eq("user_id", id).order("created_at", { ascending: false }).limit(20),
   ]);
+  // The student's own journey: which screens they opened and any problem they hit.
+  const { data: journey } = await admin!.from("app_events").select("kind, path, code, created_at").eq("user_id", id).order("created_at", { ascending: false }).limit(120);
   if (!profile) return null;
   const u = auth.data?.user;
   return {
@@ -127,6 +134,7 @@ export async function adminStudent(id: string) {
     devices: devices ?? [],
     activity: activity ?? [],
     tickets: tickets ?? [],
+    journey: (journey as { kind: string; path: string; code: string; created_at: string }[] | null) ?? [],
   };
 }
 

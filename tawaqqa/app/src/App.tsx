@@ -195,7 +195,14 @@ export default function App() {
       return;
     }
     const resolve = async () => {
-      const p = await loadProfile();
+      let p: Profile | null;
+      try {
+        p = await loadProfile();
+      } catch {
+        // Connection hiccup: stay where we are (still signed in) and try again shortly.
+        window.setTimeout(resolve, 4000);
+        return;
+      }
       setProfile(p);
       if (!p) {
         loadedFor.current = null;
