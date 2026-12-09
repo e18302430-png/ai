@@ -113,6 +113,7 @@ export default function App() {
   const [demo, setDemo] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [formKey, setFormKey] = useState(0);
+  const [upload, setUpload] = useState<{ done: number; total: number } | null>(null);
   const [sched, setSched] = useState<{ lectures: Lecture[]; exams: Exam[] }>({ lectures: [], exams: [] });
   const [guideGoal, setGuideGoal] = useState<StudyGoal>();
   const [welcome, setWelcome] = useState(false);
@@ -476,7 +477,8 @@ export default function App() {
     // the analysis) and every bit of progress moves over: one subject, one place.
     const prev = existingSubject(items, input.subject);
     try {
-      const { result, quota } = await analyze({ ...input, hints: prev ? priorHints(prev.main, input.hints) : input.hints, requestId }, ctl.signal);
+      setUpload(null);
+      const { result, quota } = await analyze({ ...input, hints: prev ? priorHints(prev.main, input.hints) : input.hints, requestId, onUpload: (done, total) => setUpload({ done, total }) }, ctl.signal);
       setPending(null);
       const fresh: SavedAnalysis = { result, mastery: {}, done: {}, examDate: input.examDate, ...(goal ? { extras: { goal } } : {}) };
       const saved = prev ? carryOver(prev.main, fresh) : fresh;
@@ -518,7 +520,8 @@ export default function App() {
       }
       const message = (
         code === "quota_exceeded" ? t.err_quota
-        : code === "network" ? t.err_network
+        : code === "network" || code === "offline" ? t.err_network
+        : code === "upload_failed" || code === "missing_file" ? (settings.lang === "ar" ? "ملف من ملفاتك ماوصلش بعد كذا محاولة (غالبًا النت فصل). ملفاتك لسه موجودة هنا: دوس «ابدأ» تاني." : "A file didn't upload after several tries (connection). Your files are still here: press start again.")
         : code === "too_large" ? t.err_too_large
         : code === "unsupported_type" ? t.err_type
         : code === "ip_limit" || code === "global_limit" || code === "busy" || code === "rate_limited" ? t.err_busy
@@ -740,7 +743,7 @@ export default function App() {
       );
       break;
     case "processing":
-      screen = <Processing key={route.launch?.batch?.n ?? 0} onCancel={cancelAnalysis} launch={route.launch} />;
+      screen = <Processing key={route.launch?.batch?.n ?? 0} onCancel={cancelAnalysis} launch={route.launch} upload={upload} />;
       break;
     case "ready": {
       const item = items.find((x) => x.result.id === route.id);

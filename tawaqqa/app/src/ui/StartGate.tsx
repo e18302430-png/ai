@@ -9,6 +9,7 @@ import { Suspense, useEffect, useRef, useState } from "react";
 const DemoSample = lazyRetry(() => import("./DemoSample").then((m) => ({ default: m.DemoSample })));
 import { goBack, useNavState } from "../lib/nav";
 import { prepareDocument, type AnalyzeInput, type PendingFile } from "../lib/api";
+import { officeKind, officeToTextFile } from "../lib/office";
 import { FACULTIES, THANAWEYA_TRACKS, UNIVERSITIES } from "../lib/catalog";
 import { AZHAR_TRACKS } from "../lib/subjects";
 import { subjectKey } from "../lib/library";
@@ -38,7 +39,7 @@ const QUICK: { id: "subject" | "lecture" | "exam" | "photo"; kind: MaterialKind 
 ];
 const MAX_SUBJECTS = 5;
 
-type Item = Material & { group: string };
+type Item = Material & { group: string; /** What the student picked (before Word→text / photo compression), for spotting duplicates. */ original?: File };
 type Group = { id: string; name: string; teacher?: string };
 export type AnalyzeJob = { input: AnalyzeInput; files: { name: string; kind: string; pages: number | null }[]; subject: string };
 
@@ -153,32 +154,47 @@ export function StartGate({ name, cloud, mandatory, hidden, error, place, onAnal
 
   async function add(list: FileList | File[] | null, to = pending.current) {
     if (!list) return;
-    const picked = Array.from(list).slice(0, Math.max(0, 40 - items.length));
-    if (!picked.length) return;
+    // The same file picked twice (common when re-opening the picker) is added once.
+    const have = new Set(items.map((m) => fileId(m.original ?? m.file)));
+    const all = Array.from(list).filter((f, i, arr) => !have.has(fileId(f)) && arr.findIndex((x) => fileId(x) === fileId(f)) === i);
+    const room = Math.max(0, 40 - items.length);
+    const picked = all.slice(0, room);
     const { group, kind: said } = to;
     pending.current = { group, kind: null };
+    const dupes = Array.from(list).length - all.length;
+    if (!picked.length) {
+      setFileError(all.length > room ? tr("وصلت للحد: 40 ملف في المرة. ابدأ بيهم وضيف الباقي بعد التحليل.", "Limit reached: 40 files at a time.")
+        : dupes ? tr("الملف ده متضاف قبل كده 👍", "Already added 👍") : null);
+      return;
+    }
     setFileError(null);
     setReading((n) => n + picked.length);
-    const errors: string[] = [];
+    const errors: { name: string; why: string }[] = [];
     await Promise.all(picked.map(async (raw) => {
       try {
-        const pdf = isPdf(raw);
+        if (raw.size === 0) throw new Error("empty");
+        const office = officeKind(raw);
+        // Word / PowerPoint → the words, read on the phone (slides + the lecturer's notes).
+        const file0 = office ? await officeToTextFile(raw) : raw;
+        const pdf = !office && isPdf(raw);
         const pages = pdf ? await pdfPages(raw) : null;
-        const guessed = classify(raw, pages);
+        if (pdf && pages === null && !(await looksLikePdf(raw))) throw new Error("pdf_broken");
+        const guessed = office ? (office === "pptx" ? "lecture" : "notes") : classify(raw, pages);
         // What the student tapped (lecture / exam) wins over the name guess, unless it's clearly a whole book.
         const kind: MaterialKind = said && guessed !== "book" ? said : guessed;
-        // Photos are compressed on the device; PDFs go as they are (a whole book is split on the server).
-        const file = pdf ? raw : await prepareDocument(raw);
-        setItems((current) => [...current, { key: crypto.randomUUID(), file, kind, pages, group }]);
+        // Photos are compressed on the device; PDFs go as they are, with the right type even when the phone sent none.
+        const file = office ? file0 : pdf ? (raw.type === "application/pdf" ? raw : new File([raw], raw.name, { type: "application/pdf" })) : await prepareDocument(raw);
+        setItems((current) => [...current, { key: crypto.randomUUID(), file, original: raw, kind, pages, group }]);
         const guess = guessSubject(raw.name);
         if (guess) setGroups((gs) => gs.map((g) => (g.id === group && !g.name ? { ...g, name: known(guess) ?? guess } : g)));
-      } catch {
-        errors.push(raw.name);
+      } catch (e) {
+        errors.push({ name: raw.name, why: (e as Error)?.message ?? "" });
       } finally {
         setReading((n) => n - 1);
       }
     }));
-    if (errors.length) setFileError(tr(`مقدرناش نقرا: ${errors.join("، ")}. ارفع PDF أو صورة JPG/PNG واضحة.`, `Couldn't read: ${errors.join(", ")}. Upload a PDF or a clear JPG/PNG.`));
+    if (errors.length) setFileError(errors.map((x) => `«${x.name.slice(0, 40)}»: ${whyText(x.why, x.name, ar)}`).join("\n"));
+    else if (all.length > room) setFileError(tr(`ضفنا ${picked.length} بس — الحد 40 ملف في المرة.`, `Added ${picked.length} — the limit is 40 files at a time.`));
   }
 
   const setKind = (key: string, kind: MaterialKind) => setItems((xs) => xs.map((m) => (m.key === key ? { ...m, kind } : m)));
@@ -210,11 +226,11 @@ export function StartGate({ name, cloud, mandatory, hidden, error, place, onAnal
     }
     const jobs: AnalyzeJob[] = [...merged.values()].map((g) => {
       const its = items.filter((m) => g.ids.includes(m.group));
-      const files: PendingFile[] = its.map((m) => ({ key: m.key, file: m.file, kind: fileKindOf(m.kind), label: m.kind === "exam" ? (/20\d\d/.exec(m.file.name)?.[0] ?? "") : "" }));
+      const files: PendingFile[] = its.map((m) => ({ key: m.key, file: m.file, kind: fileKindOf(m.kind), label: m.kind === "exam" ? (/20\d\d/.exec((m.original ?? m.file).name)?.[0] ?? "") : "" }));
       return {
         subject: g.name,
         input: { ...placeInput(place, lang), subject: g.name, teacher: g.teacher.slice(0, 120), examDate, lang, out: "auto", hints, files, shareExams: share },
-        files: its.map((m) => ({ name: m.file.name, kind: fileKindOf(m.kind), pages: m.pages })),
+        files: its.map((m) => ({ name: (m.original ?? m.file).name, kind: fileKindOf(m.kind), pages: m.pages })),
       };
     });
     onAnalyze(jobs, intent, goal);
@@ -269,8 +285,8 @@ export function StartGate({ name, cloud, mandatory, hidden, error, place, onAnal
               <div className="sg-drop-actions">
                 <button type="button" className="btn primary" onClick={() => openPick(active)}>{tr("📤 اختار ملفات (كذا ملف مرة واحدة)", "📤 Choose files (several at once)")}</button>
               </div>
-              <span className="sg-drop-hint">{tr("أو اسحب الملفات وحطها هنا · PDF أو صور · لحد 20 ملف للمادة", "or drag files here · PDF or images · up to 20 files per subject")}</span>
-              <input ref={pick} type="file" accept="application/pdf,image/*" multiple hidden onChange={(e) => { void add(e.target.files); e.target.value = ""; }} />
+              <span className="sg-drop-hint">{tr("أو اسحب الملفات وحطها هنا · PDF، صور، Word أو PowerPoint · لحد 20 ملف للمادة", "or drag files here · PDF, photos, Word or PowerPoint · up to 20 files per subject")}</span>
+              <input ref={pick} type="file" accept="application/pdf,image/*,.heic,.heif,.docx,.pptx,.doc,.ppt,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.openxmlformats-officedocument.presentationml.presentation" multiple hidden onChange={(e) => { void add(e.target.files); e.target.value = ""; }} />
               <input ref={cam} type="file" accept="image/*" capture="environment" hidden onChange={(e) => { void add(e.target.files); e.target.value = ""; }} />
             </div>
 
@@ -297,7 +313,7 @@ export function StartGate({ name, cloud, mandatory, hidden, error, place, onAnal
                           <li key={m.key} style={{ ["--i" as string]: i }} data-kind={m.kind}>
                             <span className="sg-file-icon" aria-hidden>{KIND_LABEL[m.kind][0]}</span>
                             <div className="sg-file-main">
-                              <b dir="auto">{m.file.name}</b>
+                              <b dir="auto">{(m.original ?? m.file).name}</b>
                               <span>
                                 {m.pages ? pagesLabel(m.pages, ar) + " · " : ""}{m.file.size < 1024 * 1024 ? `${Math.max(1, Math.round(m.file.size / 1024))} KB` : `${(m.file.size / 1024 / 1024).toFixed(1)} MB`}
                                 {m.kind === "book" && m.pages ? " · " + tr(`هيتقرا في ${bookPlan(m.pages, m.file.size).ranges} أجزاء، ${BOOK_LANES} مع بعض`, `read in ${bookPlan(m.pages, m.file.size).ranges} ranges, ${BOOK_LANES} at once`) : ""}
@@ -351,7 +367,7 @@ export function StartGate({ name, cloud, mandatory, hidden, error, place, onAnal
                 {tr("مش معايا ملفات دلوقتي ← اسأل في أي درس أو ذاكر بالاسم، وارفع بعدين", "No files right now → ask about any lesson, upload later")}
               </button>
             )}
-            {fileError && <p className="error" role="alert">{fileError}</p>}
+            {fileError && <p className="error" role="alert" style={{ whiteSpace: "pre-line" }}>{fileError}</p>}
             {items.length > 0 && problem && <p className="sg-problem" role="status">{problem}</p>}
             <div className="sg-actions">
               <button type="button" className="btn primary sg-next" disabled={!!problem || reading > 0} onClick={() => { setIntent(book ? "book" : "map"); setStep(1); }}>{tr("كمّل ←", "Continue →")}</button>
@@ -451,4 +467,24 @@ export function StartGate({ name, cloud, mandatory, hidden, error, place, onAnal
       </div>
     </dialog>
   );
+}
+
+const fileId = (f: File) => `${f.name}|${f.size}|${f.lastModified}`;
+
+/** A real PDF starts with "%PDF" even when pdf-lib can't open it (encrypted, odd structure): the AI may still read it. */
+async function looksLikePdf(f: File): Promise<boolean> {
+  try { return new TextDecoder().decode(await f.slice(0, 1024).arrayBuffer()).includes("%PDF"); } catch { return false; }
+}
+
+/** Why a file couldn't be added, and what to do — one line each, in the student's words. */
+function whyText(why: string, name: string, ar: boolean): string {
+  const tr = (a: string, e: string) => (ar ? a : e);
+  if (why === "empty") return tr("الملف فاضي (0 بايت). لو من Google Drive: نزّله على الموبايل الأول وبعدين ارفعه.", "The file is empty. If it's from Google Drive, download it first.");
+  if (why === "office_legacy") return tr("ده Word/PowerPoint قديم (.doc/.ppt). افتحه واحفظه PDF أو .pptx/.docx وارفعه تاني.", "Old .doc/.ppt: save it as PDF or .docx/.pptx.");
+  if (why === "office_empty") return tr("الشرايح دي صور من غير كلام. احفظها PDF (ملف ← حفظ باسم ← PDF) وارفعها، والذكاء هيقرا الصور.", "These slides are pictures: save as PDF and upload.");
+  if (why === "office_broken") return tr("الملف بايظ أو مش مكتمل التحميل. نزّله تاني وارفعه.", "The file looks damaged: download it again.");
+  if (why === "pdf_broken") return tr("ده مش PDF سليم (ممكن يكون اتحمّل ناقص). نزّله تاني أو صوّر الصفحات.", "Not a valid PDF: download it again or photograph the pages.");
+  if (/\.(heic|heif)$/i.test(name) || why === "image_convert") return tr("صورة آيفون (HEIC) والمتصفح ده مش بيفتحها. ابعتها لنفسك على واتساب ونزّلها، أو من الإعدادات ← الكاميرا ← Most Compatible.", "iPhone HEIC photo this browser can't open: send it to yourself on WhatsApp first, or set Camera → Most Compatible.");
+  if (why === "unsupported_type") return tr("الصيغة دي مش مدعومة. ارفع PDF، صورة، Word (.docx) أو PowerPoint (.pptx).", "Unsupported: upload a PDF, photo, .docx or .pptx.");
+  return tr("مقدرناش نقرا الملف ده. ارفعه PDF أو صورة واضحة.", "Couldn't read this file: upload a PDF or a clear photo.");
 }

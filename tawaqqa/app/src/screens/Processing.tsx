@@ -36,7 +36,7 @@ const TIPS_EN = [
   "✍️ Write what you remember without looking, then compare — the fastest way to find gaps.",
 ];
 
-export function Processing({ onCancel, launch }: { onCancel: () => void; launch?: Launch }) {
+export function Processing({ onCancel, launch, upload }: { onCancel: () => void; launch?: Launch; /** Files reaching storage: «📤 رفعنا 3 من 7». */ upload?: { done: number; total: number } | null }) {
   const { t, lang } = useT();
   const [step, setStep] = useState(0);
   const [sec, setSec] = useState(0);
@@ -66,6 +66,9 @@ export function Processing({ onCancel, launch }: { onCancel: () => void; launch?
         {launch && (
           <section className="pl-head">
             <span className="pl-kicker">📍 {ar ? "إنت فين دلوقتي" : "Where you are now"}{launch.batch ? (ar ? ` · المادة ${launch.batch.n} من ${launch.batch.total}: ${launch.batch.subject}` : ` · subject ${launch.batch.n} of ${launch.batch.total}: ${launch.batch.subject}`) : ""}</span>
+            {upload && upload.done < upload.total && (
+              <b className="pl-upload">📤 {ar ? `بنرفع ملفاتك: ${upload.done} من ${upload.total}` : `Uploading your files: ${upload.done} of ${upload.total}`} <small className="muted">{ar ? "(لو النت ضعيف بنعيد المحاولة لوحدنا)" : "(we retry on a weak connection)"}</small></b>
+            )}
             <b>{ar ? `المرحلة ${step + 1} من ${stages}: ${labels[step].replace(/…$/, "")}` : `Stage ${step + 1} of ${stages}: ${labels[step].replace(/…$/, "")}`}</b>
             <div className="pl-bar" role="progressbar" aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100}><i style={{ width: `${percent}%` }} /></div>
             <span className="pl-goal">🎯 {ar ? "هدفك:" : "Your goal:"} {GOAL[launch.intent]?.[ar ? 0 : 1] ?? ""}</span>

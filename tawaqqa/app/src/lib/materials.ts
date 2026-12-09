@@ -5,8 +5,12 @@
  */
 import type { FileKind } from "./api";
 
-/** One analysis file may be up to 10 MB (server limit); a bigger or longer PDF is read as a whole book. */
-export const ANALYSIS_FILE_MB = 10;
+/**
+ * One analysis file may be up to 20 MB: the server downloads it from storage and reads heavy text PDFs
+ * as text (shrink.ts), so the old 10 MB cut — which turned every phone-scanned lecture into a «book»
+ * that had to be read alone — is gone. A bigger or longer PDF is still read as a whole book.
+ */
+export const ANALYSIS_FILE_MB = 20;
 export const BOOK_PAGES = 150;
 /** Mirror of server/src/books.ts planParts: ranges of ≤ 120 pages and ≤ ~17 MB each. */
 const RANGE_PAGES = 120;
@@ -95,8 +99,9 @@ export function selectionProblem(items: Material[], cloud: boolean, ar: boolean,
   if (books.length > 1) return tr("كل كتاب كامل بيتقرا لوحده. ارفع كتاب واحد دلوقتي، والتاني بعده.", "Each whole book is read on its own. Upload one now and the next one after.");
   if (books.length === 1 && items.length > 1) return tr("الكتاب الكامل بيتقرا لوحده. شيل الملفات التانية دلوقتي، وضيفها بعد ما الكتاب يخلص.", "A whole book is read on its own. Remove the other files for now and add them after.");
   if (books.length === 1 && !cloud) return tr("قراءة الكتاب الكامل محتاجة تسجيل دخول بحسابك. أو ارفع الفصول المهمة كملفات أصغر من 10 ميجا.", "Reading a whole book needs a signed-in account. Or upload key chapters under 10 MB each.");
-  const big = items.find((m) => m.kind !== "book" && m.file.size > 10 * 1024 * 1024);
-  if (big) return tr(`«${big.file.name.slice(0, 40)}» أكبر من 10 ميجا. لو ده كتاب كامل اختار نوعه «كتاب»، أو اضغطه (مثلًا بـ ilovepdf).`, `“${big.file.name.slice(0, 40)}” is over 10 MB. If it's a whole book mark it as a book, or compress it.`);
+  const limit = cloud ? ANALYSIS_FILE_MB : 10; // without an account files go straight to the server (10 MB)
+  const big = items.find((m) => m.kind !== "book" && m.file.size > limit * 1024 * 1024);
+  if (big) return tr(`«${big.file.name.slice(0, 40)}» أكبر من ${limit} ميجا. لو ده كتاب كامل اختار نوعه «كتاب»، أو اضغطه (مثلًا بـ ilovepdf).`, `“${big.file.name.slice(0, 40)}” is over ${limit} MB. If it's a whole book mark it as a book, or compress it.`);
   // Each subject is analysed on its own: its files together must fit in one analysis.
   const totals = new Map<string, number>();
   for (const m of items) if (m.kind !== "book") totals.set(groupOf(m), (totals.get(groupOf(m)) ?? 0) + m.file.size);
