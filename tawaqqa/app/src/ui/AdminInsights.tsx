@@ -107,6 +107,24 @@ export function AdminInsightsCard({ go }: { go: (s: AdminSection) => void }) {
             </div>
           </div>
 
+          {/* «🔐 الدخول نجح لكام واحد» — by device: a broken sign-in on one platform shows up at once */}
+          {d.logins && d.logins.length > 0 && (() => {
+            const rate = (g: { opened: number; done: number }) => (g.opened ? Math.round((g.done / g.opened) * 100) : 0);
+            const best = Math.max(...d.logins.filter((g) => g.opened >= 5).map(rate), 0);
+            const weak = d.logins.find((g) => g.opened >= 8 && best - rate(g) >= 25);
+            return (
+              <>
+                <h4 className="ai-h">🔐 الدخول نجح لكام واحد — حسب الجهاز <small>من اللي فتحوا شاشة التسجيل، كام واحد دخل فعلًا</small></h4>
+                <ul className="ai-bars">
+                  {d.logins.map((g) => (
+                    <li key={g.device}><span>{DEVICE[g.device] ?? g.device}</span><b>{g.done} من {g.opened} · {rate(g)}%</b><i style={{ width: `${rate(g)}%`, background: weak?.device === g.device ? "var(--bad)" : undefined }} /></li>
+                  ))}
+                </ul>
+                {weak && <div className="banner warn small">⚠️ الدخول من «{DEVICE[weak.device] ?? weak.device}» أقل بكتير ({rate(weak)}% مقابل {best}%). غالبًا فيه حاجة بايظة في التسجيل هناك. شوف «🩺 مشاكل» تحت للتفاصيل، وابعتلي.</div>}
+              </>
+            );
+          })()}
+
           {/* «🚪 ليه بيمشوا» — the students' own answers when they leave the subscribe page */}
           <h4 className="ai-h">🚪 ليه مش بيشتركوا — بكلامهم هم <small>سؤال بيظهر لما الطالب يسيب صفحة الدفع</small></h4>
           {d.exits?.length ? (

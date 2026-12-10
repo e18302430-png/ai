@@ -47,3 +47,14 @@ describe("📈 الزيارات ومشاكل الطلاب", () => {
     expect(ins.exitNotes).toEqual([{ text: "الملخص كان ناقص", at: at(40) }]);
   });
 });
+
+describe("login success by device", () => {
+  it("counts who opened sign-in and who got in, per device", () => {
+    const ev = (visitor: string, device: string, path: string, user_id: string | null = null) => ({ kind: "visit", visitor, user_id, path, code: "", detail: null, device, created_at: "2026-12-10T10:00:00Z" });
+    const ins = buildInsights({
+      events: [ev("a", "app", "signin_open"), ev("b", "app", "signin_open"), ev("c", "mobile", "signin_open"), ev("c", "mobile", "home", "u1"), ev("a", "app", "landing")],
+      jobs: [], signups: [], analyses: [], tickets: [], days: 7, now: new Date("2026-12-10T12:00:00Z"), ready: true,
+    });
+    expect(ins.logins).toEqual([{ device: "app", opened: 2, done: 0 }, { device: "mobile", opened: 1, done: 1 }]);
+  });
+});

@@ -879,6 +879,7 @@ export interface AdminInsights {
   today: { visitors: number; signedIn: number; now: number };
   range: { visitors: number; signedIn: number; signups: number; analysed: number; visits: number; opened?: number };
   devices: { name: string; n: number }[];
+  logins?: { device: string; opened: number; done: number }[];
   pages: { name: string; n: number }[];
   problems: { code: string; ar: string; fix: string; tone: "bad" | "warn" | "info"; count: number; students: number; last: string; sample: string }[];
   tickets: { category: string; open: number }[];
