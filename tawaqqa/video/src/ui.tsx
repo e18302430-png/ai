@@ -153,7 +153,7 @@ export const Logo: React.FC<{ size: number; style?: React.CSSProperties }> = ({ 
 );
 
 /** Simple line icons (no emoji font needed). */
-export const Icon: React.FC<{ name: "pdf" | "camera" | "mic" | "headphones" | "check" | "moon" | "lock" | "mask" | "repeat" | "alarm" | "send" | "bus"; size?: number; color?: string }> = ({ name, size = 64, color = C.ink }) => {
+export const Icon: React.FC<{ name: "pdf" | "camera" | "mic" | "headphones" | "check" | "moon" | "lock" | "mask" | "repeat" | "alarm" | "send" | "bus" | "x" | "book" | "brain" | "bed"; size?: number; color?: string }> = ({ name, size = 64, color = C.ink }) => {
   const s = { fill: "none", stroke: color, strokeWidth: 2.2, strokeLinecap: "round" as const, strokeLinejoin: "round" as const };
   const paths: Record<string, React.ReactNode> = {
     pdf: (<><path {...s} d="M6 2h9l5 5v15H6z" /><path {...s} d="M15 2v5h5" /><path {...s} d="M9 14h6M9 17.5h4" /></>),
@@ -167,6 +167,10 @@ export const Icon: React.FC<{ name: "pdf" | "camera" | "mic" | "headphones" | "c
     repeat: (<><path {...s} d="M17 2.5l3 3-3 3" /><path {...s} d="M4 11.5v-2a4 4 0 0 1 4-4h12" /><path {...s} d="M7 21.5l-3-3 3-3" /><path {...s} d="M20 12.5v2a4 4 0 0 1-4 4H4" /></>),
     alarm: (<><circle {...s} cx="12" cy="13" r="7.5" /><path {...s} d="M12 9v4l2.5 2.5M3.5 5.5l3-2.5M20.5 5.5l-3-2.5" /></>),
     send: <path {...s} d="M21 3L10 14M21 3l-7 18-4-7-7-4z" />,
+    x: <path {...s} strokeWidth={3} d="M6 6l12 12M18 6L6 18" />,
+    book: (<><path {...s} d="M4 4.5h6a2 2 0 0 1 2 2V20a2 2 0 0 0-2-2H4z" /><path {...s} d="M20 4.5h-6a2 2 0 0 0-2 2V20a2 2 0 0 1 2-2h6z" /></>),
+    brain: (<><path {...s} d="M9 4a3 3 0 0 0-3 3 3 3 0 0 0-2 5 3 3 0 0 0 2 5 3 3 0 0 0 3 3h.5V4z" /><path {...s} d="M15 4a3 3 0 0 1 3 3 3 3 0 0 1 2 5 3 3 0 0 1-2 5 3 3 0 0 1-3 3h-.5V4z" /><path {...s} d="M9.5 9H7.5M14.5 9h2M9.5 14H8M14.5 14h1.5" /></>),
+    bed: (<><path {...s} d="M3 18V7M3 13h18v5M21 18v-3" /><path {...s} d="M7 13v-2.5a1.5 1.5 0 0 1 1.5-1.5H11v4" /></>),
     bus: (<><rect {...s} x="4" y="3" width="16" height="15" rx="3" /><path {...s} d="M4 11h16M8 21v-3M16 21v-3" /><circle cx="8" cy="14.5" r="1.2" fill={color} /><circle cx="16" cy="14.5" r="1.2" fill={color} /></>),
   };
   return (
