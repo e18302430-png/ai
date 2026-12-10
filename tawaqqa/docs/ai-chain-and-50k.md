@@ -13,8 +13,10 @@
 | NVIDIA | `NVIDIA_API_KEY` | build.nvidia.com | ✅ رصيد تجربة |
 | SambaNova | `SAMBANOVA_API_KEY` | cloud.sambanova.ai | ✅ |
 | Cloudflare | `CLOUDFLARE_API_TOKEN` + `CLOUDFLARE_ACCOUNT_ID` | dash.cloudflare.com ← Workers AI | ✅ حصة يومية |
+| OVH AI Endpoints | `OVH_AI_ENDPOINTS_ACCESS_TOKEN` | endpoints.ai.cloud.ovh.net ← API keys | ✅ ~400 طلب/دقيقة |
 | Hugging Face | `HF_TOKEN` | huggingface.co/settings/tokens | ✅ رصيد شهري صغير |
 | Z.ai (GLM) | `ZAI_API_KEY` | z.ai | ✅ (glm-4.5-flash) |
+| OpenTyphoon | `TYPHOON_API_KEY` | playground.opentyphoon.ai ← API Key | ✅ ~200 طلب/دقيقة |
 | Cohere | `COHERE_API_KEY` | dashboard.cohere.com | ✅ مفتاح تجريبي |
 | Together | `TOGETHER_API_KEY` | api.together.ai | ✅ موديلات Free |
 | GitHub Models | `GITHUB_MODELS_TOKEN` | github.com/settings/tokens | ⚠️ ممكن يكون اتقفل |

@@ -82,6 +82,17 @@ describe("self-healing chain", () => {
     expect(pickModel(["Meta-Llama-Guard-3-8B", "DeepSeek-V3.1", "Meta-Llama-3.3-70B-Instruct-v2", "whisper-large"], "sambanova")).toBe("Meta-Llama-3.3-70B-Instruct-v2");
     expect(pickModel(["openai/gpt-oss-120b", "qwen/qwen3-235b:free", "meta-llama/llama-3.3-70b-instruct:free"], "openrouter")).toBe("meta-llama/llama-3.3-70b-instruct:free");
     expect(pickModel(["text-embedding-3"], "nvidia")).toBeNull();
+  });
+  it("OVH and OpenTyphoon join the chain only when their keys exist", () => {
+    for (const k of Object.keys(process.env)) if (/_API_KEY$|_TOKEN$|^AI_ORDER$/.test(k)) vi.stubEnv(k, "");
+    expect(chainProviders().some((p) => p.name.startsWith("ovh") || p.name.startsWith("typhoon"))).toBe(false);
+    vi.stubEnv("OVH_AI_ENDPOINTS_ACCESS_TOKEN", "o");
+    vi.stubEnv("TYPHOON_API_KEY", "t");
+    const names = chainProviders().map((p) => `${p.name}=${p.model}`);
+    expect(names).toContain("ovh=Meta-Llama-3_3-70B-Instruct");
+    expect(names.filter((n) => n.startsWith("ovh")).length).toBe(4);
+    expect(names).toContain("typhoon=typhoon-v2.5-30b-a3b-instruct");
+    vi.unstubAllEnvs();
     // OpenRouter's free list after the big names left: never a 1.7B model or a tool-call router.
     expect(sizeOf("liquid/lfm-3-1.7b:free")).toBe(1.7);
     expect(sizeOf("qwen/qwen3-30b-a3b:free")).toBe(30);

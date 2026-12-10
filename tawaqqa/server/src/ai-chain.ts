@@ -61,8 +61,16 @@ export const PROVIDERS: Record<string, Def> = {
     base: () => (process.env.CLOUDFLARE_ACCOUNT_ID ? `https://api.cloudflare.com/client/v4/accounts/${process.env.CLOUDFLARE_ACCOUNT_ID}/ai/v1` : null),
     model: "@cf/meta/llama-3.3-70b-instruct-fp8-fast", maxChars: 40_000, json: false, free: true,
   },
+  // OVH AI Endpoints (Europe): ~400 requests/minute with a free key. Model names use «_» for dots.
+  ovh: {
+    label: "OVH AI Endpoints", keyEnv: "OVH_AI_ENDPOINTS_ACCESS_TOKEN", base: "https://oai.endpoints.kepler.ai.cloud.ovh.net/v1",
+    model: "Meta-Llama-3_3-70B-Instruct", maxChars: 60_000, json: false, free: true,
+    extra: ["gpt-oss-120b", "Qwen3-32B", "Mistral-Small-3.2-24B-Instruct-2506"],
+  },
   huggingface: { label: "Hugging Face", keyEnv: "HF_TOKEN", base: "https://router.huggingface.co/v1", model: "meta-llama/Llama-3.3-70B-Instruct", maxChars: 60_000, json: false, free: true },
   zai: { label: "Z.ai (GLM)", keyEnv: "ZAI_API_KEY", base: "https://api.z.ai/api/paas/v4", model: "glm-4.5-flash", maxChars: 90_000, free: true },
+  // OpenTyphoon: ~200 requests/minute, no daily cap. Arabic is weaker than the others, so it sits late.
+  typhoon: { label: "OpenTyphoon", keyEnv: "TYPHOON_API_KEY", base: "https://api.opentyphoon.ai/v1", model: "typhoon-v2.5-30b-a3b-instruct", maxChars: 40_000, json: false, free: true },
   cohere: { label: "Cohere", keyEnv: "COHERE_API_KEY", base: "https://api.cohere.ai/compatibility/v1", model: "command-a-03-2025", maxChars: 90_000, json: false, free: true },
   together: { label: "Together", keyEnv: "TOGETHER_API_KEY", base: "https://api.together.xyz/v1", model: "meta-llama/Llama-3.3-70B-Instruct-Turbo-Free", maxChars: 24_000, free: true },
   github: {
