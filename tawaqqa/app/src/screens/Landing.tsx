@@ -8,6 +8,7 @@ import { prefersReduced } from "./landing/fx";
 import { perDay } from "../lib/paywall";
 import { cloud } from "../lib/supabase";
 import { GoogleButton } from "../ui/GoogleButton";
+import { inAppBrowser, openInBrowserUrl } from "../lib/inApp";
 import { EmailLogin } from "../ui/EmailLogin";
 import { trackVisit } from "../lib/track";
 import { FROM_EGP, GOOGLE_LOGIN, PLAN, SHORT_PLANS, SUPPORT_WHATSAPP, waLink } from "../lib/config";
@@ -54,12 +55,15 @@ const Split = ({ text, as: Tag = "h2", className = "" }: { text: string; as?: "h
   </Tag>
 );
 
+const INAPP_NAME: Record<string, string> = { instagram: "إنستجرام", facebook: "فيسبوك", tiktok: "تيك توك", snapchat: "سناب شات" };
+
 export function Landing({ onLang, onLocalStart, onStudy }: { onLang: (l: Lang) => void; onLocalStart: (name: string) => void; onStudy: (draft: StudyDraft | null) => void }) {
   const { lang } = useT();
   const ar = lang === "ar";
   const tr = (a: string, e: string) => (ar ? a : e);
   const [name, setName] = useState("");
   const [sheet, setSheet] = useState(false);
+  const inApp = inAppBrowser();
   // Funnel step for the admin: «فتحوا التسجيل» (between «زاروا» and «سجّلوا»).
   useEffect(() => { if (sheet) trackVisit("signin_open"); }, [sheet]);
   const [faculty, setFaculty] = useState("");
@@ -448,7 +452,19 @@ export function Landing({ onLang, onLocalStart, onStudy }: { onLang: (l: Lang) =
             <FightPrivate variant="mini" />
             {cloud ? (
               <div className="lp-sheet-body" id="start">
-                {GOOGLE_LOGIN && (
+                {inApp && (
+                  // Inside Instagram/Facebook/TikTok Google refuses to sign in: send them to the real browser, or email.
+                  <div className="inapp-card" role="note">
+                    <b>{tr(`⚠️ إنت فاتح من جوه ${INAPP_NAME[inApp] ?? "تطبيق تاني"}`, `⚠️ You're inside ${INAPP_NAME[inApp] ?? "another app"}`)}</b>
+                    <span className="small">{tr("جوجل مش بيسمح بالدخول من هنا. افتح في المتصفح وادخل بجوجل في ثانية، أو ادخل بالإيميل تحت.", "Google blocks sign-in here. Open in your browser, or use email below.")}</span>
+                    {openInBrowserUrl() ? (
+                      <a className="btn primary block" href={openInBrowserUrl()!}>{tr("🌐 افتح في Chrome وادخل بجوجل", "🌐 Open in Chrome")}</a>
+                    ) : (
+                      <span className="small"><b>{tr("اضغط ⋯ فوق ← «افتح في المتصفح»", "Tap ⋯ → «Open in browser»")}</b></span>
+                    )}
+                  </div>
+                )}
+                {GOOGLE_LOGIN && !inApp && (
                   <>
                     <GoogleButton />
                     <div className="or-sep">{tr("أو بالإيميل", "or with email")}</div>
