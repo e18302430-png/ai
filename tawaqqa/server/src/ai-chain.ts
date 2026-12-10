@@ -21,6 +21,8 @@ export interface ChainProvider {
   /** Supports response_format: json_object. */
   json: boolean;
   headers?: Record<string, string>;
+  /** The provider this entry belongs to (several models of one key → several entries, one breaker each). */
+  base_name?: string;
 }
 
 interface Def {
@@ -33,6 +35,13 @@ interface Def {
   headers?: Record<string, string>;
   /** Free tier exists (shown in the admin list). */
   free: boolean;
+  /**
+   * More models on the SAME key, tried after the main one. Each model has its own free limit and its own
+   * breaker, so one key keeps answering after its first model is used up. Override: <NAME>_MODELS=a,b,c.
+   */
+  extra?: string[];
+  /** Where the provider lists its models, when it isn't `${base}/models`. */
+  catalog?: string;
 }
 
 /** Every OpenAI-compatible provider we know. Model can be overridden with <NAME>_MODEL. */
@@ -43,6 +52,7 @@ export const PROVIDERS: Record<string, Def> = {
   openrouter: {
     label: "OpenRouter", keyEnv: "OPENROUTER_API_KEY", base: "https://openrouter.ai/api/v1", model: "meta-llama/llama-3.3-70b-instruct:free", maxChars: 90_000, free: true,
     headers: { "X-Title": "Tawaqqa" },
+    extra: ["deepseek/deepseek-chat-v3-0324:free", "qwen/qwen3-235b-a22b:free", "google/gemma-3-27b-it:free", "mistralai/mistral-small-3.2-24b-instruct:free"],
   },
   nvidia: { label: "NVIDIA", keyEnv: "NVIDIA_API_KEY", base: "https://integrate.api.nvidia.com/v1", model: "openai/gpt-oss-120b", maxChars: 90_000, json: false, free: true },
   sambanova: { label: "SambaNova", keyEnv: "SAMBANOVA_API_KEY", base: "https://api.sambanova.ai/v1", model: "Meta-Llama-3.3-70B-Instruct", maxChars: 60_000, json: false, free: true },
@@ -55,7 +65,11 @@ export const PROVIDERS: Record<string, Def> = {
   zai: { label: "Z.ai (GLM)", keyEnv: "ZAI_API_KEY", base: "https://api.z.ai/api/paas/v4", model: "glm-4.5-flash", maxChars: 90_000, free: true },
   cohere: { label: "Cohere", keyEnv: "COHERE_API_KEY", base: "https://api.cohere.ai/compatibility/v1", model: "command-a-03-2025", maxChars: 90_000, json: false, free: true },
   together: { label: "Together", keyEnv: "TOGETHER_API_KEY", base: "https://api.together.xyz/v1", model: "meta-llama/Llama-3.3-70B-Instruct-Turbo-Free", maxChars: 24_000, free: true },
-  github: { label: "GitHub Models", keyEnv: "GITHUB_MODELS_TOKEN", base: "https://models.github.ai/inference", model: "openai/gpt-4.1-mini", maxChars: 24_000, free: true },
+  github: {
+    label: "GitHub Models", keyEnv: "GITHUB_MODELS_TOKEN", base: "https://models.github.ai/inference", model: "openai/gpt-4.1-mini", maxChars: 24_000, free: true,
+    extra: ["meta/llama-3.3-70b-instruct", "deepseek/deepseek-v3-0324", "mistral-ai/mistral-small-2503", "openai/gpt-4.1-nano"],
+    catalog: "https://models.github.ai/catalog/models",
+  },
   // Paid but cheap — the last safety net before Claude.
   deepseek: { label: "DeepSeek", keyEnv: "DEEPSEEK_API_KEY", base: "https://api.deepseek.com/v1", model: "deepseek-chat", maxChars: 150_000, free: false },
   openai: { label: "OpenAI", keyEnv: "OPENAI_API_KEY", base: "https://api.openai.com/v1", model: "gpt-4o-mini", maxChars: 150_000, free: false },
@@ -83,17 +97,21 @@ export function cleanKey(raw: string | undefined): string {
 const discovered = new Map<string, string>();
 const PREFER = [/gpt-oss-120b/i, /llama-3\.3-70b/i, /llama-4-(maverick|scout)/i, /qwen3?[-.\w]*(235b|72b|32b)/i, /deepseek[-\w]*(v3|chat|r1)/i, /glm-4/i, /gpt-oss-20b/i, /mistral-(small|medium)|mixtral/i, /llama[-\w]*70b/i];
 const NOT_CHAT = /embed|whisper|tts|speech|guard|rerank|image|vision|audio|ocr|moderation|transcri|safety/i;
-export function pickModel(ids: string[], provider: string): string | null {
-  const usable = ids.filter((id) => !NOT_CHAT.test(id) && (provider !== "openrouter" || id.endsWith(":free")));
+export function pickModel(ids: string[], provider: string, avoid: Set<string> = new Set()): string | null {
+  const usable = ids.filter((id) => !avoid.has(id) && !NOT_CHAT.test(id) && (provider !== "openrouter" || id.endsWith(":free")));
   for (const re of PREFER) { const hit = usable.find((id) => re.test(id)); if (hit) return hit; }
   return provider === "openrouter" ? usable[0] ?? null : null;
 }
 async function discover(p: ChainProvider): Promise<string | null> {
+  const baseName = p.base_name ?? p.name;
   try {
-    const r = await fetch(`${p.base}/models`, { headers: { Authorization: `Bearer ${p.key}`, ...(p.headers ?? {}) }, signal: AbortSignal.timeout(10_000) });
+    const r = await fetch(PROVIDERS[baseName]?.catalog ?? `${p.base}/models`, { headers: { Authorization: `Bearer ${p.key}`, ...(p.headers ?? {}) }, signal: AbortSignal.timeout(10_000) });
     if (!r.ok) return null;
-    const data = (await r.json()) as { data?: { id?: string }[] };
-    const pick = pickModel((data.data ?? []).map((m) => String(m.id ?? "")).filter(Boolean), p.name);
+    const raw = (await r.json()) as { data?: { id?: string }[] } | { id?: string }[];
+    const list = Array.isArray(raw) ? raw : raw.data ?? [];
+    // Siblings on the same key already use their models: pick a different one, so each entry stays distinct.
+    const siblings = new Set(chainProviders().filter((x) => (x.base_name ?? x.name) === baseName && x.name !== p.name).map((x) => x.model));
+    const pick = pickModel(list.map((m) => String(m.id ?? "")).filter(Boolean), baseName, siblings);
     if (pick && pick !== p.model) { discovered.set(p.name, pick); console.info(`chain: ${p.name} model ${p.model} retired → using ${pick}`); return pick; }
   } catch { /* discovery is best-effort */ }
   return null;
@@ -103,15 +121,28 @@ async function discover(p: ChainProvider): Promise<string | null> {
 export function chainProviders(env: NodeJS.ProcessEnv = process.env): ChainProvider[] {
   const order = (env.AI_ORDER || "").split(/[,\s]+/).map((s) => s.trim().toLowerCase()).filter((s) => s in PROVIDERS);
   const names = [...new Set([...order, ...DEFAULT_ORDER])];
-  const out: ChainProvider[] = [];
+  const groups: ChainProvider[][] = [];
   for (const name of names) {
+    const out: ChainProvider[] = [];
+    groups.push(out);
     const d = PROVIDERS[name];
     const key = cleanKey(env[d.keyEnv]);
     const base = typeof d.base === "function" ? d.base() : d.base;
-    const model = env[`${name.toUpperCase()}_MODEL`]?.trim() || discovered.get(name) || d.model;
-    if (!key || !base || !model) continue;
-    out.push({ name, label: d.label, base, key, model, maxChars: d.maxChars, json: d.json !== false, headers: d.headers });
+    if (!key || !base) continue;
+    // <NAME>_MODELS=a,b,c replaces the whole list; otherwise <NAME>_MODEL (or a discovered one) + the extras.
+    const listEnv = env[`${name.toUpperCase()}_MODELS`]?.split(",").map((x) => x.trim()).filter(Boolean);
+    const models = listEnv?.length ? listEnv : [env[`${name.toUpperCase()}_MODEL`]?.trim() || d.model, ...(d.extra ?? [])];
+    models.forEach((m, i) => {
+      const entry = i === 0 ? name : `${name}~${i + 1}`;
+      const model = discovered.get(entry) || m;
+      if (!model) return;
+      out.push({ name: entry, base_name: name, label: i === 0 ? d.label : `${d.label} · ${model.split("/").pop()}`, base, key, model, maxChars: d.maxChars, json: d.json !== false, headers: d.headers });
+    });
   }
+  // Every provider's main model first, then every provider's 2nd model, and so on: a student's question
+  // spreads over different providers (different limits) before it spends a second model of the same key.
+  const out: ChainProvider[] = [];
+  for (let i = 0; groups.some((g) => g[i]); i++) for (const g of groups) if (g[i]) out.push(g[i]);
   return out;
 }
 
@@ -211,7 +242,11 @@ async function callOne(p: ChainProvider, msgs: Msg[], o: { json: boolean; maxTok
       rest(p.name, Number.isFinite(after) && after > 0 ? Math.min(after, 3600) * 1000 : 60_000, `${r.status} busy / quota`);
       throw new ChainError("rate_limited", `${p.name} ${r.status}`);
     }
-    if (r.status === 401 || r.status === 403) { rest(p.name, 3_600_000, `${r.status} bad key`); throw new ChainError("upstream", `${p.name} ${r.status}`); }
+    if (r.status === 401 || r.status === 403) {
+      // A bad key is bad for every model on it: rest them all at once.
+      for (const x of chainProviders()) if ((x.base_name ?? x.name) === (p.base_name ?? p.name)) rest(x.name, 3_600_000, `${r.status} bad key`);
+      throw new ChainError("upstream", `${p.name} ${r.status}`);
+    }
     if (r.status === 404 || r.status === 410) { rest(p.name, 3_600_000, `${r.status} model not found`); throw new ChainError("upstream", `${p.name} ${r.status}`); }
     if (r.status === 413) throw new ChainError("upstream", `${p.name} too large`);
     if (!r.ok) { rest(p.name, 30_000, `${r.status} error`); throw new ChainError("upstream", `${p.name} ${r.status}`); }
@@ -252,6 +287,8 @@ async function runChain<T>(msgs: Msg[], o: { json: boolean; maxTokens: number; t
     o.signal?.addEventListener("abort", onAbort, { once: true });
     try {
       return await Promise.any(group.map(async (p) => {
+        // Re-checked here: an earlier group may have just rested this entry (e.g. its key turned out bad).
+        if (resting(p.name)) throw new ChainError("rate_limited", `${p.name} resting`);
         const r = await callOne(p, msgs, { ...o, signal: ctrl.signal, timeoutMs: Math.min(o.timeoutMs, left) });
         try {
           return { value: o.accept(r.text), provider: p, model: r.model, input: r.input, output: r.output };
@@ -395,7 +432,7 @@ export async function testChain(): Promise<{ results: { name: string; label: str
       return { name: p.name, label: p.label, model: r.model, ok: true, ms: Date.now() - t0, reply: r.text.slice(0, 40) };
     } catch (e) {
       const error = lastError.get(p.name) ?? (e as Error).message.replace(p.key, "***").slice(0, 120);
-      return { name: p.name, label: p.label, model: discovered.get(p.name) ?? p.model, ok: false, ms: Date.now() - t0, error, advice: adviceFor(p.name, error) };
+      return { name: p.name, label: p.label, model: discovered.get(p.name) ?? p.model, ok: false, ms: Date.now() - t0, error, advice: adviceFor(p.base_name ?? p.name, error) };
     }
   }));
   const on = new Set(list.map((p) => p.name));
