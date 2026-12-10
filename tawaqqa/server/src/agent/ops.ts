@@ -22,6 +22,7 @@ import { probeAi } from "../aiShared.js";
 import { automation, tellStudent } from "./automation.js";
 import { analysisRefunded, tellAdmins, tellStudentEverywhere } from "./notify.js";
 import { PRICES } from "../paymob.js";
+import { investigate, type Finding } from "./supportAgent.js";
 
 export type OpsKind = "queue_answer" | "analysis_failed" | "problem" | "ticket" | "payment_wait" | "spike" | "stuck_refund";
 
@@ -144,31 +145,41 @@ const SUPPORT_SYSTEM = `أنت «موظف توقّع» — مساعد الدعم
 ممنوع: تعد بدرجات أو تقول فيه امتحانات مسرّبة، تأكد دفع أو ترجّع فلوس، أو تطلب باسورد/أرقام بطاقات.
 لو مش متأكد من الحل قول إن فريق الدعم هيرد عليه قريب. اختم بسطر: «ولو لسه المشكلة موجودة، فريق الدعم هيكمّل معاك هنا.»`;
 
-/** A support ticket just arrived: an instant first answer (the ticket stays open for the admin). */
+/**
+ * A support ticket just arrived. «🕵️ موظف الدعم» first opens the student's account (payments, analyses,
+ * quota, today's errors), fixes what it may (stuck analysis → refund; waiting payment → admins again with
+ * ✅/❌), then answers with those facts. Money questions get the facts only — never a promise — and the
+ * ticket stays open for the team either way.
+ */
 export async function onTicket(ticketId: string, appUrl: string) {
   try {
     if (!(await on())) return;
     const { data } = await cloud.admin!.from("tickets").select("id,user_id,category,message,context").eq("id", ticketId).maybeSingle();
     const t = data as { id: string; user_id: string; category: string; message: string; context: Record<string, unknown> } | null;
     if (!t || (t.context as { bot?: unknown })?.bot) return;
-    if (t.category === "payment" || needsHuman(t.message)) {
-      await log("ticket", t.category, t.user_id, "فلوس/حساب ← سابها للإدارة", true);
+    const found = await investigate(t.user_id, appUrl, t.message).catch(() => [] as Finding[]);
+    const facts = found.map((f) => `• ${f.fact}`).join("\n");
+    const human = t.category === "payment" || needsHuman(t.message);
+    let reply: string | null;
+    if (human) {
+      // Money/account: what the account shows, word for word — the AI doesn't improvise here.
+      reply = facts ? `شُفت حسابك:\n${facts}\n\nفريق الدعم شاف رسالتك وهيكمّل معاك هنا بنفسه.` : null;
+    } else {
+      const ai = await supportAnswer(SUPPORT_SYSTEM, `${facts ? `اللي لقيته في حساب الطالب (حقايق من قاعدة البيانات — اعتمد عليها واذكرها، ومتقولش حاجة عكسها):\n${facts}\n\n` : ""}نوع الرسالة: ${t.category}\nرسالة الطالب: «${t.message.slice(0, 1500)}»`).catch(() => null);
+      // AI down → the findings alone are still a real answer.
+      reply = ai ?? (facts ? `شُفت حسابك:\n${facts}\n\nولو لسه المشكلة موجودة، فريق الدعم هيكمّل معاك هنا.` : null);
+    }
+    if (!reply) {
+      await log("ticket", t.category, t.user_id, human ? "فلوس/حساب ومفيش حاجة في الحساب ← سابها للإدارة" : "مقدرش يرد ← سابها للإدارة", true);
       return;
     }
-    // What the bot knows about this student: plan, quota, last failures.
-    const [quota, jobs] = await Promise.all([
-      cloud.quotaStatus(t.user_id).catch(() => null),
-      cloud.admin!.from("analysis_jobs").select("status,error,created_at").eq("user_id", t.user_id).order("created_at", { ascending: false }).limit(3),
-    ]);
-    const state = `حالة الطالب: ${JSON.stringify({ quota, lastAnalyses: (jobs.data ?? []).map((j) => ({ status: (j as { status: string }).status, error: (j as { error: string | null }).error?.split(":")[0] ?? null })) })}`;
-    const reply = await supportAnswer(SUPPORT_SYSTEM, `${state}\n\nنوع الرسالة: ${t.category}\nرسالة الطالب: «${t.message.slice(0, 1500)}»`).catch(() => null);
-    if (!reply) return;
-    const text = `🤖 رد سريع من موظف توقّع:\n\n${reply.trim().slice(0, 1500)}`;
+    const text = `🤖 رد سريع من موظف توقّع:\n\n${reply.trim().slice(0, 1800)}`;
     const r = await tellStudentEverywhere(t.user_id, { appUrl, subject: "🤖 رد سريع على رسالتك — توقّع", text });
     // Re-read: the team may have opened or answered it while the AI was writing.
     const fresh = ((await cloud.admin!.from("tickets").select("context").eq("id", t.id).maybeSingle()).data as { context: Record<string, unknown> } | null)?.context ?? t.context ?? {};
-    await cloud.admin!.from("tickets").update({ context: { ...fresh, bot: { reply: reply.slice(0, 1500), at: new Date().toISOString() } } }).eq("id", t.id);
-    await log("ticket", t.category, t.user_id, "رد مبدئي على رسالة الدعم", r.tg || r.email, { reply: reply.slice(0, 400) });
+    await cloud.admin!.from("tickets").update({ context: { ...fresh, bot: { reply: reply.slice(0, 1800), at: new Date().toISOString(), facts: found.map((f) => f.fact.split("\n")[0]), actions: found.filter((f) => f.action).map((f) => f.action) } } }).eq("id", t.id);
+    const did = found.filter((f) => f.action).map((f) => (f.action === "refund_stuck" ? "رجّع رصيد تحليل واقف" : "نبّه الإدارة بالدفع"));
+    await log("ticket", t.category, t.user_id, `فتح حساب الطالب (${found.length} حاجة)${did.length ? ` · عمل: ${did.join(" + ")}` : ""} ← رد عليه`, r.tg || r.email, { reply: reply.slice(0, 400) });
   } catch (e) {
     console.error("ops onTicket", (e as Error).message);
   }
