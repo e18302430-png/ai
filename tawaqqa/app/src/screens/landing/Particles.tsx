@@ -46,7 +46,9 @@ export function Particles({ word, bars, progress, dir, onLock, center = 0.36, ho
 
     const sampleWord = (count: number) => {
       const off = document.createElement("canvas");
-      const ow = Math.min(W, 1200), oh = Math.min(H * 0.4, 340);
+      const ow = Math.floor(Math.min(W, 1200)), oh = Math.floor(Math.min(H * 0.4, 340));
+      // A canvas with no size yet (app still starting, tab in the background): nothing to sample.
+      if (ow < 2 || oh < 2) return [];
       off.width = ow; off.height = oh;
       const o = off.getContext("2d", { willReadFrequently: true })!;
       let size = oh * 0.82;
@@ -104,6 +106,18 @@ export function Particles({ word, bars, progress, dir, onLock, center = 0.36, ho
       });
     };
 
+    /** Build only once the canvas has a real size, and never throw: the page must always show. */
+    const safeBuild = () => {
+      try {
+        const r = canvas.getBoundingClientRect();
+        if (r.width < 2 || r.height < 2) return false;
+        build();
+        return ps.length > 0;
+      } catch {
+        ps = [];
+        return false;
+      }
+    };
     const barColors = bars.map((b) => b.color);
     const ease = (x: number) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
     const lock = (now: number) => {
@@ -217,14 +231,26 @@ export function Particles({ word, bars, progress, dir, onLock, center = 0.36, ho
     const io = typeof IntersectionObserver !== "undefined" ? new IntersectionObserver(([en]) => { visible = en.isIntersecting; }) : null;
     io?.observe(canvas);
     let resizeT = 0;
-    const onResize = () => { clearTimeout(resizeT); resizeT = window.setTimeout(() => { if (!locked) lock(performance.now()); build(); }, 150); };
+    const onResize = () => { clearTimeout(resizeT); resizeT = window.setTimeout(() => { if (!locked) lock(performance.now()); safeBuild(); }, 150); };
+    // The canvas getting its size late (0 → real) counts as a resize too.
+    let lastW = -1, lastH = -1;
+    const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(([en]) => {
+      const { width, height } = en.contentRect;
+      if (Math.abs(width - lastW) < 1 && Math.abs(height - lastH) < 1) return;
+      const first = lastW < 0;
+      lastW = width; lastH = height;
+      if (!first) onResize();
+    }) : null;
+    ro?.observe(canvas);
     // Never leave the page waiting on the opening (fonts or a hidden tab can stall it).
     let fallback = held ? 0 : window.setTimeout(fireLock, 6000);
 
     (document.fonts?.load(`700 120px "Readex Pro"`) ?? Promise.resolve()).catch(() => {}).finally(() => {
       if (!running) return;
-      build();
+      const ok = safeBuild();
       t0 = performance.now();
+      // No size yet: show the page now (text and buttons); the word forms as soon as the canvas has a size.
+      if (!ok) { locked = true; lockAt = t0; }
       if (locked) fireLock();
       tick();
     });
@@ -236,6 +262,8 @@ export function Particles({ word, bars, progress, dir, onLock, center = 0.36, ho
       clearTimeout(fallback);
       cancelAnimationFrame(raf);
       io?.disconnect();
+      ro?.disconnect();
+      clearTimeout(resizeT);
       canvas.removeEventListener("pointermove", onMove);
       canvas.removeEventListener("pointerleave", onLeave);
       removeEventListener("resize", onResize);
