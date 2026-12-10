@@ -25,8 +25,12 @@ export function reloadOnce(): boolean {
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
+/** Every screen's loader, so they can all be fetched ahead of time (see `warmScreens`). */
+const loaders: { load: () => Promise<unknown>; admin: boolean }[] = [];
+
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-export function lazyRetry<T extends ComponentType<any>>(load: () => Promise<{ default: T }>) {
+export function lazyRetry<T extends ComponentType<any>>(load: () => Promise<{ default: T }>, opts: { admin?: boolean } = {}) {
+  loaders.push({ load, admin: !!opts.admin });
   return lazy(async () => {
     for (let i = 0; ; i++) {
       try {
@@ -43,4 +47,28 @@ export function lazyRetry<T extends ComponentType<any>>(load: () => Promise<{ de
       }
     }
   });
+}
+
+/**
+ * Fetch every screen quietly once the app is idle, two at a time. Then:
+ *  - opening any page is instant (its code is already on the phone, no ~1 s download), and
+ *  - a deploy can't break the open tab: the browser keeps modules it already loaded, so it never asks
+ *    the server for a file the new deploy removed («حصلت لخبطة» / «reading 'default'»).
+ * Skipped on «Data Saver» and 2G; admin screens only for admins.
+ */
+let warmed = false;
+export function warmScreens(opts: { admin?: boolean } = {}) {
+  if (warmed || typeof window === "undefined") return;
+  const conn = (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }).connection;
+  if (conn?.saveData || /(^|-)2g$/.test(conn?.effectiveType ?? "")) return;
+  warmed = true;
+  const queue = loaders.filter((l) => opts.admin || !l.admin).map((l) => l.load);
+  const idle = (fn: () => void) => ((window as Window & { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => void }).requestIdleCallback ?? ((cb: () => void) => setTimeout(cb, 200)))(fn, { timeout: 2000 });
+  const next = () => {
+    const load = queue.shift();
+    if (!load) return;
+    idle(() => { void load().catch(() => {}).finally(next); });
+  };
+  next();
+  next();
 }
