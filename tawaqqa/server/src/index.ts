@@ -30,6 +30,7 @@ import * as ops from "./agent/ops.js";
 import * as roomDaily from "./agent/roomDaily.js";
 import { installAiShared, probeAi, refreshAiShared } from "./aiShared.js";
 import * as aiQueue from "./agent/aiQueue.js";
+import * as analysisQueue from "./agent/analysisQueue.js";
 import { cacheable, cacheGet, cacheKey, cachePut } from "./agent/aiCache.js";
 import { conversationFor, history as convHistory } from "./agent/store.js";
 import { sendWeeklyDigests } from "./agent/weekly.js";
@@ -283,7 +284,7 @@ async function runAndRespond(
   ownerId: string,
   files: UploadedFile[],
   meta: AnalyzeMeta,
-  hooks: { charge: () => Promise<boolean> | boolean; refund: () => Promise<void> | void; save?: (r: Awaited<ReturnType<typeof analyze>>) => Promise<void>; quota: () => unknown; finish?: (status: "done" | "failed", error?: string) => Promise<void>; cancelled?: () => Promise<boolean> },
+  hooks: { charge: () => Promise<boolean> | boolean; refund: () => Promise<void> | void; save?: (r: Awaited<ReturnType<typeof analyze>>) => Promise<void>; quota: () => unknown; finish?: (status: "done" | "failed", error?: string) => Promise<void>; cancelled?: () => Promise<boolean>; onFail?: (err: unknown) => Promise<string | null> },
   /** When the request arrived: the 280 s budget counts from here, not after sign-in + downloads. */
   startedAt = Date.now(),
 ) {
@@ -333,8 +334,11 @@ async function runAndRespond(
       await hooks.refund();
       charged = false;
     }
+    // «⏳ طابور التحليل»: a busy-AI failure can be saved and retried later instead of lost.
+    const alt = !timedOut && hooks.onFail ? await hooks.onFail(err).catch(() => null) : null;
     // Keep the real reason next to the code («internal: …») so the admin's «مشاكل الطلاب» says what broke.
     await hooks.finish?.("failed", err instanceof AnalysisError ? `${err.code}: ${err.message}`.slice(0, 200) : timedOut ? "timeout" : `internal: ${(err as Error)?.message ?? err}`.slice(0, 200));
+    if (alt && !res.writableEnded) return res.status(503).json({ error: alt });
     if (timedOut && !res.writableEnded) return res.status(504).json({ error: "timeout" });
     if (res.writableEnded || abort.signal.aborted) return;
     if (err instanceof AnalysisError) return res.status(errorStatus(err)).json({ error: err.code });
@@ -404,6 +408,7 @@ app.post("/api/analyze", async (req, res, next) => {
           files = [...files, ...used.files];
           meta = { ...meta, files: [...meta.files, ...used.metas] };
         }
+        let queued = false;
         try {
           await runAndRespond(res, req, who.id, files, meta, {
             charge: () => cloud.consume(who.id, "analysis"),
@@ -413,13 +418,19 @@ app.post("/api/analyze", async (req, res, next) => {
             finish: tracked ? async (status, error) => {
               await cloud.finishJob(jobId!, status, error);
               // «🤖 موظف توقّع»: the student hears what happened and what to do, right now.
-              if (status === "failed" && error) await ops.onProblem(who.id, error, appUrlOf(req), "analysis_failed");
+              if (status === "failed" && error && !queued) await ops.onProblem(who.id, error, appUrlOf(req), "analysis_failed");
             } : undefined,
             cancelled: tracked ? () => cloud.jobCancelled(jobId!) : undefined,
+            onFail: async (err) => {
+              if (!tracked || !(err instanceof AnalysisError) || !analysisQueue.QUEUEABLE.has(err.code)) return null;
+              queued = await analysisQueue.enqueue(who.id, jobId!, refs, parsed.data.meta, appUrlOf(req));
+              return queued ? "queued" : null;
+            },
           }, startedAt);
         } finally {
           await shareP;
-          await cloud.removeUploads(who.id, refs).catch((e) => console.error("cleanup failed", e)); // files never kept
+          // Files are never kept — except while a queued analysis waits for its retry (deleted when it ends).
+          if (!queued) await cloud.removeUploads(who.id, refs).catch((e) => console.error("cleanup failed", e));
         }
       });
       return;
@@ -1030,7 +1041,11 @@ app.post("/api/track", express.json({ limit: "8kb" }), async (req, res) => {
     if (b.kind !== "ping") await recordEvent({ ...b, kind: b.kind }, user?.id ?? null);
     if (b.kind === "problem" && b.code) await ops.onProblem(user?.id ?? null, b.code, appUrlOf(req));
     // The app's own pings are the bot's heartbeat (claimed: ≤ once per 5 min across all servers).
-    if (Date.now() - lastSweepTry > 60_000) { lastSweepTry = Date.now(); await ops.sweep(appUrlOf(req)).catch(() => null); }
+    if (Date.now() - lastSweepTry > 60_000) {
+      lastSweepTry = Date.now();
+      const swept = await ops.sweep(appUrlOf(req)).catch(() => null);
+      if (swept?.ran) await analysisQueue.kick(appUrlOf(req)).catch(() => false);
+    }
     // «آخر ظهور» follows the student while they browse, not only when they call the AI.
     if (user?.id && b.kind !== "problem" && Date.now() - (seenAt.get(user.id) ?? 0) > 120_000) {
       seenAt.set(user.id, Date.now());
@@ -2222,6 +2237,60 @@ async function startNudges(now: Date, appUrl: string) {
   return sent.length;
 }
 
+/** One retry from «⏳ طابور التحليل»: the real work behind analysisQueue.processNext. */
+async function runQueuedAnalysis(row: analysisQueue.QueueRow): Promise<analysisQueue.RunOutcome> {
+  const parsed = AnalyzeMeta.safeParse(row.meta);
+  if (!parsed.success) return { ok: false, code: "bad_meta", retry: false };
+  if (await cloud.loadAnalysis(row.user_id, row.job_id).catch(() => null)) return { ok: true }; // already made
+  let files: UploadedFile[];
+  try {
+    files = (await shrinkToFit(await cloud.fetchUploads(row.user_id, row.refs, MAX_RAW_MB * 1024 * 1024), MAX_TOTAL_MB * 1024 * 1024)).files;
+  } catch (e) {
+    const code = (e as Error).message;
+    return { ok: false, code: code === "missing_file" ? code : `upload_fetch: ${code}`.slice(0, 200), retry: false };
+  }
+  let meta = parsed.data;
+  const used = await bank.similarExams(
+    { level: meta.level, university: meta.university_id, faculty: meta.faculty_id, subject: meta.subject, professor: meta.teacher, skipYears: meta.files.map((f) => /(?:19|20)\d\d/.exec(f.label)?.[0] ?? "").filter(Boolean) },
+    { files: Math.min(3, MAX_FILES - files.length), bytes: MAX_TOTAL_MB * 1024 * 1024 - files.reduce((n, f) => n + f.buffer.length, 0) - 1024 * 1024 },
+  ).catch(() => null);
+  if (used?.files.length) {
+    files = [...files, ...used.files];
+    meta = { ...meta, files: [...meta.files, ...used.metas] };
+  }
+  if (!(await cloud.consume(row.user_id, "analysis"))) return { ok: false, code: "quota_exceeded", retry: false };
+  const abort = new AbortController();
+  const timer = setTimeout(() => abort.abort(), Number(process.env.ANALYSIS_BUDGET_MS || 280_000) - 15_000);
+  try {
+    const result = await analyze(files, meta, abort.signal);
+    result.id = row.job_id;
+    if (used?.used.length) result.bankUsed = used.used;
+    await cloud.saveAnalysis(row.user_id, result, meta.examDate);
+    await cloud.admin!.from("analysis_jobs").update({ status: "done", error: null, updated_at: new Date().toISOString() }).eq("id", row.job_id).then(() => {}, () => {});
+    return { ok: true };
+  } catch (err) {
+    await cloud.refund(row.user_id, "analysis").catch(() => {});
+    const code = err instanceof AnalysisError ? err.code : abort.signal.aborted ? "timeout" : "internal";
+    return { ok: false, code: `${code}: ${(err as Error)?.message ?? ""}`.slice(0, 200), retry: analysisQueue.QUEUEABLE.has(code) || code === "timeout" };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+/** Worker for «⏳ طابور التحليل» (woken by the heartbeat and the daily cron; one analysis per call). */
+app.post("/api/internal/analysis-queue", async (req, res, next) => {
+  try {
+    const secret = process.env.CRON_SECRET;
+    if (!secret || req.header("authorization") !== `Bearer ${secret}`) return res.status(401).json({ error: "unauthorized" });
+    if (!cloud.cloudMode) return res.json({ ran: false });
+    const appUrl = (process.env.APP_URL || `https://${req.header("host")}`).replace(/\/$/, "");
+    const out = await analysisQueue.processNext(appUrl, runQueuedAnalysis);
+    // More waiting? Wake the next worker (each gets its own time budget).
+    if (out.ran) await analysisQueue.kick(appUrl).catch(() => false);
+    res.json(out);
+  } catch (e) {
+    next(e);
+  }
+});
 app.get("/api/cron/reminders", async (req, res, next) => {
   try {
     const secret = process.env.CRON_SECRET;
@@ -2234,6 +2303,7 @@ app.get("/api/cron/reminders", async (req, res, next) => {
     await Promise.all(jobs.users.map((u) => analysisRefunded(u, cronUrl)));
     // Daily AI health probe: one tiny call per model tier → stored per tier in app_meta (admin + health read it).
     await probeAi().catch(() => null);
+    await analysisQueue.kick(cronUrl).catch(() => false);
     const now = new Date();
     const data = await cloud.reminderData(now);
     const appUrl = (process.env.APP_URL || `https://${req.header("host")}`).replace(/\/$/, "");
