@@ -8,6 +8,7 @@ import { cloud, normalizeEgyptPhone } from "../lib/supabase";
 import { compressImage } from "../lib/api";
 import { useT } from "../ui/context";
 import { BatchProof } from "../ui/BatchProof";
+import { markPayStarted } from "../lib/track";
 
 /** Instant payment (Paymob: card or any mobile wallet) when it is switched on, plus manual transfer + receipt approved by an admin. */
 export function Checkout({ paidUntil, notice, onDone }: { paidUntil: string | null; notice?: string | null; onDone: () => void }) {
@@ -44,6 +45,7 @@ export function Checkout({ paidUntil, notice, onDone }: { paidUntil: string | nu
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [copied, setCopied] = useState(false);
 
+
   const refresh = () => cloud && myPayments().then(setHistory).catch(() => {});
   useEffect(() => {
     refresh();
@@ -63,6 +65,7 @@ export function Checkout({ paidUntil, notice, onDone }: { paidUntil: string | nu
   async function payNow() {
     setPaying(true);
     setPayErr(null);
+    markPayStarted();
     try {
       location.href = await payWithPaymob(plan.code);
     } catch {
@@ -83,6 +86,7 @@ export function Checkout({ paidUntil, notice, onDone }: { paidUntil: string | nu
         reference: (credit && !short ? `${reference.trim()} [ترقية: خصم ${credit} ج]` : reference.trim()).trim().slice(0, 80),
         receipt: receipt ? await compressImage(receipt) : null,
       });
+      markPayStarted();
       if (paymentId) void paymentSubmitted(paymentId);
       setMsg({ ok: true, text: tr(`وصلنا طلبك ✅ كل حاجة اتفتحتلك دلوقتي فورًا، وكمّل مذاكرة عادي. بنراجع التحويل (غالبًا أقل من ساعتين) وبعدها ${short ? `«${short.ar}» بتشتغل ${short.days} أيام` : "الاشتراك بيتفعّل للترم كله"}.`, "Request received ✅ Everything is unlocked right now, keep studying. We verify the transfer (usually under 2 hours), then your plan starts.") });
       setReceipt(null);
@@ -94,6 +98,9 @@ export function Checkout({ paidUntil, notice, onDone }: { paidUntil: string | nu
       setBusy(false);
     }
   }
+
+  // A request in review (or Paymob opened) = not someone who walked away: App won't ask «ليه مشيت».
+  useEffect(() => { if (pending) markPayStarted(); }, [pending]);
 
   if (!cloud) {
     return (

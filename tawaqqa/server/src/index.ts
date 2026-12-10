@@ -1031,7 +1031,7 @@ app.post("/api/qbank", json, async (req, res, next) => {
 
 /* ───────── «📈 الزيارات ومشاكل الطلاب» ───────── */
 const TrackBody = z.object({
-  kind: z.enum(["visit", "problem", "ping"]),
+  kind: z.enum(["visit", "problem", "ping", "exit"]),
   visitor: z.string().regex(/^[A-Za-z0-9_-]{4,64}$/),
   path: z.string().max(120).optional(),
   code: z.string().max(60).optional(),
@@ -1050,7 +1050,7 @@ app.post("/api/track", express.json({ limit: "8kb" }), async (req, res) => {
     const user = cloud.cloudMode ? await cloud.userFrom(req).catch(() => null) : null;
     const b = body.data;
     // «🟢 أونلاين دلوقتي»: a ping only refreshes presence; visits are also logged as events.
-    if (b.kind !== "problem") await touchPresence(b.visitor, user?.id ?? null, b.path ?? "", b.device ?? "");
+    if (b.kind !== "problem" && b.kind !== "exit") await touchPresence(b.visitor, user?.id ?? null, b.path ?? "", b.device ?? "");
     if (b.kind !== "ping") await recordEvent({ ...b, kind: b.kind }, user?.id ?? null);
     if (b.kind === "problem" && b.code) await ops.onProblem(user?.id ?? null, b.code, appUrlOf(req));
     // The app's own pings are the bot's heartbeat (claimed: ≤ once per 5 min across all servers).

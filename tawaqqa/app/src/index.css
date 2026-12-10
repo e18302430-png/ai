@@ -1635,3 +1635,10 @@ textarea.input { min-height: 96px; resize: vertical; }
 .pay-trust span { color: var(--muted); font-size: var(--fs-xs); }
 .pay-ussd { display: flex; flex-direction: column; gap: 2px; background: #E60000; color: #fff; border-color: #E60000; text-decoration: none; text-align: center; }
 .pay-ussd small { opacity: .85; font-size: 12px; }
+.exit-ask-backdrop { position: fixed; inset: 0; z-index: 60; background: rgba(8, 12, 30, .55); display: flex; align-items: flex-end; justify-content: center; padding: 12px; }
+.exit-ask { width: min(520px, 100%); max-height: 90vh; overflow: auto; border-radius: 20px; }
+.exit-q { font-size: var(--fs-md); line-height: 1.6; }
+.exit-opts { display: flex; flex-direction: column; gap: 8px; }
+.exit-opt { text-align: start; padding: 12px 14px; border-radius: var(--r); border: 1.5px solid var(--line); background: var(--card); color: var(--ink); font: inherit; cursor: pointer; }
+.exit-opt[aria-pressed="true"], .exit-opt:hover { border-color: var(--brand); background: var(--brand-soft); }
+.exit-thanks { text-align: center; font-weight: 700; padding: 18px 0; margin: 0; }

@@ -59,7 +59,13 @@ export function AdminInsightsCard({ go }: { go: (s: AdminSection) => void }) {
               ...(f.opened > 0 ? [{ k: "🔑 فتحوا التسجيل", n: f.opened }] : []),
               { k: "✍️ سجّلوا", n: f.signups },
               { k: "📤 حللوا مادة", n: f.analysed },
+              ...(f.returned !== undefined ? [{ k: "🔁 رجعوا يوم تاني", n: f.returned }] : []),
+              ...(f.checkout !== undefined ? [{ k: "💳 فتحوا صفحة الدفع", n: f.checkout }] : []),
+              ...(f.requested !== undefined ? [{ k: "📨 بعتوا دفع", n: f.requested }] : []),
+              ...(f.paid !== undefined ? [{ k: "✅ اتفعّلوا", n: f.paid }] : []),
             ];
+            // The biggest drop between two steps = where students leave the most.
+            const worst = steps.slice(1).reduce<{ i: number; lost: number }>((w, x, j) => { const lost = steps[j].n - x.n; return lost > w.lost ? { i: j + 1, lost } : w; }, { i: 0, lost: 0 });
             return (
               <>
                 <div className="ai-funnel" aria-label="من زيارة لتحليل">
@@ -71,6 +77,7 @@ export function AdminInsightsCard({ go }: { go: (s: AdminSection) => void }) {
                     </div>
                   ))}
                 </div>
+                {worst.i > 0 && <p className="ai-leak">🚪 أكبر نقطة بيمشوا عندها: بين «{steps[worst.i - 1].k}» و«{steps[worst.i].k}» — {worst.lost} {worst.lost === 1 ? "طالب" : "طالب"} وقفوا هنا ({100 - pct(steps[worst.i].n, steps[worst.i - 1].n)}%).</p>}
                 {f.since && <p className="muted tiny" style={{ margin: "4px 0 0" }}>القمع محسوب من {new Date(f.since).toLocaleDateString("ar-EG", { day: "numeric", month: "long" })} (من ساعة ما بدأنا نسجّل الزيارات) علشان الأرقام تبقى مقارنة صح.</p>}
               </>
             );
@@ -99,6 +106,15 @@ export function AdminInsightsCard({ go }: { go: (s: AdminSection) => void }) {
               {d.devices.length ? <ul className="ai-bars">{d.devices.map((p) => <li key={p.name}><span>{DEVICE[p.name] ?? p.name}</span><b>{pct(p.n, d.range.visits)}%</b><i style={{ width: `${pct(p.n, d.range.visits)}%` }} /></li>)}</ul> : <p className="muted small">—</p>}
             </div>
           </div>
+
+          {/* «🚪 ليه بيمشوا» — the students' own answers when they leave the subscribe page */}
+          <h4 className="ai-h">🚪 ليه مش بيشتركوا — بكلامهم هم <small>سؤال بيظهر لما الطالب يسيب صفحة الدفع</small></h4>
+          {d.exits?.length ? (
+            <>
+              <ul className="ai-bars">{d.exits.map((x) => <li key={x.code}><span>{x.ar}</span><b>{x.n}</b><i style={{ width: `${pct(x.n, d.exits![0].n)}%` }} /></li>)}</ul>
+              {!!d.exitNotes?.length && <ul className="ai-notes">{d.exitNotes.map((n, i) => <li key={i}>«{n.text}» <small className="muted">{ago(n.at)}</small></li>)}</ul>}
+            </>
+          ) : <p className="muted small">لسه مفيش إجابات — أول ما طالب يسيب صفحة الدفع من غير ما يدفع، هيتسأل سؤال واحد وإجابته هتظهر هنا.</p>}
 
           {/* What goes wrong for students, worst first, each with what to do */}
           <h4 className="ai-h">🩺 مشاكل واجهت الطلاب <small>آخر {days} يوم — الأخطر الأول</small></h4>

@@ -93,3 +93,15 @@ export function installProblemTracking() {
     trackProblem("js_error", location.pathname, String(r?.message ?? r ?? "unhandled"));
   });
 }
+
+/** «🚪 ليه بيمشوا»: the reason a student gives for leaving the subscribe page (one per device, ever). */
+const EXIT_KEY = "tawaqqa.exitAsked.v1";
+const PAY_KEY = "tawaqqa.payStarted";
+/** Asked already (ever), skipped this session, or they did start paying this session. */
+export function exitAsked(): boolean { try { return !!localStorage.getItem(EXIT_KEY) || !!sessionStorage.getItem(EXIT_KEY) || !!sessionStorage.getItem(PAY_KEY); } catch { return true; } }
+export function exitSkipped() { try { sessionStorage.setItem(EXIT_KEY, "1"); } catch { /* private mode */ } }
+export function markPayStarted() { try { sessionStorage.setItem(PAY_KEY, "1"); } catch { /* private mode */ } }
+export function trackExit(code: string, note = "") {
+  try { localStorage.setItem(EXIT_KEY, code); } catch { /* private mode */ }
+  void send({ kind: "exit", path: "checkout", code, detail: note.trim() ? { note: note.trim().slice(0, 280) } : undefined });
+}
