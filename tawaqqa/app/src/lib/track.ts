@@ -62,6 +62,9 @@ export function trackVisit(path: string) {
 const IGNORE = new Set(["running", "aborted", "AbortError", "offline"]);
 /** Browser noise that isn't a bug in the app (extensions, benign resize warnings, cross-origin scripts). */
 const NOISE = /ResizeObserver loop|^Script error\.?$|chrome-extension:|moz-extension:|safari-extension:|webkit-masked-url|Non-Error promise rejection captured/i;
+declare const __BUILD__: string;
+/** The commit this code was built from (the server compares it with what's live). */
+const BUILD = typeof __BUILD__ === "string" ? __BUILD__ : "dev";
 const problems = new Map<string, number>();
 /** A problem the student hit (at most 3 of the same code per session). */
 export function trackProblem(code: string, where: string, message = "") {
@@ -70,7 +73,7 @@ export function trackProblem(code: string, where: string, message = "") {
   const n = (problems.get(code) ?? 0) + 1;
   problems.set(code, n);
   if (n > 3) return;
-  void send({ kind: "problem", code, path: where.slice(0, 120), detail: message ? { message: message.slice(0, 300), where } : { where } });
+  void send({ kind: "problem", code, path: where.slice(0, 120), detail: message ? { message: message.slice(0, 300), where, build: BUILD } : { where, build: BUILD } });
 }
 
 let installed = false;

@@ -139,12 +139,13 @@ export function AdminInsightsCard({ go }: { go: (s: AdminSection) => void }) {
           {d.problems.length ? (
             <ul className="ai-problems">
               {d.problems.map((p) => (
-                <li key={p.code} data-tone={p.tone}>
+                <li key={`${p.code}${p.fixed ? ":old" : ""}`} data-tone={p.tone}>
                   <div className="ai-p-top">
-                    <b>{p.tone === "bad" ? "🔴" : p.tone === "warn" ? "🟠" : "⚪"} {p.ar}</b>
+                    <b>{p.fixed ? "🟢" : p.tone === "bad" ? "🔴" : p.tone === "warn" ? "🟠" : "⚪"} {p.ar}</b>
                     <span>{p.students} {p.students === 1 ? "طالب" : "طلاب"} · {p.count} مرة · {ago(p.last)}</span>
                   </div>
                   <small className="ai-fix">👈 {p.fix}</small>
+                  {p.devices && p.devices.length > 0 && <small className="muted">{p.devices.map((x) => `${DEVICE[x.name] ?? x.name}: ${x.n}`).join(" · ")}</small>}
                   {p.sample && <code dir="ltr">{p.sample}</code>}
                 </li>
               ))}

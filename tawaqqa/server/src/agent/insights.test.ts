@@ -58,3 +58,23 @@ describe("login success by device", () => {
     expect(ins.logins).toEqual([{ device: "app", opened: 2, done: 0 }, { device: "mobile", opened: 1, done: 1 }]);
   });
 });
+
+describe("problems from older code are marked fixed", () => {
+  const ev = (visitor: string, message: string, detail: Record<string, unknown> = {}, device = "mobile") => ({ kind: "problem", visitor, user_id: null, path: "/", code: "js_error", detail: { message, ...detail }, device, created_at: "2026-12-10T23:50:00Z" });
+  const run = (events: ReturnType<typeof ev>[]) => buildInsights({ events, jobs: [], signups: [], analyses: [], tickets: [], days: 7, now: new Date("2026-12-11T00:00:00Z"), ready: true, live: { build: "c25a97e", bundle: "DbBsxY55" } }).problems;
+  it("an error naming an old bundle → 🟢 fixed, with the devices", () => {
+    const p = run([ev("a", "IndexSizeError … @ index-BWUeYsNi.js:37"), ev("b", "IndexSizeError … @ index-DheDLMf8.js:43", {}, "app")]);
+    expect(p).toHaveLength(1);
+    expect(p[0].fixed).toBe(true);
+    expect(p[0].tone).toBe("info");
+    expect(p[0].fix).toContain("Google Play");
+    expect(p[0].devices).toEqual([{ name: "mobile", n: 1 }, { name: "app", n: 1 }]);
+  });
+  it("the same code on the live build stays red, apart from the old ones", () => {
+    const p = run([ev("a", "boom @ index-DbBsxY55.js:1"), ev("b", "old @ index-BWUeYsNi.js:1"), ev("c", "x", { build: "c25a97e" })]);
+    expect(p.map((x) => [x.fixed ?? false, x.count])).toEqual([[false, 2], [true, 1]]);
+  });
+  it("a report with an older build id is fixed", () => {
+    expect(run([ev("a", "x", { build: "aaaaaaa" })])[0].fixed).toBe(true);
+  });
+});

@@ -79,7 +79,7 @@ export interface Insights {
   /** Of those who opened sign-in on each device, how many actually got in (same visitor id, signed in later). */
   logins?: { device: string; opened: number; done: number }[];
   pages: { name: string; n: number }[];
-  problems: { code: string; ar: string; fix: string; tone: string; count: number; students: number; last: string; sample: string }[];
+  problems: { code: string; ar: string; fix: string; tone: string; count: number; students: number; last: string; sample: string; fixed?: boolean; devices?: { name: string; n: number }[] }[];
   tickets: { category: string; open: number }[];
 }
 
@@ -94,6 +94,8 @@ export function buildInsights(input: {
   days: number;
   now: Date;
   ready: boolean;
+  /** What is live now: the commit and the web bundle — a problem seen only on older code is already fixed. */
+  live?: { build?: string | null; bundle?: string | null };
 }): Insights {
   const { events, jobs, signups, analyses, tickets, days, now } = input;
   const dayKeys = Array.from({ length: days }, (_, i) => cairoDay(new Date(now.getTime() - (days - 1 - i) * 86_400_000)));
@@ -113,26 +115,47 @@ export function buildInsights(input: {
     return [...m].map(([name, n]) => ({ name, n })).sort((a, b) => b.n - a.n);
   };
   // Problems: what the app reported + analyses that failed on the server.
-  const raw: { code: string; who: string; at: string; sample: string }[] = [
-    ...events.filter((e) => e.kind === "problem").map((e) => ({ code: e.code || "generic", who: e.user_id ?? e.visitor, at: e.created_at, sample: String((e.detail as { message?: string; where?: string } | null)?.message ?? (e.detail as { where?: string } | null)?.where ?? e.path ?? "") })),
+  const live = input.live ?? {};
+  /** Sent by code older than what's live (its build, or the bundle named in the error, isn't the current one). */
+  const oldCode = (d: Record<string, unknown> | null, sample: string) => {
+    const build = (d as { build?: string } | null)?.build;
+    if (build && live.build && build !== "dev") return build !== live.build;
+    const bundle = /index-([A-Za-z0-9_-]+)\.js/.exec(sample)?.[1];
+    return !!(bundle && live.bundle && bundle !== live.bundle);
+  };
+  const raw: { code: string; who: string; at: string; sample: string; old?: boolean; device?: string }[] = [
+    ...events.filter((e) => e.kind === "problem").map((e) => {
+      const sample = String((e.detail as { message?: string; where?: string } | null)?.message ?? (e.detail as { where?: string } | null)?.where ?? e.path ?? "");
+      return { code: e.code || "generic", who: e.user_id ?? e.visitor, at: e.created_at, sample, old: oldCode(e.detail, sample), device: e.device || "—" };
+    }),
     ...jobs.filter((j) => (j.status === "failed" || j.status === "refunded") && j.error !== "cancelled").map((j) => {
       // Stored as «code: real reason» since the fix; older rows are just the code.
       const [code, ...why] = (j.error || (j.status === "refunded" ? "timeout" : "internal")).split(": ");
       return { code: code.trim(), who: j.user_id, at: j.created_at, sample: why.join(": ") || (j.status === "refunded" ? "اتعمله استرداد تلقائي" : "تحليل فشل على السيرفر") };
     }),
   ];
-  const byCode = new Map<string, { count: number; who: Set<string>; last: string; sample: string }>();
+  const byCode = new Map<string, { count: number; who: Set<string>; last: string; sample: string; fresh: number; dev: Map<string, number> }>();
   for (const p of raw) {
-    const g = byCode.get(p.code) ?? { count: 0, who: new Set<string>(), last: "", sample: "" };
+    const key = `${p.code}${p.old ? "\u0000old" : ""}`;
+    const g = byCode.get(key) ?? { count: 0, who: new Set<string>(), last: "", sample: "", fresh: 0, dev: new Map<string, number>() };
     g.count++; g.who.add(p.who);
+    if (!p.old) g.fresh++;
+    if (p.device) g.dev.set(p.device, (g.dev.get(p.device) ?? 0) + 1);
     if (p.at > g.last) { g.last = p.at; g.sample = p.sample.slice(0, 160); }
-    byCode.set(p.code, g);
+    byCode.set(key, g);
   }
   const tone = { bad: 0, warn: 1, info: 2 } as Record<string, number>;
-  const problems = [...byCode].map(([code, g]) => {
+  const problems = [...byCode].map(([key, g]) => {
+    const code = key.split("\u0000")[0];
     const info = PROBLEMS[code] ?? PROBLEMS.generic;
     // An unknown code still shows itself, so «خطأ مش معروف» always comes with something to act on.
-    return { code, ar: PROBLEMS[code] ? info.ar : `${info.ar} (${code})`, fix: info.fix, tone: info.tone, count: g.count, students: g.who.size, last: g.last, sample: g.sample };
+    const devices = [...g.dev].map(([name, n]) => ({ name, n })).sort((a, b) => b.n - a.n);
+    // Every occurrence came from older code than what's live: it's fixed; it fades as students reopen / update.
+    if (g.fresh === 0) {
+      const app = g.dev.get("app") ?? 0;
+      return { code, ar: `${PROBLEMS[code] ? info.ar : `${info.ar} (${code})`} — 🟢 اتصلّح في النسخة الحالية`, fix: app ? "بيظهر بس عند اللي فاتحين نسخة قديمة. على الموقع هيختفي لوحده لما يفتحوا تاني؛ في تطبيق أندرويد محتاج ترفع النسخة الجديدة على Google Play." : "بيظهر بس عند اللي كانوا فاتحين الصفحة قبل الإصلاح — هيختفي لوحده لما يفتحوا تاني.", tone: "info", count: g.count, students: g.who.size, last: g.last, sample: g.sample, fixed: true, devices };
+    }
+    return { code, ar: PROBLEMS[code] ? info.ar : `${info.ar} (${code})`, fix: info.fix, tone: info.tone, count: g.count, students: g.who.size, last: g.last, sample: g.sample, devices };
   }).sort((a, b) => tone[a.tone] - tone[b.tone] || b.students - a.students || b.count - a.count);
   // The funnel compares like with like: sign-ups and analyses only since visits started being recorded
   // (before migration 0026 there were sign-ups but no visits, which made «0%» and «21 of 0»).
@@ -186,7 +209,21 @@ export function buildInsights(input: {
   };
 }
 
-export async function insights(days = 14, now = new Date()): Promise<Insights> {
+/** The web bundle the site serves right now (read from its own page, cached 10 minutes). */
+let bundleCache: { name: string | null; at: number } = { name: null, at: 0 };
+async function liveBundle(site: string): Promise<string | null> {
+  if (!site) return null;
+  if (Date.now() - bundleCache.at < 10 * 60_000) return bundleCache.name;
+  try {
+    const html = await (await fetch(`${site.replace(/\/$/, "")}/`, { signal: AbortSignal.timeout(3000) })).text();
+    bundleCache = { name: /\/assets\/index-([A-Za-z0-9_-]+)\.js/.exec(html)?.[1] ?? null, at: Date.now() };
+  } catch {
+    bundleCache = { name: null, at: Date.now() };
+  }
+  return bundleCache.name;
+}
+
+export async function insights(days = 14, now = new Date(), appUrl = ""): Promise<Insights> {
   const db = cloud.admin!;
   const since = new Date(now.getTime() - days * 86_400_000).toISOString();
   const [ev, jobs, signups, analyses, tickets, admins] = await Promise.all([
@@ -207,5 +244,6 @@ export async function insights(days = 14, now = new Date()): Promise<Insights> {
     events: events as never, jobs: (jobs.data ?? []) as never, signups: (signups.data ?? []) as never, analyses: (analyses.data ?? []) as never, tickets: (tickets.data ?? []) as never,
     payments: ((payments.data ?? []) as { user_id: string; status: string; created_at: string }[]).filter((p) => !adminIds.has(p.user_id)),
     days, now, ready: !ev.error,
+    live: { build: (process.env.VERCEL_GIT_COMMIT_SHA || process.env.BUILD_SHA || "").slice(0, 7) || null, bundle: await liveBundle(appUrl || process.env.APP_URL || "") },
   });
 }
