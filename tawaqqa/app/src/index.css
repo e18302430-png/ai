@@ -1643,3 +1643,22 @@ textarea.input { min-height: 96px; resize: vertical; }
 .exit-opt { text-align: start; padding: 12px 14px; border-radius: var(--r); border: 1.5px solid var(--line); background: var(--card); color: var(--ink); font: inherit; cursor: pointer; }
 .exit-opt[aria-pressed="true"], .exit-opt:hover { border-color: var(--brand); background: var(--brand-soft); }
 .exit-thanks { text-align: center; font-weight: 700; padding: 18px 0; margin: 0; }
+
+/* Support: a request as a conversation, with where it stands */
+.tk-track { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; position: relative; }
+.tk-track li { display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center; position: relative; }
+.tk-track li:not(:first-child)::before { content: ""; position: absolute; top: 13px; inset-inline-end: 50%; width: 100%; height: 3px; background: var(--line, #ddd); z-index: 0; }
+.tk-track li.done::before, .tk-track li.now::before { background: var(--brand); }
+.tk-track .dot { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; font-size: 13px; font-weight: 700; background: var(--sunk); color: var(--muted, #888); position: relative; z-index: 1; }
+.tk-track li.done .dot, .tk-track li.now .dot { background: var(--brand); color: #fff; }
+.tk-track li.now .dot { box-shadow: 0 0 0 5px var(--brand-soft); }
+.tk-track .lbl { font-size: 11.5px; line-height: 1.3; color: var(--muted, #888); }
+.tk-track li.done .lbl, .tk-track li.now .lbl { color: var(--ink); font-weight: 600; }
+.tk-chat { display: flex; flex-direction: column; gap: 8px; max-height: 420px; overflow-y: auto; padding: 2px; }
+.tk-msg { max-width: 86%; align-self: flex-end; display: flex; flex-direction: column; gap: 2px; padding: 9px 12px; border-radius: 16px; background: var(--sunk); border-end-start-radius: 4px; }
+.tk-msg.mine { align-self: flex-start; background: var(--brand-soft); border-end-start-radius: 16px; border-end-end-radius: 4px; }
+.tk-msg.bot { opacity: 0.85; border: 1px dashed var(--line, #ccc); }
+.tk-msg .who { font-size: 11.5px; font-weight: 700; color: var(--muted, #888); }
+.tk-msg.admin .who { color: var(--brand); }
+.tk-msg .txt { white-space: pre-wrap; font-size: 14px; line-height: 1.55; word-break: break-word; }
+.tk-msg .at { font-size: 10.5px; color: var(--muted, #888); align-self: flex-end; }

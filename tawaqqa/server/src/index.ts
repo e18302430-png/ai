@@ -39,7 +39,7 @@ import * as shared from "./agent/sharedAnalysis.js";
 if (cloud.cloudMode) memory.store = supabaseMemory;
 import { conversationFor, history as convHistory } from "./agent/store.js";
 import { sendWeeklyDigests } from "./agent/weekly.js";
-import { accountChanged, adminIntent, adminOfChat, adminReply, analysisRefunded, answerTicket, broadcastTelegram, finishTicketReply, paymentReceived, pendingTicketReply, startTicketReply, tellAdmins, tellStudentEverywhere, TICKET_BUTTON, ticketAnswered, ticketReceived } from "./agent/notify.js";
+import { accountChanged, adminIntent, adminOfChat, adminReply, analysisRefunded, answerTicket, broadcastTelegram, finishTicketReply, markTicketSeen, studentFollowUp, paymentReceived, pendingTicketReply, startTicketReply, tellAdmins, tellStudentEverywhere, TICKET_BUTTON, ticketAnswered, ticketReceived } from "./agent/notify.js";
 import { adminChats, adminStats, alertNewPayment, automation, dailyAdminReport, expiryReminders, handleAdminCallback, tellPaymentResult, tellStudent } from "./agent/automation.js";
 import { hashCode, newLinkCode, parseWebhook, probeMeta, verifySignature, waConfigured, waPublicNumber } from "./agent/whatsapp.js";
 import { handleInbound, tgDeps, waDeps } from "./agent/waHandler.js";
@@ -1984,6 +1984,35 @@ app.post("/api/support/submitted", json, async (req, res, next) => {
     if (!guard.allow(`ticketnote:${who.id}`, 10)) return res.json({ ok: false });
     await ticketReceived(id, appUrlOf(req));
     await ops.onTicket(id, appUrlOf(req));
+    res.json({ ok: true });
+  } catch (e) {
+    next(e);
+  }
+});
+/** The student writes again inside an existing ticket (a conversation, not a new ticket). */
+const FollowUpBody = z.object({ id: z.string().uuid(), text: z.string().trim().min(2).max(4000) });
+app.post("/api/support/message", json, async (req, res, next) => {
+  try {
+    const who = await identify(req, res, { needProfile: true });
+    if (!who) return;
+    if (!cloud.cloudMode) return res.status(503).json({ error: "offline" });
+    const b = FollowUpBody.safeParse(req.body);
+    if (!b.success) return res.status(400).json({ error: "bad_meta" });
+    if (!guard.allow(`ticketmsg:${who.id}`, 20)) return res.status(429).json({ error: "rate_limited" });
+    const r = await studentFollowUp(b.data.id, who.id, b.data.text, appUrlOf(req));
+    if (!r.ok) return res.status(r.error === "not_found" ? 404 : 500).json({ error: r.error ?? "failed" });
+    res.json({ ok: true });
+  } catch (e) {
+    next(e);
+  }
+});
+/** An admin opened a ticket → the student's tracker shows «👀 فريق الدعم شاف رسالتك». */
+app.post("/api/admin/ticket-seen", json, async (req, res, next) => {
+  try {
+    if (!(await requireAdmin(req, res))) return;
+    const id = String(req.body?.id ?? "");
+    if (!uuidOk(id)) return res.status(400).json({ error: "bad_meta" });
+    await markTicketSeen(id);
     res.json({ ok: true });
   } catch (e) {
     next(e);

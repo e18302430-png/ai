@@ -26,6 +26,7 @@ export interface Ticket {
   status: "open" | "answered" | "closed";
   admin_reply: string | null;
   created_at: string;
+  updated_at?: string;
 }
 export interface Feedback {
   id: string;

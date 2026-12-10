@@ -4,6 +4,7 @@ import { adminApi, adminTestEmail, serviceStatus, type Services } from "../lib/a
 import { admin, type Feedback, type Payment, type ProfileLite, type Ticket } from "../lib/cloudData";
 import { planName, planUntil, waLink } from "../lib/config";
 import { useT } from "../ui/context";
+import { TicketChat, TicketTracker } from "../ui/TicketChat";
 import { AdminHome, PaymentNumbers, type AdminSection } from "./AdminHome";
 import { AdminRoomPanel } from "./AdminRoomPanel";
 
@@ -214,7 +215,11 @@ function Tickets() {
 function TicketCard({ t, who, onDone }: { t: Ticket; who?: ProfileLite; onDone: () => void }) {
   const { lang } = useT();
   const tr = (ar: string, en: string) => (lang === "ar" ? ar : en);
-  const [reply, setReply] = useState(t.admin_reply ?? "");
+  const [reply, setReply] = useState("");
+  // Opening it is «seen»: the student's tracker moves to «فريق الدعم شافها».
+  useEffect(() => {
+    if (t.status !== "closed" && !(t.context as { seen_at?: string })?.seen_at) void adminApi.ticketSeen(t.id);
+  }, [t.id]);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
   const ctx = t.context as { content?: string; itemRef?: string; page?: string };
@@ -241,9 +246,10 @@ function TicketCard({ t, who, onDone }: { t: Ticket; who?: ProfileLite; onDone: 
         <span className="pill">{{ bug: tr("مشكلة", "Bug"), payment: tr("دفع", "Payment"), analysis: tr("تحليل", "Analysis"), content_report: tr("بلاغ محتوى", "Content report"), suggestion: tr("اقتراح", "Suggestion"), other: tr("أخرى", "Other") }[t.category] ?? t.category}</span>
       </div>
       <div className="muted tiny">{fmt(t.created_at, lang)} {ctx.page ? `· ${ctx.page}` : ""}</div>
-      <p className="small" style={{ whiteSpace: "pre-wrap" }}>{t.message}</p>
+      <TicketTracker t={t} />
+      <TicketChat t={t} side="admin" />
       {ctx.content && <div className="answer tiny" style={{ maxHeight: 140, overflow: "auto" }}>{ctx.itemRef}: {ctx.content}</div>}
-      <textarea className="input" value={reply} onChange={(e) => setReply(e.target.value)} placeholder={tr("ردك على الطالب…", "Your reply…")} />
+      <textarea className="input" value={reply} onChange={(e) => setReply(e.target.value)} placeholder={tr("اكتب ردك… هيوصل للطالب في المحادثة + تيليجرام + إيميل «تم الرد»", "Your reply… reaches the student here + Telegram + email")} />
       <div className="row wrap" style={{ gap: 8 }}>
         <button className="btn primary" disabled={busy || reply.trim().length < 2} onClick={() => save("answered")}>{tr("ابعت الرد", "Send reply")}</button>
         <button className="btn" disabled={busy} onClick={() => save("closed")}>{tr("اقفل", "Close")}</button>
