@@ -27,3 +27,27 @@ describe("chat turns for Gemini", () => {
     expect(c[2].parts![0].text).toBe("d\n\nq");
   });
 });
+
+describe("«حصة اليوم» and the Gemini pool", async () => {
+  const { isDailyQuota, nextReset, pickGeminiPool, markSpent, isSpent, _resetSpent } = await import("./ai-gemini.js");
+  it("tells a daily-quota 429 from a per-minute one", () => {
+    expect(isDailyQuota("Quota exceeded for metric: generativelanguage.googleapis.com/generate_content_free_tier_requests, limit: 20")).toBe(true);
+    expect(isDailyQuota("GenerateRequestsPerDayPerProjectPerModel-FreeTier")).toBe(true);
+    expect(isDailyQuota("GenerateRequestsPerMinutePerProjectPerModel-FreeTier")).toBe(false);
+  });
+  it("a spent model is skipped until 08:00 UTC", () => {
+    _resetSpent();
+    const now = Date.UTC(2026, 11, 10, 17, 0);
+    expect(nextReset(now)).toBe(Date.UTC(2026, 11, 11, 8, 0));
+    expect(nextReset(Date.UTC(2026, 11, 10, 3, 0))).toBe(Date.UTC(2026, 11, 10, 8, 0));
+    markSpent("m1", now);
+    expect(isSpent("m1", now + 3_600_000)).toBe(true);
+    expect(isSpent("m1", Date.UTC(2026, 11, 11, 8, 1))).toBe(false);
+    _resetSpent();
+  });
+  it("the pool keeps general Gemini text models, newest first, stable before preview", () => {
+    const g = (name: string) => ({ name: `models/${name}`, supportedActions: ["generateContent"] });
+    const pool = pickGeminiPool([g("gemini-2.5-flash"), g("gemini-3.8-flash"), g("gemini-3.8-flash-lite"), g("gemini-3.8-flash-preview-tts"), g("gemma-3-27b-it"), g("gemini-embedding-001"), { name: "models/gemini-3.8-pro", supportedActions: ["countTokens"] }, g("gemini-3.8-flash-preview")]);
+    expect(pool).toEqual(["gemini-3.8-flash", "gemini-3.8-flash-lite", "gemini-3.8-flash-preview", "gemini-2.5-flash"]);
+  });
+});

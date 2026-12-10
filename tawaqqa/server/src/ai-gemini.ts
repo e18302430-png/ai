@@ -226,6 +226,63 @@ let onAi: ((o: AiOutcome) => void) | null = null;
 /** Lets the server persist outcomes (serverless instances forget memory between requests). */
 export const setAiListener = (fn: (o: AiOutcome) => void) => void (onAi = fn);
 
+/**
+ * «حصة اليوم»: on the free tier each model has its own daily cap (e.g. 20 a day). Once Google says a model's
+ * DAILY quota is used up, it is skipped until the quota resets (midnight Pacific ≈ 08:00 UTC) instead of
+ * costing every student a wasted call and seconds of waiting.
+ */
+const spent = new Map<string, number>();
+/** Pure: is this a daily-quota 429 (not a per-minute one)? */
+export function isDailyQuota(msg: string): boolean {
+  return /per ?day|PerDay|free_tier_requests|daily/i.test(msg) && !/per ?minute|PerMinute/i.test(msg);
+}
+/** Pure: when Google's daily quota resets next (08:00 UTC, the safe side of midnight Pacific). */
+export function nextReset(now = Date.now()): number {
+  const d = new Date(now);
+  const r = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), 8, 0, 0);
+  return r > now ? r : r + 86_400_000;
+}
+export const markSpent = (model: string, now = Date.now()) => void spent.set(model, nextReset(now));
+export const isSpent = (model: string, now = Date.now()) => (spent.get(model) ?? 0) > now;
+/** Models whose daily quota is used up right now (admin/health). */
+export const spentModels = (now = Date.now()) => [...spent].filter(([, t]) => t > now).map(([m]) => m);
+export const _resetSpent = () => spent.clear();
+
+/**
+ * Every other Gemini model this key can use (flash, flash-lite, pro…). Each has its OWN free daily quota, so
+ * rotating through all of them multiplies the free capacity instead of stopping at the first three.
+ */
+let pool: string[] = [];
+let poolAt = 0;
+/** Pure: the usable general models in a models.list answer, best first. */
+export function pickGeminiPool(models: { name?: string; supportedActions?: string[] }[]): string[] {
+  const all = models
+    .map((m) => ({ id: (m.name ?? "").replace(/^models\//, ""), acts: m.supportedActions ?? [] }))
+    .filter((m) => m.id && m.acts.includes("generateContent") && /^gemini-/i.test(m.id) && !/(tts|image|live|audio|embed|native|robotics|computer|thinking-exp|learnlm)/i.test(m.id));
+  const ver = (id: string) => Number(id.match(/(\d+(?:\.\d+)?)/)?.[1] ?? 0);
+  const rank = (id: string) => (/(exp|preview)/i.test(id) ? 2 : 0) + (/lite/i.test(id) ? 1 : 0);
+  all.sort((a, b) => ver(b.id) - ver(a.id) || rank(a.id) - rank(b.id) || a.id.localeCompare(b.id));
+  return [...new Set(all.map((m) => m.id))].slice(0, 12);
+}
+async function geminiPool(): Promise<string[]> {
+  if (pool.length && Date.now() - poolAt < 6 * 3_600_000) return pool;
+  if (process.env.GEMINI_POOL === "off") return [];
+  try {
+    const pager = await ai().models.list({ config: { pageSize: 100 } });
+    const models: { name?: string; supportedActions?: string[] }[] = [];
+    for await (const m of pager) { models.push(m); if (models.length >= 300) break; }
+    pool = pickGeminiPool(models).filter((m) => !missing.has(m));
+    poolAt = Date.now();
+  } catch { poolAt = Date.now() - 5 * 3_600_000; /* retry in an hour */ }
+  return pool;
+}
+/** True while at least one Gemini model still has quota today (callers skip straight to the free chain otherwise). */
+export function geminiHasQuota(now = Date.now()): boolean {
+  if (!geminiConfigured()) return false;
+  const known = [...new Set([...overloadChain(), ...pool])];
+  return known.some((m) => !isSpent(m, now));
+}
+
 /** Busy/overloaded (429/5xx) → back off and retry twice (free tier hits per-minute caps often). */
 /** Overload fallback chain: chat → fast → FALLBACK, each tried once per call. Env: GEMINI_OVERLOAD_CHAIN (comma list). */
 export function overloadChain(): string[] {
@@ -235,6 +292,14 @@ export function overloadChain(): string[] {
 /** deadline (epoch ms): a student is waiting — never retry past it (each try gets only the time left). */
 async function generate(model: string, contents: Content[], config: GenerateContentConfig, deadline?: number) {
   const used = new Set<string>();
+  const extra = await geminiPool().catch(() => [] as string[]);
+  const ladder = () => [...new Set([...overloadChain(), ...extra])];
+  // Today's quota for this model is already gone: start on the next one that still has some.
+  if (isSpent(model)) {
+    const alt = ladder().find((m) => !isSpent(m));
+    if (!alt) throw new GeminiError("rate_limited", "Gemini daily quota used up");
+    model = alt;
+  }
   const waits = [3000, 9000];
   for (let i = 0; ; i++) {
     const left = deadline ? deadline - Date.now() : Infinity;
@@ -253,12 +318,15 @@ async function generate(model: string, contents: Content[], config: GenerateCont
       // switch to the next model in the chain at once. Each Gemini model has its own quota, so a 429 on
       // one (very common on the free tier) is usually not a 429 on the next. Back off only once all are used.
       used.add(model);
-      const next = overloadChain().find((m) => !used.has(m)) ?? null;
+      if (e instanceof ApiError && e.status === 429 && isDailyQuota(e.message)) { markSpent(model); console.warn(`Gemini ${model}: today's quota used up — skipped until reset`); }
+      const next = ladder().find((m) => !used.has(m) && !isSpent(m)) ?? null;
       if (next) {
         console.error(`Gemini ${model} overloaded; switching to ${next}`);
         model = next;
         continue;
       }
+      // Every model's daily quota is gone: waiting won't help today — let the caller move to the free chain now.
+      if (isSpent(model)) throw new GeminiError("rate_limited", "Gemini daily quota used up");
       if (i >= waits.length) throw e;
       if (deadline && Date.now() + waits[i] + 5000 > deadline) throw e;
       console.error(`Gemini ${(e as ApiError).status}; retry in ${waits[i]}ms`);
