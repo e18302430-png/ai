@@ -48,3 +48,17 @@ describe("🚨 exam rush", () => {
     expect(rushQuestion([q("essay", [], null)], 0)).toBeNull();
   });
 });
+
+import { pickGeminiFallback } from "./ai-gemini.js";
+describe("🛟 Gemini fallback discovery", () => {
+  const m = (name: string, acts = ["generateContent"]) => ({ name: `models/${name}`, supportedActions: acts });
+  it("picks the newest stable full flash that can generate", () => {
+    const list = [m("gemini-2.5-flash"), m("gemini-3.8-flash"), m("gemini-3.8-flash-lite"), m("gemini-4-flash-preview"), m("gemini-3.8-flash-tts"), m("text-embedding-004", ["embedContent"]), m("gemini-4-pro")];
+    expect(pickGeminiFallback(list)).toBe("gemini-3.8-flash");
+  });
+  it("skips models known to be missing, and falls back to lite / preview", () => {
+    expect(pickGeminiFallback([m("gemini-3.8-flash"), m("gemini-3.8-flash-lite")], new Set(["gemini-3.8-flash"]))).toBe("gemini-3.8-flash-lite");
+    expect(pickGeminiFallback([m("gemini-4-flash-preview")])).toBe("gemini-4-flash-preview");
+    expect(pickGeminiFallback([m("gemini-4-pro")])).toBeNull();
+  });
+});

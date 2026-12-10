@@ -58,7 +58,39 @@ export function pickChatModel(probes: { task: string; configured: string; served
   if (!chat.error && best.ms >= chat.ms / 2) return null;
   return best.configured;
 }
-const FALLBACK = () => process.env.GEMINI_MODEL_FALLBACK || "gemini-flash-latest";
+const FALLBACK = () => process.env.GEMINI_MODEL_FALLBACK || discovered || "gemini-flash-latest";
+
+/**
+ * Google renames and retires models (in Dec 2026 «gemini-flash-latest» answered 404 and the safety net itself
+ * was down). When a model is missing, ask Google which ones this key can use and keep the best general «flash».
+ */
+let discovered: string | null = null;
+let discoveredAt = 0;
+const missing = new Set<string>();
+/** Pure: the best general text model in a models.list answer — a «flash» that can generateContent. */
+export function pickGeminiFallback(models: { name?: string; supportedActions?: string[] }[], avoid: Set<string> = new Set()): string | null {
+  const all = models
+    .map((m) => ({ id: (m.name ?? "").replace(/^models\//, ""), acts: m.supportedActions ?? [] }))
+    .filter((m) => m.id && m.acts.includes("generateContent") && /flash/i.test(m.id) && !avoid.has(m.id) && !/(tts|image|live|audio|embed|vision|native|robotics|computer)/i.test(m.id));
+  const ver = (id: string) => Number(id.match(/(\d+(?:\.\d+)?)/)?.[1] ?? 0);
+  const rank = (id: string) => (/(exp|preview)/i.test(id) ? 2 : 0) + (/lite/i.test(id) ? 1 : 0); // stable first, full before lite
+  all.sort((a, b) => rank(a.id) - rank(b.id) || ver(b.id) - ver(a.id) || a.id.localeCompare(b.id));
+  return all[0]?.id ?? null;
+}
+export async function geminiDiscover(force = false): Promise<string | null> {
+  if (!force && discovered && Date.now() - discoveredAt < 6 * 3_600_000) return discovered;
+  try {
+    const pager = await ai().models.list({ config: { pageSize: 100 } });
+    const models: { name?: string; supportedActions?: string[] }[] = [];
+    for await (const m of pager) { models.push(m); if (models.length >= 300) break; }
+    const pick = pickGeminiFallback(models, missing);
+    if (pick) { discovered = pick; discoveredAt = Date.now(); console.info(`Gemini fallback discovered: ${pick}`); }
+    return pick;
+  } catch (e) {
+    console.error("Gemini model discovery failed", (e as Error)?.message);
+    return null;
+  }
+}
 const LEVEL: Record<GEffort, ThinkingLevel> = { low: ThinkingLevel.LOW, medium: ThinkingLevel.MEDIUM, high: ThinkingLevel.HIGH };
 
 /* ---------- files → parts ---------- */
@@ -172,9 +204,19 @@ async function once(model: string, contents: Content[], config: GenerateContentC
   try {
     return await ai().models.generateContent({ model, contents, config });
   } catch (e) {
-    if (!notFound(e) || model === FALLBACK()) throw e;
-    console.error(`Gemini model ${model} unavailable; using ${FALLBACK()}`);
-    return ai().models.generateContent({ model: FALLBACK(), contents, config });
+    if (!notFound(e)) throw e;
+    missing.add(model);
+    // The configured fallback is fine unless it is the one missing; then ask Google for a current model.
+    let next = model === FALLBACK() || missing.has(FALLBACK()) ? await geminiDiscover(true) : FALLBACK();
+    if (next && missing.has(next)) next = await geminiDiscover(true);
+    if (!next || next === model) throw e;
+    console.error(`Gemini model ${model} unavailable; using ${next}`);
+    try {
+      return await ai().models.generateContent({ model: next, contents, config });
+    } catch (e2) {
+      if (notFound(e2)) missing.add(next);
+      throw e2;
+    }
   }
 }
 /** Outcome of the last real AI call on this instance (shown in /api/health; costs nothing to read). */
