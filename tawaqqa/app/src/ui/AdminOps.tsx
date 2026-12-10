@@ -3,6 +3,7 @@ import { adminApi, health } from "../lib/api";
 import { StudentDrawer } from "../screens/AdminStudents";
 
 const KIND: Record<string, string> = {
+  queue_answer: "📬 جاوب سؤال متأجل",
   analysis_failed: "🛠️ تحليل فشل ← بعتله الحل",
   problem: "🧩 مشكلة عند طالب ← بعتله الحل",
   ticket: "🎧 رد على رسالة دعم",

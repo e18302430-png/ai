@@ -1614,3 +1614,18 @@ textarea.input { min-height: 96px; resize: vertical; }
 .nav-dot { position: absolute; top: -2px; inset-inline-end: -4px; width: 10px; height: 10px; border-radius: 50%; background: var(--bad); border: 2px solid var(--card); animation: nav-dot 1.6s ease-in-out infinite; }
 @keyframes nav-dot { 50% { transform: scale(1.25); } }
 @media (prefers-reduced-motion: reduce) { .nav-dot { animation: none; } }
+
+/* «يظهر كلمة كلمة» */
+.typed-caret { opacity: .6; animation: typed-blink 1s steps(2) infinite; margin-inline-start: 1px; }
+@keyframes typed-blink { 50% { opacity: 0; } }
+/* «📬 صندوق توقّع» */
+.inbox-card { display: grid; gap: 10px; border: 1.5px solid color-mix(in srgb, var(--brand, #6d5dfc) 35%, transparent); }
+.inbox-item { display: grid; gap: 6px; padding: 10px 12px; border-radius: 12px; background: color-mix(in srgb, var(--brand, #6d5dfc) 6%, transparent); }
+.inbox-item p { margin: 0; }
+.inbox-item .bubble-text { white-space: pre-wrap; line-height: 1.7; }
+/* «🚨 غرفة الطوارئ» */
+.rush-card { display: grid; gap: 8px; border: 2px solid #e5484d; background: linear-gradient(180deg, color-mix(in srgb, #e5484d 9%, var(--card, #fff)), var(--card, #fff)); }
+.rush-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.rush-clock { font-variant-numeric: tabular-nums; font-weight: 800; font-size: 1.3rem; color: #e5484d; }
+.rush-list { margin: 0; padding-inline-start: 22px; display: grid; gap: 4px; }
+.rush-list small { opacity: .7; }

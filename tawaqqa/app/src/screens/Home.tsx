@@ -13,6 +13,8 @@ import { InviteFriends } from "../ui/InviteFriends";
 import { DailyBoost } from "../ui/DailyBoost";
 import { BatchProof } from "../ui/BatchProof";
 import { RoomEntry } from "../ui/RoomEntry";
+import { InboxCard } from "../ui/InboxCard";
+import { ExamRush } from "../ui/ExamRush";
 import { PlanLadder } from "../ui/PlanLadder";
 import { useMemo, useState } from "react";
 import { ASK_STARTS } from "./AskAnything";
@@ -110,6 +112,12 @@ export function Home(props: {
           </button>
         </div>
       </header>
+
+      {/* 🚨 The 48 hours before an exam: nothing matters more. */}
+      <ExamRush items={items} exams={props.exams} onOpen={props.onOpen} />
+
+      {/* 📬 What «موظف توقّع» sent this student (fixes, delayed answers) — reaches students without Telegram. */}
+      {props.onRoom && <InboxCard onTelegram={props.onProfile} />}
 
       {/* 0 · The open box: any question at all, no tabs — before anything else. */}
       {props.onAsk && <HomeAsk onAsk={props.onAsk} />}

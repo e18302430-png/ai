@@ -1,4 +1,5 @@
 import { VoiceQuestion } from "../ui/VoiceQuestion";
+import { Typed } from "../ui/Typed";
 import { useEffect, useRef, useState } from "react";
 import { aiBusyText, askTutor, clearConversation, conversation, modeOf, report, ApiError, type ChatTurn, type TutorStyle } from "../lib/api";
 import type { SavedAnalysis } from "../lib/types";
@@ -20,6 +21,7 @@ export function TutorTab({ item, onUpgrade }: { item: SavedAnalysis; onUpgrade?:
   });
   const [q, setQ] = useState("");
   const [busy, setBusy] = useState(false);
+  const [fresh, setFresh] = useState(-1); // index of the answer that just arrived → typed out live
   const [err, setErr] = useState<string | null>(null);
   /** Seconds since the question was sent: a silent spinner for a minute feels broken. */
   const [waited, setWaited] = useState(0);
@@ -101,6 +103,7 @@ export function TutorTab({ item, onUpgrade }: { item: SavedAnalysis; onUpgrade?:
     setQ("");
     try {
       const r = await askTutor(item.result, turns, question, modeOf(item.result, lang), style);
+      setFresh(turns.length + 1);
       setTurns((t) => [...t, { role: "assistant", content: r.answer }]);
       const tutorLeft = r.quota?.tutor?.remaining;
       if (typeof tutorLeft === "number") setLeft(tutorLeft);
@@ -152,7 +155,7 @@ export function TutorTab({ item, onUpgrade }: { item: SavedAnalysis; onUpgrade?:
         {turns.map((m, i) => (
           <div key={i} className={`bubble ${m.role}`}>
             {fromWa.has(i) && <span className="ch">{fromWa.get(i) === "telegram" ? `✈️ ${tr("من تيليجرام", "via Telegram")}` : `💬 ${tr("من واتساب", "via WhatsApp")}`}</span>}
-            <div className="bubble-text">{m.content}</div>
+            <div className="bubble-text">{m.role === "assistant" ? <Typed text={m.content} live={i === fresh} /> : m.content}</div>
             {m.role === "assistant" && <WrongButton analysisId={item.result.id} content={`Q: ${turns[i - 1]?.content ?? ""}\nA: ${m.content}`} />}
           </div>
         ))}

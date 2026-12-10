@@ -123,9 +123,21 @@ const lastError = new Map<string, string>();
 export function resting(name: string, now = Date.now()) {
   return (restUntil.get(name) ?? 0) > now;
 }
+let onRest: ((name: string, until: number, why: string) => void) | null = null;
+/** Lets the server share rests between serverless instances (a cold instance then skips dead providers at once). */
+export const setRestListener = (fn: typeof onRest) => void (onRest = fn);
 function rest(name: string, ms: number, why: string) {
   restUntil.set(name, Date.now() + ms);
   lastError.set(name, why);
+  // Only rests worth sharing (a bad key / missing model / quota) — a 30 s blip stays local.
+  if (ms >= 60_000) onRest?.(name, Date.now() + ms, why);
+}
+/** Rests other instances recorded: kept only when they end later than what this instance knows. */
+export function importRests(rows: Record<string, { until: number; why: string }>, now = Date.now()) {
+  for (const [name, r] of Object.entries(rows ?? {})) {
+    if (!r || typeof r.until !== "number" || r.until <= now) continue;
+    if ((restUntil.get(name) ?? 0) < r.until) { restUntil.set(name, r.until); lastError.set(name, String(r.why ?? "").slice(0, 80)); }
+  }
 }
 /** For the admin page: which providers are up right now. */
 export function chainStatus() {

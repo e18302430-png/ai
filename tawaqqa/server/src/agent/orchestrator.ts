@@ -14,6 +14,12 @@ import type { TutorStyle } from "../prompts.js";
 import type { AnalysisResult } from "../schemas.js";
 import { append, conversationFor, history, type Channel } from "./store.js";
 import { getLearningProfile, normalizeLearningKey } from "../learning.js";
+import { roomKey } from "../room.js";
+import { cacheable, cacheGet, cacheKey, cachePut } from "./aiCache.js";
+import { enqueue, queuedText } from "./aiQueue.js";
+
+/** Every AI failed right now (not a refusal / bad input): worth saving the question for later. */
+const busyCode = (e: unknown) => !(e instanceof AnalysisError) || ["rate_limited", "upstream", "aborted", "bad_output", "internal"].includes(e.code);
 
 export type TurnError = "exam_blackout" | "rate_limited" | "quota_exceeded" | "no_material" | "choose_course" | "not_found" | "ai_error";
 export interface Course { id: string; subject: string }
@@ -34,9 +40,11 @@ export interface TurnInput {
   subjectKey?: string;
   /** Client-held history (used only when the server store is unavailable). */
   history?: { role: "user" | "assistant"; content: string }[];
+  /** «📬» answering a saved question later: no charge (it was refunded) and never queued again. */
+  free?: boolean;
 }
 export type TurnResult =
-  | { ok: true; reply: string; conversationId: string; analysisId: string | null; course?: Course; general?: boolean }
+  | { ok: true; reply: string; conversationId: string; analysisId: string | null; course?: Course; general?: boolean; queued?: boolean; cached?: boolean }
   | { ok: false; error: TurnError; courses?: Course[]; message?: string };
 
 /** Human-readable stage from the encoded profile place (uni|… / school|thanaweya|g3:sci / school|azhar|…). */
@@ -106,6 +114,7 @@ export async function academicTurn(input: TurnInput): Promise<TurnResult> {
   // Course context
   let context = input.localContext ?? "";
   let course: Course | undefined;
+  let personal = false; // the context carries the student's own learning evidence → never shared via the cache
   if (cloud.cloudMode) {
     const courses = await listCourses(input.uid);
     const r = resolveCourse(courses, input.text, input.analysisId);
@@ -118,16 +127,10 @@ export async function academicTurn(input: TurnInput): Promise<TurnResult> {
     context = tutorContext(a, await cloud.doctorSaidFor(input.uid, course.id).catch(() => []));
     const evidence = await learningEvidence(input.uid, course.subject);
     if (evidence) context += `\n\n<student_learning_evidence>\n${evidence}\n</student_learning_evidence>`;
+    personal = !!evidence;
   }
   if (!context) return input.subject ? generalTurn(input) : { ok: false, error: "no_material" };
   if (input.channel === "whatsapp" || input.channel === "telegram") context += `\n\n${BOT_GUIDE}`;
-
-  // Quota (shared by every channel)
-  let kind: "tutor" | "tutor_daily" = "tutor";
-  if (!(await charge(input.uid, "tutor"))) {
-    kind = "tutor_daily";
-    if (!(await charge(input.uid, "tutor_daily"))) return { ok: false, error: "quota_exceeded" };
-  }
 
   // History is best-effort: if the conversation tables are missing (migration 0014 not run), still answer.
   let conv: Awaited<ReturnType<typeof conversationFor>> | null = null;
@@ -139,8 +142,30 @@ export async function academicTurn(input: TurnInput): Promise<TurnResult> {
   } catch (e) {
     console.error("conversation store unavailable", (e as Error).message);
   }
+  // «⚡ إجابات جاهزة»: a first question someone in the same batch already asked on the same subject → instant, free.
+  const ck = cloud.cloudMode && course && !personal && !past.length && cacheable(input.text)
+    ? cacheKey("t", roomKey(((await cloud.profileOf(input.uid).catch(() => null)) as { track?: string } | null)?.track, "batch") ?? "", course.subject, input.style ?? "explain", input.lang ?? "ar", input.text)
+    : null;
+  const hit = ck && !ck.startsWith("t||") ? await cacheGet(ck) : null;
+  if (hit) {
+    if (conv) {
+      await append(conv, { role: "user", channel: input.channel, content: input.text, provider_id: input.providerId ?? null }).catch(() => {});
+      await append(conv, { role: "assistant", channel: input.channel, content: hit }).catch(() => {});
+    }
+    return { ok: true, reply: hit, conversationId: conv?.id ?? "", analysisId: conv?.analysis_id ?? course?.id ?? input.analysisId ?? null, course, cached: true };
+  }
+
+  // Quota (shared by every channel)
+  let kind: "tutor" | "tutor_daily" = "tutor";
+  if (!input.free) {
+    if (!(await charge(input.uid, "tutor"))) {
+      kind = "tutor_daily";
+      if (!(await charge(input.uid, "tutor_daily"))) return { ok: false, error: "quota_exceeded" };
+    }
+  }
   try {
     const reply = await tutorAnswer(context, past, input.text, input.lang ?? "ar", input.style ?? "explain");
+    if (ck && !ck.startsWith("t||")) void cachePut(ck, reply);
     if (conv) {
       try {
         await append(conv, { role: "user", channel: input.channel, content: input.text, provider_id: input.providerId ?? null });
@@ -151,7 +176,11 @@ export async function academicTurn(input: TurnInput): Promise<TurnResult> {
     }
     return { ok: true, reply, conversationId: conv?.id ?? "", analysisId: conv?.analysis_id ?? course?.id ?? input.analysisId ?? null, course };
   } catch (e) {
-    await refund(input.uid, kind);
+    if (!input.free) await refund(input.uid, kind);
+    // «📬 مفيش سؤال يضيع»: saved and answered later instead of an error.
+    if (!input.free && cloud.cloudMode && busyCode(e) && await enqueue(input.uid, "tutor", input.text, { channel: input.channel, analysisId: course?.id ?? input.analysisId ?? null, lang: input.lang ?? "ar", style: input.style ?? "explain", subject: input.subject, lesson: input.lesson, curriculumKey: input.curriculumKey, subjectKey: input.subjectKey }).catch(() => false)) {
+      return { ok: true, reply: queuedText(input.lang ?? "ar"), conversationId: conv?.id ?? "", analysisId: course?.id ?? input.analysisId ?? null, course, queued: true };
+    }
     return { ok: false, error: "ai_error", message: e instanceof AnalysisError ? e.code : String((e as Error).message).slice(0, 120) };
   }
 }
@@ -164,11 +193,10 @@ async function generalTurn(input: TurnInput): Promise<TurnResult> {
   if (SHARIA_RE.test(subject) || SHARIA_RE.test(input.text)) {
     return { ok: false, error: "no_material", message: "sharia_needs_book" };
   }
+  const stage = stageFromPlace((prof as { track?: string } | null)?.track);
+  const bot = input.channel === "whatsapp" || input.channel === "telegram";
+  const ck = cloud.cloudMode && !evidence && !bot && !input.history?.length && cacheable(input.text) ? cacheKey("g", stage, subject, input.lesson ?? "", input.lang ?? "ar", input.text) : null;
   let kind: "tutor" | "tutor_daily" = "tutor";
-  if (!(await charge(input.uid, "tutor"))) {
-    kind = "tutor_daily";
-    if (!(await charge(input.uid, "tutor_daily"))) return { ok: false, error: "quota_exceeded" };
-  }
   const key = `subj:${subject || "general"}`;
   let conv: Awaited<ReturnType<typeof conversationFor>> | null = null;
   let past = input.history ?? [];
@@ -179,16 +207,34 @@ async function generalTurn(input: TurnInput): Promise<TurnResult> {
   } catch {
     /* store unavailable → no history */
   }
+  const hit = ck && !past.length ? await cacheGet(ck) : null;
+  if (hit) {
+    if (conv) {
+      await append(conv, { role: "user", channel: input.channel, content: input.text, provider_id: input.providerId ?? null }).catch(() => {});
+      await append(conv, { role: "assistant", channel: input.channel, content: hit }).catch(() => {});
+    }
+    return { ok: true, reply: hit, conversationId: conv?.id ?? "", analysisId: key, general: true, cached: true };
+  }
+  if (!input.free) {
+    if (!(await charge(input.uid, "tutor"))) {
+      kind = "tutor_daily";
+      if (!(await charge(input.uid, "tutor_daily"))) return { ok: false, error: "quota_exceeded" };
+    }
+  }
   try {
-    const body = await generalLearn({ action: "ask", stage: stageFromPlace((prof as { track?: string } | null)?.track), subject: subject || "(not specified)", lesson: input.lesson ?? "", question: input.text, history: past, lang: input.lang ?? "ar", learningContext: input.channel === "whatsapp" || input.channel === "telegram" ? `${evidence ?? ""}\n\n${BOT_GUIDE}`.trim() : evidence });
+    const body = await generalLearn({ action: "ask", stage, subject: subject || "(not specified)", lesson: input.lesson ?? "", question: input.text, history: past, lang: input.lang ?? "ar", learningContext: input.channel === "whatsapp" || input.channel === "telegram" ? `${evidence ?? ""}\n\n${BOT_GUIDE}`.trim() : evidence });
     const reply = `${generalLabel(input.lang ?? "ar")}\n\n${body}`;
+    if (ck && !past.length) void cachePut(ck, reply);
     if (conv) {
       await append(conv, { role: "user", channel: input.channel, content: input.text, provider_id: input.providerId ?? null }).catch(() => {});
       await append(conv, { role: "assistant", channel: input.channel, content: reply }).catch(() => {});
     }
     return { ok: true, reply, conversationId: conv?.id ?? "", analysisId: key, general: true };
   } catch (e) {
-    await refund(input.uid, kind);
+    if (!input.free) await refund(input.uid, kind);
+    if (!input.free && cloud.cloudMode && busyCode(e) && await enqueue(input.uid, "tutor", input.text, { channel: input.channel, analysisId: bot ? key : null, lang: input.lang ?? "ar", subject: input.subject, lesson: input.lesson, curriculumKey: input.curriculumKey, subjectKey: input.subjectKey }).catch(() => false)) {
+      return { ok: true, reply: queuedText(input.lang ?? "ar"), conversationId: conv?.id ?? "", analysisId: key, general: true, queued: true };
+    }
     return { ok: false, error: "ai_error", message: e instanceof AnalysisError ? e.code : String((e as Error).message).slice(0, 120) };
   }
 }

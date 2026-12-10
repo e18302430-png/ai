@@ -39,7 +39,24 @@ const free = () => process.env.GEMINI_TIER === "free";
 export function geminiModel(task: GTask): string {
   if (task === "smart") return process.env.GEMINI_MODEL_SMART || (free() ? "gemini-4-hydrogen" : "gemini-4-neon");
   if (task === "fast") return process.env.GEMINI_MODEL_FAST || "gemini-4-hydrogen";
-  return process.env.GEMINI_MODEL_CHAT || "gemini-3.8-flash";
+  return process.env.GEMINI_MODEL_CHAT || chatPick || "gemini-3.8-flash";
+}
+/** The chat model picked from the latest probe when the configured one is slow (an env setting always wins). */
+let chatPick: string | null = null;
+export const setChatPick = (m: string | null) => void (chatPick = m);
+/**
+ * Pure: from a probe of every tier, the model to chat on. Keeps the default unless it failed or took > 15 s
+ * while another tier answered in under half that time — a student waits on every chat answer.
+ */
+export function pickChatModel(probes: { task: string; configured: string; served?: string | null; ms: number; error: string | null }[]): string | null {
+  const chat = probes.find((p) => p.task === "chat");
+  const ok = probes.filter((p) => !p.error && p.ms > 0);
+  if (!chat || !ok.length) return null;
+  if (!chat.error && chat.ms <= 15_000) return null;
+  const best = ok.filter((p) => p.task !== "chat").sort((a, b) => a.ms - b.ms)[0];
+  if (!best) return null;
+  if (!chat.error && best.ms >= chat.ms / 2) return null;
+  return best.configured;
 }
 const FALLBACK = () => process.env.GEMINI_MODEL_FALLBACK || "gemini-flash-latest";
 const LEVEL: Record<GEffort, ThinkingLevel> = { low: ThinkingLevel.LOW, medium: ThinkingLevel.MEDIUM, high: ThinkingLevel.HIGH };
@@ -301,7 +318,8 @@ export function chatContents(history: { role: "user" | "assistant"; content: str
 
 /** Admin self-test: one tiny call per tier → which model actually answered, latency, raw error. */
 export async function geminiPing(task: GTask): Promise<{ task: GTask; configured: string; served: string | null; ms: number; error: string | null }> {
-  const configured = geminiModel(task);
+  // The chat tier is always probed on its own model (not today's pick), so a recovered model is noticed.
+  const configured = task === "chat" ? process.env.GEMINI_MODEL_CHAT || "gemini-3.8-flash" : geminiModel(task);
   const t0 = Date.now();
   try {
     const res = await once(configured, [{ role: "user", parts: [{ text: "Reply with the single word OK." }] }], { maxOutputTokens: 20, thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } });

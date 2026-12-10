@@ -932,3 +932,11 @@ export function roomErrorText(code: string, ar: boolean): string {
   const t = m[code];
   return t ? t[ar ? 0 : 1] : aiBusyText(code, ar) ?? (ar ? "حصلت مشكلة، جرّب تاني" : "Something went wrong, try again");
 }
+
+/* ---------- «📬 صندوق توقّع» ---------- */
+export interface InboxNotice { id: string; title: string; text: string; tg: boolean; at: string }
+export interface InboxAnswer { id: string; question: string; answer: string | null; status: string; created_at: string; answered_at: string | null }
+export async function inbox(): Promise<{ notices: InboxNotice[]; answers: InboxAnswer[]; telegram: boolean }> {
+  return call("/api/inbox", { headers: await headers() });
+}
+export const inboxSeen = (ids: string[]) => jsonPost<{ ok: boolean }>("/api/inbox/seen", { ids });

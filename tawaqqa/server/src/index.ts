@@ -28,6 +28,9 @@ import { alias, moderate, roomKey } from "./room.js";
 import * as roomDb from "./roomDb.js";
 import * as ops from "./agent/ops.js";
 import * as roomDaily from "./agent/roomDaily.js";
+import { installAiShared, probeAi, refreshAiShared } from "./aiShared.js";
+import * as aiQueue from "./agent/aiQueue.js";
+import { cacheable, cacheGet, cacheKey, cachePut } from "./agent/aiCache.js";
 import { conversationFor, history as convHistory } from "./agent/store.js";
 import { sendWeeklyDigests } from "./agent/weekly.js";
 import { accountChanged, adminIntent, adminOfChat, adminReply, analysisRefunded, broadcastTelegram, paymentReceived, tellAdmins, tellStudentEverywhere, ticketAnswered, ticketReceived } from "./agent/notify.js";
@@ -72,6 +75,9 @@ app.use(
     exposedHeaders: ["x-file-name"],
   }),
 );
+
+// Before any AI call: which providers other instances found dead, and which chat model is fastest (throttled).
+app.use("/api", (_req, _res, next) => { refreshAiShared().catch(() => {}).finally(() => next()); });
 
 class UnsupportedType extends Error {}
 
@@ -132,6 +138,7 @@ async function identify(req: express.Request, res: express.Response, opts: { nee
   return { id: device, kind: "device" as const };
 }
 
+installAiShared();
 // Persist the last real AI outcome (throttled) so /api/health shows it across serverless instances.
 let aiWrittenAt = 0;
 setAiListener((o) => {
@@ -1178,15 +1185,62 @@ app.post("/api/ask", json, async (req, res, next) => {
     if (!guard.allow(`ask:${who.id}`, 40)) return res.status(429).json({ error: "rate_limited" });
     const prof = cloud.cloudMode ? ((await cloud.profileOf(who.id)) as { track?: string } | null) : null;
     if (cloud.cloudMode) cloud.logActivity(who.id, "ask", { len: b.data.question.length });
+    const stage = stageFromPlace(prof?.track);
+    // «⚡ إجابات جاهزة»: the same opening question at the same stage → instant and free.
+    const ck = cloud.cloudMode && !b.data.history.length && cacheable(b.data.question) ? cacheKey("a", stage, b.data.lang, b.data.question) : null;
+    const hit = ck ? await cacheGet(ck) : null;
+    if (hit) return res.json({ text: hit, cached: true, quota: await cloud.quotaStatus(who.id) });
     let kind: Kind = "tutor";
     if (!(await charge(who, "tutor"))) {
       kind = "tutor_daily";
       if (!(await charge(who, "tutor_daily"))) return res.status(402).json({ error: "quota_exceeded" });
     }
-    return runChargedAlready(res, who, kind, async () => ({
-      text: await freeAnswer({ stage: stageFromPlace(prof?.track), question: b.data.question, history: b.data.history, lang: b.data.lang }),
-      quota: cloud.cloudMode ? await cloud.quotaStatus(who.id) : quota.status(who.id),
-    }));
+    try {
+      const text = await freeAnswer({ stage, question: b.data.question, history: b.data.history, lang: b.data.lang });
+      if (ck) void cachePut(ck, text);
+      return res.json({ text, quota: cloud.cloudMode ? await cloud.quotaStatus(who.id) : quota.status(who.id) });
+    } catch (err) {
+      await refundKind(who, kind);
+      const busy = !(err instanceof AnalysisError) || ["rate_limited", "upstream", "aborted", "bad_output", "internal"].includes(err.code);
+      // «📬 مفيش سؤال يضيع»: saved, answered by «🤖 موظف توقّع» within minutes.
+      if (cloud.cloudMode && busy && (await aiQueue.enqueue(who.id, "ask", b.data.question, { stage, lang: b.data.lang }).catch(() => false))) {
+        return res.json({ text: aiQueue.queuedText(b.data.lang), queued: true, quota: await cloud.quotaStatus(who.id) });
+      }
+      if (err instanceof AnalysisError) return res.status(errorStatus(err)).json({ error: err.code });
+      throw err;
+    }
+  } catch (e) {
+    next(e);
+  }
+});
+
+/**
+ * «📬 صندوق توقّع»: everything the bot sent this student — fixes for problems they hit and answers to
+ * questions that were delayed — inside the app, so it reaches students who never linked Telegram.
+ */
+app.get("/api/inbox", async (req, res, next) => {
+  try {
+    const who = await identify(req, res, { needProfile: true });
+    if (!who) return;
+    if (!cloud.cloudMode) return res.json({ notices: [], answers: [], telegram: false });
+    const [notices, answers, link] = await Promise.all([
+      ops.inboxNotices(who.id).catch(() => []),
+      aiQueue.mine(who.id).catch(() => []),
+      cloud.admin!.from("telegram_links").select("user_id").eq("user_id", who.id).is("opted_out_at", null).maybeSingle().then((r) => !!r.data, () => false),
+    ]);
+    res.json({ notices, answers, telegram: link });
+  } catch (e) {
+    next(e);
+  }
+});
+app.post("/api/inbox/seen", json, async (req, res, next) => {
+  try {
+    const who = await identify(req, res, { needProfile: true });
+    if (!who) return;
+    const ids = z.array(z.string().uuid()).max(20).safeParse(req.body?.ids);
+    if (!ids.success) return res.status(400).json({ error: "bad_meta" });
+    await Promise.all([ops.dismissNotices(who.id, ids.data), aiQueue.markSeen(who.id, ids.data)]).catch(() => {});
+    res.json({ ok: true });
   } catch (e) {
     next(e);
   }
@@ -2179,10 +2233,7 @@ app.get("/api/cron/reminders", async (req, res, next) => {
     const cronUrl = (process.env.APP_URL || `https://${req.header("host")}`).replace(/\/$/, "");
     await Promise.all(jobs.users.map((u) => analysisRefunded(u, cronUrl)));
     // Daily AI health probe: one tiny call per model tier → stored per tier in app_meta (admin + health read it).
-    if (geminiConfigured()) {
-      const probes = await Promise.all((["smart", "fast", "chat"] as const).map((t) => geminiPing(t)));
-      await cloud.admin!.from("app_meta").upsert({ key: "ai_probe", value: JSON.stringify({ at: new Date().toISOString(), probes }), updated_at: new Date().toISOString() }).then(() => {}, () => {});
-    }
+    await probeAi().catch(() => null);
     const now = new Date();
     const data = await cloud.reminderData(now);
     const appUrl = (process.env.APP_URL || `https://${req.header("host")}`).replace(/\/$/, "");
@@ -2214,7 +2265,8 @@ app.get("/api/cron/reminders", async (req, res, next) => {
       digests: await roomDaily.weeklyRoomDigests(now).catch((e: Error) => { console.error("room digest", e.message); return 0; }),
       telegram: await roomDaily.telegramRoomDigest(now, appUrl).catch((e: Error) => { console.error("room tg", e.message); return 0; }),
     };
-    res.json({ ok: true, due: due.length, sent: sent.length, telegram, jobs, report, expiry, weekly, start, room });
+    const queued = await aiQueue.drain(appUrl, 10).catch(() => ({ answered: 0, failed: 0 }));
+    res.json({ ok: true, due: due.length, sent: sent.length, telegram, jobs, report, expiry, weekly, start, room, queued });
   } catch (e) {
     next(e);
   }

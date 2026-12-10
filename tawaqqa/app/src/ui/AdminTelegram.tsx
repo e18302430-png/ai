@@ -18,7 +18,13 @@ export function AdminTelegramCard() {
   const [q, setQ] = useState("");
   const [all, setAll] = useState(false);
   const [open, setOpen] = useState<string | null>(null);
-  useEffect(() => { adminApi.telegramLinks().then((d) => { if (Array.isArray(d?.rows)) setRows(d.rows); else setErr("الرد مش متوقع — حدّث الصفحة"); }).catch((e: Error) => setErr(e.message)); }, []);
+  // Refreshes on its own (like the «مربوطين» number on top), so a student who links now shows up without a reload.
+  const load = () => adminApi.telegramLinks().then((d) => { if (Array.isArray(d?.rows)) { setRows(d.rows); setErr(null); } else setErr("الرد مش متوقع — حدّث الصفحة"); }).catch((e: Error) => setErr(e.message));
+  useEffect(() => {
+    void load();
+    const id = setInterval(() => { if (document.visibilityState === "visible") void load(); }, 30_000);
+    return () => clearInterval(id);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const active = rows?.filter((r) => !r.stopped_at) ?? [];
   const stopped = (rows?.length ?? 0) - active.length;
   const needle = q.trim().toLowerCase();
@@ -26,7 +32,7 @@ export function AdminTelegramCard() {
   const shown = all || needle ? list : list.slice(0, 15);
   return (
     <section className="ah-card">
-      <h3>📲 المربوطين بتيليجرام</h3>
+      <h3 style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>📲 المربوطين بتيليجرام <button className="link-btn small" onClick={() => void load()}>🔄 تحديث</button></h3>
       {err && <p className="error small">{err}</p>}
       {!rows ? <p className="muted small">بنحمّل…</p> : (
         <>
