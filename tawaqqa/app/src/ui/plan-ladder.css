@@ -16,3 +16,7 @@
 .pl-foot { color: var(--faint); font-size: 11px; text-align: center; line-height: 1.6; }
 .pl.compact .pl-tile { padding: 12px 4px 8px; }
 .pl.compact .pl-price b { font-size: 22px; }
+/* Launch discount: struck list price + one badge (config.ts LAUNCH_DISCOUNT). */
+.pl-price s { color: var(--faint); font-size: 13px; margin-inline-end: 2px; }
+.pl-launch, .plan-launch { align-self: center; width: max-content; font-style: normal; font-size: 12px; font-weight: 800; padding: 3px 12px; border-radius: var(--r-pill); background: var(--accent); color: #fff; }
+.plan-opt-price s { color: var(--faint); font-size: .85em; }

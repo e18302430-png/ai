@@ -21,6 +21,7 @@ import { examRush } from "./examRush.js";
 import { probeAi } from "../aiShared.js";
 import { automation, tellStudent } from "./automation.js";
 import { analysisRefunded, tellAdmins, tellStudentEverywhere } from "./notify.js";
+import { PRICES } from "../paymob.js";
 
 export type OpsKind = "queue_answer" | "analysis_failed" | "problem" | "ticket" | "payment_wait" | "spike" | "stuck_refund";
 
@@ -51,7 +52,7 @@ export function playbook(code: string, ctx: { appUrl: string; examSoon?: boolean
       return { title: "🛠️ التحليل ماكملش — والرصيد رجعلك", text: `حصلت مشكلة عندنا وإحنا بنحلل ملفاتك — مش منك. رصيدك رجع كامل ✅\n\nجرّب تاني بعد دقيقتين، ولو الملفات كتير ارفعها على دفعتين.\n\n${u}/` };
     case "quota_exceeded":
       return ctx.examSoon
-        ? { title: "⏳ امتحانك قرّب", text: `خلصت تحليلاتك المجانية وامتحانك قرّب. باقة ليلة الامتحان بـ 39 جنيه بس — 3 أيام وكل حاجة مفتوحة.\n\n${u}/` }
+        ? { title: "⏳ امتحانك قرّب", text: `خلصت تحليلاتك المجانية وامتحانك قرّب. باقة ليلة الامتحان بـ ${PRICES.exam_pass} جنيه بس — 3 أيام وكل حاجة مفتوحة.\n\n${u}/` }
         : null;
     default:
       return null; // js_error, render_error, offline, unauthorized… — nothing the student can act on
@@ -135,7 +136,7 @@ export async function onProblem(uid: string | null, rawCode: string, appUrl: str
 const SUPPORT_SYSTEM = `أنت «موظف توقّع» — مساعد الدعم الفني لمنصة توقّع (تحليل امتحانات وملخصات ومدرّس ذكي لطلاب الجامعة والثانوية في مصر).
 اكتب بالعامية المصرية، قصير وواضح (من 3 لـ 7 سطور)، بخطوات مرقّمة لو فيه حل.
 معلومات المنصة:
-- أول تحليل مجاني. الباقات: 39 ج (3 أيام) · 49 ج (أسبوع) · 250 ج (الترم كله). الدفع فودافون كاش/InstaPay من صفحة «الاشتراك» ويتفعّل بعد مراجعة الإيصال، أو دفع فوري لو ظاهر.
+- أول تحليل مجاني. الباقات (بعد خصم الانطلاق): ${PRICES.exam_pass} ج (3 أيام) · ${PRICES.monthly} ج (أسبوع) · ${PRICES.all} ج (الترم كله). الدفع فودافون كاش/InstaPay من صفحة «الاشتراك» ويتفعّل بعد مراجعة الإيصال، أو دفع فوري لو ظاهر.
 - الرفع: PDF وصور وWord وPowerPoint. لو ملف كبير: «المزيد ← لخّص كتاب». الصور لازم تبقى واضحة.
 - أي تحليل يفشل الرصيد بيرجع تلقائي.
 - تيليجرام: من «حسابي» ← «اربط تيليجرام» عشان التذكيرات.

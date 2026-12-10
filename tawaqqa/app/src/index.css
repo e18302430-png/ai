@@ -1629,3 +1629,5 @@ textarea.input { min-height: 96px; resize: vertical; }
 .rush-clock { font-variant-numeric: tabular-nums; font-weight: 800; font-size: 1.3rem; color: #e5484d; }
 .rush-list { margin: 0; padding-inline-start: 22px; display: grid; gap: 4px; }
 .rush-list small { opacity: .7; }
+.plan-launch { display: inline-block; width: max-content; font-style: normal; font-size: 12px; font-weight: 800; padding: 3px 12px; border-radius: 999px; background: var(--accent); color: #fff; }
+.plan-opt-price s { opacity: .55; font-size: .85em; }
