@@ -1631,3 +1631,7 @@ textarea.input { min-height: 96px; resize: vertical; }
 .rush-list small { opacity: .7; }
 .plan-launch { display: inline-block; width: max-content; font-style: normal; font-size: 12px; font-weight: 800; padding: 3px 12px; border-radius: 999px; background: var(--accent); color: #fff; }
 .plan-opt-price s { opacity: .55; font-size: .85em; }
+.pay-trust { display: flex; flex-direction: column; gap: 2px; padding: 12px 14px; border-radius: var(--r); background: color-mix(in srgb, var(--accent) 12%, var(--card)); border: 1.5px solid color-mix(in srgb, var(--accent) 45%, var(--line)); }
+.pay-trust span { color: var(--muted); font-size: var(--fs-xs); }
+.pay-ussd { display: flex; flex-direction: column; gap: 2px; background: #E60000; color: #fff; border-color: #E60000; text-decoration: none; text-align: center; }
+.pay-ussd small { opacity: .85; font-size: 12px; }

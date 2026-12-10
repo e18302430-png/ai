@@ -50,8 +50,12 @@ export function Checkout({ paidUntil, notice, onDone }: { paidUntil: string | nu
   }, []);
 
   const receiver = method === "vodafone_cash" ? nums.vodafone_cash : nums.instapay;
+  // Vodafone Cash «تحويل فلوس» code: the dialer opens with receiver + amount filled in; the student only types their PIN.
+  const vfDigits = nums.vodafone_cash.replace(/\D/g, "");
+  const ussd = /^01\d{9}$/.test(vfDigits) ? `*9*7*${vfDigits}*${plan.egp}#` : "";
   const senderOk = method === "instapay" ? sender.trim().length >= 3 : !!normalizeEgyptPhone(sender);
-  const ready = senderOk && !!receipt && !busy;
+  // The receipt speeds up the review but is not required: the sender number + amount is enough to match the transfer.
+  const ready = senderOk && !busy;
   const active = paidUntil && new Date(paidUntil) > new Date();
   const pending = history.some((p) => p.status === "pending" && p.method !== "paymob");
   const shown = history.filter((p) => !(p.method === "paymob" && p.status === "pending"));
@@ -124,9 +128,10 @@ export function Checkout({ paidUntil, notice, onDone }: { paidUntil: string | nu
         </div>
       )}
       {credit > 0 && !short && <div className="banner upgrade-credit" role="status">🎁 {tr(`الـ${credit} جنيه اللي دفعتهم في الباقة القصيرة اتخصموا: كمّل الترم كله بـ${plan.egp} جنيه بس.`, `The EGP ${credit} you paid for the short pass is deducted: the whole term is EGP ${plan.egp}.`)}</div>}
-      <PlanCard short={short} price={plan.egp} />
-      <BatchProof />
-      {!isUniStudent() && <InviteFriends compact />}
+      <div className="pay-trust" role="note">
+        <b>{tr("⚡ أول ما تبعت التحويل، كل حاجة بتتفتحلك في ثانية", "⚡ Everything unlocks the second you send the transfer")}</b>
+        <span>{tr("من غير ما تستنى المراجعة · ضمان استرجاع 7 أيام", "No waiting for review · 7-day refund")}</span>
+      </div>
 
       {instant && !(credit > 0 && !short) && (
         <section className="card stack pay-instant">
@@ -153,6 +158,12 @@ export function Checkout({ paidUntil, notice, onDone }: { paidUntil: string | nu
             </button>
           )}
         </div>
+        {method === "vodafone_cash" && ussd && (
+          <a className="btn block pay-ussd" href={`tel:${ussd.replace(/#/g, "%23")}`}>
+            📲 {tr(`حوّل بضغطة من موبايلك (${plan.egp} ج)`, `Transfer in one tap (EGP ${plan.egp})`)}
+            <small dir="ltr">{ussd}</small>
+          </a>
+        )}
       </section>
 
       <section className="card stack">
@@ -166,7 +177,7 @@ export function Checkout({ paidUntil, notice, onDone }: { paidUntil: string | nu
           <input className="input" dir="ltr" style={{ textAlign: "left" }} value={reference} onChange={(e) => setReference(e.target.value)} />
         </label>
         <label className="field">
-          <span>{tr("صورة إيصال التحويل", "Screenshot of the receipt")}</span>
+          <span>{tr("صورة إيصال التحويل (اختياري — بتسرّع المراجعة)", "Receipt screenshot (optional — speeds up the review)")}</span>
           <input className="input" type="file" accept="image/*" onChange={(e) => setReceipt(e.target.files?.[0] ?? null)} />
         </label>
         {msg && <div className={msg.ok ? "banner" : "error"} role="status">{msg.text}</div>}
@@ -175,6 +186,9 @@ export function Checkout({ paidUntil, notice, onDone }: { paidUntil: string | nu
         </button>
       </section>
 
+      <PlanCard short={short} price={plan.egp} />
+      <BatchProof />
+      {!isUniStudent() && <InviteFriends compact />}
       {shown.length > 0 && (
         <section className="stack">
           <h3>{tr("طلباتك", "Your requests")}</h3>

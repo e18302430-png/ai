@@ -46,6 +46,7 @@ import { handleInbound, tgDeps, waDeps } from "./agent/waHandler.js";
 import { sendMornings } from "./agent/tgMorning.js";
 import { answerCallback, botUsername, parseUpdate, sendTelegram, sendTyping, setupWebhook, tgConfigured, verifyTgSecret, webhookInfo } from "./agent/telegram.js";
 import { probeWahaSession, resolveWahaWebhook, sendWahaWhatsApp, verifyWahaSignature, wahaConfigured, wahaPublicNumber } from "./agent/waha.js";
+import { checkoutRescue } from "./agent/checkoutRescue.js";
 import { cairoDay, inExamBlackout, type Kind } from "./limits.js";
 import { chainStatus, testChain } from "./ai-chain.js";
 import { shrinkToFit } from "./shrink.js";
@@ -2371,8 +2372,9 @@ app.get("/api/cron/reminders", async (req, res, next) => {
       telegram: await roomDaily.telegramRoomDigest(now, appUrl).catch((e: Error) => { console.error("room tg", e.message); return 0; }),
     };
     const queued = await aiQueue.drain(appUrl, 10).catch(() => ({ answered: 0, failed: 0 }));
+    const rescue = await checkoutRescue(now, appUrl).catch((e: Error) => { console.error("rescue", e.message); return 0; });
     const broadcastRest = await continueBroadcast().catch((e: Error) => { console.error("broadcast rest", e.message); return 0; });
-    res.json({ ok: true, due: due.length, sent: sent.length, telegram, jobs, report, expiry, weekly, start, room, queued, broadcastRest });
+    res.json({ ok: true, due: due.length, sent: sent.length, telegram, jobs, report, expiry, weekly, start, room, queued, broadcastRest, rescue });
   } catch (e) {
     next(e);
   }
