@@ -6,7 +6,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { z } from "zod";
 import { AnalyzeMeta, Generation, type BookMerge, type BookSummary } from "./schemas.js";
-import { aiProvider, analyze, checkRecall, generalLabel, generalLearn, generalQuiz, freeAnswer, mergeBook, SHARIA_RE, gradeAnswer, generateQBank, lectureNotes, scanNotes, summarizeBook, tutorAnswer, solveQuestions, AnalysisError, isMockMode, type UploadedFile } from "./engine.js";
+import { aiProvider, analyze, checkRecall, generalLabel, generalLearn, generalQuiz, freeAnswer, mergeBook, SHARIA_RE, gradeAnswer, generateQBank, lectureNotes, scanNotes, summarizeBook, tutorAnswer, solveQuestions, AnalysisError, isMockMode, memory, type UploadedFile } from "./engine.js";
+import { supabaseMemory } from "./agent/memory.js";
 import { chapterRecall, editionParts, fingerprintPages, relocatedChapters, extractPages, pdfPageCount, planParts } from "./books.js";
 import { geminiAudioMime, geminiConfigured, geminiModel, geminiPing, lastAi, setAiListener } from "./ai-gemini.js";
 import { mockTranscript, sttConfigured, transcribe, SttError, type Transcript } from "./stt.js";
@@ -32,6 +33,10 @@ import { installAiShared, probeAi, refreshAiShared } from "./aiShared.js";
 import * as aiQueue from "./agent/aiQueue.js";
 import * as analysisQueue from "./agent/analysisQueue.js";
 import { cacheable, cacheGet, cacheKey, cachePut } from "./agent/aiCache.js";
+import * as shared from "./agent/sharedAnalysis.js";
+
+// «🧠 ذاكرة توقّع»: files already read and questions already solved are never paid for twice.
+if (cloud.cloudMode) memory.store = supabaseMemory;
 import { conversationFor, history as convHistory } from "./agent/store.js";
 import { sendWeeklyDigests } from "./agent/weekly.js";
 import { accountChanged, adminIntent, adminOfChat, adminReply, analysisRefunded, broadcastTelegram, paymentReceived, tellAdmins, tellStudentEverywhere, ticketAnswered, ticketReceived } from "./agent/notify.js";
@@ -284,7 +289,7 @@ async function runAndRespond(
   ownerId: string,
   files: UploadedFile[],
   meta: AnalyzeMeta,
-  hooks: { charge: () => Promise<boolean> | boolean; refund: () => Promise<void> | void; save?: (r: Awaited<ReturnType<typeof analyze>>) => Promise<void>; quota: () => unknown; finish?: (status: "done" | "failed", error?: string) => Promise<void>; cancelled?: () => Promise<boolean>; onFail?: (err: unknown) => Promise<string | null> },
+  hooks: { charge: () => Promise<boolean> | boolean; refund: () => Promise<void> | void; save?: (r: Awaited<ReturnType<typeof analyze>>) => Promise<void>; quota: () => unknown; finish?: (status: "done" | "failed", error?: string) => Promise<void>; cancelled?: () => Promise<boolean>; onFail?: (err: unknown) => Promise<string | null>; reuse?: () => Promise<Awaited<ReturnType<typeof analyze>> | null>; share?: (r: Awaited<ReturnType<typeof analyze>>) => Promise<void> },
   /** When the request arrived: the 280 s budget counts from here, not after sign-in + downloads. */
   startedAt = Date.now(),
 ) {
@@ -314,13 +319,17 @@ async function runAndRespond(
     // Charge up-front (atomic in Postgres); refund only failures that happen before tokens are generated.
     charged = await hooks.charge();
     if (!charged) return res.status(402).json({ error: "quota_exceeded", quota: await hooks.quota() });
-    const result = await analyze(files, meta, abort.signal);
+    // «⚡ المحاضرة مرة واحدة للدفعة»: the same files + the same request were analysed already → reuse it.
+    const reused = await hooks.reuse?.().catch(() => null) ?? null;
+    const result = reused ?? await analyze(files, meta, abort.signal);
     if (meta.request_id) result.id = meta.request_id;
+    if (reused) console.info("analyze: reused a batch-mate's identical analysis (no AI call)");
     if (hooks.cancelled && (cancelled || (await hooks.cancelled().catch(() => false)))) {
       cancelled = true;
       throw new Error("cancelled");
     }
     await hooks.save?.(result);
+    if (!reused) await hooks.share?.(result).catch(() => {});
     await hooks.finish?.("done");
     res.json({ result, quota: await hooks.quota() });
   } catch (err) {
@@ -409,8 +418,11 @@ app.post("/api/analyze", async (req, res, next) => {
           meta = { ...meta, files: [...meta.files, ...used.metas] };
         }
         let queued = false;
+        const sKey = shared.shareKey(files, meta);
         try {
           await runAndRespond(res, req, who.id, files, meta, {
+            reuse: async () => { const saved = await shared.findShared(sKey); return saved ? shared.adopt(saved, files, meta) : null; },
+            share: (r) => shared.shareResult(sKey, r, files),
             charge: () => cloud.consume(who.id, "analysis"),
             refund: () => cloud.refund(who.id, "analysis"),
             save: (r) => { if (used?.used.length) r.bankUsed = used.used; return cloud.saveAnalysis(who.id, r, meta.examDate); },

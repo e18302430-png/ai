@@ -1,5 +1,5 @@
 import Anthropic from "@anthropic-ai/sdk";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { FREE_SYSTEM, BLIND_SYSTEM, BOOK_SYSTEM, CHECK_SYSTEM, SOLVE_SYSTEM, GENERAL_SYSTEM, EXTRACT_SYSTEM, GENERATE_SYSTEM, GRADE_SYSTEM, LECTURE_SYSTEM, QBANK_SYSTEM, SCAN_SYSTEM, TUTOR_STYLES, TUTOR_SYSTEM, type TutorStyle, extractUserText, generateUserText } from "./prompts.js";
 import { baseLang, langDirective, resolveMode, type Mode } from "./langmode.js";
 import { timestamped, type Transcript } from "./stt.js";
@@ -30,6 +30,33 @@ import {
   type AnalyzeMeta,
 } from "./schemas.js";
 import { mockBook, mockExtraction, mockGeneration, mockGrade, mockLecture, mockQBank, mockScan } from "./mock.js";
+
+/**
+ * «🧠 ذاكرة توقّع»: what the platform already read or solved once is never paid for again.
+ * index.ts plugs in a store (Supabase «ai_cache»); without one (local, tests) nothing is remembered.
+ */
+export interface Memory {
+  getMany(keys: string[]): Promise<Map<string, unknown>>;
+  put(key: string, value: unknown): Promise<void>;
+}
+export const memory: { store: Memory | null } = { store: null };
+const norm = (s: string | undefined) => (s ?? "").trim().replace(/\s+/g, " ").toLowerCase();
+const hashOf = (x: unknown) => createHash("sha256").update(typeof x === "string" || Buffer.isBuffer(x) ? x : JSON.stringify(x)).digest("hex");
+/** Pure: the reading of a set of files — same files (by content) + same course context → same key. */
+export function extractionKey(files: { buffer: Buffer }[], meta: AnalyzeMeta): string {
+  return `ex|${hashOf({ v: 1, files: files.map((f) => hashOf(f.buffer)), kinds: meta.files.map((f) => [f.kind, norm(f.label)]), level: meta.level, track: norm(meta.track), subject: norm(meta.subject), teacher: norm(meta.teacher), hints: norm(meta.hints) })}`;
+}
+/** Pure: one exam question, wherever it appears (another student's paper, another mix of files). */
+export function answerKey(text: string, type: string): string {
+  return `sol|${hashOf({ v: 1, q: norm(text).replace(/[^\p{L}\p{N}]+/gu, " ").trim(), type })}`;
+}
+async function recall(keys: string[]): Promise<Map<string, unknown>> {
+  if (!memory.store || !keys.length) return new Map();
+  return memory.store.getMany(keys).catch(() => new Map());
+}
+function remember(key: string, value: unknown) {
+  if (memory.store) void memory.store.put(key, value).catch(() => {});
+}
 
 export interface UploadedFile {
   buffer: Buffer;
@@ -240,23 +267,32 @@ export async function analyze(files: UploadedFile[], meta: AnalyzeMeta, signal?:
     const fileList = meta.files
       .map((f, i) => `${i + 1}. ${f.kind}${f.label ? ` — ${f.label}` : ""} (${files[i]?.originalname ?? "?"})`)
       .join("\n");
-    const content = toContentBlocks(files, meta);
-    content.push({
-      type: "text",
-      text: extractUserText({ ...meta, fileList }),
-    });
-    const res = await callStructured({
-      model: MODEL_EXTRACT,
-      system: EXTRACT_SYSTEM,
-      content,
-      schema: ExtractionOut,
-      jsonSchema: toOutputSchema(ExtractionOut),
-      effort: "low",
-      maxTokens: 40000,
-      signal,
-    });
-    extraction = res.data;
-    log("extract", res.usage);
+    // The costliest step (reading every page): skipped when these exact files were read before.
+    const exKey = extractionKey(files, meta);
+    const known = ExtractionOut.safeParse((await recall([exKey])).get(exKey));
+    if (known.success && known.data.topics.length) {
+      extraction = known.data;
+      console.info("analyze: files already read before — reading skipped (memory)");
+    } else {
+      const content = toContentBlocks(files, meta);
+      content.push({
+        type: "text",
+        text: extractUserText({ ...meta, fileList }),
+      });
+      const res = await callStructured({
+        model: MODEL_EXTRACT,
+        system: EXTRACT_SYSTEM,
+        content,
+        schema: ExtractionOut,
+        jsonSchema: toOutputSchema(ExtractionOut),
+        effort: "low",
+        maxTokens: 40000,
+        signal,
+      });
+      extraction = res.data;
+      log("extract", res.usage);
+      if (extraction.topics.length) remember(exKey, extraction);
+    }
   }
   extraction = sanitizeExtraction(extraction);
   if (extraction.topics.length === 0) throw new AnalysisError("unreadable", "No course content found in the files");
@@ -422,6 +458,23 @@ async function pool<T>(items: T[], limit: number, fn: (x: T) => Promise<void>) {
  * but flagged «راجعها», unclear = flagged. Used by the analysis and by «🧠 حلّ الأسئلة الناقصة».
  */
 export async function solveQuestions(qs: { key: number; text: string; type: string; marks: number | null }[], keyContext = "", signal?: AbortSignal): Promise<Map<number, { text: string; sure: boolean }>> {
+  // A question solved and checked once (in any student's paper) is answered from memory.
+  const keys = new Map(qs.map((q) => [q.key, answerKey(q.text, q.type)]));
+  const known = await recall([...new Set(keys.values())]);
+  const out = new Map<number, { text: string; sure: boolean }>();
+  for (const q of qs) {
+    const a = known.get(keys.get(q.key)!) as { text?: unknown; sure?: unknown } | undefined;
+    if (a && typeof a.text === "string" && a.text.trim() && a.sure === true) out.set(q.key, { text: a.text, sure: true });
+  }
+  const fresh = await solveFresh(qs.filter((q) => !out.has(q.key)), keyContext, signal);
+  for (const [k, v] of fresh) {
+    out.set(k, v);
+    if (v.sure) remember(keys.get(k)!, v); // only answers the checker agreed with are reused
+  }
+  return out;
+}
+
+async function solveFresh(qs: { key: number; text: string; type: string; marks: number | null }[], keyContext = "", signal?: AbortSignal): Promise<Map<number, { text: string; sure: boolean }>> {
   const out = new Map<number, { text: string; sure: boolean }>();
   if (!qs.length) return out;
   const notes = keyContext ? `<course_notes>\n${keyContext.slice(0, 12000)}\n</course_notes>\n\n` : "";

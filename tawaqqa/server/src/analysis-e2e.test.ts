@@ -18,7 +18,7 @@ vi.mock("./ai-gemini.js", async (orig) => {
   };
 });
 
-import { analyze, isMockMode, AnalysisError, type UploadedFile } from "./engine.js";
+import { analyze, isMockMode, AnalysisError, memory, type UploadedFile } from "./engine.js";
 import { _resetBreakers, repairToSchema, extractJson } from "./ai-chain.js";
 import { GeminiError } from "./ai-gemini.js";
 import { AnalyzeMeta } from "./schemas.js";
@@ -189,6 +189,31 @@ describe("analysis on the free chain, end to end", () => {
     gemini.fail = () => new GeminiError("rate_limited", "AI is busy");
     stubChain();
     expectCompleteResult(await analyze(files, meta));
+  });
+
+  it("🧠 memory: the same files are never read twice, and solved questions are answered from memory", async () => {
+    process.env.GROQ_API_KEY = "test";
+    const store = new Map<string, unknown>();
+    memory.store = {
+      getMany: async (keys) => new Map(keys.filter((k) => store.has(k)).map((k) => [k, JSON.parse(JSON.stringify(store.get(k)))])),
+      put: async (k, v) => { store.set(k, v); },
+    };
+    try {
+      stubChain();
+      expectCompleteResult(await analyze(files, meta));
+      expect(seen).toContain("extract");
+      expect(seen).toContain("solve");
+      await new Promise((r) => setTimeout(r, 0)); // remember() is fire-and-forget
+      // Another student, same files but their own exam date: no reading, no solving — only their study material.
+      seen.length = 0;
+      const r2 = await analyze(files, { ...meta, examDate: "2027-01-20" });
+      expectCompleteResult(r2);
+      expect(seen).not.toContain("extract");
+      expect(seen).not.toContain("solve");
+      expect(seen).toContain("notes");
+    } finally {
+      memory.store = null;
+    }
   });
 
   it("first free provider down (429): the next one answers", async () => {
