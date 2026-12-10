@@ -39,7 +39,7 @@ import * as shared from "./agent/sharedAnalysis.js";
 if (cloud.cloudMode) memory.store = supabaseMemory;
 import { conversationFor, history as convHistory } from "./agent/store.js";
 import { sendWeeklyDigests } from "./agent/weekly.js";
-import { accountChanged, adminIntent, adminOfChat, adminReply, analysisRefunded, answerTicket, broadcastTelegram, finishTicketReply, markTicketSeen, studentFollowUp, paymentReceived, pendingTicketReply, startTicketReply, tellAdmins, tellStudentEverywhere, TICKET_BUTTON, ticketAnswered, ticketReceived } from "./agent/notify.js";
+import { accountChanged, adminIntent, adminOfChat, adminReply, analysisRefunded, answerTicket, broadcastTelegram, finishTicketReply, markTicketSeen, studentFollowUp, studentRead, studentResolve, paymentReceived, pendingTicketReply, startTicketReply, tellAdmins, tellStudentEverywhere, TICKET_BUTTON, TICKET_SOLVED, askTicketSolved, ticketAnswered, ticketReceived } from "./agent/notify.js";
 import { adminChats, adminStats, alertNewPayment, automation, dailyAdminReport, expiryReminders, handleAdminCallback, tellPaymentResult, tellStudent } from "./agent/automation.js";
 import { hashCode, newLinkCode, parseWebhook, probeMeta, verifySignature, waConfigured, waPublicNumber } from "./agent/whatsapp.js";
 import { handleInbound, tgDeps, waDeps } from "./agent/waHandler.js";
@@ -768,12 +768,22 @@ app.post("/api/telegram/webhook", express.json({ limit: "1mb" }), async (req, re
       return res.sendStatus(200);
     }
   }
+  // «✅ اتحلت — اطلب تأكيد الطالب»: the student is asked to confirm; only they close it.
+  const tks = m.replyId ? TICKET_SOLVED.exec(m.replyId) : null;
+  if (tks) {
+    const adminId = await adminOfChat(m.from).catch(() => null);
+    if (adminId) {
+      const fresh = await cloud.admin!.from("telegram_events").insert({ id: m.id, direction: "in", chat_id: m.from, user_id: adminId, kind: "admin_ticket" });
+      if (!fresh.error) await sendTelegram(m.from, { kind: "text", body: await askTicketSolved(m.from, adminId, tks[1], siteUrlOf(req)).catch((e: Error) => `⚠️ ${e.message.slice(0, 120)}`) }).catch(() => {});
+      return res.sendStatus(200);
+    }
+  }
   // An admin who tapped «💬 رد»: this message goes to the student (Telegram + «تم الرد» email), not to the AI.
   if (m.text?.trim() && !m.replyId && (await pendingTicketReply(m.from).catch(() => null))) {
     const adminId = await adminOfChat(m.from).catch(() => null);
     if (adminId) {
       const fresh = await cloud.admin!.from("telegram_events").insert({ id: m.id, direction: "in", chat_id: m.from, user_id: adminId, kind: "admin_ticket" });
-      if (!fresh.error) await sendTelegram(m.from, { kind: "text", body: await finishTicketReply(m.from, adminId, m.text, siteUrlOf(req)).catch((e: Error) => `⚠️ ${e.message.slice(0, 120)}`) }).catch(() => {});
+      if (!fresh.error) await sendTelegram(m.from, await finishTicketReply(m.from, adminId, m.text, siteUrlOf(req)).catch((e: Error) => ({ kind: "text" as const, body: `⚠️ ${e.message.slice(0, 120)}` }))).catch(() => {});
       return res.sendStatus(200);
     }
   }
@@ -2006,6 +2016,35 @@ app.post("/api/support/message", json, async (req, res, next) => {
     next(e);
   }
 });
+/** The student opened the conversation (read receipt for the team). */
+app.post("/api/support/read", json, async (req, res, next) => {
+  try {
+    const who = await identify(req, res, { needProfile: true });
+    if (!who) return;
+    const id = String(req.body?.id ?? "");
+    if (!uuidOk(id) || !cloud.cloudMode) return res.status(400).json({ error: "bad_meta" });
+    res.json({ ok: await studentRead(id, who.id) });
+  } catch (e) {
+    next(e);
+  }
+});
+/** «مشكلتك اتحلت؟» — yes closes it (with a rating), no reopens it with what is still wrong. */
+const ResolveBody = z.object({ id: z.string().uuid(), solved: z.boolean(), text: z.string().max(4000).optional(), rating: z.number().int().min(1).max(5).optional() });
+app.post("/api/support/resolve", json, async (req, res, next) => {
+  try {
+    const who = await identify(req, res, { needProfile: true });
+    if (!who) return;
+    if (!cloud.cloudMode) return res.status(503).json({ error: "offline" });
+    const b = ResolveBody.safeParse(req.body);
+    if (!b.success) return res.status(400).json({ error: "bad_meta" });
+    if (!guard.allow(`ticketres:${who.id}`, 20)) return res.status(429).json({ error: "rate_limited" });
+    const r = await studentResolve(b.data.id, who.id, b.data, appUrlOf(req));
+    if (!r.ok) return res.status(r.error === "not_found" ? 404 : 400).json({ error: r.error ?? "failed" });
+    res.json({ ok: true });
+  } catch (e) {
+    next(e);
+  }
+});
 /** An admin opened a ticket → the student's tracker shows «👀 فريق الدعم شاف رسالتك». */
 app.post("/api/admin/ticket-seen", json, async (req, res, next) => {
   try {
@@ -2019,7 +2058,7 @@ app.post("/api/admin/ticket-seen", json, async (req, res, next) => {
   }
 });
 /** The admin answers from the panel: saved with the service role, then Telegram + «تم الرد» email; the panel shows where it reached. */
-const TicketReplyBody = z.object({ id: z.string().uuid(), reply: z.string().max(4000), status: z.enum(["answered", "closed"]) });
+const TicketReplyBody = z.object({ id: z.string().uuid(), reply: z.string().max(4000), status: z.enum(["answered", "resolve", "closed"]) });
 app.post("/api/admin/ticket-reply", json, async (req, res, next) => {
   try {
     const me = await requireAdmin(req, res);
@@ -2027,7 +2066,8 @@ app.post("/api/admin/ticket-reply", json, async (req, res, next) => {
     const b = TicketReplyBody.safeParse(req.body);
     if (!b.success) return res.status(400).json({ error: "bad_meta" });
     if (b.data.status === "answered" && b.data.reply.trim().length < 2) return res.status(400).json({ error: "empty_reply" });
-    const r = await answerTicket(b.data.id, b.data.reply, { appUrl: appUrlOf(req), byAdmin: me.id, status: b.data.status });
+    // «اتحلت» (and the old «اقفل») asks the student to confirm; only the student closes the conversation.
+    const r = await answerTicket(b.data.id, b.data.reply, { appUrl: appUrlOf(req), byAdmin: me.id, resolve: b.data.status !== "answered" });
     if (!r.ok) return res.status(r.error === "not_found" ? 404 : 500).json({ error: r.error ?? "failed" });
     res.json(r);
   } catch (e) {

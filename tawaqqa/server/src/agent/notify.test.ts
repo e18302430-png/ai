@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { adminIntent, lastStudentText, TICKET_BUTTON } from "./notify.js";
+import { adminIntent, lastStudentText, TICKET_BUTTON, TICKET_SOLVED } from "./notify.js";
 
 describe("admin talking to the bot", () => {
   it("understands admin words and buttons", () => {
@@ -77,5 +77,15 @@ describe("support ticket as a conversation", () => {
       { by: "admin", text: "جرب تاني", at: "2026-12-10T12:00:00Z" },
     ];
     expect(lastStudentText({ message: "أول رسالة", context: { thread } })).toBe("لسه مش شغال");
+  });
+});
+
+describe("«✅ اتحلت» on Telegram", () => {
+  it("is its own button, not a reply and not an admin word", () => {
+    const id = "123e4567-e89b-12d3-a456-426614174000";
+    expect(TICKET_SOLVED.exec(`tk:s:${id}`)?.[1]).toBe(id);
+    expect(TICKET_BUTTON.test(`tk:s:${id}`)).toBe(false);
+    expect(adminIntent("", `tk:s:${id}`)).toBeNull();
+    expect(`tk:s:${id}`.length).toBeLessThanOrEqual(64);
   });
 });

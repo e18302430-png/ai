@@ -14,6 +14,7 @@ import { DailyBoost } from "../ui/DailyBoost";
 import { BatchProof } from "../ui/BatchProof";
 import { RoomEntry } from "../ui/RoomEntry";
 import { InboxCard } from "../ui/InboxCard";
+import { SupportPulse } from "../ui/SupportPulse";
 import { ExamRush } from "../ui/ExamRush";
 import { PlanLadder } from "../ui/PlanLadder";
 import { useMemo, useState } from "react";
@@ -32,7 +33,8 @@ export function Home(props: {
   onOpen: (id: string, tab?: Tab, taskId?: string) => void;
   onSeeAll: () => void;
   onProfile: () => void;
-  onSupport: () => void;
+  /** ticket = open that very conversation. */
+  onSupport: (ticket?: string) => void;
   onUpgrade: () => void;
   onNafas: () => void;
   lectures: Lecture[];
@@ -107,11 +109,14 @@ export function Home(props: {
               {quota.paid ? t.premium : t.free_left(quota.remaining ?? 0)}
             </button>
           )}
-          <button className="icon-btn" onClick={props.onSupport} aria-label={t.nav_support}>
+          <button className="icon-btn" onClick={() => props.onSupport()} aria-label={t.nav_support}>
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden><circle cx="12" cy="12" r="9" /><path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6V14M12 17h.01" /></svg>
           </button>
         </div>
       </header>
+
+      {/* 🎧 A reply from support / «أكّد إن مشكلتك اتحلت» / «بنتابع مشكلتك» — first thing they see. */}
+      {props.onRoom && <SupportPulse onOpen={(id) => props.onSupport(id)} />}
 
       {/* 🚨 The 48 hours before an exam: nothing matters more. */}
       <ExamRush items={items} exams={props.exams} onOpen={props.onOpen} />

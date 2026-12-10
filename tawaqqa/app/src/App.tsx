@@ -71,7 +71,7 @@ const TAB_FOR: Record<StartIntent, Tab | undefined> = {
 };
 
 type Route =
-  | { name: MainTab; post?: string; ask?: { subject: string; topic: string }; draft?: StudyDraft; bookJobId?: string; bookFile?: File; resumeReading?: boolean; attemptId?: string; tool?: "scan" | "nafas" | "parent" | "focus" | "book" }
+  | { name: MainTab; post?: string; ask?: { subject: string; topic: string }; draft?: StudyDraft; bookJobId?: string; bookFile?: File; resumeReading?: boolean; attemptId?: string; ticket?: string; tool?: "scan" | "nafas" | "parent" | "focus" | "book" }
   | { name: "reading"; id: string }
   | { name: "ask"; seed?: string }
   | { name: "new" }
@@ -99,10 +99,25 @@ export default function App() {
       return { name: "checkout" };
     }
     // «✅ تم الرد على رسالتك» (email) → ?go=support opens the support page with the reply.
+    // &t=<ticket> opens that very conversation. Kept for 30 minutes so it survives logging in (Google leaves the page).
     if (q.get("go") === "support") {
+      const t = q.get("t");
+      const ticket = t && /^[0-9a-f-]{36}$/i.test(t) ? t : undefined;
       q.delete("go");
+      q.delete("t");
       history.replaceState(history.state, "", location.pathname + (q.size ? `?${q}` : ""));
-      return { name: "support" };
+      try {
+        localStorage.setItem("tw_support_link", JSON.stringify({ ticket, at: Date.now() }));
+      } catch {
+        /* private mode */
+      }
+      return { name: "support", ticket };
+    }
+    try {
+      const saved = JSON.parse(localStorage.getItem("tw_support_link") ?? "null") as { ticket?: string; at: number } | null;
+      if (saved && Date.now() - saved.at < 30 * 60_000) return { name: "support", ticket: saved.ticket };
+    } catch {
+      /* ignore */
     }
     const post = q.get("room");
     if (!post || !/^[0-9a-f-]{36}$/i.test(post)) return { name: "home" };
@@ -715,7 +730,7 @@ export default function App() {
           onOpen={(id, tab, taskId) => go({ name: "result", id, tab, taskId })}
           onSeeAll={() => go({ name: "plan" })}
           onProfile={() => go({ name: "settings" })}
-          onSupport={() => go({ name: "support" })}
+          onSupport={(ticket?: string) => go({ name: "support", ticket })}
           onUpgrade={upgrade}
           onNafas={() => go({ name: "tools", tool: "nafas" })}
           lectures={sched.lectures}
@@ -775,7 +790,7 @@ export default function App() {
       );
       break;
     case "support":
-      screen = <Support whatsapp={profile?.whatsapp ?? null} />;
+      screen = <Support whatsapp={profile?.whatsapp ?? null} focus={route.ticket} />;
       break;
     case "checkout":
       screen = <Checkout paidUntil={profile?.paid_until ?? null} notice={checkoutNote} onDone={() => { setCheckoutNote(null); go({ name: "settings" }); }} />;
