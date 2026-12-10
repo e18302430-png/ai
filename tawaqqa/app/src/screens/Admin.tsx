@@ -5,6 +5,7 @@ import { admin, type Feedback, type Payment, type ProfileLite, type Ticket } fro
 import { planName, planUntil, waLink } from "../lib/config";
 import { useT } from "../ui/context";
 import { AdminHome, PaymentNumbers, type AdminSection } from "./AdminHome";
+import { AdminRoomPanel } from "./AdminRoomPanel";
 
 /**
  * Lightweight admin: payments (approve/reject), support tickets (reply/close),
@@ -16,6 +17,7 @@ const SECTIONS: { id: AdminSection; icon: string; label: string; hint: string }[
   { id: "money", icon: "💰", label: "الفلوس", hint: "المدفوعات وأرقام التحويل" },
   { id: "students", icon: "👥", label: "الطلاب", hint: "كل طالب، أجهزته ونشاطه" },
   { id: "support", icon: "🎧", label: "الدعم والآراء", hint: "الرسائل · الاقتراحات · التقييمات" },
+  { id: "room", icon: "💬", label: "أوضة الدفعة", hint: "كل الأوض · الأسئلة · مين كتب · البلاغات" },
   { id: "reach", icon: "📣", label: "التواصل", hint: "إعلان للطلاب · تيليجرام" },
   { id: "content", icon: "📚", label: "المحتوى", hint: "بنك الامتحانات · مركز المعرفة" },
   { id: "safety", icon: "🛡️", label: "الأمان والإعداد", hint: "المشرفين · تتبّع تسريب · الربط" },
@@ -51,6 +53,7 @@ export function Admin() {
         {section === "money" && <><PaymentNumbers /><Payments /></>}
         {section === "students" && <AdminStudents />}
         {section === "support" && <><Tickets /><SubTitle>💡 اقتراحات الطلاب</SubTitle><SuggestionsAdmin /><SubTitle>⭐ آراء الطلاب</SubTitle><FeedbackTab /></>}
+        {section === "room" && <AdminRoomPanel />}
         {section === "reach" && <><Broadcast /><TelegramAdmin /><WhatsAppAdmin /></>}
         {section === "content" && <><BankAdmin /><KnowledgeCenter /></>}
         {section === "safety" && <><SetupStatus /><div className="row wrap" style={{ gap: 8 }}><TestEmailButton /><AiSelfTest /></div><AdminsTab /><SubTitle>🕵️ تتبّع تسريب</SubTitle><LeakTrace /></>}

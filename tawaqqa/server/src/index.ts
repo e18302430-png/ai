@@ -2515,6 +2515,73 @@ app.post("/api/admin/room/restore", json, async (req, res, next) => {
   }
 });
 
+/* «💬 أوضة الدفعة» in the admin panel: every room, every post (hidden too), real authors, moderation, posting. */
+const roomFail = (e: unknown, res: express.Response, next: express.NextFunction) =>
+  /room_posts|room_replies|does not exist|schema cache/i.test((e as Error).message) ? res.status(503).json({ error: "room_not_ready" }) : next(e);
+app.get("/api/admin/room/overview", async (req, res, next) => {
+  try {
+    if (!(await requireAdmin(req, res))) return;
+    res.json(await roomDb.adminOverview((t) => roomKey(t, "batch")));
+  } catch (e) {
+    roomFail(e, res, next);
+  }
+});
+const RoomKeyQ = z.string().min(1).max(120);
+app.get("/api/admin/room/posts", async (req, res, next) => {
+  try {
+    if (!(await requireAdmin(req, res))) return;
+    const room = RoomKeyQ.safeParse(req.query.room);
+    if (!room.success) return res.status(400).json({ error: "bad_meta" });
+    const filter = z.enum(["all", "open", "hidden", "solved"]).catch("all").parse(req.query.filter);
+    const before = typeof req.query.before === "string" && !Number.isNaN(Date.parse(req.query.before)) ? req.query.before : undefined;
+    res.json({ posts: await roomDb.adminPosts(room.data, filter, before) });
+  } catch (e) {
+    roomFail(e, res, next);
+  }
+});
+app.get("/api/admin/room/thread/:id", async (req, res, next) => {
+  try {
+    if (!(await requireAdmin(req, res))) return;
+    if (!uuidOk(String(req.params.id))) return res.status(400).json({ error: "bad_meta" });
+    const t = await roomDb.adminThread(String(req.params.id));
+    if (!t) return res.status(404).json({ error: "not_found" });
+    res.json(t);
+  } catch (e) {
+    roomFail(e, res, next);
+  }
+});
+app.post("/api/admin/room/hide", json, async (req, res, next) => {
+  try {
+    if (!(await requireAdmin(req, res))) return;
+    const b = z.object({ id: z.string().uuid(), hidden: z.boolean() }).safeParse(req.body);
+    if (!b.success) return res.status(400).json({ error: "bad_meta" });
+    res.json({ ok: await roomDb.adminSetHidden(b.data.id, b.data.hidden) });
+  } catch (e) {
+    roomFail(e, res, next);
+  }
+});
+app.post("/api/admin/room/post", json, async (req, res, next) => {
+  try {
+    const me = await requireAdmin(req, res);
+    if (!me) return;
+    const b = z.object({ room: RoomKeyQ, body: z.string().trim().min(3).max(4000), subject: z.string().max(60).default("") }).safeParse(req.body);
+    if (!b.success) return res.status(400).json({ error: "bad_meta" });
+    res.json({ id: await roomDb.adminPost(b.data.room, me.id, b.data.body, b.data.subject) });
+  } catch (e) {
+    roomFail(e, res, next);
+  }
+});
+app.post("/api/admin/room/reply", json, async (req, res, next) => {
+  try {
+    if (!(await requireAdmin(req, res))) return;
+    const b = z.object({ postId: z.string().uuid(), body: z.string().trim().min(1).max(4000) }).safeParse(req.body);
+    if (!b.success) return res.status(400).json({ error: "bad_meta" });
+    res.json({ id: await roomDb.addReply(b.data.postId, null, b.data.body) }); // shows as «🤖 توقّع»
+  } catch (e) {
+    roomFail(e, res, next);
+  }
+});
+
 /* ───────────────────────── «صوتك بيفرق» suggestions (public, students & parents) ───────────────────────── */
 
 async function voterOf(req: express.Request) {
