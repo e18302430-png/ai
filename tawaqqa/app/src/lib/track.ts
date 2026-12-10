@@ -6,6 +6,7 @@
 import { API_URL } from "./api";
 import { accessToken, cloud } from "./supabase";
 import { isChunkError, reloadOnce } from "./lazy";
+import { inAppBrowser } from "./inApp";
 
 const KEY = "tawaqqa.visitor";
 function visitor(): string {
@@ -17,7 +18,13 @@ function visitor(): string {
     return "anon0000";
   }
 }
-const device = () => (/Capacitor|; wv\)/.test(navigator.userAgent) || (window as { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor?.isNativePlatform?.() ? "app" : /Mobi|Android|iPhone/i.test(navigator.userAgent) ? "mobile" : "desktop");
+// Our Android app is «app»; Instagram/Facebook/TikTok's built-in browsers are their own (Google sign-in is blocked there).
+const device = () => {
+  if ((window as { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor?.isNativePlatform?.()) return "app";
+  const k = inAppBrowser();
+  if (k) return `inapp_${k}`;
+  return /Mobi|Android|iPhone/i.test(navigator.userAgent) ? "mobile" : "desktop";
+};
 
 let sent = 0;
 async function send(body: Record<string, unknown>) {
