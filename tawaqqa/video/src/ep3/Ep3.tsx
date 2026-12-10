@@ -1,6 +1,6 @@
 import { Audio } from "@remotion/media";
 import React from "react";
-import { AbsoluteFill, interpolate, Sequence, staticFile, useCurrentFrame, useVideoConfig } from "remotion";
+import { AbsoluteFill, Freeze, interpolate, Sequence, staticFile, useCurrentFrame, useVideoConfig } from "remotion";
 import { Captions } from "../Captions";
 import { f } from "../timeline";
 import { ar, BODY, C, Card, Center, DISPLAY, ease, Grain, Logo, Marker, pop, Rtl, SceneFade, shake, useT } from "../ui";
@@ -514,7 +514,7 @@ const LoopIn: React.FC = () => {
   const o = interpolate(frame, [0, f(0.7) - 1], [0, 1], { extrapolateRight: "clamp" });
   return (
     <AbsoluteFill style={{ opacity: o }}>
-      <Sequence from={-frame}><Ring /></Sequence>
+      <Freeze frame={0}><Ring /></Freeze>
     </AbsoluteFill>
   );
 };

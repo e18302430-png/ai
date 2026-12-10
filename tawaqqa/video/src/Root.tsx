@@ -2,6 +2,8 @@ import { Composition } from "remotion";
 import { Ep2 } from "./ep2/Ep2";
 import { TOTAL2 } from "./ep2/timeline";
 import { Ep3 } from "./ep3/Ep3";
+import { Ep4 } from "./ep4/Ep4";
+import { TOTAL4 } from "./ep4/timeline";
 import { TOTAL3 } from "./ep3/timeline";
 import { Promo } from "./Promo";
 import { FPS, TOTAL_FRAMES } from "./timeline";
@@ -11,6 +13,7 @@ export const RemotionRoot: React.FC = () => {
     <>
       <Composition id="TawaqqaPromo" component={Promo} durationInFrames={TOTAL_FRAMES} fps={FPS} width={1080} height={1920} />
       <Composition id="Ep2EightHours" component={Ep2} durationInFrames={TOTAL2} fps={FPS} width={1080} height={1920} />
+      <Composition id="Ep4CaseFile" component={Ep4} durationInFrames={TOTAL4} fps={FPS} width={1080} height={1920} />
       <Composition id="Ep3Call" component={Ep3} durationInFrames={TOTAL3} fps={FPS} width={1080} height={1920} />
     </>
   );
