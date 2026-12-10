@@ -191,6 +191,8 @@ export default function App() {
   // The analysis in flight survives leaving the page or a reload (see lib/pending.ts + JobBanner).
   const [pending, setPendingState] = useState<PendingJob | null>(() => loadPending());
   const [doneJob, setDoneJob] = useState<{ id: string; subject: string } | null>(null);
+  // «⏳ طابور التحليل»: the AI was busy, the server saved the analysis and will finish it on its own.
+  const [queuedNote, setQueuedNote] = useState<string | null>(null);
   const inFlight = useRef(false);
   const lastLaunch = useRef<Launch | undefined>(undefined);
   const setPending = (job: PendingJob | null) => { savePending(job); setPendingState(job); };
@@ -534,6 +536,17 @@ export default function App() {
         swap({ name: "checkout" });
         return false;
       }
+      if (code === "queued") {
+        const b = launch?.batch;
+        const rest = b && b.n < b.total ? (settings.lang === "ar" ? ` وباقي المواد (${b.total - b.n}) ارفعها بعد شوية.` : ` Upload the other ${b.total - b.n} subject(s) a bit later.`) : "";
+        setQueuedNote((settings.lang === "ar"
+          ? `⏳ الذكاء الاصطناعي عليه ضغط جامد دلوقتي، فتحليل «${input.subject}» دخل الطابور ✅ مش محتاج تعمل حاجة ولا تفضل فاتح الصفحة: هنعيده لوحدنا، وأول ما يخلص هيوصلك على الإيميل وتيليجرام وفي «📬 صندوق توقّع». رصيدك ماتخصمش.`
+          : `⏳ The AI is overloaded right now, so “${input.subject}” was queued ✅ You don't need to wait here: it will run automatically and you'll get it by email, Telegram and the in-app inbox. Nothing was charged.`) + rest);
+        setGateOpen(false);
+        setGateHidden(false);
+        swap({ name: "home" });
+        return false;
+      }
       const message = (
         code === "quota_exceeded" ? t.err_quota
         : code === "network" || code === "offline" ? t.err_network
@@ -821,6 +834,12 @@ export default function App() {
         <div className={`paid-return ${paidReturn}`} role="status">
           <span>{paidReturn === "checking" ? "⏳ بنأكد الدفع مع Paymob… ثواني" : paidReturn === "done" ? "🎉 اتفعّلت! كل حاجة مفتوحة دلوقتي" : "الدفع ماتمّش أو لسه بيتأكد. لو اتخصم منك فلوس كلّم الدعم وهنحلها فورًا."}</span>
           {paidReturn !== "checking" && <button type="button" onClick={() => setPaidReturn(null)} aria-label="اقفل">×</button>}
+        </div>
+      )}
+      {queuedNote && (
+        <div className="paid-return done" role="status">
+          <span>{queuedNote}</span>
+          <button type="button" onClick={() => setQueuedNote(null)} aria-label="اقفل">×</button>
         </div>
       )}
       {((pending && route.name !== "processing") || (doneJob && !(route.name === "ready" || route.name === "result") )) && (
