@@ -91,6 +91,12 @@ export default function App() {
   const [route, setRoute] = useState<Route>(() => {
     // «🔔 حد رد على سؤالك» (Telegram) → ?room=<post id> opens that thread in «أوضة الدفعة».
     const q = new URLSearchParams(location.search);
+    // «🛟 محتاج مساعدة في الاشتراك؟» (Telegram/email) → ?go=checkout opens the subscribe page.
+    if (q.get("go") === "checkout") {
+      q.delete("go");
+      history.replaceState(history.state, "", location.pathname + (q.size ? `?${q}` : ""));
+      return { name: "checkout" };
+    }
     const post = q.get("room");
     if (!post || !/^[0-9a-f-]{36}$/i.test(post)) return { name: "home" };
     q.delete("room");
