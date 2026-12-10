@@ -1,3 +1,4 @@
+import { Typed } from "../ui/Typed";
 import { useEffect, useRef, useState } from "react";
 import { aiBusyText, askAnything, ApiError, type ChatTurn } from "../lib/api";
 import { Paywall } from "../ui/Paywall";
@@ -26,6 +27,7 @@ export function AskAnything({ seed, onUpgrade, onBack }: { seed?: string; onUpgr
   const ar = lang === "ar";
   const tr = (a: string, e: string) => (ar ? a : e);
   const [turns, setTurns] = useState<ChatTurn[]>(load);
+  const [fresh, setFresh] = useState(-1); // index of the answer that just arrived → typed out live
   const [q, setQ] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -52,6 +54,7 @@ export function AskAnything({ seed, onUpgrade, onBack }: { seed?: string; onUpgr
     setQ("");
     try {
       const r = await askAnything(question, before, ar ? "ar" : "en");
+      setFresh(before.length + 1);
       setTurns((t) => [...t, { role: "assistant", content: r.text }]);
     } catch (e) {
       const code = e instanceof ApiError ? e.code : "";
@@ -99,7 +102,7 @@ export function AskAnything({ seed, onUpgrade, onBack }: { seed?: string; onUpgr
       <div className="chat">
         {turns.map((m, i) => (
           <div key={i} className={`bubble ${m.role}`}>
-            <div className="bubble-text" dir="auto">{m.content}</div>
+            <div className="bubble-text" dir="auto">{m.role === "assistant" ? <Typed text={m.content} live={i === fresh} /> : m.content}</div>
             {m.role === "assistant" && (
               <button type="button" className="link-btn small ask-copy" onClick={() => copy(i, m.content)}>{copied === i ? tr("✅ اتنسخ", "✅ Copied") : tr("📋 انسخ", "📋 Copy")}</button>
             )}

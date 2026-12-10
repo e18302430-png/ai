@@ -16,10 +16,13 @@
 import * as cloud from "../cloud.js";
 import { cairoDay } from "../limits.js";
 import { supportAnswer } from "../engine.js";
+import { drain } from "./aiQueue.js";
+import { examRush } from "./examRush.js";
+import { probeAi } from "../aiShared.js";
 import { automation, tellStudent } from "./automation.js";
 import { analysisRefunded, tellAdmins, tellStudentEverywhere } from "./notify.js";
 
-export type OpsKind = "analysis_failed" | "problem" | "ticket" | "payment_wait" | "spike" | "stuck_refund";
+export type OpsKind = "queue_answer" | "analysis_failed" | "problem" | "ticket" | "payment_wait" | "spike" | "stuck_refund";
 
 /* ───────────── pure: what to tell the student for each problem ───────────── */
 
@@ -122,7 +125,8 @@ export async function onProblem(uid: string | null, rawCode: string, appUrl: str
     // Telegram only: email shares Resend's free 100/day with login codes — a spike must never block sign-ins.
     // (The student already sees the error in the app; this is the «here's how to fix it» follow-up.)
     const tg = await tellStudent(uid, { kind: "text", body: `${msg.title}\n\n${msg.text}` }).catch(() => false);
-    await log(kind, code, uid, tg ? `بعتله على تيليجرام: ${msg.title}` : `مش مربوط بتيليجرام — شاف الرسالة في التطبيق بس`, tg, { tg });
+    // Always kept for «📬 صندوق توقّع» in the app too — the only way it reaches a student who isn't on Telegram.
+    await log(kind, code, uid, tg ? `بعتله على تيليجرام + صندوق التطبيق: ${msg.title}` : `مش مربوط بتيليجرام ← وصلته في «📬 صندوق توقّع» جوه التطبيق`, true, { tg, title: msg.title, text: msg.text });
   } catch (e) {
     console.error("ops onProblem", (e as Error).message);
   }
@@ -175,7 +179,7 @@ export async function sweep(appUrl: string, now = new Date()) {
   if (!(await on())) return { ran: false };
   const bucket = Math.floor(now.getTime() / (5 * 60_000));
   if (!(await claim(`sweep:${bucket}`).catch(() => false))) return { ran: false };
-  const out = { ran: true, refunded: 0, payments: 0, alerts: 0 };
+  const out = { ran: true, refunded: 0, payments: 0, alerts: 0, queued: 0, rush: 0 };
   const db = cloud.admin!;
   // 1) Stuck analyses → refund within minutes (the daily cron used to catch them the next morning).
   try {
@@ -214,6 +218,20 @@ export async function sweep(appUrl: string, now = new Date()) {
       out.alerts++;
     }
   } catch (e) { console.error("ops spikes", (e as Error).message); }
+  // 4) «📬 مفيش سؤال يضيع»: answer the questions every AI failed on, and tell the student.
+  try {
+    const q = await drain(appUrl);
+    out.queued = q.answered;
+    if (q.answered) await log("queue_answer", "ai_busy", null, `📬 جاوب ${q.answered} سؤال كانوا متأجلين وبعتهم للطلاب`, true, q);
+  } catch (e) { console.error("ops queue", (e as Error).message); }
+  // 5) Hourly AI probe → the chat model switches to the fastest tier when the usual one is slow.
+  try {
+    if (await claim(`probe:${Math.floor(now.getTime() / 3_600_000)}`)) await probeAi();
+  } catch (e) { console.error("ops probe", (e as Error).message); }
+  // 6) «🚨 غرفة الطوارئ» on Telegram: a quick question every 4 hours in the 48 hours before an exam.
+  try {
+    out.rush = await examRush(now, appUrl);
+  } catch (e) { console.error("ops rush", (e as Error).message); }
   return out;
 }
 
@@ -230,4 +248,18 @@ export async function report(now = new Date()) {
   const { data: profs } = ids.length ? await db.from("profiles").select("id,full_name,email").in("id", ids) : { data: [] };
   const name = new Map(((profs as { id: string; full_name: string | null; email: string | null }[]) ?? []).map((p) => [p.id, p.full_name || p.email || "طالب"]));
   return { ready: true, today, recent: rows.slice(0, 30).map((r) => ({ ...r, name: r.user_id ? name.get(r.user_id) ?? "طالب" : null })) };
+}
+
+/** «📬 صندوق توقّع»: the bot's messages to this student (last 3 days, not dismissed). */
+export async function inboxNotices(uid: string) {
+  const since = new Date(Date.now() - 3 * 86_400_000).toISOString();
+  const { data, error } = await cloud.admin!.from("ops_actions").select("id,detail,created_at,seen_at").eq("user_id", uid).is("seen_at", null).gte("created_at", since).order("created_at", { ascending: false }).limit(10);
+  if (error) return [];
+  return ((data as { id: string; detail: { title?: string; text?: string; tg?: boolean }; created_at: string }[]) ?? [])
+    .filter((r) => r.detail?.title && r.detail?.text)
+    .map((r) => ({ id: r.id, title: r.detail.title!, text: r.detail.text!, tg: !!r.detail.tg, at: r.created_at }));
+}
+export async function dismissNotices(uid: string, ids: string[]) {
+  if (!ids.length) return;
+  await cloud.admin!.from("ops_actions").update({ seen_at: new Date().toISOString() }).eq("user_id", uid).in("id", ids.slice(0, 20)).then(() => {}, () => {});
 }

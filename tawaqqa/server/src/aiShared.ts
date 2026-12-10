@@ -1,0 +1,66 @@
+/**
+ * What every serverless instance should know about the AI before its first call (app_meta, shared):
+ *  - «ai_rest»: providers another instance found dead (bad key / quota / retired model) → skipped at once,
+ *    instead of each cold instance re-discovering them while a student waits.
+ *  - «ai_probe»: the latest per-tier latency probe → a slow chat model is swapped for the fastest one.
+ */
+import * as cloud from "./cloud.js";
+import { importRests, setRestListener } from "./ai-chain.js";
+import { geminiConfigured, geminiPing, pickChatModel, setChatPick } from "./ai-gemini.js";
+
+let restAt = 0;
+let probeAt = 0;
+const pending = new Map<string, { until: number; why: string }>();
+let saveTimer: NodeJS.Timeout | null = null;
+
+async function readMeta(key: string): Promise<unknown> {
+  const { data } = await cloud.admin!.from("app_meta").select("value").eq("key", key).maybeSingle();
+  try { return data ? JSON.parse((data as { value: string }).value) : null; } catch { return null; }
+}
+async function writeMeta(key: string, value: unknown) {
+  await cloud.admin!.from("app_meta").upsert({ key, value: JSON.stringify(value), updated_at: new Date().toISOString() });
+}
+
+async function flushRests() {
+  saveTimer = null;
+  if (!pending.size) return;
+  const now = Date.now();
+  const merged = { ...((await readMeta("ai_rest").catch(() => null)) as Record<string, { until: number; why: string }> | null ?? {}) };
+  for (const [k, v] of pending) if (!merged[k] || merged[k].until < v.until) merged[k] = v;
+  pending.clear();
+  for (const k of Object.keys(merged)) if (merged[k].until <= now) delete merged[k];
+  await writeMeta("ai_rest", merged).catch(() => {});
+}
+
+export function installAiShared() {
+  setRestListener((name, until, why) => {
+    if (!cloud.cloudMode) return;
+    pending.set(name, { until, why });
+    saveTimer ??= setTimeout(() => void flushRests(), 1500);
+  });
+}
+
+/** Cheap and throttled: call on any request; refreshes rests every minute and the chat pick every 10 minutes. */
+export async function refreshAiShared(now = Date.now()) {
+  if (!cloud.cloudMode) return;
+  if (now - restAt > 60_000) {
+    restAt = now;
+    const rows = await readMeta("ai_rest").catch(() => null);
+    if (rows && typeof rows === "object") importRests(rows as Record<string, { until: number; why: string }>, now);
+  }
+  if (now - probeAt > 10 * 60_000) {
+    probeAt = now;
+    const p = (await readMeta("ai_probe").catch(() => null)) as { probes?: Parameters<typeof pickChatModel>[0] } | null;
+    setChatPick(p?.probes ? pickChatModel(p.probes) : null);
+  }
+}
+
+/** Re-measure every tier (the daily cron + hourly from the ops sweep) and apply the pick right away. */
+export async function probeAi() {
+  if (!cloud.cloudMode || !geminiConfigured()) return null;
+  const probes = await Promise.all((["smart", "fast", "chat"] as const).map((t) => geminiPing(t)));
+  await writeMeta("ai_probe", { at: new Date().toISOString(), probes }).catch(() => {});
+  setChatPick(pickChatModel(probes));
+  probeAt = Date.now();
+  return probes;
+}
