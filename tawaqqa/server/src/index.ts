@@ -9,7 +9,7 @@ import { AnalyzeMeta, Generation, type BookMerge, type BookSummary } from "./sch
 import { aiProvider, analyze, checkRecall, generalLabel, generalLearn, generalQuiz, freeAnswer, mergeBook, SHARIA_RE, gradeAnswer, generateQBank, lectureNotes, scanNotes, summarizeBook, tutorAnswer, solveQuestions, AnalysisError, isMockMode, memory, type UploadedFile } from "./engine.js";
 import { supabaseMemory } from "./agent/memory.js";
 import { chapterRecall, editionParts, fingerprintPages, relocatedChapters, extractPages, pdfPageCount, planParts } from "./books.js";
-import { geminiAudioMime, geminiConfigured, geminiModel, geminiPing, lastAi, setAiListener } from "./ai-gemini.js";
+import { geminiAudioMime, geminiConfigured, geminiModel, geminiPing, lastAi, setAiListener, spentModels } from "./ai-gemini.js";
 import { mockTranscript, sttConfigured, transcribe, SttError, type Transcript } from "./stt.js";
 import type { Mode } from "./langmode.js";
 import { podcastChars, podcastKey, synthesize, ttsConfigured, ttsProvider } from "./tts.js";
@@ -48,7 +48,7 @@ import { answerCallback, botUsername, parseUpdate, sendTelegram, sendTyping, set
 import { probeWahaSession, resolveWahaWebhook, sendWahaWhatsApp, verifyWahaSignature, wahaConfigured, wahaPublicNumber } from "./agent/waha.js";
 import { checkoutRescue } from "./agent/checkoutRescue.js";
 import { cairoDay, inExamBlackout, type Kind } from "./limits.js";
-import { chainStatus, testChain } from "./ai-chain.js";
+import { chainStatus, testChain, visionConfigured } from "./ai-chain.js";
 import { shrinkToFit } from "./shrink.js";
 import { createIntention, paymobConfigured, planPrice, readTransaction, verifyHmac, type PlanCode } from "./paymob.js";
 import { announcementEmail, computeDue, emailToTelegram, startEmail, startKey, startTargets, lastBatchError, lastEmailError, noticeEmail, sendBatch, sendEmail, testEmail, unsubscribeUrl, verifyUnsubscribe, welcomeEmail, type NoticeKind, type ProfileRow } from "./reminders.js";
@@ -202,6 +202,8 @@ app.get("/api/health", async (_req, res) => {
       voice_provider: ttsProvider(),
       paymob: paymobConfigured(),
       // The backup AI chain: names and whether each is resting right now (never keys).
+      gemini_spent_today: spentModels(), // models whose free daily quota is used up (reset 08:00 UTC ≈ 10:00 Cairo)
+      free_vision: visionConfigured(),
       ai_chain: chainStatus().map((p) => ({ name: p.label, model: p.model, resting: p.resting, restSeconds: p.restSeconds, lastError: p.lastError })),
     },
   });

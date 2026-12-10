@@ -3,9 +3,9 @@ import { createHash, randomUUID } from "node:crypto";
 import { FREE_SYSTEM, BLIND_SYSTEM, BOOK_SYSTEM, CHECK_SYSTEM, SOLVE_SYSTEM, GENERAL_SYSTEM, EXTRACT_SYSTEM, GENERATE_SYSTEM, GRADE_SYSTEM, LECTURE_SYSTEM, QBANK_SYSTEM, SCAN_SYSTEM, TUTOR_STYLES, TUTOR_SYSTEM, type TutorStyle, extractUserText, generateUserText } from "./prompts.js";
 import { baseLang, langDirective, resolveMode, type Mode } from "./langmode.js";
 import { timestamped, type Transcript } from "./stt.js";
-import { geminiChat, geminiConfigured, geminiStructured, GeminiError, type GPart, type GTask } from "./ai-gemini.js";
+import { geminiChat, geminiConfigured, geminiHasQuota, geminiStructured, GeminiError, type GPart, type GTask } from "./ai-gemini.js";
 import { z } from "zod";
-import { chainChat, chainConfigured, chainStructured, ChainError } from "./ai-chain.js";
+import { chainChat, chainConfigured, chainStructured, chainVisionText, ChainError, visionConfigured } from "./ai-chain.js";
 import { facultyStyle } from "./faculty.js";
 import { confidenceFor, rankTopics } from "./scoring.js";
 import {
@@ -153,7 +153,8 @@ async function scanPages(f: UploadedFile): Promise<number> {
 }
 export const readKey = (f: { buffer: Buffer }) => `rd|${hashOf(f.buffer)}`;
 export async function readScansOnce(files: UploadedFile[], meta: AnalyzeMeta, signal?: AbortSignal): Promise<UploadedFile[]> {
-  if (!memory.store) return files;
+  // Without memory this only pays off when Gemini is out for today (then the free vision models read the photos).
+  if (!memory.store && (!geminiConfigured() || geminiHasQuota())) return files;
   const pages = await Promise.all(files.map(scanPages));
   const idx = files.map((_, i) => i).filter((i) => pages[i] > 0 && pages[i] <= SCAN_MAX_PAGES);
   if (!idx.length) return files;
@@ -166,16 +167,38 @@ export async function readScansOnce(files: UploadedFile[], meta: AnalyzeMeta, si
     if (t.success && t.data.text.length >= 200) out[i] = asText(files[i], t.data.text);
     else fresh.push(i);
   }
-  const canSee = geminiConfigured() || claudeReady();
+  const geminiOk = geminiConfigured() && geminiHasQuota();
+  const canSee = geminiOk || claudeReady() || visionConfigured();
   if (canSee) {
     await Promise.all(fresh.slice(0, SCAN_MAX_NEW).map(async (i) => {
+      const f = files[i];
+      const isImg = /^image\/(jpeg|png|webp|gif)$/.test(f.mimetype);
+      let freeTried = false;
+      // «👁️ ببلاش»: a photo read by the free vision models (Groq / GitHub). PDFs scans still need Gemini/Claude.
+      const free = async () => {
+        freeTried = true;
+        if (!isImg || !visionConfigured()) return "";
+        const r = await chainVisionText({ system: TRANSCRIBE_SYSTEM, prompt: "Transcribe this page faithfully as plain text (keep the original language and numbering).", image: { mime: f.mimetype, b64: f.buffer.toString("base64") }, maxTokens: 8000, signal }).catch((e) => { if (signal?.aborted) throw e; return null; });
+        if (r) console.info(`transcribe: photo read by free vision (${r.provider})`);
+        return r?.text.trim() ?? "";
+      };
       try {
-        const one = toContentBlocks([files[i]], { ...meta, files: [meta.files[i] ?? { kind: "lecture", label: "" }] });
-        one.push({ type: "text", text: "Transcribe every page above. Return {\"text\": \"...\"}." });
-        const r = await callStructured({ model: MODEL_EXTRACT, system: TRANSCRIBE_SYSTEM, content: one, schema: TranscriptOut, jsonSchema: toOutputSchema(TranscriptOut), effort: "low", maxTokens: 32000, signal, task: "fast" });
-        log("transcribe", r.usage);
-        const text = r.data.text.trim();
-        if (text.length >= 200) { out[i] = asText(files[i], text); remember(readKey(files[i]), { text }); }
+        let text = "";
+        // Gemini out for today → the free vision models first (never the paid one first).
+        if (!geminiOk) text = await free();
+        if (text.length < 200 && (geminiOk || claudeReady())) {
+          try {
+            const one = toContentBlocks([f], { ...meta, files: [meta.files[i] ?? { kind: "lecture", label: "" }] });
+            one.push({ type: "text", text: "Transcribe every page above. Return {\"text\": \"...\"}." });
+            const r = await callStructured({ model: MODEL_EXTRACT, system: TRANSCRIBE_SYSTEM, content: one, schema: TranscriptOut, jsonSchema: toOutputSchema(TranscriptOut), effort: "low", maxTokens: 32000, signal, task: "fast" });
+            log("transcribe", r.usage);
+            text = r.data.text.trim();
+          } catch (e) {
+            if (signal?.aborted) throw e;
+          }
+        }
+        if (text.length < 200 && !freeTried) text = await free();
+        if (text.length >= 200) { out[i] = asText(f, text); remember(readKey(f), { text }); }
       } catch (e) {
         if (signal?.aborted) throw e;
         /* this file goes to the joint reading as it is, like before */
@@ -240,7 +263,31 @@ async function callStructured<T>(args: {
   // Audio lectures stay on Gemini (only it reads raw audio). A cancelled request is never retried.
   let failure: AnalysisError | null = null;
   const canChain = () => chainConfigured() && !args.rawFiles?.length && !args.signal?.aborted;
-  if (geminiConfigured()) {
+  let chainTried = false;
+  const viaChain = async () => {
+    chainTried = true;
+    const { text, lost } = await blocksToText(args.content);
+    if (lost > 0 || text.trim().length < 40) return null; // pages only a vision AI can read
+    const r = await chainStructured({ system: args.system, text, schema: args.schema, jsonSchema: args.jsonSchema, maxTokens: args.maxTokens, signal: args.signal });
+    console.info(`chain served ${args.task ?? "smart"} via ${r.provider}`);
+    return { data: r.data, usage: { input_tokens: r.input, output_tokens: r.output, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 } as Anthropic.Beta.BetaUsage };
+  };
+  // «وفّر Gemini»: Gemini's free tier is ~20 calls a day per model — keep it for what only it can do (reading
+  // photos/scans, audio, the main reading step). Plain-text generation (notes, mock exams, solutions, checks)
+  // goes to the free text chain first (Groq & co, thousands a day), with Gemini as the backup.
+  // Also: when every Gemini model has used today's quota, don't even try it.
+  const textFirst = canChain() && ((args.task === "fast" || args.task === "chat") && process.env.AI_TEXT_FIRST !== "off" || (geminiConfigured() && !geminiHasQuota()));
+  if (textFirst) {
+    try {
+      const r = await viaChain();
+      if (r) return r;
+    } catch (e) {
+      if (e instanceof ChainError && e.code === "aborted") throw new AnalysisError("aborted", "Cancelled");
+      failure = new AnalysisError(e instanceof ChainError && e.code === "rate_limited" ? "rate_limited" : "upstream", (e as Error).message);
+      console.warn("chain (text first) failed, trying Gemini:", (e as Error).message);
+    }
+  }
+  if (geminiConfigured() && geminiHasQuota()) {
     try {
       const r = await geminiStructured({ task: args.task ?? "smart", system: args.system, parts: blocksToParts(args.content, args.rawFiles), schema: args.schema, jsonSchema: args.jsonSchema, effort: args.effort, maxTokens: args.maxTokens, signal: args.signal });
       return { data: r.data, usage: { input_tokens: r.usage.input, output_tokens: r.usage.output + r.usage.thinking, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 } as Anthropic.Beta.BetaUsage };
@@ -255,14 +302,10 @@ async function callStructured<T>(args: {
       console.warn("gemini failed, moving down the chain:", failure.code);
     }
   }
-  if (canChain()) {
+  if (canChain() && !chainTried) {
     try {
-      const { text, lost } = await blocksToText(args.content);
-      if (lost === 0 && text.trim().length >= 40) {
-        const r = await chainStructured({ system: args.system, text, schema: args.schema, jsonSchema: args.jsonSchema, maxTokens: args.maxTokens, signal: args.signal });
-        console.info(`chain served ${args.task ?? "smart"} via ${r.provider}`);
-        return { data: r.data, usage: { input_tokens: r.input, output_tokens: r.output, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 } as Anthropic.Beta.BetaUsage };
-      }
+      const r = await viaChain();
+      if (r) return r;
     } catch (e) {
       if (e instanceof ChainError && e.code === "aborted") throw new AnalysisError("aborted", "Cancelled");
       failure = new AnalysisError(e instanceof ChainError && e.code === "rate_limited" ? "rate_limited" : (failure?.code ?? "upstream"), (e as Error).message);
@@ -271,6 +314,8 @@ async function callStructured<T>(args: {
   }
   if (failure && !claudeReady()) throw failure;
   // Nothing left that can read this (e.g. scanned pages with only text-only providers set): say so clearly.
+  // Gemini (the one that reads photos/scans/audio) has used today's free quota: "busy, retry" — the queue retries later.
+  if (!claudeReady() && geminiConfigured() && !geminiHasQuota()) throw new AnalysisError("rate_limited", "Gemini daily quota used up");
   if (!claudeReady()) throw new AnalysisError("unreadable", "These files need an AI that reads images/scans (Gemini); only text AIs are set");
   const withFallback = SUPPORTS_FALLBACKS.test(args.model);
   let message: Anthropic.Beta.BetaMessage;

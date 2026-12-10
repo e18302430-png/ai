@@ -493,3 +493,40 @@ export async function testChain(): Promise<{ results: { name: string; label: str
   }
   return { results, missing, hints };
 }
+
+/**
+ * «👁️ قراية الصور ببلاش»: when Gemini is out of today's quota, a photo of notes/exam can still be read by the
+ * free vision models (Groq's Llama 4 Scout, then GitHub Models' GPT-4.1 mini). Returns plain text, or throws.
+ */
+export const VISION = [
+  { name: "groq", keyEnv: "GROQ_API_KEY", base: "https://api.groq.com/openai/v1", model: () => process.env.GROQ_VISION_MODEL || "meta-llama/llama-4-scout-17b-16e-instruct", maxB64: 3_900_000 },
+  { name: "github", keyEnv: "GITHUB_MODELS_TOKEN", base: "https://models.github.ai/inference", model: () => process.env.GITHUB_VISION_MODEL || "openai/gpt-4.1-mini", maxB64: 12_000_000 },
+];
+export const visionConfigured = () => VISION.some((v) => !!process.env[v.keyEnv]?.trim());
+export async function chainVisionText(a: { system: string; prompt: string; image: { mime: string; b64: string }; maxTokens: number; signal?: AbortSignal }): Promise<{ text: string; provider: string }> {
+  let last: Error = new ChainError("upstream", "no vision provider");
+  for (const v of VISION) {
+    const key = process.env[v.keyEnv]?.trim();
+    if (!key || a.image.b64.length > v.maxB64 || a.signal?.aborted) continue;
+    try {
+      const r = await fetch(`${v.base}/chat/completions`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${key}`, "content-type": "application/json" },
+        body: JSON.stringify({
+          model: v.model(), temperature: 0.1, max_tokens: Math.min(a.maxTokens, 8000),
+          messages: [{ role: "system", content: a.system }, { role: "user", content: [{ type: "text", text: a.prompt }, { type: "image_url", image_url: { url: `data:${a.image.mime};base64,${a.image.b64}` } }] }],
+        }),
+        signal: a.signal ? AbortSignal.any([a.signal, AbortSignal.timeout(90_000)]) : AbortSignal.timeout(90_000),
+      });
+      if (!r.ok) { last = new ChainError(r.status === 429 ? "rate_limited" : "upstream", `${v.name} vision ${r.status}`); continue; }
+      const j = (await r.json()) as { choices?: { message?: { content?: string } }[] };
+      const text = (j.choices?.[0]?.message?.content ?? "").trim();
+      if (text.length >= 40) return { text, provider: v.name };
+      last = new ChainError("bad_output", `${v.name} vision: empty`);
+    } catch (e) {
+      if (a.signal?.aborted) throw new ChainError("aborted", "Cancelled");
+      last = e as Error;
+    }
+  }
+  throw last;
+}

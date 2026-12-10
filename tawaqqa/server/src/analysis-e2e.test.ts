@@ -20,7 +20,7 @@ vi.mock("./ai-gemini.js", async (orig) => {
 
 import { analyze, isMockMode, AnalysisError, memory, type UploadedFile } from "./engine.js";
 import { _resetBreakers, repairToSchema, extractJson } from "./ai-chain.js";
-import { GeminiError } from "./ai-gemini.js";
+import { GeminiError, markSpent, overloadChain, _resetSpent } from "./ai-gemini.js";
 import { AnalyzeMeta } from "./schemas.js";
 
 const ENV_KEYS = ["MOCK_AI", "GEMINI_API_KEY", "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "GROQ_API_KEY", "CEREBRAS_API_KEY", "AI_ORDER"];
@@ -234,6 +234,33 @@ describe("analysis on the free chain, end to end", () => {
       expect(seen).toContain("extract");
     } finally {
       memory.store = null;
+    }
+  });
+
+  it("👁️ Gemini out of today's quota: a photo is read by the free vision model and the analysis completes on the free chain", async () => {
+    process.env.GEMINI_API_KEY = "test";
+    process.env.GROQ_API_KEY = "test";
+    for (const m of overloadChain()) markSpent(m);
+    gemini.fail = () => { throw new Error("Gemini must not be called when its quota is used up"); };
+    try {
+      const vision: string[] = [];
+      stubChain();
+      const base = (globalThis.fetch as unknown as (u: string, i?: RequestInit) => Promise<Response>);
+      vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+        const body = JSON.parse(String(init?.body));
+        const last = body.messages.at(-1).content;
+        if (Array.isArray(last) && last.some((p: { type: string }) => p.type === "image_url")) {
+          vision.push(body.model);
+          return new Response(JSON.stringify({ choices: [{ message: { content: "Lecture 3 (photo): Electromagnetic induction. Faraday's law emf = -N dPhi/dt. ⭐ Lenz's rule. Transformers. ".repeat(3) } }] }), { status: 200 });
+        }
+        return base(url, init);
+      }));
+      const img = { originalname: "notes.jpg", mimetype: "image/jpeg", buffer: Buffer.from([0xff, 0xd8, 0xff, 0x02]), size: 4 } as UploadedFile;
+      expectCompleteResult(await analyze([img, files[1] ?? files[0]], meta));
+      expect(vision[0]).toContain("llama-4-scout");
+      expect(seen).toContain("extract");
+    } finally {
+      _resetSpent();
     }
   });
 
