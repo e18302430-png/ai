@@ -5,6 +5,7 @@ import { admin, type Feedback, type Payment, type ProfileLite, type Ticket } fro
 import { planName, planUntil, waLink } from "../lib/config";
 import { useT } from "../ui/context";
 import { TicketChat, TicketTracker } from "../ui/TicketChat";
+import { firstReplyMinutes, studentSawReply, ticketStep, ticketThread } from "../lib/ticketThread";
 import { AdminHome, PaymentNumbers, type AdminSection } from "./AdminHome";
 import { AdminRoomPanel } from "./AdminRoomPanel";
 
@@ -223,14 +224,14 @@ function TicketCard({ t, who, onDone }: { t: Ticket; who?: ProfileLite; onDone: 
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
   const ctx = t.context as { content?: string; itemRef?: string; page?: string };
-  const save = async (status: "answered" | "closed") => {
+  const save = async (status: "answered" | "resolve") => {
     setBusy(true);
     setNote(null);
     try {
       // The server saves it and sends it: Telegram + an email «✅ تم الرد على رسالتك».
       const r = await adminApi.ticketReply(t.id, reply.trim(), status);
       const told = [r.email && tr("الإيميل", "email"), r.tg && tr("تيليجرام", "Telegram")].filter(Boolean).join(" + ");
-      if (!reply.trim()) setNote({ ok: true, text: tr("اتقفلت ✅", "Closed ✅") });
+      if (status === "resolve") setNote({ ok: true, text: tr(`✅ الطالب اتسأل «مشكلتك اتحلت؟»${told ? ` (على ${told})` : ""}. المحادثة هتتقفل أول ما يأكد.`, "✅ The student was asked to confirm. It closes when they do.") });
       else setNote(told ? { ok: true, text: tr(`✅ الرد اتبعت للطالب على ${told}`, `✅ Sent to the student by ${told}`) } : { ok: false, text: tr("⚠️ الرد اتحفظ ويظهر للطالب في صفحة الدعم، بس الإشعار ماوصلش (مفيش إيميل/تيليجرام شغال للطالب ده).", "⚠️ Saved and visible on the student's support page, but no notification was delivered.") });
       setTimeout(onDone, 2500);
     } catch (e) {
@@ -247,12 +248,18 @@ function TicketCard({ t, who, onDone }: { t: Ticket; who?: ProfileLite; onDone: 
       </div>
       <div className="muted tiny">{fmt(t.created_at, lang)} {ctx.page ? `· ${ctx.page}` : ""}</div>
       <TicketTracker t={t} />
+      <div className="row wrap muted tiny" style={{ gap: 12 }}>
+        {firstReplyMinutes(t) !== null && <span>⏱️ {tr(`أول رد بعد ${firstReplyMinutes(t)} دقيقة`, `First reply after ${firstReplyMinutes(t)} min`)}</span>}
+        {ticketThread(t).some((m) => m.by === "admin") && <span>{studentSawReply(t) ? tr("👁️ الطالب شاف ردك", "👁️ Seen by the student") : tr("✉️ لسه ماشافش ردك", "✉️ Not seen yet")}</span>}
+        {ticketStep(t) === 3 && <span>🔔 {tr("مستنيين الطالب يأكد إنها اتحلت", "Waiting for the student's OK")}</span>}
+        {(t.context as { resolved?: { rating?: number | null } }).resolved?.rating ? <span>{tr("تقييم الطالب", "Rating")}: {"⭐".repeat((t.context as { resolved: { rating: number } }).resolved.rating)}</span> : null}
+      </div>
       <TicketChat t={t} side="admin" />
       {ctx.content && <div className="answer tiny" style={{ maxHeight: 140, overflow: "auto" }}>{ctx.itemRef}: {ctx.content}</div>}
       <textarea className="input" value={reply} onChange={(e) => setReply(e.target.value)} placeholder={tr("اكتب ردك… هيوصل للطالب في المحادثة + تيليجرام + إيميل «تم الرد»", "Your reply… reaches the student here + Telegram + email")} />
       <div className="row wrap" style={{ gap: 8 }}>
         <button className="btn primary" disabled={busy || reply.trim().length < 2} onClick={() => save("answered")}>{tr("ابعت الرد", "Send reply")}</button>
-        <button className="btn" disabled={busy} onClick={() => save("closed")}>{tr("اقفل", "Close")}</button>
+        {t.status !== "closed" && ticketStep(t) !== 3 && <button className="btn" disabled={busy} onClick={() => save("resolve")} title={tr("الطالب هيتسأل يأكد، والمحادثة تتقفل لما يأكد هو", "Asks the student to confirm; it closes when they do")}>{tr("✅ اتحلت — اطلب تأكيد الطالب", "✅ Solved — ask the student")}</button>}
         {wa(who) && <a className="btn wa-btn" target="_blank" rel="noreferrer" href={waLink(wa(who), reply || tr("أهلًا، بخصوص التذكرة بتاعتك في توقّع…", "Hi, about your Tawaqqa ticket…"))}>WhatsApp</a>}
       </div>
       {busy && <div className="muted small">{tr("بيتبعت…", "Sending…")}</div>}

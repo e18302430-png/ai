@@ -813,6 +813,14 @@ export async function ticketSubmitted(id: string) {
 export async function supportMessage(id: string, text: string) {
   return call<{ ok: boolean }>("/api/support/message", { method: "POST", headers: { ...(await headers()), "content-type": "application/json" }, body: JSON.stringify({ id, text }) });
 }
+/** The student opened the conversation → the team's read receipt. */
+export async function supportRead(id: string) {
+  await call("/api/support/read", { method: "POST", headers: { ...(await headers()), "content-type": "application/json" }, body: JSON.stringify({ id }) }).catch(() => {});
+}
+/** «مشكلتك اتحلت؟» — yes closes it (rating optional), no reopens it with what is still wrong. */
+export async function supportResolve(id: string, solved: boolean, text?: string, rating?: number) {
+  return call<{ ok: boolean }>("/api/support/resolve", { method: "POST", headers: { ...(await headers()), "content-type": "application/json" }, body: JSON.stringify({ id, solved, text, rating }) });
+}
 export interface NotifyTest {
   email: { to: string | null; ok: boolean; configured: boolean; from: string | null; error: string | null };
   telegram: { status: "sent" | "not_linked" | "not_configured" | "failed"; error: string | null };
@@ -825,7 +833,7 @@ export const adminApi = {
   /** Save the reply on the server and deliver it (Telegram + «تم الرد على رسالتك» email); says where it reached. */
   /** The admin opened the ticket → the student's tracker shows «فريق الدعم شاف رسالتك». */
   ticketSeen: async (id: string) => call<{ ok: boolean }>("/api/admin/ticket-seen", { method: "POST", headers: { ...(await headers()), "content-type": "application/json" }, body: JSON.stringify({ id }) }).catch(() => ({ ok: false })),
-  ticketReply: async (id: string, reply: string, status: "answered" | "closed") =>
+  ticketReply: async (id: string, reply: string, status: "answered" | "resolve") =>
     call<{ ok: boolean; tg: boolean; email: boolean }>("/api/admin/ticket-reply", { method: "POST", headers: { ...(await headers()), "content-type": "application/json" }, body: JSON.stringify({ id, reply, status }) }),
   ticketReplied: async (id: string) =>
     call<{ ok: boolean; tg?: boolean; email?: boolean }>("/api/admin/ticket-replied", { method: "POST", headers: { ...(await headers()), "content-type": "application/json" }, body: JSON.stringify({ id }) }).catch(() => ({ ok: false })),

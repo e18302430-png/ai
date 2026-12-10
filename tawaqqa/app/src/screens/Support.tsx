@@ -1,15 +1,16 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { SUPPORT_WHATSAPP, waLink } from "../lib/config";
-import { supportMessage } from "../lib/api";
+import { supportMessage, supportRead } from "../lib/api";
+import { ticketStep, unreadForStudent } from "../lib/ticketThread";
 import { createTicket, myTickets, type Ticket } from "../lib/cloudData";
 import { cloud } from "../lib/supabase";
 import { Mascot } from "../ui/art";
 import { useT } from "../ui/context";
-import { TicketChat, TicketTracker } from "../ui/TicketChat";
+import { ResolveGate, TicketChat, TicketLive, TicketTracker } from "../ui/TicketChat";
 
 const CATS = ["bug", "payment", "analysis", "suggestion", "other"] as const;
 
-export function Support({ whatsapp }: { whatsapp: string | null }) {
+export function Support({ whatsapp, focus }: { whatsapp: string | null; focus?: string }) {
   const { lang } = useT();
   const tr = (ar: string, en: string) => (lang === "ar" ? ar : en);
   const catLabel: Record<string, string> = {
@@ -27,6 +28,12 @@ export function Support({ whatsapp }: { whatsapp: string | null }) {
 
   const refresh = () => cloud && myTickets().then(setTickets).catch(() => {});
   useEffect(() => {
+    // The email/Telegram link brought us here: it's been used.
+    try {
+      localStorage.removeItem("tw_support_link");
+    } catch {
+      /* ignore */
+    }
     refresh();
     // The team's reply shows up here by itself while the page is open.
     const iv = setInterval(() => document.visibilityState === "visible" && refresh(), 20_000);
@@ -82,7 +89,9 @@ export function Support({ whatsapp }: { whatsapp: string | null }) {
           {tickets.length > 0 && (
             <section className="stack">
               <h3>{tr("طلباتك ومحادثاتك مع الدعم", "Your requests & conversations")}</h3>
-              {tickets.map((t, i) => <TicketThread key={t.id} t={t} open={i === 0} label={catLabel[t.category] ?? t.category} onSent={refresh} />)}
+              {[...tickets].sort((a, b) => Number(a.status === "closed") - Number(b.status === "closed")).map((t, i) => (
+                <TicketThread key={t.id} t={t} open={focus ? t.id === focus : i === 0 && t.status !== "closed"} focus={t.id === focus} label={catLabel[t.category] ?? t.category} onSent={refresh} />
+              ))}
             </section>
           )}
         </>
@@ -93,19 +102,32 @@ export function Support({ whatsapp }: { whatsapp: string | null }) {
   );
 }
 
-/** One request: where it stands, the conversation, and a box to write back. */
-function TicketThread({ t, open, label, onSent }: { t: Ticket; open: boolean; label: string; onSent: () => void }) {
+/** One request: where it stands (5 steps + a live line), the conversation, and what the student can do now. */
+function TicketThread({ t, open, focus, label, onSent }: { t: Ticket; open: boolean; focus: boolean; label: string; onSent: () => void }) {
   const { lang } = useT();
   const tr = (ar: string, en: string) => (lang === "ar" ? ar : en);
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  const [isOpen, setIsOpen] = useState(open);
+  const [reopen, setReopen] = useState(false);
+  const ref = useRef<HTMLDetailsElement>(null);
+  const step = ticketStep(t);
+  const unread = unreadForStudent(t);
+  useEffect(() => {
+    if (focus) ref.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, [focus]);
+  // Opening it = read: the team sees «👁️ الطالب شاف ردك».
+  useEffect(() => {
+    if (isOpen && unread) void supportRead(t.id);
+  }, [isOpen, unread, t.id]);
   async function send() {
     setBusy(true);
     setErr(null);
     try {
       await supportMessage(t.id, text.trim());
       setText("");
+      setReopen(false);
       onSent();
     } catch {
       setErr(tr("ما اتبعتتش. جرّب تاني.", "Not sent. Try again."));
@@ -113,17 +135,33 @@ function TicketThread({ t, open, label, onSent }: { t: Ticket; open: boolean; la
       setBusy(false);
     }
   }
+  const pill = step === 4 ? tr("✅ اتحلّت", "✅ Solved") : step === 3 ? tr("🔔 مستنيين تأكيدك", "🔔 Confirm") : unread ? tr("💬 رد جديد", "💬 New reply") : tr("🛠️ شغّالين عليها", "🛠️ In progress");
   return (
-    <details className="card stack" style={{ gap: 10 }} open={open}>
-      <summary className="row between wrap" style={{ cursor: "pointer", listStyle: "none" }}>
-        <span className="pill">{label}</span>
-        <span className={`status ${t.status}`}>{t.status === "open" ? tr("مفتوحة", "Open") : t.status === "answered" ? tr("اترد عليها", "Answered") : tr("اتقفلت", "Closed")}</span>
+    <details ref={ref} className={`card stack${focus ? " tk-focus" : ""}`} style={{ gap: 10 }} open={isOpen} onToggle={(e) => setIsOpen((e.target as HTMLDetailsElement).open)}>
+      <summary className="row between wrap" style={{ cursor: "pointer", listStyle: "none", gap: 8 }}>
+        <span className="row" style={{ gap: 6 }}>
+          <span className="pill">{label}</span>
+          <span className="muted tiny">{t.message.slice(0, 40)}{t.message.length > 40 ? "…" : ""}</span>
+        </span>
+        <span className={`status ${t.status}`}>{pill}</span>
       </summary>
       <TicketTracker t={t} />
+      <TicketLive t={t} />
       <TicketChat t={t} side="student" />
-      <textarea className="input" rows={2} maxLength={4000} value={text} onChange={(e) => setText(e.target.value)} placeholder={t.status === "closed" ? tr("لسه المشكلة موجودة؟ اكتب هنا والطلب هيتفتح تاني…", "Still a problem? Write here to reopen…") : tr("اكتب ردك أو أي تفاصيل زيادة…", "Write a reply or more details…")} />
-      {err && <div className="error">{err}</div>}
-      <button className="btn primary" disabled={busy || text.trim().length < 2} onClick={send}>{busy ? tr("بيتبعت…", "Sending…") : tr("ابعت", "Send")}</button>
+      {step === 3 ? (
+        <ResolveGate t={t} onDone={onSent} />
+      ) : step === 4 && !reopen ? (
+        <div className="row between wrap" style={{ gap: 8 }}>
+          <span className="muted small">{(t.context as { resolved?: { rating?: number | null } }).resolved?.rating ? `${tr("تقييمك", "Your rating")}: ${"★".repeat((t.context as { resolved: { rating: number } }).resolved.rating)}` : tr("المحادثة اتقفلت بعد ما أكّدت إنها اتحلت.", "Closed after you confirmed.")}</span>
+          <button className="btn" onClick={() => setReopen(true)}>{tr("المشكلة رجعت؟", "Problem's back?")}</button>
+        </div>
+      ) : (
+        <>
+          <textarea className="input" rows={2} maxLength={4000} value={text} onChange={(e) => setText(e.target.value)} placeholder={step === 4 ? tr("إيه اللي رجع تاني؟ المحادثة هتتفتح والفريق هيكمّل…", "What came back? It reopens…") : tr("اكتب ردك أو أي تفاصيل زيادة…", "Write a reply or more details…")} />
+          {err && <div className="error">{err}</div>}
+          <button className="btn primary" disabled={busy || text.trim().length < 2} onClick={send}>{busy ? tr("بيتبعت…", "Sending…") : tr("ابعت", "Send")}</button>
+        </>
+      )}
     </details>
   );
 }
