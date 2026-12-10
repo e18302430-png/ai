@@ -46,7 +46,7 @@ import { handleInbound, tgDeps, waDeps } from "./agent/waHandler.js";
 import { sendMornings } from "./agent/tgMorning.js";
 import { answerCallback, botUsername, parseUpdate, sendTelegram, sendTyping, setupWebhook, tgConfigured, verifyTgSecret, webhookInfo } from "./agent/telegram.js";
 import { probeWahaSession, resolveWahaWebhook, sendWahaWhatsApp, verifyWahaSignature, wahaConfigured, wahaPublicNumber } from "./agent/waha.js";
-import { inExamBlackout, type Kind } from "./limits.js";
+import { cairoDay, inExamBlackout, type Kind } from "./limits.js";
 import { chainStatus, testChain } from "./ai-chain.js";
 import { shrinkToFit } from "./shrink.js";
 import { createIntention, paymobConfigured, planPrice, readTransaction, verifyHmac, type PlanCode } from "./paymob.js";
@@ -2051,6 +2051,24 @@ const Broadcast = z.object({
   test: z.boolean().default(false),
 });
 /** «إعلان لكل الطلاب» — email an update to every student at once (or a test copy to yourself). */
+/** An announcement too big for one day's email quota: the rest go out a batch a day until everyone has it. */
+const BC_KEY = "bc|pending";
+interface PendingBroadcast { subject: string; text: string; audience: "all" | "paid" | "free"; appUrl: string; day: string; left: string[] }
+async function continueBroadcast(): Promise<number> {
+  const st = memory.store;
+  if (!st) return 0;
+  const p = (await st.getMany([BC_KEY])).get(BC_KEY) as PendingBroadcast | undefined;
+  if (!p?.left?.length || p.day === cairoDay()) return 0; // once a day, never twice on the same day
+  const cap = Number(process.env.BROADCAST_MAX || 60);
+  const now = new Set(p.left.slice(0, cap));
+  const list = (await cloud.announcementRecipients(p.audience)) as unknown as ProfileRow[];
+  const msgs = list.filter((r) => r.email && now.has(r.id)).map((r) => ({ to: r.email!, ...announcementEmail(r, p.subject, p.text, p.appUrl), unsubscribeUrl: unsubscribeUrl(p.appUrl, r.id) }));
+  const sent = msgs.length ? await sendBatch(msgs) : 0;
+  if (msgs.length && sent === 0) return 0; // email down: keep the batch for tomorrow
+  await st.put(BC_KEY, { ...p, day: cairoDay(), left: p.left.slice(cap) });
+  return sent;
+}
+
 app.post("/api/admin/broadcast", json, async (req, res, next) => {
   try {
     const me = await requireAdmin(req, res);
@@ -2069,7 +2087,12 @@ app.post("/api/admin/broadcast", json, async (req, res, next) => {
     // Over the daily cap: email the first `cap` students now (Telegram still reaches everyone) instead of refusing.
     const capped = !b.data.test && msgs.length > cap;
     const allEmails = msgs.length;
-    if (capped) msgs.splice(cap);
+    if (capped) {
+      // The rest are emailed automatically on the next days (cron → continueBroadcast), within the daily cap.
+      const left = list.filter((p) => p.email).slice(cap).map((p) => p.id);
+      await memory.store?.put(BC_KEY, { subject: b.data.subject, text: b.data.text, audience: b.data.audience, appUrl, day: cairoDay(), left } satisfies PendingBroadcast).catch(() => {});
+      msgs.splice(cap);
+    }
     const [sent, tg] = await Promise.all([
       sendBatch(msgs),
       broadcastTelegram(b.data.test ? { onlyUser: me.id } : { audience: b.data.audience }, b.data.subject, b.data.text, appUrl).catch((e: Error) => { console.error("broadcast tg", e.message); return { sent: 0, total: 0 }; }),
@@ -2348,7 +2371,8 @@ app.get("/api/cron/reminders", async (req, res, next) => {
       telegram: await roomDaily.telegramRoomDigest(now, appUrl).catch((e: Error) => { console.error("room tg", e.message); return 0; }),
     };
     const queued = await aiQueue.drain(appUrl, 10).catch(() => ({ answered: 0, failed: 0 }));
-    res.json({ ok: true, due: due.length, sent: sent.length, telegram, jobs, report, expiry, weekly, start, room, queued });
+    const broadcastRest = await continueBroadcast().catch((e: Error) => { console.error("broadcast rest", e.message); return 0; });
+    res.json({ ok: true, due: due.length, sent: sent.length, telegram, jobs, report, expiry, weekly, start, room, queued, broadcastRest });
   } catch (e) {
     next(e);
   }

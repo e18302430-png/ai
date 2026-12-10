@@ -5,6 +5,8 @@
  * still works when the AI is busy. Anything that looks like a real academic question returns null and
  * goes to the tutor as before.
  */
+import { PRICES } from "../paymob.js";
+
 export type Btn = { id: string; title: string };
 export type Understood =
   | { kind: "coach"; cmd: string } // run an existing coach command (instant, from the student's own course)
@@ -97,7 +99,7 @@ export function understand(raw: string, site: string): Understood | null {
 
   // Subscription / price.
   if (has(/(?:اشترك|اشتراك|بكام|السعر|الاسعار|سعره|ادفع|الدفع|فودافون كاش|انستاباي|instapay|مجاني|ببلاش)/)) {
-    return { kind: "reply", body: `💳 الاشتراك 250 جنيه للترم كله، والخريطة الكاملة والأسئلة اليومية بتفتح كلها.\nاشترك من الموقع: ${site} ← «اشترك»` };
+    return { kind: "reply", body: `💳 الاشتراك ${PRICES.all} جنيه للترم كله، والخريطة الكاملة والأسئلة اليومية بتفتح كلها.\nاشترك من الموقع: ${site} ← «اشترك»` };
   }
 
   // Features in plain words → the coach command.

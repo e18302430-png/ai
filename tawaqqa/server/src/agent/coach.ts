@@ -15,6 +15,7 @@
  * numbers on WhatsApp and on the site agree. Both are unit-tested.
  */
 import type { AnalysisResult, RankedTopic } from "../schemas.js";
+import { PRICES } from "../paymob.js";
 
 export type Mastery = 0 | 1 | 2;
 export interface CoachCourse {
@@ -181,7 +182,7 @@ export interface CoachReply {
 const cmd = (command: string, title: string) => ({ id: `cmd:${command}`, title });
 /** Same free allowance as the website map (app/src/lib/paywall.ts). */
 export const FREE_TOPICS = 3;
-const lockLine = (more: number) => `🔒 فاضل ${more} موضوع في الخريطة الكاملة — افتحها من الموقع («اشترك» · 250 ج للترم كله).`;
+const lockLine = (more: number) => `🔒 فاضل ${more} موضوع في الخريطة الكاملة — افتحها من الموقع («اشترك» · ${PRICES.all} ج للترم كله).`;
 const goalOf = (course: CoachCourse) => (course.goal && course.goal >= 30 ? Math.min(90, Math.round(course.goal)) : null);
 
 export const COACH_HELP = [

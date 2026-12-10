@@ -216,6 +216,27 @@ describe("analysis on the free chain, end to end", () => {
     }
   });
 
+  it("🧠 per-file memory: a photo read once is never re-read — mixed with a new file, it runs on the free text chain", async () => {
+    process.env.GROQ_API_KEY = "test";
+    const img = { originalname: "notes.jpg", mimetype: "image/jpeg", buffer: Buffer.from([0xff, 0xd8, 0xff, 0x01]), size: 4 } as UploadedFile;
+    const { readKey } = await import("./engine.js");
+    // Another student's analysis already transcribed this exact photo.
+    const store = new Map<string, unknown>([[readKey(img), { text: "Lecture 3 (photo): Electromagnetic induction. Faraday's law emf = -N dPhi/dt. ⭐ Lenz's rule. Transformers step voltage up or down. ".repeat(3) }]]);
+    memory.store = {
+      getMany: async (keys) => new Map(keys.filter((k) => store.has(k)).map((k) => [k, store.get(k)])),
+      put: async (k, v) => { store.set(k, v); },
+    };
+    try {
+      stubChain();
+      const pdf = files[0];
+      // Without memory this photo would be "unreadable" here (only text AIs set) — now it is a complete analysis.
+      expectCompleteResult(await analyze([img, pdf], { ...meta, files: [{ kind: "lecture", label: "" }, { kind: "past_exam", label: "2024" }] }));
+      expect(seen).toContain("extract");
+    } finally {
+      memory.store = null;
+    }
+  });
+
   it("first free provider down (429): the next one answers", async () => {
     process.env.GROQ_API_KEY = "test";
     process.env.CEREBRAS_API_KEY = "test";

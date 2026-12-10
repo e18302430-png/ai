@@ -16,9 +16,16 @@ export const waShare = (text: string) => `https://wa.me/?text=${encodeURICompone
  * Term 1 ends 31 Jan, term 2 ends 31 Jul (covers the whole Thanaweya season).
  * Recommended by docs/experts/09-growth-competition.md.
  */
+/** Launch discount on every plan (0.5 = 50% off). Set to 0 to end it — keep it equal to server/src/paymob.ts. */
+export const LAUNCH_DISCOUNT = 0.5;
+export const discounted = (egp: number) => Math.max(1, Math.round(egp * (1 - LAUNCH_DISCOUNT)));
+/** «خصم الانطلاق ٥٠٪» — the badge text, or "" when there is no discount. */
+export const discountLabel = (lang: "ar" | "en") => (LAUNCH_DISCOUNT > 0 ? (lang === "ar" ? `خصم الانطلاق ${Math.round(LAUNCH_DISCOUNT * 100)}%` : `Launch ${Math.round(LAUNCH_DISCOUNT * 100)}% off`) : "");
+
 export const PLAN = {
   code: "all" as const,
-  egp: 250, // fixed in code (server: paymob.ts PRICES) — no Vercel variable can override it
+  was: 250, // list price before the launch discount
+  egp: discounted(250), // fixed in code (server: paymob.ts PRICES) — no Vercel variable can override it
   ar: "اشتراك توقّع الشامل",
   en: "Tawaqqa All-in",
   periodAr: "للترم كله — لحد آخر امتحان",
@@ -50,12 +57,12 @@ export const PLAN = {
  */
 export type PlanCode = "all" | "exam_pass" | "monthly";
 export const SHORT_PLANS = [
-  { code: "exam_pass" as const, egp: 39, days: 3, ar: "باقة ليلة الامتحان", en: "Exam-night pass", noteAr: "3 أيام كاملة · كل حاجة مفتوحة", noteEn: "3 full days · everything unlocked" },
+  { code: "exam_pass" as const, was: 39, egp: discounted(39), days: 3, ar: "باقة ليلة الامتحان", en: "Exam-night pass", noteAr: "3 أيام كاملة · كل حاجة مفتوحة", noteEn: "3 full days · everything unlocked" },
   // «باقة امتحان المادة»: a week to revise one subject up to its exam — the cheap first payment; its price
   // is deducted later if the student moves to the term plan (Checkout «ادفع الفرق بس»).
-  { code: "monthly" as const, egp: 49, days: 7, ar: "باقة امتحان المادة", en: "Subject exam pass", noteAr: "أسبوع تراجع فيه مادتك لحد الامتحان · كل حاجة مفتوحة", noteEn: "A week to revise your subject up to the exam · everything unlocked" },
+  { code: "monthly" as const, was: 49, egp: discounted(49), days: 7, ar: "باقة امتحان المادة", en: "Subject exam pass", noteAr: "أسبوع تراجع فيه مادتك لحد الامتحان · كل حاجة مفتوحة", noteEn: "A week to revise your subject up to the exam · everything unlocked" },
 ];
-/** The cheapest way in («من 39 ج»), for every place that used to show only the term price. */
+/** The cheapest way in («من 20 ج» during the launch discount), for every place that used to show only the term price. */
 export const FROM_EGP = Math.min(PLAN.egp, ...SHORT_PLANS.map((p) => p.egp));
 /** A plan tapped anywhere (home ladder, paywall…) is the one Checkout opens with. */
 export function choosePlan(code: PlanCode) { try { sessionStorage.setItem("tawaqqa.plan", code); } catch { /* private mode */ } }

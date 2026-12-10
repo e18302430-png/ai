@@ -7,7 +7,7 @@ it("the parent message quotes real study facts and exact payment steps", () => {
   expect(t).toContain("حللت لحد دلوقتي: محاسبة، اقتصاد (2 مواد)");
   expect(t).toContain("القيود · الميزانية · التسويات");
   expect(t).toContain("بعد 8 أيام");
-  expect(t).toContain("فودافون كاش على 01000000000 بمبلغ 250 جنيه");
+  expect(t).toContain("فودافون كاش على 01000000000 بمبلغ 125 جنيه");
   expect(t).not.toMatch(/مضمون|مسرب|تسريب/);
   const night = parentPayText("ar", "محاسبة", "https://x.test", { egp: 39, name: "باقة ليلة الامتحان" });
   expect(night).toContain("باقة ليلة الامتحان بـ39 جنيه");

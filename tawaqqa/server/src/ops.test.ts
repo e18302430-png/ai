@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { PRICES } from "./paymob.js";
 import { needsHuman, playbook, spikes } from "./agent/ops.js";
 
 describe("ops bot playbook", () => {
@@ -15,9 +16,9 @@ describe("ops bot playbook", () => {
     expect(playbook("too_large", ctx)!.text).toContain("لخّص كتاب");
     expect(playbook("upload_fetch", ctx)!.title).toContain("الرفع");
   });
-  it("quota: only offers the 39 pass when an exam is close", () => {
+  it("quota: only offers the exam-night pass when an exam is close", () => {
     expect(playbook("quota_exceeded", ctx)).toBeNull();
-    expect(playbook("quota_exceeded", { ...ctx, examSoon: true })!.text).toContain("39");
+    expect(playbook("quota_exceeded", { ...ctx, examSoon: true })!.text).toContain(`بـ ${PRICES.exam_pass} جنيه`);
   });
   it("never messages about noise or normal states", () => {
     for (const c of ["js_error", "render_error", "offline", "unauthorized", "cancelled", "whatever"]) expect(playbook(c, ctx)).toBeNull();

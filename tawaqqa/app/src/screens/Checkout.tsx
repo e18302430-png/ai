@@ -1,6 +1,6 @@
 import { InviteFriends } from "../ui/InviteFriends";
 import { useEffect, useState } from "react";
-import { PAY_INSTAPAY, PAY_VODAFONE_CASH, PLAN, SHORT_PLANS, chosenPlan, planName, termEnd, waShare, type PlanCode } from "../lib/config";
+import { PAY_INSTAPAY, PAY_VODAFONE_CASH, PLAN, SHORT_PLANS, chosenPlan, discountLabel, planName, termEnd, waShare, type PlanCode } from "../lib/config";
 import { isUniStudent, parentPayText, perDay, perSubject } from "../lib/paywall";
 import { myPayments, paySettings, submitPayment, type PayMethod, type PaySettings, type Payment } from "../lib/cloudData";
 import { health, paymentSubmitted, payWithPaymob } from "../lib/api";
@@ -115,11 +115,11 @@ export function Checkout({ paidUntil, notice, onDone }: { paidUntil: string | nu
         <div className="plan-pick" role="radiogroup" aria-label={tr("اختار الباقة", "Choose a plan")}>
           {SHORT_PLANS.map((p) => (
             <button key={p.code} type="button" role="radio" aria-checked={code === p.code} className="plan-opt" onClick={() => setCode(p.code)}>
-              <b>{p[lang]}</b><span className="plan-opt-price">{p.egp} {tr("ج", "EGP")}</span><small>{lang === "ar" ? p.noteAr : p.noteEn}</small>
+              <b>{p[lang]}</b><span className="plan-opt-price">{p.was > p.egp && <s>{p.was}</s>} {p.egp} {tr("ج", "EGP")}</span><small>{lang === "ar" ? p.noteAr : p.noteEn}</small>
             </button>
           ))}
           <button type="button" role="radio" aria-checked={code === "all"} className="plan-opt best" onClick={() => setCode("all")}>
-            <b>{tr("الترم كله", "Whole term")}</b><span className="plan-opt-price">{PLAN.egp} {tr("ج", "EGP")}</span><small>{tr("الأوفر · لحد آخر امتحان", "Best value · until your last exam")}</small>
+            <b>{tr("الترم كله", "Whole term")}</b><span className="plan-opt-price">{PLAN.was > PLAN.egp && <s>{PLAN.was}</s>} {PLAN.egp} {tr("ج", "EGP")}</span><small>{tr("الأوفر · لحد آخر امتحان", "Best value · until your last exam")}</small>
           </button>
         </div>
       )}
@@ -200,7 +200,8 @@ function PlanCard({ short, price }: { short?: (typeof SHORT_PLANS)[number]; pric
       <div className="plan-hero-top">
         <span className="pill brand">{tr("كل حاجة مفتوحة", "Everything unlocked")}</span>
         <b className="plan-name">{short ? short[lang] : PLAN[lang]}</b>
-        <div className="plan-price">{!short && price !== undefined && price < PLAN.egp && <s className="muted">{PLAN.egp}</s>}<span>{short ? short.egp : price ?? PLAN.egp}</span><small>{tr("جنيه", "EGP")}</small></div>
+        {discountLabel(lang) && <i className="plan-launch">🎉 {discountLabel(lang)}</i>}
+        <div className="plan-price">{(short ? short.was > short.egp : (price ?? PLAN.egp) < PLAN.was) && <s className="muted">{short ? short.was : PLAN.was}</s>}<span>{short ? short.egp : price ?? PLAN.egp}</span><small>{tr("جنيه", "EGP")}</small></div>
         <span className="muted">{short ? (lang === "ar" ? short.noteAr : short.noteEn) : <>{lang === "ar" ? PLAN.periodAr : PLAN.periodEn} · {tr(`شغال لحد ${until}`, `active until ${until}`)}</>}</span>
         {!short && <span className="tiny muted">{isUniStudent()
           ? tr(`حوالي ${perSubject()} ج للمادة طول الترم · أرخص من كورس مراجعة مادة واحدة في السنتر`, `About EGP ${perSubject()} per subject for the term · less than one subject's revision course`)

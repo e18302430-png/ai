@@ -22,7 +22,13 @@ function integrationIds(): number[] {
  * Server-side prices (the client never decides what it pays). Fixed here and in app/src/lib/config.ts —
  * no Vercel variables, so an old leftover variable can never show or charge a stale price.
  */
-export const PRICES: Record<PlanCode, number> = { exam_pass: 39, monthly: 49, all: 250 };
+export const LIST_PRICES: Record<PlanCode, number> = { exam_pass: 39, monthly: 49, all: 250 };
+/** Launch discount on every plan (0.5 = 50% off). Set to 0 to end it — keep it equal to app/src/lib/config.ts. */
+export const LAUNCH_DISCOUNT = 0.5;
+export const discounted = (egp: number) => Math.max(1, Math.round(egp * (1 - LAUNCH_DISCOUNT)));
+export const PRICES: Record<PlanCode, number> = {
+  exam_pass: discounted(LIST_PRICES.exam_pass), monthly: discounted(LIST_PRICES.monthly), all: discounted(LIST_PRICES.all),
+};
 export function planPrice(code: PlanCode): number {
   return PRICES[code] ?? PRICES.all;
 }
