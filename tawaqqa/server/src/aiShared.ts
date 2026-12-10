@@ -6,7 +6,7 @@
  */
 import * as cloud from "./cloud.js";
 import { importRests, setRestListener } from "./ai-chain.js";
-import { geminiConfigured, geminiPing, pickChatModel, setChatPick } from "./ai-gemini.js";
+import { geminiConfigured, geminiDiscover, geminiPing, pickChatModel, setChatPick } from "./ai-gemini.js";
 
 let restAt = 0;
 let probeAt = 0;
@@ -58,8 +58,8 @@ export async function refreshAiShared(now = Date.now()) {
 /** Re-measure every tier (the daily cron + hourly from the ops sweep) and apply the pick right away. */
 export async function probeAi() {
   if (!cloud.cloudMode || !geminiConfigured()) return null;
-  const probes = await Promise.all((["smart", "fast", "chat"] as const).map((t) => geminiPing(t)));
-  await writeMeta("ai_probe", { at: new Date().toISOString(), probes }).catch(() => {});
+  const [probes, fallback] = await Promise.all([Promise.all((["smart", "fast", "chat"] as const).map((t) => geminiPing(t))), geminiDiscover(true)]);
+  await writeMeta("ai_probe", { at: new Date().toISOString(), probes, fallback }).catch(() => {});
   setChatPick(pickChatModel(probes));
   probeAt = Date.now();
   return probes;
