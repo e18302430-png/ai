@@ -5,7 +5,7 @@ import { Captions } from "../Captions";
 import { f } from "../timeline";
 import { ar, BODY, C, Card, Center, DISPLAY, ease, Grain, Logo, Marker, pop, Rtl, SceneFade, shake, useT } from "../ui";
 import { ENV3 } from "./env";
-import { CALL_END, L3, S3 } from "./timeline";
+import { CALL_END, L3, S3, TOTAL3 } from "./timeline";
 
 const GREEN = "#2BD46B";
 const useAbs = () => {
@@ -50,7 +50,7 @@ const Caller: React.FC<{ t: number; size?: number; ringing?: boolean }> = ({ t, 
 };
 
 /** Big spoken words, shown on screen when the line is the point of the shot. */
-const Hero: React.FC<{ t: number; at: number; children: React.ReactNode; color?: string; size?: number; top?: number; out?: number }> = ({ t, at, children, color = C.ink, size = 120, top = 260, out }) => {
+const Hero: React.FC<{ t: number; at: number; children: React.ReactNode; color?: string; size?: number; top?: number; out?: number }> = ({ t, at, children, color = C.ink, size = 120, top = 310, out }) => {
   if (t < at - 0.02) return null;
   const s = pop(t, at, 9);
   const o = out ? 1 - ease(t, out, 0.2) : 1;
@@ -61,7 +61,7 @@ const Hero: React.FC<{ t: number; at: number; children: React.ReactNode; color?:
   );
 };
 
-const Chip: React.FC<{ t: number; at: number; children: React.ReactNode; bg?: string; color?: string; top?: number }> = ({ t, at, children, bg = C.hl, color = C.bg, top = 300 }) => (
+const Chip: React.FC<{ t: number; at: number; children: React.ReactNode; bg?: string; color?: string; top?: number }> = ({ t, at, children, bg = C.hl, color = C.bg, top = 330 }) => (
   <AbsoluteFill style={{ alignItems: "center", paddingTop: top }}>
     <Rtl style={{ fontSize: 58, fontWeight: 700, color, background: bg, padding: "12px 42px", borderRadius: 999, scale: t < at ? 0 : pop(t, at, 10), boxShadow: `0 16px 50px ${bg}55` }}>{children}</Rtl>
   </AbsoluteFill>
@@ -78,6 +78,9 @@ const Hud: React.FC = () => {
   const pillIn = ease(t, 2.09, 0.35);
   const urgent = left < 12 || (t > 27.4 && t < 30.15);
   const blink = urgent ? 0.5 + 0.5 * Math.sin(t * 14) : 0;
+  const lockIn = ease(t, 2.7, 0.4);
+  const lockFill = clamp01((t - 2.7) / (47.75 - 2.7));
+  const lockPulse = [4.0, 13.7, 30.2, 46.6].some((a) => t > a && t < a + 0.6) ? Math.sin(((t * 10) % 6.28)) * 0.5 + 0.5 : 0;
   const mm = `0${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, "0")}`;
   return (
     <AbsoluteFill style={{ pointerEvents: "none" }}>
@@ -98,6 +101,17 @@ const Hud: React.FC = () => {
           <span style={{ width: 20, height: 20, borderRadius: "50%", background: urgent ? C.bad : GREEN, opacity: 0.4 + 0.6 * Math.abs(Math.sin(t * 4)) }} />
           <span style={{ letterSpacing: 2 }}>{mm}</span>
           <span dir="rtl" style={{ fontSize: 34, color: C.muted }}>باقي من المكالمة</span>
+        </div>
+      </AbsoluteFill>
+      {/* open loop: the locked second question fills up until it opens near the end */}
+      <AbsoluteFill style={{ alignItems: "center", paddingTop: 210, opacity: lockIn * (1 - ease(t, 47.75, 0.25)) }}>
+        <div dir="rtl" style={{ display: "flex", alignItems: "center", gap: 14, fontFamily: DISPLAY, fontWeight: 700, fontSize: 35, color: C.hl, scale: interpolate(lockIn, [0, 1], [0.7, 1]) * (1 + lockPulse * 0.08) }}>
+          <span style={{ fontSize: 34, rotate: `${Math.sin(t * 20) * lockPulse * 14}deg` }}>🔒</span>
+          <span>السؤال التاني</span>
+          <span style={{ width: 230, height: 14, borderRadius: 7, background: "rgba(255,255,255,0.14)", overflow: "hidden" }}>
+            <span style={{ display: "block", height: "100%", width: `${lockFill * 100}%`, background: `linear-gradient(90deg, ${C.hl}, #FF9F1C)`, borderRadius: 7, boxShadow: `0 0 16px ${C.hl}` }} />
+          </span>
+          <span style={{ color: C.muted, fontSize: 30 }}>بيتفتح في الآخر</span>
         </div>
       </AbsoluteFill>
     </AbsoluteFill>
@@ -152,7 +166,7 @@ const Call: React.FC = () => {
   return (
     <SceneFade t={t} from={S3.call[0]} to={S3.call[1]} inD={0.12}>
       <InCall t={t} zoom={interpolate(t, [2.05, 6.15], [1, 1.08])}>
-        <Chip t={t} at={2.09} top={250}>⏳ عندي دقيقة واحدة</Chip>
+        <Chip t={t} at={2.09} top={300}>⏳ عندي دقيقة واحدة</Chip>
         <AbsoluteFill style={{ justifyContent: "flex-end", alignItems: "center", paddingBottom: 520 }}>
           <Rtl style={{ fontSize: 50, color: C.muted, opacity: ease(t, 3.35) }}>🏃‍♀️ لسه خارجة من الامتحان</Rtl>
         </AbsoluteFill>
@@ -268,7 +282,7 @@ const Pattern: React.FC = () => {
     <SceneFade t={t} from={S3.pattern[0]} to={S3.pattern[1]}>
       <AbsoluteFill style={{ background: "radial-gradient(1100px 1300px at 50% 40%, #142040, #07080C 75%)" }} />
       <AbsoluteFill style={{ opacity: 1 - gridOut }}>
-        <Hero t={t} at={17.95} size={84} top={250}>الدكتور مش بيخترع 🧠</Hero>
+        <Hero t={t} at={17.95} size={84} top={300}>الدكتور مش بيخترع 🧠</Hero>
         <Center style={{ marginTop: 120 }}>
           <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 200px)", gap: 24 }}>
             {groups.map((g, i) => (
@@ -289,14 +303,14 @@ const Pattern: React.FC = () => {
               { at: 21.9, e: "😎", t: "قفل الامتحان", c: GREEN, mark: "✓" },
               { at: 24.43, e: "😵‍💫", t: "اتلخبط", c: C.bad, mark: "✗" },
             ].map((s) => (
-              <Card key={s.t} style={{ width: 430, height: 560, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", border: `5px solid ${s.c}`, scale: t < s.at ? 0 : pop(t, s.at, 11) }}>
+              <Card key={s.t} style={{ width: 400, height: 540, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", border: `5px solid ${s.c}`, scale: t < s.at ? 0 : pop(t, s.at, 11) }}>
                 <div style={{ fontSize: 170 }}>{s.e}</div>
                 <div style={{ fontSize: 58, fontWeight: 700, marginTop: 20, fontFamily: DISPLAY }}>{s.t}</div>
                 <div style={{ fontSize: 110, color: s.c, fontWeight: 700 }}>{s.mark}</div>
               </Card>
             ))}
           </div>
-          <Rtl style={{ fontSize: 76, fontWeight: 700, marginTop: 60, scale: t < 25.6 ? 0 : pop(t, 25.6, 10) }}>
+          <Rtl style={{ fontSize: 64, fontWeight: 700, marginTop: 60, scale: t < 25.6 ? 0 : pop(t, 25.6, 10) }}>
             الفرق؟ 👁️ <Marker p={ease(t, 26.3, 0.4)}><span style={{ color: C.bg }}>شاف النمط بدري</span></Marker>
           </Rtl>
         </Center>
@@ -402,7 +416,7 @@ const Like: React.FC = () => {
   return (
     <SceneFade t={t} from={S3.like[0]} to={S3.like[1]}>
       <AbsoluteFill style={{ background: "radial-gradient(1000px 1200px at 50% 45%, #13305A, #07080C 75%)" }} />
-      <Hero t={t} at={38.74} size={76} top={260}>لو المكالمة دي فادتك…</Hero>
+      <Hero t={t} at={38.74} size={76} top={310}>لو المكالمة دي فادتك…</Hero>
       <Center style={{ marginTop: 40 }}>
         <div style={{ position: "relative", width: 420, height: 420 }}>
           {liked &&
@@ -418,6 +432,7 @@ const Like: React.FC = () => {
         <Rtl style={{ fontSize: 52, marginTop: 34, opacity: ease(t, 41.1), color: C.muted }}>
           عشان أعرف إنها وصلت <span style={{ color: "#53BDEB", fontWeight: 700 }}>✓✓</span>
         </Rtl>
+        <Rtl style={{ fontSize: 46, fontWeight: 700, marginTop: 26, color: C.hl, opacity: ease(t, 41.5), scale: t < 41.5 ? 0.8 : pop(t, 41.5, 12) }}>👍 كل لايك بيقرّب المكالمة الجاية 📞</Rtl>
       </Center>
     </SceneFade>
   );
@@ -432,9 +447,9 @@ const Share: React.FC = () => {
   return (
     <SceneFade t={t} from={S3.share[0]} to={S3.share[1]}>
       <AbsoluteFill style={{ background: "radial-gradient(1000px 1200px at 50% 45%, #10382A, #07080C 75%)" }} />
-      <Hero t={t} at={42.31} size={82} top={250}>📤 ابعتها لحد من دفعتك</Hero>
+      <Hero t={t} at={42.31} size={82} top={300}>📤 ابعتها لحد من دفعتك</Hero>
       <Center style={{ marginTop: 60 }}>
-        <Card style={{ width: 880, padding: "44px 40px", scale: interpolate(ease(t, 42.35, 0.45), [0, 1], [0.85, 1]), opacity: ease(t, 42.35, 0.3) }}>
+        <Card style={{ width: 830, padding: "44px 40px", scale: interpolate(ease(t, 42.35, 0.45), [0, 1], [0.85, 1]), opacity: ease(t, 42.35, 0.3) }}>
           <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 34 }}>
             {names.map((n, i) => {
               const me = i === pick;
@@ -473,7 +488,7 @@ const Drop: React.FC = () => {
           {glitchy && <AbsoluteFill style={{ background: `repeating-linear-gradient(0deg, rgba(255,0,80,0.18) 0 6px, transparent 6px 22px)`, translate: `0px ${(t * 900) % 22}px` }} />}
         </InCall>
       </AbsoluteFill>
-      <Chip t={t} at={47.01} bg={C.bad} color={C.ink} top={250}>📶 الشبكة بتقطع…</Chip>
+      <Chip t={t} at={47.01} bg={C.bad} color={C.ink} top={300}>📶 الشبكة بتقطع…</Chip>
       {/* the teaser: the second question, still locked */}
       <AbsoluteFill style={{ opacity: 1 - lens, background: "rgba(5,7,11,0.82)" }}>
         <Center>
@@ -494,11 +509,22 @@ const Drop: React.FC = () => {
   );
 };
 
+const LoopIn: React.FC = () => {
+  const frame = useCurrentFrame();
+  const o = interpolate(frame, [0, f(0.7) - 1], [0, 1], { extrapolateRight: "clamp" });
+  return (
+    <AbsoluteFill style={{ opacity: o }}>
+      <Sequence from={-frame}><Ring /></Sequence>
+    </AbsoluteFill>
+  );
+};
+
 const Ended: React.FC = () => {
   const t = useT(S3.ended[0]);
   const end = ease(t, 53.3, 0.4);
+  const gone = ease(t, 54.15, 0.15);
   return (
-    <AbsoluteFill style={{ background: "#000" }}>
+    <AbsoluteFill style={{ background: "#000", opacity: 1 - gone }}>
       <Center style={{ opacity: 1 - end }}>
         <div style={{ width: 200, height: 200, borderRadius: "50%", background: C.bad, display: "grid", placeItems: "center", fontSize: 100, rotate: "135deg" }}>📞</div>
         <Rtl style={{ fontSize: 80, fontWeight: 700, marginTop: 50 }}>انتهت المكالمة</Rtl>
@@ -511,9 +537,84 @@ const Ended: React.FC = () => {
           <span style={{ color: C.hl }}>عن السؤال التاني</span>
         </Rtl>
         <Rtl style={{ fontSize: 52, color: C.muted, marginTop: 24 }}>تابع عشان متفوتكش 🔔</Rtl>
+        <Rtl style={{ fontSize: 50, fontWeight: 700, marginTop: 30, display: "flex", gap: 24 }}><span style={{ background: "#FF3B6B", padding: "10px 30px", borderRadius: 999, scale: pop(t, 53.6, 10) }}>❤️ لايك</span><span style={{ background: C.brand, padding: "10px 30px", borderRadius: 999, scale: pop(t, 53.8, 10) }}>➕ تابع</span></Rtl>
       </Center>
     </AbsoluteFill>
   );
+};
+
+
+/* ═════════════ Retention layer: re-hooks, like rail, whip cuts, seamless loop ═════════════ */
+/** Short stickers that re-open the loop every ~10 s and ask for the like at the relatable moment. */
+const STICKERS: { a: number; d: number; text: string; bg: string; color: string; rot: number }[] = [
+  { a: 4.0, d: 1.8, text: "🔒 آخر المكالمة فيها أهم حاجة… ماتمشيش", bg: C.hl, color: C.bg, rot: -3 },
+  { a: 13.7, d: 1.4, text: "⚠️ استنى… الأهم لسه جاي", bg: C.bad, color: C.ink, rot: 3 },
+  { a: 16.6, d: 1.3, text: "❤️ حصلك قبل كده؟ دوس لايك", bg: "#FF3B6B", color: C.ink, rot: -3 },
+  { a: 26.4, d: 1.0, text: "👇 الحل في الـ ٥ ثواني الجايين", bg: C.hl, color: C.bg, rot: 2 },
+  { a: 46.6, d: 1.2, text: "🔓 السؤال التاني بيتفتح…", bg: C.hl, color: C.bg, rot: -2 },
+];
+const Stickers: React.FC = () => {
+  const t = useAbs();
+  const s = STICKERS.find((x) => t >= x.a && t < x.a + x.d);
+  if (!s) return null;
+  const p = pop(t, s.a, 9);
+  const out = ease(t, s.a + s.d - 0.18, 0.18);
+  return (
+    <AbsoluteFill style={{ justifyContent: "flex-end", alignItems: "center", paddingBottom: 380 }}>
+      <Rtl style={{ fontSize: 50, fontWeight: 700, color: s.color, background: s.bg, padding: "16px 40px", borderRadius: 22, rotate: `${s.rot + Math.sin(t * 7) * 1.2}deg`, scale: interpolate(p, [0, 1], [1.8, 1]) * (1 - out), opacity: clamp01(p * 3) * (1 - out), boxShadow: `0 20px 60px ${s.bg}66, 0 0 0 6px rgba(0,0,0,0.25)`, textAlign: "center" }}>{s.text}</Rtl>
+    </AbsoluteFill>
+  );
+};
+
+/** TikTok-style action rail; each button wakes up when the story asks for it. */
+const Rail: React.FC = () => {
+  const t = useAbs();
+  if (t < 2.7 || t >= CALL_END) return null;
+  const inn = ease(t, 2.7, 0.4);
+  const liked = t > 40.13;
+  const followed = t > 51.39;
+  const beat = (a: number, d = 1.4) => (t > a && t < a + d ? 0.5 + 0.5 * Math.sin((t - a) * 14) : 0);
+  const items = [
+    { k: "like", icon: liked ? "❤️" : "🤍", label: "لايك", glow: Math.max(beat(16.6), beat(38.75, 1.4)), on: liked, at: 40.13 },
+    { k: "share", icon: "↗️", label: "شير", glow: beat(42.3, 1.7), on: t > 45.0, at: 45.0 },
+    { k: "follow", icon: followed ? "✅" : "➕", label: "تابع", glow: beat(50.7, 0.7), on: followed, at: 51.39 },
+  ];
+  return (
+    <AbsoluteFill style={{ pointerEvents: "none" }}>
+      <div style={{ position: "absolute", right: 14, top: 1080, display: "flex", flexDirection: "column", gap: 30, opacity: inn, translate: `${(1 - inn) * 140}px 0px` }}>
+        {items.map((it) => (
+          <div key={it.k} style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 4 }}>
+            <div style={{ width: 82, height: 82, borderRadius: "50%", background: it.on ? "rgba(255,59,107,0.25)" : "rgba(10,12,18,0.55)", border: `3px solid ${it.glow ? "#FF3B6B" : "rgba(255,255,255,0.25)"}`, display: "grid", placeItems: "center", fontSize: 42, scale: 1 + it.glow * 0.25 + (t > it.at && t < it.at + 0.5 ? (1 - (t - it.at) / 0.5) * 0.4 : 0), boxShadow: it.glow ? `0 0 ${30 + it.glow * 40}px #FF3B6B` : "none", backdropFilter: "blur(6px)" }}>{it.icon}</div>
+            <div dir="rtl" style={{ fontFamily: DISPLAY, fontWeight: 700, fontSize: 24, color: C.ink, textShadow: "0 2px 8px #000" }}>{it.label}</div>
+          </div>
+        ))}
+      </div>
+    </AbsoluteFill>
+  );
+};
+
+/** Whip-zoom + flash + RGB split at every scene cut. */
+const CUTS = Object.values(S3).map((w) => w[0]).filter((x) => x > 0.5 && x < 53);
+const Whip: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const t = useAbs();
+  const k = Math.max(0, ...CUTS.map((c) => 1 - Math.abs(t - c) / 0.13));
+  return (
+    <AbsoluteFill style={{ scale: 1 + k * 0.09, filter: k > 0.01 ? `blur(${k * 7}px) saturate(${1 + k})` : undefined }}>
+      {children}
+      {k > 0.01 && (
+        <>
+          <AbsoluteFill style={{ background: "#fff", opacity: k * 0.12, mixBlendMode: "overlay" }} />
+          <AbsoluteFill style={{ boxShadow: `inset ${k * 30}px 0 0 rgba(255,0,80,0.35), inset ${-k * 30}px 0 0 rgba(0,200,255,0.35)` }} />
+        </>
+      )}
+    </AbsoluteFill>
+  );
+};
+
+/** Soft moving light leak so no frame is ever static. */
+const Leak: React.FC = () => {
+  const t = useAbs();
+  return <AbsoluteFill style={{ pointerEvents: "none", mixBlendMode: "screen", opacity: 0.18, background: `radial-gradient(700px 500px at ${50 + Math.sin(t * 0.7) * 45}% ${20 + Math.cos(t * 0.5) * 15}%, #FFB86B, transparent 70%)` }} />;
 };
 
 /* ═════════════ Composition ═════════════ */
@@ -529,6 +630,7 @@ const CAPS = L3.map((l) => (["ماتشطبش حاجة…", "اديني لايك�
 
 export const Ep3: React.FC = () => (
   <AbsoluteFill style={{ background: "#000" }}>
+    <Whip>
     <Sequence name="Ring + «ماتقفلش!»" {...scene("ring")}><Ring /></Sequence>
     <Sequence name="One minute" {...scene("call")}><Call /></Sequence>
     <Sequence name="The crossed-out part" {...scene("crossed")}><Crossed /></Sequence>
@@ -542,6 +644,12 @@ export const Ep3: React.FC = () => (
     <Sequence name="Share to one" {...scene("share")}><Share /></Sequence>
     <Sequence name="Signal drops + follow" {...scene("drop")}><Drop /></Sequence>
     <Sequence name="Call ended" {...scene("ended")}><Ended /></Sequence>
+    {/* seamless loop: the phone rings again, landing on the exact first frame */}
+    <Sequence name="Loop back to ring" from={TOTAL3 - f(0.7)}><LoopIn /></Sequence>
+    </Whip>
+    <Leak />
+    <Rail />
+    <Stickers />
 
     <Hud />
     <Captions lines={CAPS} />
@@ -587,5 +695,8 @@ export const Ep3: React.FC = () => (
     <S at={51.39} src="ding.wav" v={0.45} />
     <S at={CALL_END} src="busy.wav" v={0.5} />
     <S at={53.3} src="intro-lock.mp3" v={0.4} />
+    <Sequence name="sfx loop ring" from={TOTAL3 - f(0.7)}><Audio src={staticFile("sfx/ring.wav")} volume={0.22} /></Sequence>
+    {[4.0, 13.7, 16.6, 26.4, 46.6].map((s) => <S key={`st${s}`} at={s} src="pop.wav" v={0.4} />)}
+    {CUTS.map((c) => <S key={`w${c}`} at={c - 0.1} src="whoosh.wav" v={0.18} />)}
   </AbsoluteFill>
 );
