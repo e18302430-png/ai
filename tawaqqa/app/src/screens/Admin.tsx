@@ -216,14 +216,20 @@ function TicketCard({ t, who, onDone }: { t: Ticket; who?: ProfileLite; onDone: 
   const tr = (ar: string, en: string) => (lang === "ar" ? ar : en);
   const [reply, setReply] = useState(t.admin_reply ?? "");
   const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
   const ctx = t.context as { content?: string; itemRef?: string; page?: string };
   const save = async (status: "answered" | "closed") => {
     setBusy(true);
+    setNote(null);
     try {
-      await admin.reply(t.id, reply.trim(), status);
-      // The reply reaches the student on Telegram + email.
-      if (reply.trim()) await adminApi.ticketReplied(t.id);
-      onDone();
+      // The server saves it and sends it: Telegram + an email «✅ تم الرد على رسالتك».
+      const r = await adminApi.ticketReply(t.id, reply.trim(), status);
+      const told = [r.email && tr("الإيميل", "email"), r.tg && tr("تيليجرام", "Telegram")].filter(Boolean).join(" + ");
+      if (!reply.trim()) setNote({ ok: true, text: tr("اتقفلت ✅", "Closed ✅") });
+      else setNote(told ? { ok: true, text: tr(`✅ الرد اتبعت للطالب على ${told}`, `✅ Sent to the student by ${told}`) } : { ok: false, text: tr("⚠️ الرد اتحفظ ويظهر للطالب في صفحة الدعم، بس الإشعار ماوصلش (مفيش إيميل/تيليجرام شغال للطالب ده).", "⚠️ Saved and visible on the student's support page, but no notification was delivered.") });
+      setTimeout(onDone, 2500);
+    } catch (e) {
+      setNote({ ok: false, text: tr(`❌ الرد ماتبعتش: ${(e as Error).message}. جرّب تاني.`, `❌ Not sent: ${(e as Error).message}. Try again.`) });
     } finally {
       setBusy(false);
     }
@@ -243,6 +249,8 @@ function TicketCard({ t, who, onDone }: { t: Ticket; who?: ProfileLite; onDone: 
         <button className="btn" disabled={busy} onClick={() => save("closed")}>{tr("اقفل", "Close")}</button>
         {wa(who) && <a className="btn wa-btn" target="_blank" rel="noreferrer" href={waLink(wa(who), reply || tr("أهلًا، بخصوص التذكرة بتاعتك في توقّع…", "Hi, about your Tawaqqa ticket…"))}>WhatsApp</a>}
       </div>
+      {busy && <div className="muted small">{tr("بيتبعت…", "Sending…")}</div>}
+      {note && <div className={note.ok ? "banner" : "banner warn"} role="status">{note.text}</div>}
     </article>
   );
 }

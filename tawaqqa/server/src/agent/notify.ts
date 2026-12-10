@@ -49,7 +49,7 @@ export async function tellAdmins(ev: { subject: string; text: string; appUrl?: s
 }
 
 /** One student: Telegram (if linked) + email. */
-export async function tellStudentEverywhere(uid: string, ev: { subject: string; text: string; appUrl?: string; tg?: OutMsg; html?: { subject: string; html: string } }): Promise<{ tg: boolean; email: boolean }> {
+export async function tellStudentEverywhere(uid: string, ev: { subject: string; text: string; appUrl?: string; tg?: OutMsg; html?: { subject: string; html: string }; cta?: { label: string; url: string } }): Promise<{ tg: boolean; email: boolean }> {
   const out = { tg: false, email: false };
   if (!cloud.cloudMode) return out;
   const url = siteUrl(ev.appUrl);
@@ -58,7 +58,7 @@ export async function tellStudentEverywhere(uid: string, ev: { subject: string; 
     (async () => {
       const p = await cloud.emailProfile(uid).catch(() => null);
       if (!p?.email) return;
-      const m = ev.html ?? announcementEmail(p, ev.subject, ev.text, url);
+      const m = ev.html ?? announcementEmail(p, ev.subject, ev.text, url, ev.cta);
       out.email = await sendEmail(p.email, m.subject, m.html).catch(() => false);
     })(),
   ]);
@@ -145,6 +145,7 @@ export async function ticketReceived(ticketId: string, appUrl?: string): Promise
       appUrl,
       subject: `🎧 رسالة دعم جديدة من ${nameOf(who)}`,
       text: `🎧 رسالة دعم جديدة\n\nمن: ${nameOf(who)}${who?.email ? ` (${who.email})` : ""}\nالنوع: ${t.category}\n\n«${t.message.slice(0, 1500)}»\n\nرد عليها من لوحة الإدارة ← الدعم، والرد هيوصل للطالب على تيليجرام والإيميل.`,
+      tg: { kind: "buttons", body: `🎧 رسالة دعم جديدة\n\nمن: ${nameOf(who)}\nالنوع: ${t.category}\n\n«${t.message.slice(0, 1500)}»\n\nاضغط «💬 رد» واكتب ردك هنا، وهيوصل للطالب على تيليجرام والإيميل.`, buttons: [{ id: `tk:r:${t.id}`, title: "💬 رد على الطالب" }] },
       cta: { label: "رد على الرسالة", url: `${siteUrl(appUrl)}/` },
     }).catch(() => null),
     tellStudentEverywhere(t.user_id, {
@@ -156,7 +157,7 @@ export async function ticketReceived(ticketId: string, appUrl?: string): Promise
 }
 
 /** The admin answered a ticket: the reply reaches the student on Telegram + email; the other admins see it was handled. */
-export async function ticketAnswered(ticketId: string, opts: { appUrl?: string; byAdmin?: string | null }): Promise<{ tg: boolean; email: boolean } | null> {
+export async function ticketAnswered(ticketId: string, opts: { appUrl?: string; byAdmin?: string | null; skipChat?: string }): Promise<{ tg: boolean; email: boolean } | null> {
   const { data } = await cloud.admin!.from("tickets").select("id,user_id,message,admin_reply,status").eq("id", ticketId).maybeSingle();
   const t = data as { id: string; user_id: string; message: string; admin_reply: string | null; status: string } | null;
   if (!t?.admin_reply) return null;
@@ -164,16 +165,75 @@ export async function ticketAnswered(ticketId: string, opts: { appUrl?: string; 
   const [student] = await Promise.all([
     tellStudentEverywhere(t.user_id, {
       appUrl: opts.appUrl,
-      subject: "💬 رد فريق توقّع على رسالتك",
-      text: `💬 رد فريق توقّع على رسالتك:\n\n${t.admin_reply}\n\n— رسالتك كانت: «${t.message.slice(0, 200)}»`,
+      subject: "✅ تم الرد على رسالتك — توقّع",
+      text: `✅ تم الرد على رسالتك.\n\n💬 رد فريق توقّع:\n${t.admin_reply}\n\n— رسالتك كانت: «${t.message.slice(0, 200)}»`,
+      cta: { label: "افتح الرد في توقّع", url: `${siteUrl(opts.appUrl)}/?go=support` },
     }),
     tellAdmins({
       appUrl: opts.appUrl,
       subject: `✅ اتردّ على رسالة دعم ${nameOf(who)}`,
       text: `✅ ${nameOf(by, "مشرف")} رد على رسالة ${nameOf(who)}:\n\n${t.admin_reply.slice(0, 800)}`,
+      skipChat: opts.skipChat,
     }).catch(() => null),
   ]);
   return student;
+}
+
+/**
+ * Save an admin's reply (service role, so no browser/RLS surprises) and deliver it: Telegram + an email
+ * «✅ تم الرد على رسالتك». Returns where it reached, so the admin always knows.
+ */
+export async function answerTicket(ticketId: string, reply: string, opts: { appUrl?: string; byAdmin?: string | null; status?: "answered" | "closed"; skipChat?: string }): Promise<{ ok: boolean; tg: boolean; email: boolean; error?: string }> {
+  const text = reply.trim().slice(0, 4000);
+  const status = opts.status ?? "answered";
+  const patch: Record<string, unknown> = { status, updated_at: new Date().toISOString() };
+  if (text) patch.admin_reply = text;
+  const { data, error } = await cloud.admin!.from("tickets").update(patch).eq("id", ticketId).select("id").maybeSingle();
+  if (error) return { ok: false, tg: false, email: false, error: error.message.slice(0, 160) };
+  if (!data) return { ok: false, tg: false, email: false, error: "not_found" };
+  if (!text) return { ok: true, tg: false, email: false };
+  const r = await ticketAnswered(ticketId, { appUrl: opts.appUrl, byAdmin: opts.byAdmin, skipChat: opts.skipChat }).catch(() => null);
+  return { ok: true, tg: !!r?.tg, email: !!r?.email };
+}
+
+/** «💬 رد على الطالب» under a ticket on Telegram: the admin's next message becomes the reply. */
+export const TICKET_BUTTON = /^tk:r:([0-9a-f-]{36})$/i;
+const replyKey = (chat: string) => `tkr|${chat}`;
+const REPLY_WINDOW_MS = 30 * 60_000;
+
+export async function startTicketReply(chat: string, ticketId: string): Promise<OutMsg> {
+  const { data } = await cloud.admin!.from("tickets").select("id,user_id,message,status,admin_reply").eq("id", ticketId).maybeSingle();
+  const t = data as { id: string; user_id: string; message: string; status: string; admin_reply: string | null } | null;
+  if (!t) return { kind: "text", body: "⚠️ الرسالة دي مش موجودة." };
+  await cloud.admin!.from("ai_cache").upsert({ key: replyKey(chat), answer: JSON.stringify({ id: t.id }), hits: 0, created_at: new Date().toISOString() });
+  const who = await cloud.emailProfile(t.user_id).catch(() => null);
+  const before = t.admin_reply ? `\n\n(اترد عليها قبل كده: «${t.admin_reply.slice(0, 200)}» — ردك الجديد هيتبعت كمان)` : "";
+  return { kind: "text", body: `✍️ اكتب ردك على ${nameOf(who)} في الرسالة الجاية.\n\nرسالته: «${t.message.slice(0, 400)}»${before}\n\nأول ما تبعت، الرد هيوصله على تيليجرام + إيميل «تم الرد على رسالتك». (اكتب «إلغاء» لو مش عايز ترد)` };
+}
+
+/** The ticket this admin chat is replying to right now, if any (30-minute window). */
+export async function pendingTicketReply(chat: string): Promise<string | null> {
+  if (!cloud.cloudMode) return null;
+  const { data } = await cloud.admin!.from("ai_cache").select("answer,created_at").eq("key", replyKey(chat)).maybeSingle();
+  const row = data as { answer: string; created_at: string } | null;
+  if (!row || Date.now() - new Date(row.created_at).getTime() > REPLY_WINDOW_MS) return null;
+  try {
+    const id = (JSON.parse(row.answer) as { id?: string }).id;
+    return id && /^[0-9a-f-]{36}$/i.test(id) ? id : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function finishTicketReply(chat: string, adminId: string, text: string, appUrl?: string): Promise<string> {
+  const id = await pendingTicketReply(chat);
+  await cloud.admin!.from("ai_cache").delete().eq("key", replyKey(chat)).then(() => {}, () => {});
+  if (!id) return "⚠️ مفيش رسالة دعم مستنية ردك.";
+  if (/^(إلغاء|الغاء|الغي|cancel)$/i.test(text.trim())) return "تمام، اتلغى. الرسالة لسه مفتوحة.";
+  const r = await answerTicket(id, text, { appUrl, byAdmin: adminId, skipChat: chat });
+  if (!r.ok) return `⚠️ الرد ماتحفظش (${r.error ?? "خطأ"}). جرّب تاني أو رد من لوحة الإدارة.`;
+  const told = [r.tg && "تيليجرام", r.email && "الإيميل"].filter(Boolean);
+  return told.length ? `✅ الرد اتبعت للطالب على ${told.join(" + ")}.` : "⚠️ الرد اتحفظ ويظهر للطالب في صفحة الدعم، بس ماوصلوش إشعار (مش مربوط بتيليجرام والإيميل ماتبعتش).";
 }
 
 /* ---------------- the admin talking to the bot ---------------- */
@@ -230,8 +290,8 @@ export async function adminReply(adminId: string, what: "menu" | "report" | "pen
   const { data } = await db.from("tickets").select("id,user_id,category,message,created_at").eq("status", "open").order("created_at", { ascending: true }).limit(5);
   const rows = (data ?? []) as { id: string; user_id: string; category: string; message: string }[];
   if (!rows.length) return [{ kind: "text", body: "✅ مفيش رسائل دعم مفتوحة." }];
-  const lines = await Promise.all(rows.map(async (r, i) => `${i + 1}. ${nameOf(await cloud.emailProfile(r.user_id).catch(() => null))} — «${r.message.slice(0, 160)}»`));
-  return [{ kind: "text", body: `🎧 رسائل الدعم المفتوحة:\n\n${lines.join("\n\n")}\n\nرد عليها من لوحة الإدارة ← الدعم، والرد بيوصل للطالب على تيليجرام والإيميل لوحده.` }];
+  const cards = await Promise.all(rows.map(async (r, i): Promise<OutMsg> => ({ kind: "buttons", body: `${i + 1}. ${nameOf(await cloud.emailProfile(r.user_id).catch(() => null))}\n«${r.message.slice(0, 300)}»`, buttons: [{ id: `tk:r:${r.id}`, title: "💬 رد على الطالب" }] })));
+  return [{ kind: "text", body: "🎧 رسائل الدعم المفتوحة — اضغط «💬 رد» تحت أي رسالة واكتب ردك هنا:" }, ...cards];
 }
 
 

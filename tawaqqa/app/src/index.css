@@ -165,6 +165,7 @@ textarea.input { min-height: 96px; resize: vertical; }
 .check input { width: 22px; height: 22px; accent-color: var(--brand); flex: none; margin-top: 2px; }
 
 .banner { padding: 12px 14px; border-radius: 14px; background: var(--brand-soft); color: var(--ink); font-size: 14px; }
+.banner.warn { background: color-mix(in srgb, var(--bad) 14%, transparent); }
 .error { padding: 14px; border-radius: 14px; border: 1px solid var(--bad); color: var(--bad); background: color-mix(in srgb, var(--bad) 8%, transparent); }
 
 /* ---------- Welcome ---------- */

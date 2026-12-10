@@ -818,6 +818,9 @@ export const adminApi = {
   /** A shared exam was approved → the student is thanked on Telegram + email and gets a gift analysis. */
   bankApproved: async (id: string) => call<{ rewarded: boolean; gift?: boolean }>("/api/admin/bank-approved", { method: "POST", headers: { ...(await headers()), "content-type": "application/json" }, body: JSON.stringify({ id }) }),
   testNotify: async () => call<NotifyTest>("/api/admin/test-notify", { method: "POST", headers: await headers() }),
+  /** Save the reply on the server and deliver it (Telegram + «تم الرد على رسالتك» email); says where it reached. */
+  ticketReply: async (id: string, reply: string, status: "answered" | "closed") =>
+    call<{ ok: boolean; tg: boolean; email: boolean }>("/api/admin/ticket-reply", { method: "POST", headers: { ...(await headers()), "content-type": "application/json" }, body: JSON.stringify({ id, reply, status }) }),
   ticketReplied: async (id: string) =>
     call<{ ok: boolean; tg?: boolean; email?: boolean }>("/api/admin/ticket-replied", { method: "POST", headers: { ...(await headers()), "content-type": "application/json" }, body: JSON.stringify({ id }) }).catch(() => ({ ok: false })),
   knowledgeSources: async (status = "") =>

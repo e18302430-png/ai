@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { adminIntent } from "./notify.js";
+import { adminIntent, TICKET_BUTTON } from "./notify.js";
 
 describe("admin talking to the bot", () => {
   it("understands admin words and buttons", () => {
@@ -15,6 +15,13 @@ describe("admin talking to the bot", () => {
     expect(adminIntent("اشرحلي قانون أوم")).toBeNull();
     expect(adminIntent("", "pay:ok:123")).toBeNull();
     expect(adminIntent("خطة")).toBeNull();
+  });
+  it("«💬 رد على الطالب» is a ticket reply, not an admin command", () => {
+    const id = "0f8a3c1e-2b4d-4e6f-8a9b-1c2d3e4f5a6b";
+    expect(TICKET_BUTTON.exec(`tk:r:${id}`)?.[1]).toBe(id);
+    expect(TICKET_BUTTON.test("tk:r:nope")).toBe(false);
+    expect(adminIntent("", `tk:r:${id}`)).toBeNull();
+    expect(`tk:r:${id}`.length).toBeLessThanOrEqual(64); // Telegram callback_data limit
   });
 });
 

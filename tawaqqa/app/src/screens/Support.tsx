@@ -84,7 +84,7 @@ export function Support({ whatsapp }: { whatsapp: string | null }) {
                     <span className={`status ${t.status}`}>{t.status === "open" ? tr("مفتوحة", "Open") : t.status === "answered" ? tr("اترد عليها", "Answered") : tr("اتقفلت", "Closed")}</span>
                   </div>
                   <p className="small" style={{ whiteSpace: "pre-wrap" }}>{t.message}</p>
-                  {t.admin_reply && <div className="answer small"><b>{tr("رد الدعم: ", "Support: ")}</b>{t.admin_reply}</div>}
+                  {t.admin_reply && <div className="answer small"><b>{tr("✅ رد فريق توقّع: ", "✅ Tawaqqa team: ")}</b>{t.admin_reply}</div>}
                 </article>
               ))}
             </section>
