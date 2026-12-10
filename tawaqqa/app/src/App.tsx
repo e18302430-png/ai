@@ -98,6 +98,12 @@ export default function App() {
       history.replaceState(history.state, "", location.pathname + (q.size ? `?${q}` : ""));
       return { name: "checkout" };
     }
+    // «✅ تم الرد على رسالتك» (email) → ?go=support opens the support page with the reply.
+    if (q.get("go") === "support") {
+      q.delete("go");
+      history.replaceState(history.state, "", location.pathname + (q.size ? `?${q}` : ""));
+      return { name: "support" };
+    }
     const post = q.get("room");
     if (!post || !/^[0-9a-f-]{36}$/i.test(post)) return { name: "home" };
     q.delete("room");

@@ -39,7 +39,7 @@ import * as shared from "./agent/sharedAnalysis.js";
 if (cloud.cloudMode) memory.store = supabaseMemory;
 import { conversationFor, history as convHistory } from "./agent/store.js";
 import { sendWeeklyDigests } from "./agent/weekly.js";
-import { accountChanged, adminIntent, adminOfChat, adminReply, analysisRefunded, broadcastTelegram, paymentReceived, tellAdmins, tellStudentEverywhere, ticketAnswered, ticketReceived } from "./agent/notify.js";
+import { accountChanged, adminIntent, adminOfChat, adminReply, analysisRefunded, answerTicket, broadcastTelegram, finishTicketReply, paymentReceived, pendingTicketReply, startTicketReply, tellAdmins, tellStudentEverywhere, TICKET_BUTTON, ticketAnswered, ticketReceived } from "./agent/notify.js";
 import { adminChats, adminStats, alertNewPayment, automation, dailyAdminReport, expiryReminders, handleAdminCallback, tellPaymentResult, tellStudent } from "./agent/automation.js";
 import { hashCode, newLinkCode, parseWebhook, probeMeta, verifySignature, waConfigured, waPublicNumber } from "./agent/whatsapp.js";
 import { handleInbound, tgDeps, waDeps } from "./agent/waHandler.js";
@@ -757,6 +757,25 @@ app.post("/api/telegram/webhook", express.json({ limit: "1mb" }), async (req, re
       if (out) await sendTelegram(m.from, { kind: "text", body: out }).catch(() => {});
     }
     return res.sendStatus(200);
+  }
+  // «💬 رد على الطالب» under a support message: the admin's next message is the reply.
+  const tk = m.replyId ? TICKET_BUTTON.exec(m.replyId) : null;
+  if (tk) {
+    const adminId = await adminOfChat(m.from).catch(() => null);
+    if (adminId) {
+      const fresh = await cloud.admin!.from("telegram_events").insert({ id: m.id, direction: "in", chat_id: m.from, user_id: adminId, kind: "admin_ticket" });
+      if (!fresh.error) await sendTelegram(m.from, await startTicketReply(m.from, tk[1]).catch((e: Error) => ({ kind: "text" as const, body: `⚠️ ${e.message.slice(0, 120)}` }))).catch(() => {});
+      return res.sendStatus(200);
+    }
+  }
+  // An admin who tapped «💬 رد»: this message goes to the student (Telegram + «تم الرد» email), not to the AI.
+  if (m.text?.trim() && !m.replyId && (await pendingTicketReply(m.from).catch(() => null))) {
+    const adminId = await adminOfChat(m.from).catch(() => null);
+    if (adminId) {
+      const fresh = await cloud.admin!.from("telegram_events").insert({ id: m.id, direction: "in", chat_id: m.from, user_id: adminId, kind: "admin_ticket" });
+      if (!fresh.error) await sendTelegram(m.from, { kind: "text", body: await finishTicketReply(m.from, adminId, m.text, siteUrlOf(req)).catch((e: Error) => `⚠️ ${e.message.slice(0, 120)}`) }).catch(() => {});
+      return res.sendStatus(200);
+    }
   }
   // The admin talking to the bot: «ادمن» / «تقرير» / «مستني» / «تذاكر» (and their buttons) get admin answers.
   const wantsAdmin = adminIntent(m.text ?? "", m.replyId);
@@ -1966,6 +1985,22 @@ app.post("/api/support/submitted", json, async (req, res, next) => {
     await ticketReceived(id, appUrlOf(req));
     await ops.onTicket(id, appUrlOf(req));
     res.json({ ok: true });
+  } catch (e) {
+    next(e);
+  }
+});
+/** The admin answers from the panel: saved with the service role, then Telegram + «تم الرد» email; the panel shows where it reached. */
+const TicketReplyBody = z.object({ id: z.string().uuid(), reply: z.string().max(4000), status: z.enum(["answered", "closed"]) });
+app.post("/api/admin/ticket-reply", json, async (req, res, next) => {
+  try {
+    const me = await requireAdmin(req, res);
+    if (!me) return;
+    const b = TicketReplyBody.safeParse(req.body);
+    if (!b.success) return res.status(400).json({ error: "bad_meta" });
+    if (b.data.status === "answered" && b.data.reply.trim().length < 2) return res.status(400).json({ error: "empty_reply" });
+    const r = await answerTicket(b.data.id, b.data.reply, { appUrl: appUrlOf(req), byAdmin: me.id, status: b.data.status });
+    if (!r.ok) return res.status(r.error === "not_found" ? 404 : 500).json({ error: r.error ?? "failed" });
+    res.json(r);
   } catch (e) {
     next(e);
   }
