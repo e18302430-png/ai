@@ -5,7 +5,18 @@
  */
 import * as cloud from "../cloud.js";
 
-export type EventKind = "visit" | "problem";
+export type EventKind = "visit" | "problem" | "exit";
+
+/** «🚪 ليه بيمشوا»: the one-tap answer a student gives when leaving the subscribe page without paying. */
+export const EXIT_REASONS: Record<string, string> = {
+  price: "💸 غالي عليّا دلوقتي",
+  unsure: "🤔 مش متأكد إنه هيفيدني",
+  quality: "😕 النتيجة ماكانتش مظبوطة / مش اللي متوقعه",
+  payment: "💳 الدفع صعب أو مش عارف أدفع",
+  later: "⏳ مش محتاجه دلوقتي — هرجع قرب الامتحان",
+  parent: "👨‍👩‍👦 لازم أسأل أهلي الأول",
+  other: "✍️ حاجة تانية",
+};
 export interface TrackIn { kind: EventKind; visitor: string; path?: string; code?: string; detail?: Record<string, unknown>; device?: string }
 
 /** Missing table (0026 not run) → silently skipped. */
@@ -55,7 +66,9 @@ const cairoDay = (d: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: "Afri
 
 export interface Insights {
   ready: boolean;
-  funnel: { since: string; visitors: number; opened: number; signups: number; analysed: number };
+  funnel: { since: string; visitors: number; opened: number; signups: number; analysed: number; checkout?: number; requested?: number; paid?: number; returned?: number };
+  exits?: { code: string; ar: string; n: number }[];
+  exitNotes?: { text: string; at: string }[];
   days: { day: string; visits: number; visitors: number; signups: number; analyses: number }[];
   today: { visitors: number; signedIn: number; now: number };
   range: { visitors: number; signedIn: number; signups: number; analysed: number; visits: number; opened?: number };
@@ -72,6 +85,7 @@ export function buildInsights(input: {
   signups: { created_at: string }[];
   analyses: { user_id: string; created_at: string }[];
   tickets: { category: string; status: string }[];
+  payments?: { user_id: string; status: string; created_at: string }[];
   days: number;
   now: Date;
   ready: boolean;
@@ -124,10 +138,27 @@ export function buildInsights(input: {
     opened: new Set(visits.filter((v) => v.path === "signin_open").map((v) => v.visitor)).size,
     signups: signups.filter((u) => u.created_at >= since).length,
     analysed: new Set(analyses.filter((a) => a.created_at >= since).map((a) => a.user_id)).size,
+    // After the analysis: did they come back another day, open the subscribe page, send a payment, get activated?
+    returned: (() => {
+      const daysOf = new Map<string, Set<string>>();
+      for (const v of visits) if (v.user_id) { const d = daysOf.get(v.user_id) ?? new Set<string>(); d.add(cairoDay(new Date(v.created_at))); daysOf.set(v.user_id, d); }
+      return [...daysOf.values()].filter((d) => d.size >= 2).length;
+    })(),
+    checkout: new Set(visits.filter((v) => v.path === "checkout" && v.user_id).map((v) => v.user_id)).size,
+    requested: new Set((input.payments ?? []).filter((p) => p.created_at >= since).map((p) => p.user_id)).size,
+    paid: new Set((input.payments ?? []).filter((p) => p.created_at >= since && p.status === "approved").map((p) => p.user_id)).size,
   };
+  const exitRows = events.filter((e) => e.kind === "exit");
+  // One answer per student (their latest).
+  const lastExit = new Map<string, (typeof exitRows)[number]>();
+  for (const e of exitRows) { const who = e.user_id ?? e.visitor; const cur = lastExit.get(who); if (!cur || e.created_at > cur.created_at) lastExit.set(who, e); }
+  const exits = count([...lastExit.values()], (e) => (EXIT_REASONS[e.code] ? e.code : "other")).map((x) => ({ code: x.name, ar: EXIT_REASONS[x.name], n: x.n }));
+  const exitNotes = [...lastExit.values()].map((e) => ({ text: String((e.detail as { note?: string } | null)?.note ?? "").trim(), at: e.created_at })).filter((x) => x.text).sort((a, b) => b.at.localeCompare(a.at)).slice(0, 12);
   return {
     ready: input.ready,
     funnel,
+    exits,
+    exitNotes,
     days: [...series.values()].map((s) => ({ day: s.day, visits: s.visits, visitors: s.visitors.size, signups: s.signups, analyses: s.analyses })),
     today: { visitors: new Set(todayV.map((v) => v.visitor)).size, signedIn: new Set(todayV.filter((v) => v.user_id).map((v) => v.user_id)).size, now: new Set(visits.filter((v) => now.getTime() - new Date(v.created_at).getTime() < 5 * 60_000).map((v) => v.visitor)).size },
     range: { opened: new Set(visits.filter((v) => v.path === "signin_open").map((v) => v.visitor)).size, visitors: new Set(visits.map((v) => v.visitor)).size, signedIn: new Set(visits.filter((v) => v.user_id).map((v) => v.user_id)).size, signups: signups.length, analysed: new Set(analyses.map((a) => a.user_id)).size, visits: visits.length },
@@ -149,6 +180,7 @@ export async function insights(days = 14, now = new Date()): Promise<Insights> {
     db.from("tickets").select("category,status").eq("status", "open").limit(1000),
     db.from("profiles").select("id").eq("role", "admin").limit(50),
   ]);
+  const payments = await db.from("payments").select("user_id,status,created_at").gte("created_at", since).limit(5000);
   // The admin's own browsing isn't a student visit: drop admin accounts and every device they used.
   const adminIds = new Set(((admins.data ?? []) as { id: string }[]).map((a) => a.id));
   const rows = (ev.data ?? []) as { visitor: string; user_id: string | null; path: string }[];
@@ -156,6 +188,7 @@ export async function insights(days = 14, now = new Date()): Promise<Insights> {
   const events = rows.filter((e) => !adminDevices.has(e.visitor) && !(e.user_id && adminIds.has(e.user_id)));
   return buildInsights({
     events: events as never, jobs: (jobs.data ?? []) as never, signups: (signups.data ?? []) as never, analyses: (analyses.data ?? []) as never, tickets: (tickets.data ?? []) as never,
+    payments: ((payments.data ?? []) as { user_id: string; status: string; created_at: string }[]).filter((p) => !adminIds.has(p.user_id)),
     days, now, ready: !ev.error,
   });
 }

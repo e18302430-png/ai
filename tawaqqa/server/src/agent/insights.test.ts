@@ -30,4 +30,20 @@ describe("📈 الزيارات ومشاكل الطلاب", () => {
     expect(ins.tickets).toEqual([{ category: "bug", open: 2 }]);
     expect(ins.pages[0]).toEqual({ name: "landing", n: 3 });
   });
+  it("🚪 why they leave: the funnel after the analysis and the students' own reasons (latest per student)", () => {
+    const v = (who: string, path: string, min: number) => ({ kind: "visit", visitor: who, user_id: who, path, code: "", detail: null, device: "mobile", created_at: at(min) });
+    const x = (who: string, code: string, min: number, note?: string) => ({ kind: "exit", visitor: who, user_id: who, path: "checkout", code, detail: note ? { note } : null, device: "mobile", created_at: at(min) });
+    const ins = buildInsights({
+      events: [
+        v("u1", "home", 60 * 30), v("u1", "home", 10), v("u1", "checkout", 9), v("u2", "checkout", 50), v("u3", "home", 5), v("u3", "checkout", 4),
+        x("u1", "later", 200), x("u1", "price", 8), x("u2", "quality", 40, "الملخص كان ناقص"), x("u3", "price", 3),
+      ] as never,
+      jobs: [], signups: [], analyses: [], tickets: [],
+      payments: [{ user_id: "u3", status: "approved", created_at: at(2) }, { user_id: "u2", status: "pending", created_at: at(1) }],
+      days: 7, now, ready: true,
+    });
+    expect(ins.funnel).toMatchObject({ checkout: 3, requested: 2, paid: 1, returned: 1 });
+    expect(ins.exits).toEqual([{ code: "price", ar: expect.stringContaining("غالي"), n: 2 }, { code: "quality", ar: expect.any(String), n: 1 }]);
+    expect(ins.exitNotes).toEqual([{ text: "الملخص كان ناقص", at: at(40) }]);
+  });
 });

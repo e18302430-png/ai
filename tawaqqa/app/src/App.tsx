@@ -19,7 +19,8 @@ import { Landing } from "./screens/Landing";
 import type { Tab } from "./screens/Result";
 import { decodePlace, placeLabel } from "./lib/studentProfile";
 import { installCopyFingerprint } from "./lib/fingerprint";
-import { installProblemTracking, trackVisit } from "./lib/track";
+import { exitAsked, installProblemTracking, trackVisit } from "./lib/track";
+import { ExitAsk } from "./ui/ExitAsk";
 import { PAY_INSTAPAY, PAY_VODAFONE_CASH, SUPPORT_WHATSAPP, waLink } from "./lib/config";
 import { setParentFacts } from "./lib/paywall";
 import { Watermark } from "./ui/Watermark";
@@ -211,6 +212,16 @@ export default function App() {
     if (auth === "loading") return;
     trackVisit(auth === "ready" ? route.name : auth === "signed_out" ? "landing" : auth);
   }, [auth, route.name]);
+  // «🚪 ليه بيمشوا»: leaving the subscribe page (back, a tab, anywhere) without paying → one honest question.
+  const [exitOpen, setExitOpen] = useState(false);
+  const prevRoute = useRef(route.name);
+  useEffect(() => {
+    const was = prevRoute.current;
+    prevRoute.current = route.name;
+    if (was !== "checkout" || route.name === "checkout" || auth !== "ready") return;
+    const paid = profile?.paid_until && new Date(profile.paid_until) > new Date();
+    if (!paid && !exitAsked()) setExitOpen(true);
+  }, [route.name]); // eslint-disable-line react-hooks/exhaustive-deps
   // One entry per subject (newest upload) for lists, plans and progress; older uploads stay openable.
   const current = useMemo(() => currentVersions(items), [items]);
 
@@ -836,6 +847,7 @@ export default function App() {
           <NewAnalysis key={formKey} onBack={goHome} onSubmit={runAnalysis} error={error} place={decodePlace(profile?.track)} />
         </div>
       )}
+      {exitOpen && <ExitAsk onClose={() => setExitOpen(false)} />}
       {paidReturn && (
         <div className={`paid-return ${paidReturn}`} role="status">
           <span>{paidReturn === "checking" ? "⏳ بنأكد الدفع مع Paymob… ثواني" : paidReturn === "done" ? "🎉 اتفعّلت! كل حاجة مفتوحة دلوقتي" : "الدفع ماتمّش أو لسه بيتأكد. لو اتخصم منك فلوس كلّم الدعم وهنحلها فورًا."}</span>
