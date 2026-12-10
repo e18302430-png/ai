@@ -118,6 +118,20 @@ describe("self-healing chain", () => {
     expect(chainProviders().find((p) => p.name === "sambanova")?.model).toBe("gpt-oss-120b"); // remembered
   });
 
+  it("an empty answer marks that model bad and switches to another one on the same key", async () => {
+    process.env.SAMBANOVA_API_KEY = "k";
+    const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+      if (String(url).endsWith("/models")) return new Response(JSON.stringify({ data: [{ id: "Meta-Llama-3.3-70B-Instruct" }, { id: "Qwen3-235B-A22B" }] }), { status: 200 });
+      const model = JSON.parse(String(init?.body)).model;
+      if (model === "Meta-Llama-3.3-70B-Instruct") return new Response(JSON.stringify({ model, choices: [{ message: { content: "" } }] }), { status: 200 });
+      return new Response(JSON.stringify({ model, choices: [{ message: { content: "تمام" } }] }), { status: 200 });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const r = await chainChat({ system: "s", history: [], question: "q" });
+    expect(r.text).toBe("تمام");
+    expect(chainProviders().find((p) => p.name === "sambanova")?.model).toBe("Qwen3-235B-A22B");
+  });
+
   it("advice explains what the owner should do", () => {
     expect(adviceFor("cerebras", "401 bad key")).toContain("CEREBRAS_API_KEY");
     expect(adviceFor("mistral", "402 busy / quota")).toContain("Experiment");

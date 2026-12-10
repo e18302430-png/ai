@@ -103,6 +103,9 @@ export function cleanKey(raw: string | undefined): string {
  * provider until someone edits Vercel, we ask it which models it has and pick the best one we like.
  */
 const discovered = new Map<string, string>();
+/** Models a key has proven useless (gone, or answering empty): discovery never picks them again. */
+const badModels = new Map<string, Set<string>>();
+const markBad = (baseName: string, model: string) => { const s = badModels.get(baseName) ?? new Set<string>(); s.add(model); badModels.set(baseName, s); };
 const PREFER = [/gpt-oss-120b/i, /llama-3\.3-70b/i, /llama-4-(maverick|scout)/i, /qwen3?[-.\w]*(480b|235b|72b|32b|30b)/i, /deepseek[-\w]*(v3|chat|r1)/i, /kimi-k2/i, /glm-4/i, /gemma-?3[-\w]*27b/i, /gpt-oss-20b/i, /mistral-(small|medium|large)|mixtral/i, /nemotron[-\w]*(49|70|253)b/i, /hermes[-\w]*(70|405)b/i, /llama[-\w]*70b/i];
 const NOT_CHAT = /embed|whisper|tts|speech|guard|rerank|image|vision|audio|ocr|moderation|transcri|safety|toolcall|tool-call|router|reward|classif/i;
 /** "lfm-3-1.7b" → 1.7, "qwen3-30b-a3b" → 30 (the biggest "<n>b" in the id); null when the id names no size. */
@@ -133,6 +136,7 @@ async function discover(p: ChainProvider): Promise<string | null> {
     const list = Array.isArray(raw) ? raw : raw.data ?? [];
     // Siblings on the same key already use their models: pick a different one, so each entry stays distinct.
     const siblings = new Set(chainProviders().filter((x) => (x.base_name ?? x.name) === baseName && x.name !== p.name).map((x) => x.model));
+    for (const m of badModels.get(baseName) ?? []) siblings.add(m);
     const ctx = Object.fromEntries(list.map((m) => [String(m.id ?? ""), Number(m.context_length) || 0]));
     const pick = pickModel(list.map((m) => String(m.id ?? "")).filter(Boolean), baseName, siblings, ctx);
     if (pick && pick !== p.model) { discovered.set(p.name, pick); console.info(`chain: ${p.name} model ${p.model} retired → using ${pick}`); return pick; }
@@ -201,6 +205,8 @@ export function chainStatus() {
 export function _resetBreakers() {
   restUntil.clear();
   lastError.clear();
+  badModels.clear();
+  discovered.clear();
 }
 
 export class ChainError extends Error {
@@ -257,6 +263,7 @@ async function callOne(p: ChainProvider, msgs: Msg[], o: { json: boolean; maxTok
     if (r.status === 400 && o.json && p.json) r = await send(false);
     // Model retired or renamed: find the provider's current one and try again once.
     if (r.status === 404 || r.status === 410 || (r.status === 400 && /model/i.test(await r.clone().text().catch(() => "")))) {
+      markBad(p.base_name ?? p.name, model);
       const next = await discover(p);
       if (next) { model = next; r = await send(o.json && p.json); if (r.status === 400 && o.json && p.json) r = await send(false); }
     }
@@ -273,9 +280,22 @@ async function callOne(p: ChainProvider, msgs: Msg[], o: { json: boolean; maxTok
     if (r.status === 404 || r.status === 410) { rest(p.name, 3_600_000, `${r.status} model not found`); throw new ChainError("upstream", `${p.name} ${r.status}`); }
     if (r.status === 413) throw new ChainError("upstream", `${p.name} too large`);
     if (!r.ok) { rest(p.name, 30_000, `${r.status} error`); throw new ChainError("upstream", `${p.name} ${r.status}`); }
-    const data = (await r.json()) as { model?: string; choices?: { message?: { content?: string | null } }[]; usage?: { prompt_tokens?: number; completion_tokens?: number } };
-    const text = (data.choices?.[0]?.message?.content ?? "").replace(/<think>[\s\S]*?<\/think>/g, "").trim();
-    if (!text) throw new ChainError("bad_output", `${p.name} empty`);
+    type Reply = { model?: string; choices?: { message?: { content?: string | null } }[]; usage?: { prompt_tokens?: number; completion_tokens?: number } };
+    const textOf = (d: Reply) => (d.choices?.[0]?.message?.content ?? "").replace(/<think>[\s\S]*?<\/think>/g, "").trim();
+    let data = (await r.json()) as Reply;
+    let text = textOf(data);
+    if (!text) {
+      // An empty answer is the model's fault, not the key's (a thinking model that spent the whole budget
+      // thinking, or an overloaded giant): never use that model again and try another on the same key once.
+      markBad(p.base_name ?? p.name, model);
+      const next = await discover(p);
+      if (next && next !== model) {
+        model = next;
+        const r2 = await send(false);
+        if (r2.ok) { data = (await r2.json()) as Reply; text = textOf(data); }
+      }
+      if (!text) { rest(p.name, 600_000, "empty answer"); throw new ChainError("bad_output", `${p.name} empty`); }
+    }
     return { text, model: data.model || model, input: data.usage?.prompt_tokens ?? 0, output: data.usage?.completion_tokens ?? 0 };
   } catch (e) {
     if (e instanceof ChainError) throw e;
