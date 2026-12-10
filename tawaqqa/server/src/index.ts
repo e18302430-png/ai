@@ -1144,7 +1144,7 @@ app.get("/api/admin/insights", async (req, res, next) => {
   try {
     if (!(await requireAdmin(req, res))) return;
     const days = Math.min(60, Math.max(1, Number(req.query.days) || 14));
-    res.json(await insights(days));
+    res.json(await insights(days, new Date(), appUrlOf(req)));
   } catch (e) {
     next(e);
   }

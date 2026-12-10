@@ -889,7 +889,7 @@ export interface AdminInsights {
   devices: { name: string; n: number }[];
   logins?: { device: string; opened: number; done: number }[];
   pages: { name: string; n: number }[];
-  problems: { code: string; ar: string; fix: string; tone: "bad" | "warn" | "info"; count: number; students: number; last: string; sample: string }[];
+  problems: { code: string; ar: string; fix: string; tone: "bad" | "warn" | "info"; count: number; students: number; last: string; sample: string; fixed?: boolean; devices?: { name: string; n: number }[] }[];
   tickets: { category: string; open: number }[];
 }
 
