@@ -288,7 +288,7 @@ export function Broadcast() {
       else if (test) lines.push(r.sent ? "✉️ الإيميل: ✅ وصلت نسخة لإيميلك." : `✉️ الإيميل: ❌ ماتبعتتش${r.emailError ? ` — ${r.emailError}` : ""}`);
       else {
         lines.push(r.total === 0 ? "✉️ الإيميل: مفيش طلاب في الفئة دي مفعّلين الإيميلات." : `✉️ الإيميل: ${r.sent ? "✅" : "❌"} اتبعت لـ ${r.sent} من ${r.total}${r.emailError ? ` — ${r.emailError}` : ""}`);
-        if (r.capped) lines.push(`ℹ️ اتبعت لأول ${r.capped} بس على الإيميل النهارده (حد Resend اليومي). الباقيين وصلهم على تيليجرام لو مربوطين. لو عايز تزوّد الحد: رقّي خطة Resend وزوّد BROADCAST_MAX في Vercel.`);
+        if (r.capped) lines.push(`ℹ️ اتبعت لأول ${r.capped} بس على الإيميل النهارده (حد Resend اليومي). الباقيين وصلهم على تيليجرام لو مربوطين، والإيميل هيوصلهم تلقائي على دفعات كل يوم لحد ما الكل ياخده — مش محتاج تعمل حاجة.`);
       }
       // Telegram
       if (r.telegramConfigured === false) lines.push("✈️ تيليجرام: ⚠️ البوت مش متضبط على السيرفر.");
