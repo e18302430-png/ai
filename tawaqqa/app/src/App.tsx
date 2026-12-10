@@ -1,4 +1,4 @@
-import { lazyRetry } from "./lib/lazy";
+import { lazyRetry, warmScreens } from "./lib/lazy";
 import { ErrorBoundary } from "./ui/ErrorBoundary";
 import { saveStudyDraft, takeStudyDraft, type StudyDraft } from "./screens/TutorStart";
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -48,7 +48,7 @@ const Settings = lazyRetry(() => import("./screens/Settings").then((m) => ({ def
 const Tools = lazyRetry(() => import("./screens/Tools").then((m) => ({ default: m.Tools })));
 const Support = lazyRetry(() => import("./screens/Support").then((m) => ({ default: m.Support })));
 const Checkout = lazyRetry(() => import("./screens/Checkout").then((m) => ({ default: m.Checkout })));
-const AdminPanel = lazyRetry(() => import("./screens/AdminPanel").then((m) => ({ default: m.AdminPanel })));
+const AdminPanel = lazyRetry(() => import("./screens/AdminPanel").then((m) => ({ default: m.AdminPanel })), { admin: true });
 const ChallengePage = lazyRetry(() => import("./screens/ChallengePage").then((m) => ({ default: m.ChallengePage })));
 const Schedule = lazyRetry(() => import("./screens/Schedule").then((m) => ({ default: m.Schedule })));
 const Room = lazyRetry(() => import("./screens/Room").then((m) => ({ default: m.Room })));
@@ -126,6 +126,12 @@ export default function App() {
     return { name: "room", post };
   });
   const [items, setItems] = useState<SavedAnalysis[]>([]);
+  // Once the app knows who this is and is idle: fetch every screen ahead of time (instant pages, deploy-proof).
+  useEffect(() => {
+    if (auth === "loading") return;
+    const t = setTimeout(() => warmScreens({ admin: profile?.role === "admin" }), 1200);
+    return () => clearTimeout(t);
+  }, [auth, profile?.role]);
   const [quota, setQuota] = useState<QuotaStatus | null>(null);
   // Back from Paymob's page (?paid=paymob&success=…): the signed webhook is what activates; this only shows progress.
   const [paidReturn, setPaidReturn] = useState<null | "checking" | "done" | "failed">(() => {
