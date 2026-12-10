@@ -165,7 +165,9 @@ export async function onTicket(ticketId: string, appUrl: string) {
     if (!reply) return;
     const text = `🤖 رد سريع من موظف توقّع:\n\n${reply.trim().slice(0, 1500)}`;
     const r = await tellStudentEverywhere(t.user_id, { appUrl, subject: "🤖 رد سريع على رسالتك — توقّع", text });
-    await cloud.admin!.from("tickets").update({ context: { ...(t.context ?? {}), bot: { reply: reply.slice(0, 1500), at: new Date().toISOString() } } }).eq("id", t.id);
+    // Re-read: the team may have opened or answered it while the AI was writing.
+    const fresh = ((await cloud.admin!.from("tickets").select("context").eq("id", t.id).maybeSingle()).data as { context: Record<string, unknown> } | null)?.context ?? t.context ?? {};
+    await cloud.admin!.from("tickets").update({ context: { ...fresh, bot: { reply: reply.slice(0, 1500), at: new Date().toISOString() } } }).eq("id", t.id);
     await log("ticket", t.category, t.user_id, "رد مبدئي على رسالة الدعم", r.tg || r.email, { reply: reply.slice(0, 400) });
   } catch (e) {
     console.error("ops onTicket", (e as Error).message);

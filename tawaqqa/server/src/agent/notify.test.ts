@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { adminIntent, TICKET_BUTTON } from "./notify.js";
+import { adminIntent, lastStudentText, TICKET_BUTTON } from "./notify.js";
 
 describe("admin talking to the bot", () => {
   it("understands admin words and buttons", () => {
@@ -64,5 +64,18 @@ describe("📊 weekly digest", () => {
     expect(t).toContain("يا محمد");
     expect(t).toContain("درجتك المتوقعة");
     expect(t).toContain("أغلى درس");
+  });
+});
+
+describe("support ticket as a conversation", () => {
+  it("the student's last word is the follow-up, else the first message", () => {
+    expect(lastStudentText({ message: "أول رسالة", context: {} })).toBe("أول رسالة");
+    expect(lastStudentText({ message: "أول رسالة", context: null })).toBe("أول رسالة");
+    const thread = [
+      { by: "admin", text: "رد", at: "2026-12-10T10:00:00Z" },
+      { by: "student", text: "لسه مش شغال", at: "2026-12-10T11:00:00Z" },
+      { by: "admin", text: "جرب تاني", at: "2026-12-10T12:00:00Z" },
+    ];
+    expect(lastStudentText({ message: "أول رسالة", context: { thread } })).toBe("لسه مش شغال");
   });
 });

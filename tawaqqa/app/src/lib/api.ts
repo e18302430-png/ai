@@ -809,6 +809,10 @@ export async function solveMissingAnswers(analysisId: string): Promise<{ result:
 export async function ticketSubmitted(id: string) {
   await call("/api/support/submitted", { method: "POST", headers: { ...(await headers()), "content-type": "application/json" }, body: JSON.stringify({ id }) }).catch(() => {});
 }
+/** The student writes again inside a ticket; the team gets it on Telegram + email with a reply button. */
+export async function supportMessage(id: string, text: string) {
+  return call<{ ok: boolean }>("/api/support/message", { method: "POST", headers: { ...(await headers()), "content-type": "application/json" }, body: JSON.stringify({ id, text }) });
+}
 export interface NotifyTest {
   email: { to: string | null; ok: boolean; configured: boolean; from: string | null; error: string | null };
   telegram: { status: "sent" | "not_linked" | "not_configured" | "failed"; error: string | null };
@@ -819,6 +823,8 @@ export const adminApi = {
   bankApproved: async (id: string) => call<{ rewarded: boolean; gift?: boolean }>("/api/admin/bank-approved", { method: "POST", headers: { ...(await headers()), "content-type": "application/json" }, body: JSON.stringify({ id }) }),
   testNotify: async () => call<NotifyTest>("/api/admin/test-notify", { method: "POST", headers: await headers() }),
   /** Save the reply on the server and deliver it (Telegram + «تم الرد على رسالتك» email); says where it reached. */
+  /** The admin opened the ticket → the student's tracker shows «فريق الدعم شاف رسالتك». */
+  ticketSeen: async (id: string) => call<{ ok: boolean }>("/api/admin/ticket-seen", { method: "POST", headers: { ...(await headers()), "content-type": "application/json" }, body: JSON.stringify({ id }) }).catch(() => ({ ok: false })),
   ticketReply: async (id: string, reply: string, status: "answered" | "closed") =>
     call<{ ok: boolean; tg: boolean; email: boolean }>("/api/admin/ticket-reply", { method: "POST", headers: { ...(await headers()), "content-type": "application/json" }, body: JSON.stringify({ id, reply, status }) }),
   ticketReplied: async (id: string) =>
