@@ -20,7 +20,7 @@ function postOut(p: PostRow, uid: string, voted: Set<string>, ai: Set<string>, h
   const daily = p.kind === "daily";
   const a = daily ? alias(p.room, null) : alias(p.room, p.user_id);
   return {
-    id: p.id, emoji: a.emoji, name: daily ? "توقّع · سؤال اليوم" : a.name, mine: !daily && p.user_id === uid, subject: p.subject, body: p.body,
+    id: p.id, emoji: a.emoji, name: daily ? "توقّع" : a.name, mine: !daily && p.user_id === uid, subject: p.subject, body: p.body,
     replies: p.replies, votes: p.votes, voted: voted.has(p.id), solved: !!p.solved, ai: ai.has(p.id), created_at: p.created_at, last_at: p.last_at,
     daily, topic: p.topic ?? "", hero: !daily && heroes.has(p.user_id),
   };
@@ -209,4 +209,121 @@ export async function flagged() {
 }
 export async function restore(id: string) {
   await Promise.all([db().from("room_posts").update({ hidden: false, reports: 0 }).eq("id", id), db().from("room_replies").update({ hidden: false, reports: 0 }).eq("id", id)]);
+}
+
+/* ───────────── Admin: the whole picture («💬 أوضة الدفعة» in the admin panel) ───────────── */
+
+/** Every room: members, questions (all / this week / unanswered), replies, hidden, last activity. */
+export async function adminOverview(roomOf: (track: string | null) => string | null) {
+  const since = new Date(Date.now() - 7 * 86_400_000).toISOString();
+  const [{ data: posts }, { data: profs }, { data: reps }] = await Promise.all([
+    db().from("room_posts").select("id,room,user_id,replies,solved,hidden,created_at,last_at").order("created_at", { ascending: false }).limit(5000),
+    db().from("profiles").select("id,track,role").limit(20000),
+    db().from("room_replies").select("post_id,user_id,created_at").gte("created_at", since).limit(10000),
+  ]);
+  const members = new Map<string, number>();
+  for (const p of (profs as { id: string; track: string | null; role: string }[]) ?? []) {
+    if (p.role === "admin") continue;
+    const k = roomOf(p.track);
+    if (k) members.set(k, (members.get(k) ?? 0) + 1);
+  }
+  const rows = (posts as { id: string; room: string; user_id: string; replies: number; solved: string | null; hidden: boolean; created_at: string; last_at: string }[]) ?? [];
+  const postRoom = new Map(rows.map((p) => [p.id, p.room]));
+  const rooms = new Map<string, { room: string; members: number; posts: number; week: number; open: number; solved: number; hidden: number; replies: number; replies_week: number; people_week: Set<string>; last_at: string | null }>();
+  const get = (room: string) => {
+    if (!rooms.has(room)) rooms.set(room, { room, members: members.get(room) ?? 0, posts: 0, week: 0, open: 0, solved: 0, hidden: 0, replies: 0, replies_week: 0, people_week: new Set(), last_at: null });
+    return rooms.get(room)!;
+  };
+  for (const [k] of members) get(k);
+  get("all").members = [...members.values()].reduce((a, b) => a + b, 0);
+  for (const p of rows) {
+    const r = get(p.room);
+    r.posts++;
+    r.replies += p.replies;
+    if (p.hidden) r.hidden++;
+    else if (!p.replies) r.open++;
+    if (p.solved) r.solved++;
+    if (p.created_at >= since) { r.week++; r.people_week.add(p.user_id); }
+    if (!r.last_at || p.last_at > r.last_at) r.last_at = p.last_at;
+  }
+  for (const x of (reps as { post_id: string; user_id: string | null }[]) ?? []) {
+    const room = postRoom.get(x.post_id);
+    if (!room) continue;
+    const r = get(room);
+    r.replies_week++;
+    if (x.user_id) r.people_week.add(x.user_id);
+  }
+  const list = [...rooms.values()].map(({ people_week, ...r }) => ({ ...r, people_week: people_week.size })).sort((a, b) => (b.last_at ?? "").localeCompare(a.last_at ?? "") || b.members - a.members);
+  const sum = (k: "posts" | "week" | "open" | "hidden" | "replies" | "replies_week") => list.reduce((a, r) => a + r[k], 0);
+  return {
+    rooms: list,
+    totals: { rooms: list.filter((r) => r.posts > 0).length, posts: sum("posts"), week: sum("week"), open: sum("open"), hidden: sum("hidden"), replies: sum("replies"), replies_week: sum("replies_week"), people_week: new Set(rows.filter((p) => p.created_at >= since).map((p) => p.user_id)).size },
+  };
+}
+
+async function namesOf(ids: (string | null)[]) {
+  const u = [...new Set(ids.filter(Boolean) as string[])];
+  if (!u.length) return new Map<string, { name: string | null; email: string | null; role: string }>();
+  const { data } = await db().from("profiles").select("id,full_name,email,role").in("id", u);
+  return new Map(((data as { id: string; full_name: string | null; email: string | null; role: string }[]) ?? []).map((p) => [p.id, { name: p.full_name, email: p.email, role: p.role }]));
+}
+
+/** A room's posts for the admin — hidden ones included, with the nickname AND the real author. */
+export async function adminPosts(room: string, filter: "all" | "open" | "hidden" | "solved", before?: string) {
+  let q = db().from("room_posts").select("*").eq("room", room);
+  if (filter === "open") q = q.eq("replies", 0).eq("hidden", false);
+  if (filter === "hidden") q = q.eq("hidden", true);
+  if (filter === "solved") q = q.not("solved", "is", null);
+  if (before) q = q.lt("created_at", before);
+  const { data, error } = await q.order("created_at", { ascending: false }).limit(50);
+  if (error) throw new Error(error.message);
+  const rows = (data as (PostRow & { hidden: boolean; reports: number })[]) ?? [];
+  const names = await namesOf(rows.map((r) => r.user_id));
+  return rows.map((p) => {
+    const daily = p.kind === "daily";
+    const a = daily ? alias(room, null) : alias(room, p.user_id);
+    const who = names.get(p.user_id);
+    return { id: p.id, emoji: a.emoji, alias: daily ? "توقّع" : a.name, user_id: daily ? null : p.user_id, real: daily ? null : who?.name || who?.email || null, subject: p.subject, topic: p.topic ?? "", body: p.body, replies: p.replies, votes: p.votes, solved: !!p.solved, hidden: p.hidden, reports: p.reports, daily, created_at: p.created_at, last_at: p.last_at };
+  });
+}
+
+/** One thread for the admin: every reply (hidden too), nicknames + real authors. */
+export async function adminThread(id: string) {
+  const { data: p } = await db().from("room_posts").select("*").eq("id", id).maybeSingle();
+  if (!p) return null;
+  const post = p as PostRow & { hidden: boolean; reports: number };
+  const { data } = await db().from("room_replies").select("id,post_id,user_id,body,votes,hidden,reports,created_at").eq("post_id", id).order("created_at").limit(500);
+  const replies = (data as (ReplyRow & { hidden: boolean; reports: number })[]) ?? [];
+  const names = await namesOf([post.user_id, ...replies.map((r) => r.user_id)]);
+  const daily = post.kind === "daily";
+  const pa = daily ? alias(post.room, null) : alias(post.room, post.user_id);
+  return {
+    post: { id: post.id, room: post.room, emoji: pa.emoji, alias: daily ? "توقّع" : pa.name, user_id: daily ? null : post.user_id, real: daily ? null : names.get(post.user_id)?.name || names.get(post.user_id)?.email || null, subject: post.subject, topic: post.topic ?? "", body: post.body, votes: post.votes, hidden: post.hidden, reports: post.reports, daily, created_at: post.created_at },
+    replies: replies.map((r) => {
+      const a = alias(post.room, r.user_id);
+      const who = r.user_id ? names.get(r.user_id) : null;
+      return { id: r.id, emoji: a.emoji, alias: a.name, user_id: r.user_id, real: who?.name || who?.email || null, ai: !r.user_id, body: r.body, votes: r.votes, hidden: r.hidden, reports: r.reports, best: post.solved === r.id, op: !!r.user_id && r.user_id === post.user_id, created_at: r.created_at };
+    }),
+  };
+}
+
+/** Admin hides / shows a post or reply (a reply's count on its post follows). */
+export async function adminSetHidden(id: string, hidden: boolean) {
+  const { data: p } = await db().from("room_posts").select("id").eq("id", id).maybeSingle();
+  if (p) { await db().from("room_posts").update({ hidden, ...(hidden ? {} : { reports: 0 }) }).eq("id", id); return true; }
+  const { data: r } = await db().from("room_replies").select("id,post_id,hidden").eq("id", id).maybeSingle();
+  if (!r) return false;
+  const row = r as { post_id: string; hidden: boolean };
+  if (row.hidden === hidden) return true;
+  await db().from("room_replies").update({ hidden, ...(hidden ? {} : { reports: 0 }) }).eq("id", id);
+  await db().rpc("room_bump", { p_table: "post", p_id: row.post_id, p_col: "replies", p_by: hidden ? -1 : 1 });
+  return true;
+}
+
+/** The admin posts in a room as «🤖 توقّع» (an announcement or a question to start a discussion). */
+export async function adminPost(room: string, authorId: string, body: string, subject = "") {
+  let { data, error } = await db().from("room_posts").insert({ room, user_id: authorId, kind: "daily", subject: subject.slice(0, 60), body }).select("id").single();
+  if (error && /kind|column/i.test(error.message)) ({ data, error } = await db().from("room_posts").insert({ room, user_id: authorId, subject: subject.slice(0, 60), body }).select("id").single());
+  if (error) throw new Error(error.message);
+  return (data as { id: string }).id;
 }

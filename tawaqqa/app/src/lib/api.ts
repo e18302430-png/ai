@@ -940,3 +940,17 @@ export async function inbox(): Promise<{ notices: InboxNotice[]; answers: InboxA
   return call("/api/inbox", { headers: await headers() });
 }
 export const inboxSeen = (ids: string[]) => jsonPost<{ ok: boolean }>("/api/inbox/seen", { ids });
+
+/* ---------- Admin «💬 أوضة الدفعة» ---------- */
+export interface AdminRoomRow { room: string; members: number; posts: number; week: number; open: number; solved: number; hidden: number; replies: number; replies_week: number; people_week: number; last_at: string | null }
+export interface AdminRoomPost { id: string; emoji: string; alias: string; user_id: string | null; real: string | null; subject: string; topic: string; body: string; replies: number; votes: number; solved: boolean; hidden: boolean; reports: number; daily: boolean; created_at: string; last_at: string }
+export interface AdminRoomReply { id: string; emoji: string; alias: string; user_id: string | null; real: string | null; ai: boolean; body: string; votes: number; hidden: boolean; reports: number; best: boolean; op: boolean; created_at: string }
+export const adminRoom = {
+  overview: async () => call<{ rooms: AdminRoomRow[]; totals: { rooms: number; posts: number; week: number; open: number; hidden: number; replies: number; replies_week: number; people_week: number } }>("/api/admin/room/overview", { headers: await headers() }),
+  posts: async (room: string, filter: "all" | "open" | "hidden" | "solved", before?: string) =>
+    call<{ posts: AdminRoomPost[] }>(`/api/admin/room/posts?${new URLSearchParams({ room, filter, ...(before ? { before } : {}) })}`, { headers: await headers() }),
+  thread: async (id: string) => call<{ post: AdminRoomPost & { room: string }; replies: AdminRoomReply[] }>(`/api/admin/room/thread/${encodeURIComponent(id)}`, { headers: await headers() }),
+  hide: (id: string, hidden: boolean) => jsonPost<{ ok: boolean }>("/api/admin/room/hide", { id, hidden }),
+  post: (room: string, body: string, subject = "") => jsonPost<{ id: string }>("/api/admin/room/post", { room, body, subject }),
+  reply: (postId: string, body: string) => jsonPost<{ id: string }>("/api/admin/room/reply", { postId, body }),
+};

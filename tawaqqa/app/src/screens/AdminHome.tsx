@@ -11,7 +11,7 @@ import { normalizeEgyptPhone } from "../lib/supabase";
 import { TelegramConnect } from "../ui/TelegramConnect";
 import "./admin-home.css";
 
-export type AdminSection = "home" | "money" | "students" | "support" | "reach" | "content" | "safety";
+export type AdminSection = "home" | "money" | "students" | "room" | "support" | "reach" | "content" | "safety";
 
 const AUTOMATIONS: { key: keyof AutomationFlags; icon: string; title: string; how: string; run?: "report" | "expiry" | "sweep" | "weekly" | "ops" | "room"; runLabel?: string }[] = [
   { key: "ops_bot", icon: "🤖", title: "موظف توقّع: بيحل مشاكل الطلاب لوحده", how: "أول ما طالب يقابل مشكلة (تحليل فشل، ملف مش مقروء، رفع اتقطع…) بيبعتله الحل على تيليجرام في ثواني، بيرد على رسايل الدعم رد مبدئي، بيرجّع رصيد أي تحليل علّق خلال دقايق، بيفكّرك بأي دفع مستني، وبينبهك 🚨 لو نفس المشكلة حصلت لطلاب كتير. عمره ما بيوافق على دفع لوحده.", run: "ops", runLabel: "افحص دلوقتي" },
