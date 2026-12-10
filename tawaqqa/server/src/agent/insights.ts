@@ -32,6 +32,9 @@ export async function recordEvent(e: TrackIn, userId: string | null): Promise<bo
 /** What each problem means and what to do — shown to the admin. */
 export const PROBLEMS: Record<string, { ar: string; fix: string; tone: "bad" | "warn" | "info" }> = {
   timeout: { ar: "التحليل أخد وقت أطول من اللازم واتلغى (والرصيد رجع)", fix: "غالبًا ملفات كتير أو كتاب كبير مرة واحدة — الطالب يرفع على دفعتين.", tone: "bad" },
+  login_google: { ar: "الدخول بجوجل فشل عند الطالب", fix: "شوف «🔐 الدخول نجح لكام واحد» تحت — لو التطبيق أقل بكتير، يبقى جوجل مش شغال جوه التطبيق.", tone: "bad" },
+  login_email_send: { ar: "كود الإيميل ماتبعتش", fix: "اتأكد من خدمة الإيميل (Resend/SMTP) من «فحص الخدمات».", tone: "bad" },
+  login_email_code: { ar: "الطالب كتب كود الإيميل غلط أو انتهى", fix: "طبيعي أحيانًا — لو كتير يبقى الإيميل بيتأخر في الوصول.", tone: "warn" },
   internal: { ar: "خطأ من السيرفر", fix: "افتح سجلات Vercel للوقت ده، أو ابعتلي الكود.", tone: "bad" },
   upstream: { ar: "الذكاء الاصطناعي ماردش", fix: "اتأكد من مفاتيح Gemini/Claude ورصيدها من «فحص الخدمات».", tone: "bad" },
   bad_output: { ar: "رد الذكاء الاصطناعي كان ناقص", fix: "بيحصل نادرًا — لو اتكرر كتير بلغني.", tone: "warn" },
@@ -73,6 +76,8 @@ export interface Insights {
   today: { visitors: number; signedIn: number; now: number };
   range: { visitors: number; signedIn: number; signups: number; analysed: number; visits: number; opened?: number };
   devices: { name: string; n: number }[];
+  /** Of those who opened sign-in on each device, how many actually got in (same visitor id, signed in later). */
+  logins?: { device: string; opened: number; done: number }[];
   pages: { name: string; n: number }[];
   problems: { code: string; ar: string; fix: string; tone: string; count: number; students: number; last: string; sample: string }[];
   tickets: { category: string; open: number }[];
@@ -163,6 +168,18 @@ export function buildInsights(input: {
     today: { visitors: new Set(todayV.map((v) => v.visitor)).size, signedIn: new Set(todayV.filter((v) => v.user_id).map((v) => v.user_id)).size, now: new Set(visits.filter((v) => now.getTime() - new Date(v.created_at).getTime() < 5 * 60_000).map((v) => v.visitor)).size },
     range: { opened: new Set(visits.filter((v) => v.path === "signin_open").map((v) => v.visitor)).size, visitors: new Set(visits.map((v) => v.visitor)).size, signedIn: new Set(visits.filter((v) => v.user_id).map((v) => v.user_id)).size, signups: signups.length, analysed: new Set(analyses.map((a) => a.user_id)).size, visits: visits.length },
     devices: count(visits, (v) => v.device || "—").slice(0, 4),
+    logins: (() => {
+      const signedIn = new Set(visits.filter((v) => v.user_id).map((v) => v.visitor));
+      const by = new Map<string, { opened: Set<string>; done: Set<string> }>();
+      for (const v of visits) {
+        if (v.path !== "signin_open") continue;
+        const g = by.get(v.device || "—") ?? { opened: new Set<string>(), done: new Set<string>() };
+        g.opened.add(v.visitor);
+        if (signedIn.has(v.visitor)) g.done.add(v.visitor);
+        by.set(v.device || "—", g);
+      }
+      return [...by].map(([device, g]) => ({ device, opened: g.opened.size, done: g.done.size })).sort((a, b) => b.opened - a.opened);
+    })(),
     pages: count(visits.filter((v) => v.path !== "signin_open"), (v) => v.path || "—").slice(0, 8),
     problems,
     tickets: count(tickets.filter((t) => t.status === "open"), (t) => t.category).map((x) => ({ category: x.name, open: x.n })),

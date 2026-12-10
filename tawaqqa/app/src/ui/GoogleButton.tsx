@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { supabase } from "../lib/supabase";
 import { GOOGLE_CLIENT_ID } from "../lib/config";
 import { useT } from "./context";
+import { trackProblem } from "../lib/track";
 
 type Gis = {
   accounts: {
@@ -67,6 +68,7 @@ export function GoogleButton() {
             setErr(null);
             const { error } = await supabase.auth.signInWithIdToken({ provider: "google", token: resp.credential, nonce: raw });
             setBusy(false);
+            if (error) trackProblem("login_google", "signin", error.message);
             if (error) setErr(tr(`مقدرناش ندخلك بجوجل دلوقتي — جرّب الإيميل. (${error.message})`, `Google sign-in failed — try email. (${error.message})`));
             // On success, onAuthStateChange in App takes over.
           },
@@ -74,6 +76,7 @@ export function GoogleButton() {
         const width = Math.min(400, Math.max(220, box.current.clientWidth || 320));
         window.google.accounts.id.renderButton(box.current, { theme: "outline", size: "large", shape: "pill", text: "continue_with", logo_alignment: "center", width, locale: lang });
       } catch {
+        trackProblem("login_google", "signin", "gis_load_failed");
         if (alive) setErr(tr("زرار جوجل مش قادر يحمّل — ادخل بالإيميل تحت.", "Google button couldn't load — use email below."));
       }
     })();

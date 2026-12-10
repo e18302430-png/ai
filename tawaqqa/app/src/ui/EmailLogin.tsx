@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { trackProblem } from "../lib/track";
 import { isEmail, sendEmailCode, verifyEmailCode } from "../lib/supabase";
 import { useT } from "./context";
 
@@ -27,6 +28,7 @@ export function EmailLogin() {
     setBusy(false);
     if (error) {
       const m = error.message || "";
+      if (!/rate|seconds|too many/i.test(m)) trackProblem("login_email_send", "signin", m);
       setErr(
         /rate|seconds|too many/i.test(m)
           ? tr("استنى دقيقة قبل ما تطلب كود تاني.", "Wait a minute before requesting another code.")
@@ -47,6 +49,7 @@ export function EmailLogin() {
     setErr(null);
     const { error } = await verifyEmailCode(email, value);
     setBusy(false);
+    if (error) trackProblem("login_email_code", "signin", error.message);
     if (error) setErr(/expired|invalid/i.test(error.message) ? tr("الكود غلط أو انتهى. اكتب آخر كود وصلك، أو دوس «ابعت الكود تاني».", "Wrong or expired code — use the latest one or resend.") : tr(`محصلش دخول. (${error.message})`, `Sign-in failed. (${error.message})`));
     // On success, onAuthStateChange in App takes over.
   }
