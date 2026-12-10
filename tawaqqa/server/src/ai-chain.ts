@@ -95,23 +95,38 @@ export function cleanKey(raw: string | undefined): string {
  * provider until someone edits Vercel, we ask it which models it has and pick the best one we like.
  */
 const discovered = new Map<string, string>();
-const PREFER = [/gpt-oss-120b/i, /llama-3\.3-70b/i, /llama-4-(maverick|scout)/i, /qwen3?[-.\w]*(235b|72b|32b)/i, /deepseek[-\w]*(v3|chat|r1)/i, /glm-4/i, /gpt-oss-20b/i, /mistral-(small|medium)|mixtral/i, /llama[-\w]*70b/i];
-const NOT_CHAT = /embed|whisper|tts|speech|guard|rerank|image|vision|audio|ocr|moderation|transcri|safety/i;
-export function pickModel(ids: string[], provider: string, avoid: Set<string> = new Set()): string | null {
-  const usable = ids.filter((id) => !avoid.has(id) && !NOT_CHAT.test(id) && (provider !== "openrouter" || id.endsWith(":free")));
+const PREFER = [/gpt-oss-120b/i, /llama-3\.3-70b/i, /llama-4-(maverick|scout)/i, /qwen3?[-.\w]*(480b|235b|72b|32b|30b)/i, /deepseek[-\w]*(v3|chat|r1)/i, /kimi-k2/i, /glm-4/i, /gemma-?3[-\w]*27b/i, /gpt-oss-20b/i, /mistral-(small|medium|large)|mixtral/i, /nemotron[-\w]*(49|70|253)b/i, /hermes[-\w]*(70|405)b/i, /llama[-\w]*70b/i];
+const NOT_CHAT = /embed|whisper|tts|speech|guard|rerank|image|vision|audio|ocr|moderation|transcri|safety|toolcall|tool-call|router|reward|classif/i;
+/** "lfm-3-1.7b" → 1.7, "qwen3-30b-a3b" → 30 (the biggest "<n>b" in the id); null when the id names no size. */
+export function sizeOf(id: string): number | null {
+  const all = [...id.toLowerCase().matchAll(/(?:^|[-_/.:])(\d+(?:\.\d+)?)b(?=$|[-_/.:])/g)].map((m) => Number(m[1]));
+  return all.length ? Math.max(...all) : null;
+}
+/**
+ * Best model for a student: a family we trust first; else the biggest named size ≥ 20B; else (only on
+ * OpenRouter's free list, which changes every month) a model of unknown size, longest context first.
+ * Never a tiny model (< 8B) — a 1.7B model answers in broken Arabic, which is worse than skipping.
+ */
+export function pickModel(ids: string[], provider: string, avoid: Set<string> = new Set(), ctx: Record<string, number> = {}): string | null {
+  const usable = ids.filter((id) => !avoid.has(id) && !NOT_CHAT.test(id) && (provider !== "openrouter" || id.endsWith(":free")))
+    .filter((id) => (sizeOf(id) ?? 99) >= 8);
   for (const re of PREFER) { const hit = usable.find((id) => re.test(id)); if (hit) return hit; }
-  return provider === "openrouter" ? usable[0] ?? null : null;
+  const big = usable.filter((id) => (sizeOf(id) ?? 0) >= 20).sort((a, b) => sizeOf(b)! - sizeOf(a)!);
+  if (big[0]) return big[0];
+  if (provider !== "openrouter") return null;
+  return usable.filter((id) => sizeOf(id) === null).sort((a, b) => (ctx[b] ?? 0) - (ctx[a] ?? 0))[0] ?? null;
 }
 async function discover(p: ChainProvider): Promise<string | null> {
   const baseName = p.base_name ?? p.name;
   try {
     const r = await fetch(PROVIDERS[baseName]?.catalog ?? `${p.base}/models`, { headers: { Authorization: `Bearer ${p.key}`, ...(p.headers ?? {}) }, signal: AbortSignal.timeout(10_000) });
     if (!r.ok) return null;
-    const raw = (await r.json()) as { data?: { id?: string }[] } | { id?: string }[];
+    const raw = (await r.json()) as { data?: { id?: string; context_length?: number }[] } | { id?: string; context_length?: number }[];
     const list = Array.isArray(raw) ? raw : raw.data ?? [];
     // Siblings on the same key already use their models: pick a different one, so each entry stays distinct.
     const siblings = new Set(chainProviders().filter((x) => (x.base_name ?? x.name) === baseName && x.name !== p.name).map((x) => x.model));
-    const pick = pickModel(list.map((m) => String(m.id ?? "")).filter(Boolean), baseName, siblings);
+    const ctx = Object.fromEntries(list.map((m) => [String(m.id ?? ""), Number(m.context_length) || 0]));
+    const pick = pickModel(list.map((m) => String(m.id ?? "")).filter(Boolean), baseName, siblings, ctx);
     if (pick && pick !== p.model) { discovered.set(p.name, pick); console.info(`chain: ${p.name} model ${p.model} retired → using ${pick}`); return pick; }
   } catch { /* discovery is best-effort */ }
   return null;

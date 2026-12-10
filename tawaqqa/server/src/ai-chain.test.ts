@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
-import { _resetBreakers, adviceFor, chainChat, chainProviders, chainStructured, cleanKey, extractJson, pickModel, resting } from "./ai-chain.js";
+import { _resetBreakers, adviceFor, chainChat, chainProviders, chainStructured, cleanKey, extractJson, pickModel, resting, sizeOf } from "./ai-chain.js";
 
 const ok = (content: string) => new Response(JSON.stringify({ model: "m", choices: [{ message: { content } }], usage: { prompt_tokens: 5, completion_tokens: 3 } }), { status: 200 });
 
@@ -82,6 +82,15 @@ describe("self-healing chain", () => {
     expect(pickModel(["Meta-Llama-Guard-3-8B", "DeepSeek-V3.1", "Meta-Llama-3.3-70B-Instruct-v2", "whisper-large"], "sambanova")).toBe("Meta-Llama-3.3-70B-Instruct-v2");
     expect(pickModel(["openai/gpt-oss-120b", "qwen/qwen3-235b:free", "meta-llama/llama-3.3-70b-instruct:free"], "openrouter")).toBe("meta-llama/llama-3.3-70b-instruct:free");
     expect(pickModel(["text-embedding-3"], "nvidia")).toBeNull();
+    // OpenRouter's free list after the big names left: never a 1.7B model or a tool-call router.
+    expect(sizeOf("liquid/lfm-3-1.7b:free")).toBe(1.7);
+    expect(sizeOf("qwen/qwen3-30b-a3b:free")).toBe(30);
+    expect(sizeOf("meta/muse-ember-1.1:free")).toBeNull();
+    const free = ["scaledown/toolcall:free", "liquid/lfm-3-1.7b:free", "recursive/flint-latest:free", "meta/muse-ember-1.1:free"];
+    expect(pickModel(free, "openrouter", new Set(), { "meta/muse-ember-1.1:free": 131072, "recursive/flint-latest:free": 8192 })).toBe("meta/muse-ember-1.1:free");
+    expect(pickModel([...free, "acme/big-model-120b:free"], "openrouter")).toBe("acme/big-model-120b:free");
+    expect(pickModel(["liquid/lfm-3-1.7b:free", "scaledown/toolcall:free"], "openrouter")).toBeNull();
+    expect(pickModel(["acme/phi-5-mini-3b", "acme/foo-49b"], "nvidia")).toBe("acme/foo-49b");
   });
 
   it("410 Gone → asks /models, switches model, and answers in the same call", async () => {
