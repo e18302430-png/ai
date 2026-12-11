@@ -23,7 +23,6 @@ import * as cloud from "./cloud.js";
 import * as challenges from "./challenges.js";
 import * as parent from "./parent.js";
 import * as proofs from "./proof.js";
-import * as weeklyExam from "./weeklyExam.js";
 import * as suggestions from "./suggestions.js";
 import * as learning from "./learning.js";
 import { tutorContext } from "./tutor.js";
@@ -2575,16 +2574,6 @@ app.post("/api/challenges", json, async (req, res, next) => {
 });
 
 /* ───────── «👨‍👩‍👦 ولي الأمر»: the student's private link → the parent sees the week and can pay for the child ───────── */
-/** «🏆 امتحان مصر الأسبوعي»: this week's free exams (public; built on the first request of the week). */
-app.get("/api/weekly-exam", async (_req, res, next) => {
-  try {
-    if (!cloud.cloudMode) return res.json({ week: "", items: [] });
-    res.set("cache-control", "public, max-age=300");
-    res.json(await weeklyExam.weeklyExams());
-  } catch (e) {
-    next(e);
-  }
-});
 /** «✅ التوقعات اتحققت؟»: public, real numbers from students' post-exam logs (hidden until there's enough). */
 app.get("/api/proof", async (_req, res, next) => {
   try {
@@ -2772,7 +2761,6 @@ app.get("/api/cron/reminders", async (req, res, next) => {
     const report = await dailyAdminReport(now).catch(() => 0); // once a day per admin (claimed)
     const expiry = await expiryReminders(now, appUrl).catch(() => 0);
     const weekly = auto.weekly_digest ? await sendWeeklyDigests(now).catch((e: Error) => { console.error("weekly", e.message); return 0; }) : 0;
-    const weeklyExamSent = tgConfigured() && new Intl.DateTimeFormat("en-US", { timeZone: "Africa/Cairo", weekday: "short" }).format(now) === "Thu" ? await weeklyExam.announceWeekly((chat, text) => sendTelegram(chat, { kind: "text", body: text }), siteUrlOf(req), now).catch((e: Error) => { console.error("weekly exam", e.message); return 0; }) : 0;
     const parentWeekly = tgConfigured() ? await parent.sendParentWeeklies((chat, text) => sendTelegram(chat, { kind: "text", body: text }), siteUrlOf(req), now).catch((e: Error) => { console.error("parent weekly", e.message); return 0; }) : 0;
     // «👥 فريق توقّع» (follow-up + subscriptions) replaced the one-time start nudge and checkout rescue;
     // it runs hourly from the heartbeat, and here as a fallback (it keeps its own hours and memory).
@@ -2785,7 +2773,7 @@ app.get("/api/cron/reminders", async (req, res, next) => {
     };
     const queued = await aiQueue.drain(appUrl, 10).catch(() => ({ answered: 0, failed: 0 }));
     const broadcastRest = await continueBroadcast().catch((e: Error) => { console.error("broadcast rest", e.message); return 0; });
-    res.json({ ok: true, due: due.length, sent: sent.length, telegram, jobs, report, expiry, weekly, parentWeekly, weeklyExamSent, start, room, queued, broadcastRest });
+    res.json({ ok: true, due: due.length, sent: sent.length, telegram, jobs, report, expiry, weekly, parentWeekly, start, room, queued, broadcastRest });
   } catch (e) {
     next(e);
   }
