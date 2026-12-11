@@ -229,7 +229,7 @@ export function Landing({ onLang, onLocalStart, onStudy }: { onLang: (l: Lang) =
             {quotes[0]?.comment && (
               <figure className="wx-hero-quote">
                 <blockquote>«{quotes[0].comment.length > 160 ? `${quotes[0].comment.slice(0, 157)}…` : quotes[0].comment}»</blockquote>
-                <figcaption><span aria-label={`${quotes[0].rating}/5`}>{"★".repeat(quotes[0].rating)}</span> {quotes[0].first_name}{quotes[0].subject && quotes[0].subject !== "توقّع" ? ` · ${quotes[0].subject}` : ""} · {tr("طالب على توقّع", "Tawaqqa student")}</figcaption>
+                <figcaption><span aria-label={`${quotes[0].rating}/5`}>{"★".repeat(quotes[0].rating)}</span> {quotes[0].first_name}{quotes[0].subject && !["توقّع", "اشتراك توقّع"].includes(quotes[0].subject) ? ` · ${quotes[0].subject}` : ""} · {quotes[0].subscriber ? tr("✅ مشترك في توقّع", "✅ Tawaqqa subscriber") : tr("طالب على توقّع", "Tawaqqa student")}</figcaption>
               </figure>
             )}
           </div>
@@ -361,14 +361,14 @@ export function Landing({ onLang, onLocalStart, onStudy }: { onLang: (l: Lang) =
       </section>
 
 
-      {quotes.length >= 3 && (
+      {quotes.filter((q) => q.comment).length >= 2 && (
         <section className="wx-quotes-sec">
           <div className="wx-quotes" aria-label={tr("آراء الطلاب", "What students say")}>
             <div className="wx-quotes-track">
               {[...quotes.slice(0, 8), ...quotes.slice(0, 8)].map((q, i) => (
                 <blockquote key={`${q.id}-${i}`} className="wx-quote" aria-hidden={i >= Math.min(8, quotes.length)}>
                   {q.comment && <p>«{q.comment}»</p>}
-                  <footer>{q.first_name} · {q.subject}</footer>
+                  <footer>{"★".repeat(q.rating)} {q.first_name}{q.subject && !["توقّع", "اشتراك توقّع"].includes(q.subject) ? ` · ${q.subject}` : ""}{q.subscriber ? " · ✅ مشترك" : ""}</footer>
                 </blockquote>
               ))}
             </div>

@@ -16,6 +16,7 @@ import { DailyBoost } from "../ui/DailyBoost";
 import { BatchProof } from "../ui/BatchProof";
 import { RoomEntry } from "../ui/RoomEntry";
 import { InboxCard } from "../ui/InboxCard";
+import { SubscriberReview } from "../ui/SubscriberReview";
 import { PushCard } from "../ui/PushCard";
 import { SupportPulse } from "../ui/SupportPulse";
 import { ExamRush } from "../ui/ExamRush";
@@ -157,6 +158,7 @@ export function Home(props: {
       {/* 2½ · «🔥 سلسلة المذاكرة» + «سؤال اليوم»: one small reason to open the app every day. */}
       {focus && <DailyBoost key={`dy-${focus.result.id}`} item={focus} onOpen={() => props.onOpen(focus.result.id, "exam")} />}
       {focus && <BatchProof today />}
+      {!props.isAdmin && <SubscriberReview />}
 
       {/* The plans, where a free student sees them every day: 39 · 49 · 250 (tap = Checkout with that plan). */}
       {quota && !quota.paid && !props.isAdmin && <PlanLadder onPick={props.onUpgrade} />}
