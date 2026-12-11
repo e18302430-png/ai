@@ -17,6 +17,7 @@ import { FROM_EGP, GOOGLE_LOGIN, PLAN, SHORT_PLANS, SUPPORT_WHATSAPP, waLink } f
 import { testimonials } from "../lib/cloudData";
 import { ReviewWall } from "../ui/ReviewWall";
 import { ProofStrip } from "../ui/ProofStrip";
+import { WeeklyExamCard } from "../ui/WeeklyExamCard";
 import { FACULTIES, UNIVERSITIES } from "../lib/catalog";
 import { subjectsFor } from "../lib/subjects";
 import { UniMarquee, useReveal } from "./LandingMotion";
@@ -250,6 +251,7 @@ export function Landing({ onLang, onLocalStart, onStudy }: { onLang: (l: Lang) =
         </div>
       </section>
 
+      {ar && <WeeklyExamCard where="landing" />}
       {ar && <ProofStrip />}
       <ReviewWall ar={ar} />
 

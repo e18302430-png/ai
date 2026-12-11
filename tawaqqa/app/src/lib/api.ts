@@ -1095,3 +1095,7 @@ export const parentPay = (token: string, body: { plan_code: "exam_pass" | "month
 export interface Proof { ready: boolean; students: number; questions: number; hit: number; subjects: { subject: string; questions: number; hit: number }[] }
 export const getProof = () => call<Proof>("/api/proof", {});
 export const familyCheck = async (token: string) => call<{ ok: boolean; name?: string }>(`/api/family/${encodeURIComponent(token)}`, { headers: await headers() });
+
+/** «🏆 امتحان مصر الأسبوعي»: this week's free exams (challenge ids). */
+export interface WeeklyExam { week: string; items: { subject: string; level: string; id: string; questions: number }[] }
+export const getWeeklyExam = () => call<WeeklyExam>("/api/weekly-exam", {});
