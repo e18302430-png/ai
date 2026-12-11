@@ -1084,6 +1084,7 @@ export interface ParentReport {
   nextExam: { subject: string; days: number } | null;
   since: string | null;
   pay?: { vodafone_cash: string; instapay: string };
+  bot?: string | null;
 }
 export const parentLinkToken = async () => (await call<{ token: string }>("/api/parent-link", { headers: await headers() })).token;
 export const getParentReport = (token: string) => call<ParentReport>(`/api/parent/${encodeURIComponent(token)}`, {});

@@ -121,7 +121,8 @@ export function buildInsights(input: {
   const { events, jobs, signups, analyses, tickets, days, now } = input;
   const dayKeys = Array.from({ length: days }, (_, i) => cairoDay(new Date(now.getTime() - (days - 1 - i) * 86_400_000)));
   const series = new Map(dayKeys.map((d) => [d, { day: d, visits: 0, visitors: new Set<string>(), signups: 0, analyses: 0 }]));
-  const visits = events.filter((e) => e.kind === "visit");
+  const isExit = (e: { kind: string; path?: string | null }) => e.kind === "exit" || (e.kind === "visit" && e.path === "checkout_exit");
+  const visits = events.filter((e) => e.kind === "visit" && !isExit(e));
   for (const v of visits) {
     const s = series.get(cairoDay(new Date(v.created_at)));
     if (s) { s.visits++; s.visitors.add(v.visitor); }
@@ -207,7 +208,7 @@ export function buildInsights(input: {
     requested: new Set((input.payments ?? []).filter((p) => p.created_at >= since).map((p) => p.user_id)).size,
     paid: new Set((input.payments ?? []).filter((p) => p.created_at >= since && p.status === "approved").map((p) => p.user_id)).size,
   };
-  const exitRows = events.filter((e) => e.kind === "exit");
+  const exitRows = events.filter(isExit);
   // One answer per student (their latest).
   const lastExit = new Map<string, (typeof exitRows)[number]>();
   for (const e of exitRows) { const who = e.user_id ?? e.visitor; const cur = lastExit.get(who); if (!cur || e.created_at > cur.created_at) lastExit.set(who, e); }

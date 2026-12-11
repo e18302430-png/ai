@@ -36,7 +36,9 @@ describe("📈 الزيارات ومشاكل الطلاب", () => {
     const ins = buildInsights({
       events: [
         v("u1", "home", 60 * 30), v("u1", "home", 10), v("u1", "checkout", 9), v("u2", "checkout", 50), v("u3", "home", 5), v("u3", "checkout", 4),
-        x("u1", "later", 200), x("u1", "price", 8), x("u2", "quality", 40, "الملخص كان ناقص"), x("u3", "price", 3),
+        x("u1", "later", 200), x("u1", "price", 8), x("u2", "quality", 40, "الملخص كان ناقص"),
+        // stored by the live database as a visit to «checkout_exit» (0026 only allows visit/problem)
+        { ...x("u3", "price", 3), kind: "visit", path: "checkout_exit" },
       ] as never,
       jobs: [], signups: [], analyses: [], tickets: [],
       payments: [{ user_id: "u3", status: "approved", created_at: at(2) }, { user_id: "u2", status: "pending", created_at: at(1) }],

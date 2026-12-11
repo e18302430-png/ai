@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildParentReport, parentToken, parentUid } from "./parent.js";
+import { buildParentReport, parentToken, parentUid, parentWeeklyText } from "./parent.js";
 
 describe("parent link", () => {
   const uid = "3f2b8c1a-9d4e-4f6a-8b2c-1d2e3f4a5b6c";
@@ -39,5 +39,18 @@ describe("parent report", () => {
     expect(r.week).toEqual({ minutes: 80, activeDays: 3, questions: 3, mastered: 1 });
     expect(r.subjects).toEqual([{ subject: "أحياء", top: ["الوراثة", "الإنزيمات", "الخلية"], mastered: 1, total: 4 }]);
     expect(r.nextExam).toEqual({ subject: "أحياء", days: 9 });
+  });
+});
+
+describe("friday parent message", () => {
+  const base = { name: "أحمد", paid: false, paidUntil: null, pending: false, week: { minutes: 125, activeDays: 4, questions: 30, mastered: 5 }, subjects: [{ subject: "أحياء", top: [], mastered: 5, total: 12 }], nextExam: { subject: "أحياء", days: 9 }, since: null };
+  it("tells the real week and offers the subscription when not paid", () => {
+    const t = parentWeeklyText(base, "https://x/p/T");
+    expect(t).toContain("2 ساعة و5 دقيقة");
+    expect(t).toContain("ذاكر 4 أيام من ٧");
+    expect(t).toContain("لسه مش مشترك");
+    expect(t).toContain("https://x/p/T");
+    expect(parentWeeklyText({ ...base, paid: true }, "u")).toContain("الاشتراك شغال");
+    expect(parentWeeklyText({ ...base, week: { minutes: 0, activeDays: 0, questions: 0, mastered: 0 } }, "u")).toContain("مافتحش المذاكرة");
   });
 });

@@ -1626,6 +1626,8 @@ textarea.input { min-height: 96px; resize: vertical; }
 .inbox-item .bubble-text { white-space: pre-wrap; line-height: 1.7; }
 /* «🚨 غرفة الطوارئ» */
 .rush-card { display: grid; gap: 8px; border: 2px solid #e5484d; background: linear-gradient(180deg, color-mix(in srgb, #e5484d 9%, var(--card, #fff)), var(--card, #fff)); }
+.rush-pass { display: grid; gap: 8px; padding: 12px; border-radius: 16px; background: color-mix(in srgb, #e5484d 10%, transparent); border: 1px dashed #e5484d; }
+.rush-pass small { opacity: .8; line-height: 1.55; }
 .rush-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 .rush-clock { font-variant-numeric: tabular-nums; font-weight: 800; font-size: 1.3rem; color: #e5484d; }
 .rush-list { margin: 0; padding-inline-start: 22px; display: grid; gap: 4px; }

@@ -128,7 +128,7 @@ export function Home(props: {
       {items.length > 0 && <InstallApp />}
 
       {/* 🚨 The 48 hours before an exam: nothing matters more. */}
-      <ExamRush items={items} exams={props.exams} onOpen={props.onOpen} />
+      <ExamRush items={items} exams={props.exams} onOpen={props.onOpen} paid={!quota || quota.paid || props.isAdmin} onUpgrade={props.onUpgrade} />
 
       {/* 📬 What «موظف توقّع» sent this student (fixes, delayed answers) — reaches students without Telegram. */}
       <PushCard />

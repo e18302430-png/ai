@@ -125,3 +125,79 @@ export async function parentPayment(uid: string, p: { plan_code: string; amount_
   if (error) throw new Error(`payment insert: ${error.message}`);
   return (data as { id: string }).id;
 }
+
+/* ───────── «📩 تقرير الجمعة»: the parent subscribes once on Telegram, the report comes every Friday ───────── */
+const subKey = (uid: string) => `parent.tg.${uid}`;
+
+/** Telegram deep-link payload for a parent: «P» + the report token (35 chars, inside Telegram's 64). */
+export const PARENT_START = /^P([A-Za-z0-9_-]{34})$/;
+
+export async function subscribeParent(uid: string, chatId: string): Promise<boolean> {
+  const db = cloud.admin!;
+  const { data } = await db.from("app_settings").select("value").eq("key", subKey(uid)).maybeSingle();
+  const chats = new Set<string>(((data as { value?: { chats?: string[] } } | null)?.value?.chats ?? []).slice(0, 4));
+  const fresh = !chats.has(chatId);
+  chats.add(chatId);
+  const { error } = await db.from("app_settings").upsert({ key: subKey(uid), value: { chats: [...chats], at: new Date().toISOString() }, updated_at: new Date().toISOString() });
+  if (error) throw new Error(error.message);
+  return fresh;
+}
+
+/** The Friday message (pure). */
+export function parentWeeklyText(r: ParentReport, url: string): string {
+  const who = r.name || "ابنك/بنتك";
+  const hm = (m: number) => (m < 60 ? `${m} دقيقة` : `${Math.floor(m / 60)} ساعة${m % 60 ? ` و${m % 60} دقيقة` : ""}`);
+  const quiet = !r.week.minutes && !r.week.questions && !r.week.activeDays;
+  return [
+    `📩 تقرير ${who} الأسبوعي من «توقّع»`,
+    "",
+    quiet
+      ? `${who} مافتحش المذاكرة على المنصة الأسبوع ده. ممكن تسأله بهدوء محتاج إيه عشان يرجع 💜`
+      : [`⏱ وقت مذاكرة مركّزة: ${hm(r.week.minutes)}`, `📅 ذاكر ${r.week.activeDays} أيام من ٧`, `✍️ حل ${r.week.questions} سؤال`, `✅ أتقن ${r.week.mastered} درس`].join("\n"),
+    r.nextExam ? `\n⏳ امتحان ${r.nextExam.subject} ${r.nextExam.days <= 1 ? "بكرة" : `بعد ${r.nextExam.days} يوم`}` : "",
+    r.subjects.length ? `\n📚 ${r.subjects.map((s) => `${s.subject}${s.total ? ` (${s.mastered}/${s.total})` : ""}`).join(" · ")}` : "",
+    "",
+    r.paid ? "✅ الاشتراك شغال." : `💜 ${who} لسه مش مشترك. تقدر تشترك له من هنا (من ٢٠ جنيه، وفيه ضمان استرجاع ٧ أيام):`,
+    `🔗 التقرير كامل: ${url}`,
+    "",
+    "عشان توقف التقرير ابعت «وقف التقرير».",
+  ].filter((x) => x !== "").join("\n");
+}
+
+export async function unsubscribeParentChat(chatId: string): Promise<number> {
+  const db = cloud.admin!;
+  const { data } = await db.from("app_settings").select("key,value").like("key", "parent.tg.%").limit(5000);
+  let n = 0;
+  for (const row of (data ?? []) as { key: string; value: { chats?: string[] } }[]) {
+    const chats = (row.value?.chats ?? []).filter((c) => c !== chatId);
+    if (chats.length === (row.value?.chats ?? []).length) continue;
+    n++;
+    if (chats.length) await db.from("app_settings").upsert({ key: row.key, value: { ...row.value, chats }, updated_at: new Date().toISOString() });
+    else await db.from("app_settings").delete().eq("key", row.key);
+  }
+  return n;
+}
+
+/** Every Friday morning (Cairo), once per parent chat per week. */
+export async function sendParentWeeklies(send: (chat: string, text: string) => Promise<unknown>, appUrl: string, now = new Date(), force = false): Promise<number> {
+  const db = cloud.admin!;
+  const parts = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone: "Africa/Cairo", weekday: "short", hour: "2-digit", hourCycle: "h23" }).formatToParts(now).map((p) => [p.type, p.value]));
+  if (!force && (parts.weekday !== "Fri" || Number(parts.hour) < 6 || Number(parts.hour) > 13)) return 0;
+  const day = cairoDay(now);
+  const { data } = await db.from("app_settings").select("key,value").like("key", "parent.tg.%").limit(2000);
+  let sent = 0;
+  for (const row of (data ?? []) as { key: string; value: { chats?: string[] } }[]) {
+    const uid = row.key.slice("parent.tg.".length);
+    const chats = row.value?.chats ?? [];
+    if (!chats.length) continue;
+    const report = await parentReport(uid, now).catch(() => null);
+    if (!report) continue;
+    const text = parentWeeklyText(report, `${appUrl}/p/${parentToken(uid)}`);
+    for (const chat of chats) {
+      const { error: dup } = await db.from("telegram_events").insert({ id: `pweekly:${uid}:${chat}:${day}`, direction: "out", chat_id: chat, user_id: uid, kind: "parent_weekly", status: "queued" });
+      if (dup) continue;
+      await send(chat, text).then(() => sent++, (e: Error) => console.error("parent weekly", e.message));
+    }
+  }
+  return sent;
+}
