@@ -210,3 +210,5 @@
 .sg-teacher { margin-top: 6px; }
 .sg-share { padding: 10px 12px; border-radius: 14px; background: color-mix(in srgb, var(--brand) 6%, transparent); border: 1px solid color-mix(in srgb, var(--brand) 25%, transparent); }
 .sg-skip { display: block; margin: 4px auto 0; font-size: 14px; font-weight: 700; color: var(--accent, #4B3BFF); text-align: center; text-decoration: underline; text-underline-offset: 3px; }
+
+.sg-rush { margin: 4px 0 8px; padding: 10px 12px; border-radius: 12px; background: rgba(229,38,43,.1); color: #B3181D; font-weight: 700; line-height: 1.7; }

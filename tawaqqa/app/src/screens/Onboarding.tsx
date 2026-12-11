@@ -6,6 +6,7 @@ import { AZHAR_TRACKS } from "../lib/subjects";
 import { decodePlace, encodePlace, type StudyPlace } from "../lib/studentProfile";
 import { GOAL_PRESETS, clampGoal, goalLabel, lastGoal } from "../lib/goal";
 import "./onboarding.css";
+import { trackVisit } from "../lib/track";
 
 const AZHAR_ONLY = new Set(["usul", "sharia_law", "islamic", "arabic_lang", "dawa", "quran"]);
 
@@ -52,7 +53,7 @@ export function Onboarding({ profile, onSave }: { profile: Profile; onSave: (p: 
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
-  useEffect(() => { heading.current?.focus({ preventScroll: true }); }, [step]);
+  useEffect(() => { heading.current?.focus({ preventScroll: true }); trackVisit(`ob_${step}`); }, [step]);
 
   const normalized = normalizeEgyptPhone(phone);
   const uni = UNIVERSITIES.find((u) => u.id === uniId);
@@ -91,7 +92,11 @@ export function Onboarding({ profile, onSave }: { profile: Profile; onSave: (p: 
   async function save() {
     if (!ok0 || !ok1 || !ok2 || busy) return;
     setBusy(true);
-    const e = await onSave({ full_name: name.trim(), whatsapp: normalized ?? null, whatsapp_consent: consent, level: stage === "uni" ? "university" : "thanaweya", track: encodePlace(place!), is_minor: !!minor, guardian_consent: guardian, goal: goal! });
+    let e: string | null = null;
+    try { e = await onSave({ full_name: name.trim(), whatsapp: normalized ?? null, whatsapp_consent: consent, level: stage === "uni" ? "university" : "thanaweya", track: encodePlace(place!), is_minor: !!minor, guardian_consent: guardian, goal: goal! });
+    } catch {
+      e = tr("النت ضعيف شوية. دوس تاني.", "Weak connection. Tap again.");
+    }
     setBusy(false);
     setErr(e);
   }

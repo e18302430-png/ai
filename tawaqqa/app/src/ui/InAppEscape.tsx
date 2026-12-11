@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { savedExamAt } from "../lib/hoursPlan";
 import { inAppBrowser, openInBrowserUrl, type InAppKind } from "../lib/inApp";
 import { trackVisit, visitor } from "../lib/track";
 
@@ -17,6 +18,9 @@ export function escapeHref(kind: InAppKind, href = location.href): string {
   const u = new URL(href);
   u.searchParams.set("from", `inapp_${kind ?? "webview"}`);
   u.searchParams.set("vid", visitor());
+  // The hours picked inside Instagram/TikTok live in that app's storage: carry them to Chrome.
+  const at = savedExamAt();
+  if (at && !u.searchParams.get("h")) u.searchParams.set("h", String(Math.ceil((at - Date.now()) / 3_600_000)));
   return u.toString();
 }
 

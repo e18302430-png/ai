@@ -396,3 +396,4 @@
 .wx-room-msg.best > div { border-color: #5BE3A8; }
 .wx-hours { padding: 28px 0 8px; scroll-margin-top: 70px; }
 .wx-hours .hp { scroll-margin-top: 80px; }
+.wx-num-note { grid-column: 1 / -1; text-align: center; color: var(--wx-muted); font-size: 12.5px; }

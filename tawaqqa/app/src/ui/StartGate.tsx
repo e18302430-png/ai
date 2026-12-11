@@ -19,6 +19,8 @@ import { GOAL_PRESETS, clampGoal, goalLabel, lastGoal, makeGoal, rememberGoal } 
 import type { StudyTarget } from "../lib/types";
 import { useT } from "./context";
 import "./start-gate.css";
+import { savedExamAt } from "../lib/hoursPlan";
+import { trackVisit } from "../lib/track";
 
 export type StartIntent = "papers" | "explain" | "teach" | "practice" | "cards" | "summary" | "map" | "exam" | "rescue" | "route" | "plan" | "book";
 
@@ -116,7 +118,10 @@ export function StartGate({ name, cloud, mandatory, hidden, error, place, onAnal
   const [fileError, setFileError] = useState<string | null>(null);
   const [drag, setDrag] = useState(false);
   const [intent, setIntent] = useState<StartIntent | null>(null);
-  const [examDate, setExamDate] = useState("");
+  // «فاضلّك كام ساعة؟» from the landing/Reels: the exam time travels into the upload, never asked twice.
+  const [soon] = useState(() => savedExamAt());
+  const [examDate, setExamDate] = useState(() => { if (!soon) return ""; const d = new Date(soon); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; });
+  const rush = !!soon && soon - Date.now() < 72 * 3_600_000;
   const [agreed, setAgreed] = useState(false);
   const [share, setShare] = useState(false);
   // «هدفك» was chosen at sign-up: it's shown here, not asked again (only asked if it's missing).
@@ -132,7 +137,8 @@ export function StartGate({ name, cloud, mandatory, hidden, error, place, onAnal
     else if (!el.open) el.showModal();
     return () => el.close();
   }, [hidden]);
-  useEffect(() => { heading.current?.focus({ preventScroll: true }); }, [step]);
+  // Where new students stop, step by step (admin «📈 النمو»).
+  useEffect(() => { heading.current?.focus({ preventScroll: true }); trackVisit(`gate_${step}`); }, [step]);
 
   const book = items.find((m) => m.kind === "book");
   const problem = selectionProblem(items, cloud, ar, (m) => (m as Item).group);
@@ -268,6 +274,7 @@ export function StartGate({ name, cloud, mandatory, hidden, error, place, onAnal
         {step === 0 && (
           <>
             <h1 id="sg-title" ref={heading} tabIndex={-1}>{first ? tr(`يلا يا ${first}، ارفع موادك`, `Let's go, ${first} — upload your material`) : tr("ارفع موادك عشان نبدأ", "Upload your material to start")}</h1>
+            {rush && ar && <p className="sg-rush">⏳ فاضلّك حوالي {Math.max(1, Math.round((soon! - Date.now()) / 3_600_000))} ساعة. ارفع محاضرة أو امتحان قديم أو صوّر صفحة، ونطبّق خطتك عليها علطول.</p>}
             <p className="sg-lead">{tr("ارفع أي حاجة — مادة كاملة، محاضرات، امتحانات أو صور — لمادة واحدة أو لكذا مادة مع بعض. توقّع بيتعرّف على كل ملف لوحده، وأي امتحان بيتحل سؤال سؤال.", "Upload anything — a whole subject, lectures, exams or photos — for one subject or several. Tawaqqa recognises every file, and every exam gets solved.")}</p>
             <div className="sg-quick" aria-label={tr("ارفع إيه؟", "Upload what?")}>
               {QUICK.map((q, i) => (
@@ -370,7 +377,7 @@ export function StartGate({ name, cloud, mandatory, hidden, error, place, onAnal
             {fileError && <p className="error" role="alert" style={{ whiteSpace: "pre-line" }}>{fileError}</p>}
             {items.length > 0 && problem && <p className="sg-problem" role="status">{problem}</p>}
             <div className="sg-actions">
-              <button type="button" className="btn primary sg-next" disabled={!!problem || reading > 0} onClick={() => { setIntent(book ? "book" : "map"); setStep(1); }}>{tr("كمّل ←", "Continue →")}</button>
+              <button type="button" className="btn primary sg-next" disabled={!!problem || reading > 0} onClick={() => { setIntent(book ? "book" : rush ? "rescue" : "map"); setStep(1); }}>{tr("كمّل ←", "Continue →")}</button>
             </div>
           </>
         )}

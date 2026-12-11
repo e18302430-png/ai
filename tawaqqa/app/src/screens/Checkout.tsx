@@ -15,9 +15,16 @@ import { useT } from "../ui/context";
 import { BatchProof } from "../ui/BatchProof";
 import { ReviewWall } from "../ui/ReviewWall";
 import { markPayStarted } from "../lib/track";
+import { savedExamAt } from "../lib/hoursPlan";
 
 /** Instant payment (Paymob: card or any mobile wallet) when it is switched on, plus manual transfer + receipt approved by an admin. */
-export function Checkout({ paidUntil, notice, onDone }: { paidUntil: string | null; notice?: string | null; onDone: () => void }) {
+/** No plan picked yet: the exam's closeness decides (≤ 3 days → the exam pass, else the month). */
+function defaultPlan(): PlanCode {
+  const at = savedExamAt();
+  return at && at - Date.now() <= 3 * 86_400_000 ? "exam_pass" : "monthly";
+}
+
+export function Checkout({ paidUntil, notice, onDone, onPaid }: { paidUntil: string | null; notice?: string | null; onDone: () => void; /** Refreshes the app's quota/profile; resolves true when the account is open now. */ onPaid?: () => Promise<boolean> }) {
   const { lang } = useT();
   const tr = (ar: string, en: string) => (lang === "ar" ? ar : en);
   // Short plans appear once the database knows how long each one lasts (migration 0027).
@@ -26,7 +33,8 @@ export function Checkout({ paidUntil, notice, onDone }: { paidUntil: string | nu
   const [paying, setPaying] = useState(false);
   const [payErr, setPayErr] = useState<string | null>(null);
   useEffect(() => { void health().then((h) => { setShortOk(Number(h?.schema) >= 27); setInstant(!!h?.services?.paymob && Number(h?.schema) >= 29); }); }, []);
-  const [code, setCode] = useState<PlanCode>(() => chosenPlan() ?? "all");
+  // No plan chosen: pick by how close the exam is (a «من 20 ج» button must not land on 125).
+  const [code, setCode] = useState<PlanCode>(() => chosenPlan() ?? defaultPlan());
   const short = shortOk ? SHORT_PLANS.find((p) => p.code === code) : undefined;
   const [history, setHistory] = useState<Payment[]>([]);
   // «ادفع الفرق بس»: a short pass bought in the last 14 days counts toward the term plan.
@@ -110,7 +118,11 @@ export function Checkout({ paidUntil, notice, onDone }: { paidUntil: string | nu
       });
       markPayStarted();
       if (paymentId) void paymentSubmitted(paymentId);
-      setMsg({ ok: true, text: tr(`وصلنا طلبك ✅ كل حاجة اتفتحتلك دلوقتي فورًا، وكمّل مذاكرة عادي. بنراجع التحويل (غالبًا أقل من ساعتين) وبعدها ${short ? `«${short.ar}» بتشتغل ${short.days} أيام` : "الاشتراك بيتفعّل للترم كله"}.`, "Request received ✅ Everything is unlocked right now, keep studying. We verify the transfer (usually under 2 hours), then your plan starts.") });
+      // Tell the truth: unlocked now only if the server actually opened it (the provisional day is once per student).
+      const open = (await onPaid?.()) ?? true;
+      setMsg({ ok: true, text: open
+        ? tr(`وصلنا طلبك ✅ كل حاجة اتفتحتلك دلوقتي فورًا، وكمّل مذاكرة عادي. بنراجع التحويل (غالبًا أقل من ساعتين) وبعدها ${short ? `«${short.ar}» بتشتغل ${short.days} أيام` : "الاشتراك بيتفعّل للترم كله"}.`, "Request received ✅ Everything is unlocked right now, keep studying. We verify the transfer (usually under 2 hours), then your plan starts.")
+        : tr("وصلنا طلبك ✅ هيتفعّل أول ما نراجع التحويل (غالبًا أقل من ساعتين)، وهيوصلك إشعار. فلوسك في أمان.", "Request received ✅ It activates as soon as we verify the transfer (usually under 2 hours).") });
       setReceipt(null);
       setReference("");
       refresh();

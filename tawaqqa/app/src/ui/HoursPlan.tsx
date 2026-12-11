@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { clock, currentStep, planForHours, saveExamAt, savedExamAt, stepTime, type HoursTool } from "../lib/hoursPlan";
 import { trackVisit } from "../lib/track";
+import { addExam } from "../lib/schedule";
 import "./hours-plan.css";
 
 const CHIPS = [3, 8, 24, 48];
@@ -45,13 +46,16 @@ export function HoursPlan({ where, examAt: given, subject, onDo }: {
     setNow(Date.now());
     setExact(false);
     trackVisit(`hours_${where}_${how}`);
+    // Signed in: the exam goes on the schedule too, so the night-before/exam-morning reminders reach them.
+    if (where === "home") void addExam({ subject: subject || "امتحان", exam_at: new Date(ms).toISOString(), place: null }).catch(() => {});
   };
   const pickExact = () => {
     const [h, m] = time.split(":").map(Number);
     const d = new Date();
     d.setDate(d.getDate() + day);
     d.setHours(h || 0, m || 0, 0, 0);
-    if (d.getTime() > Date.now() + 10 * 60_000) pick(d.getTime(), "exact");
+    if (d.getTime() <= Date.now() + 10 * 60_000) d.setDate(d.getDate() + 1); // the hour already passed today → tomorrow
+    pick(d.getTime(), "exact");
   };
 
   const left = at ? at - now : 0;
@@ -59,7 +63,7 @@ export function HoursPlan({ where, examAt: given, subject, onDo }: {
   if (!at || left <= 0 || hours > 72) {
     // Home with nothing close: one quiet question. Landing: the question is the hero of the section.
     return (
-      <section className={`hp hp-ask ${where}`} id={where === "landing" ? "hours" : undefined} aria-label="فاضلّك كام ساعة على الامتحان؟">
+      <section className={`hp hp-ask ${where}`} id="hours" aria-label="فاضلّك كام ساعة على الامتحان؟">
         <b className="hp-q">⏳ فاضلّك كام ساعة على الامتحان؟</b>
         <small>{where === "landing" ? "اختار، وتوقّع يعملك نفس خطة الفيديوهات بالدقيقة… من ساعتك إنت." : "اختار، وتوقّع يعملك الخطة بالدقيقة لحد اللجنة."}</small>
         <div className="hp-chips">
@@ -100,7 +104,7 @@ export function HoursPlan({ where, examAt: given, subject, onDo }: {
   };
 
   return (
-    <section className={`hp ${where}`} id={where === "landing" ? "hours" : undefined} aria-label={plan.name}>
+    <section className={`hp ${where}`} id="hours" aria-label={plan.name}>
       <div className="hp-head">
         <div>
           <span className="hp-kicker">{plan.name}{subject ? ` · ${subject}` : ""}</span>
