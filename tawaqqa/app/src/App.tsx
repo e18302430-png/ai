@@ -452,13 +452,8 @@ export default function App() {
     if (draft) swap({ name: "learn", draft });
   }, [loaded, auth, settings.onboarded]);
 
-  useEffect(() => {
-    if (!loaded || auth !== "ready" || (cloud ? !profile || profile.role === "admin" : !settings.onboarded) || challengeId) return;
-    try {
-      if (localStorage.getItem(guideKey) === "done") return;
-    } catch { /* The guide remains available for this session. */ }
-    if (completedGuide !== guideKey && !entryLink) setWelcome(true);
-  }, [loaded, auth, profile, settings.onboarded, guideKey, completedGuide]);
+  // The «إيه هدفك؟» picker (WelcomeParty) no longer opens by itself after sign-up: it flashed before the upload
+  // gate and confused new students. It opens only when asked for (startGuide).
 
   /** The upload gate replaces the first-run goal picker, so it never opens on top of the result. */
   function finishGuide() {
