@@ -83,7 +83,7 @@ export const PROVIDERS: Record<string, Def> = {
   // Paid but cheap — the last safety net before Claude.
   deepseek: { label: "DeepSeek", keyEnv: "DEEPSEEK_API_KEY", base: "https://api.deepseek.com/v1", model: "deepseek-chat", maxChars: 150_000, free: false },
   openai: { label: "OpenAI", keyEnv: "OPENAI_API_KEY", base: "https://api.openai.com/v1", model: "gpt-4o-mini", maxChars: 150_000, free: false },
-  xai: { label: "xAI (Grok)", keyEnv: "XAI_API_KEY", base: "https://api.x.ai/v1", model: "grok-3-mini", maxChars: 150_000, free: false },
+  xai: { label: "xAI (Grok)", keyEnv: "XAI_API_KEY", base: "https://api.x.ai/v1", model: "grok-3-mini", maxChars: 240_000, free: false }, // long uploads read whole (no Vercel variable needed)
   fireworks: { label: "Fireworks", keyEnv: "FIREWORKS_API_KEY", base: "https://api.fireworks.ai/inference/v1", model: "accounts/fireworks/models/llama-v3p3-70b-instruct", maxChars: 90_000, free: false },
   // Anything else OpenAI-compatible: CUSTOM_AI_BASE_URL + CUSTOM_AI_KEY + CUSTOM_AI_MODEL (+ CUSTOM_AI_MAX_CHARS),
   // e.g. paid Gemini Flash through OpenRouter (prepaid credit, no business registration).
