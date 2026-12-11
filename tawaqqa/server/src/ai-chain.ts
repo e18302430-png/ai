@@ -206,7 +206,7 @@ export function importRests(rows: Record<string, { until: number; why: string }>
 /** For the admin page: which providers are up right now. */
 export function chainStatus() {
   const now = Date.now();
-  return chainProviders().map((p) => ({ name: p.name, label: p.label, model: p.model, resting: resting(p.name, now), restSeconds: Math.max(0, Math.round(((restUntil.get(p.name) ?? 0) - now) / 1000)), lastError: lastError.get(p.name) ?? null }));
+  return chainProviders().map((p) => ({ name: p.name, label: p.label, model: p.model, paid: PROVIDERS[p.base_name ?? p.name]?.free === false, resting: resting(p.name, now), restSeconds: Math.max(0, Math.round(((restUntil.get(p.name) ?? 0) - now) / 1000)), lastError: lastError.get(p.name) ?? null }));
 }
 export function _resetBreakers() {
   restUntil.clear();
