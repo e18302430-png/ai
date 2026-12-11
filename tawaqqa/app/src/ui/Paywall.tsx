@@ -3,6 +3,7 @@ import { PlanLadder } from "./PlanLadder";
 import { isUniStudent, parentPayText, perDay, perSubject } from "../lib/paywall";
 import { useT } from "./context";
 import { BatchProof } from "./BatchProof";
+import { TrustCard } from "./TrustCard";
 
 /** One paywall card used at every "stop" moment: show the value, hide the payoff, offer the parent route. */
 export function Paywall(props: { headline: string; value: string; cta: string; onUpgrade?: () => void; subject?: string; compact?: boolean }) {
@@ -14,6 +15,7 @@ export function Paywall(props: { headline: string; value: string; cta: string; o
       <b className="paywall-h">🔒 {props.headline}</b>
       <span className="paywall-v">{props.value}</span>
       {props.onUpgrade && <button className="btn primary" onClick={props.onUpgrade}>{props.cta}</button>}
+      {props.onUpgrade && <TrustCard compact />}
       {!props.compact && (
         <>
           {props.onUpgrade && <PlanLadder compact title="" onPick={props.onUpgrade} />}

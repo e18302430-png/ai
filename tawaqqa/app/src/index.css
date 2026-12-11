@@ -1792,3 +1792,16 @@ textarea.input { min-height: 96px; resize: vertical; }
 .tk-appeal { border: 2px solid var(--bad) !important; }
 .tk-flag { margin: -4px -4px 2px; padding: 8px 10px; border-radius: 10px; background: var(--bad); color: #fff; font-weight: 800; font-size: 13px; }
 .pill.appeal { background: var(--bad); color: #fff; }
+/* «🛡️ ليه تثق في توقّع؟» */
+.trust-card { text-align: start; display: grid; gap: 10px; padding: 14px; border-radius: var(--r, 16px); background: linear-gradient(160deg, color-mix(in srgb, #2e9e6a 10%, var(--card)), var(--card)); border: 1.5px solid color-mix(in srgb, #2e9e6a 35%, var(--line)); }
+.trust-card h3 { margin: 0; font: 800 17px var(--f-display); }
+.trust-rows { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.trust-rows li { display: grid; grid-template-columns: 34px 1fr; gap: 10px; align-items: start; }
+.trust-rows li > span { width: 34px; height: 34px; display: grid; place-items: center; border-radius: 10px; background: var(--card); font-size: 18px; box-shadow: var(--shadow-1); }
+.trust-rows b { display: block; font-size: 14px; }
+.trust-rows small { display: block; color: var(--muted); font-size: 12.5px; line-height: 1.6; }
+.trust-ask { justify-self: start; font-weight: 700; font-size: 13.5px; }
+.trust-card.compact { padding: 10px 12px; }
+.trust-card.compact summary { cursor: pointer; list-style: none; display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; font-size: 14px; }
+.trust-card.compact summary span { color: var(--muted); font-size: 12.5px; }
+.trust-card.compact[open] summary { margin-bottom: 8px; }
