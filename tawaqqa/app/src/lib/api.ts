@@ -688,6 +688,17 @@ export async function serviceStatus(): Promise<Services | null> {
 }
 
 /* ---------- 🎧 human-voice podcast ---------- */
+/** «🎙️ مدرّس بودكاست»: one short part of the teacher's answer in a natural human-like voice. */
+export async function teacherVoice(text: string, rate: number): Promise<Blob> {
+  let r: Response;
+  try {
+    r = await fetch(`${API_URL}/api/teacher-voice`, { method: "POST", headers: { ...(await headers()), "content-type": "application/json" }, body: JSON.stringify({ text, rate }) });
+  } catch {
+    throw new ApiError("network");
+  }
+  if (!r.ok) throw new ApiError(((await r.json().catch(() => ({}))) as { error?: string }).error ?? "server");
+  return r.blob();
+}
 export async function podcastAudio(lines: { speaker: "A" | "B"; line: string }[], rate: number): Promise<Blob> {
   let r: Response;
   try {

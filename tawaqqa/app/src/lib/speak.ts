@@ -60,3 +60,68 @@ export function speakAll(text: string, opts: { rate?: number; onChunk?: (i: numb
   next(0);
   return () => { stopped = true; synth.cancel(); };
 }
+
+/** The answer cut for the natural voice: a short first part (starts talking in seconds), then bigger ones. */
+export function voiceParts(text: string, first = 220, rest = 700): string[] {
+  const out: string[] = [];
+  for (const c of chunks(text, first)) {
+    const cap = out.length === 1 ? first : rest;
+    const last = out[out.length - 1];
+    if (last !== undefined && last.length + c.length + 1 <= cap) out[out.length - 1] = `${last} ${c}`;
+    else out.push(c);
+  }
+  return out;
+}
+
+let naturalOffUntil = 0;
+/** The natural voice failed (not set up / busy): use the device voice for a while instead of failing every time. */
+export const naturalVoiceReady = () => Date.now() >= naturalOffUntil;
+
+/**
+ * The teacher speaks with the natural (server) voice: part 1 plays while part 2 is prepared.
+ * Any failure → the rest continues with the device voice, so the student never hears silence.
+ */
+export function playTeacher(text: string, opts: { rate: number; audio: HTMLAudioElement; fetchPart: (t: string) => Promise<Blob>; onEnd: () => void; onLoading?: (on: boolean) => void }): () => void {
+  const parts = voiceParts(text);
+  const pending: (Promise<Blob> | undefined)[] = [];
+  const get = (i: number) => (pending[i] ??= opts.fetchPart(parts[i]));
+  const urls: string[] = [];
+  let stopped = false;
+  let stopDevice: (() => void) | null = null;
+  const a = opts.audio;
+  const run = async (i: number) => {
+    if (stopped) return;
+    if (i >= parts.length) { opts.onEnd(); return; }
+    try {
+      opts.onLoading?.(true);
+      const blob = await get(i);
+      if (i + 1 < parts.length) void get(i + 1).catch(() => {});
+      if (stopped) return;
+      opts.onLoading?.(false);
+      const url = URL.createObjectURL(blob);
+      urls.push(url);
+      a.muted = false;
+      a.src = url;
+      a.playbackRate = opts.rate; // speed on the device: the same audio serves every speed
+      await a.play();
+      await new Promise<void>((done, fail) => { a.onended = () => done(); a.onerror = () => fail(new Error("audio")); });
+      void run(i + 1);
+    } catch (e) {
+      if (stopped) return;
+      opts.onLoading?.(false);
+      const code = (e as { code?: string }).code ?? "";
+      if (code !== "network") naturalOffUntil = Date.now() + (code === "tts_unconfigured" ? 3_600_000 : 600_000);
+      stopDevice = speakAll(parts.slice(i).join(" "), { rate: opts.rate, onEnd: opts.onEnd });
+    }
+  };
+  get(0).catch(() => {});
+  if (parts.length > 1) get(1).catch(() => {});
+  void run(0);
+  return () => {
+    stopped = true;
+    a.pause();
+    a.onended = null;
+    stopDevice?.();
+    setTimeout(() => urls.forEach((u) => URL.revokeObjectURL(u)), 1000);
+  };
+}

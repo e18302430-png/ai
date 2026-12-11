@@ -1,14 +1,17 @@
 import { VoiceQuestion } from "../ui/VoiceQuestion";
 import { Typed } from "../ui/Typed";
 import { useEffect, useRef, useState } from "react";
-import { aiBusyText, askTutor, clearConversation, conversation, getQuota, modeOf, report, ApiError, type ChatTurn, type TutorStyle } from "../lib/api";
+import { aiBusyText, askTutor, teacherVoice, clearConversation, conversation, getQuota, modeOf, report, ApiError, type ChatTurn, type TutorStyle } from "../lib/api";
 import type { SavedAnalysis } from "../lib/types";
 import { Mascot } from "../ui/art";
 import { Paywall } from "../ui/Paywall";
 import { resetIn } from "../lib/paywall";
 import { trackProblem } from "../lib/track";
 import { useT } from "../ui/context";
-import { speakAll } from "../lib/speak";
+import { naturalVoiceReady, playTeacher, speakAll } from "../lib/speak";
+
+/** 0.1 s of silence: unlocks audio playback inside a tap (iOS). */
+const SILENT = "data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQAAAAA=";
 
 /** «اسأل توقّع» — a private tutor that answers from the student's own material. */
 export function TutorTab({ item, onUpgrade }: { item: SavedAnalysis; onUpgrade?: () => void }) {
@@ -74,21 +77,32 @@ export function TutorTab({ item, onUpgrade }: { item: SavedAnalysis; onUpgrade?:
   const [speaking, setSpeaking] = useState(false);
   const [rate, setRate] = useState(1);
   const stopVoice = useRef<() => void>(() => {});
-  const canSpeak = typeof window !== "undefined" && "speechSynthesis" in window;
+  const canSpeak = typeof window !== "undefined" && ("speechSynthesis" in window || "Audio" in window);
+  const player = useRef<HTMLAudioElement>(null);
+  const [preparing, setPreparing] = useState(false);
+  /** 🎙️ صوت طبيعي (server, human-like) by default; 📱 صوت الموبايل if they prefer it or it's unavailable. */
+  const [natural, setNatural] = useState(() => { try { return localStorage.getItem("tawaqqa.teacherVoice") !== "device"; } catch { return true; } });
   function say(text: string) {
     stopVoice.current();
     setSpeaking(true);
-    stopVoice.current = speakAll(text, { rate, onEnd: () => setSpeaking(false) });
+    const onEnd = () => { setSpeaking(false); setPreparing(false); };
+    stopVoice.current = natural && naturalVoiceReady() && player.current
+      ? playTeacher(text, { rate, audio: player.current, fetchPart: (t) => teacherVoice(t, 1), onEnd, onLoading: setPreparing })
+      : speakAll(text, { rate, onEnd });
   }
   function hush() {
     stopVoice.current();
     stopVoice.current = () => {};
     setSpeaking(false);
+    setPreparing(false);
   }
   /** iOS only lets a page talk after a tap: a silent word inside the tap unlocks the voice for the answer that arrives later. */
   function unlockVoice() {
     if (!canSpeak || speaking) return;
-    try { window.speechSynthesis.speak(Object.assign(new SpeechSynthesisUtterance(" "), { volume: 0 })); } catch { /* no voice */ }
+    try { window.speechSynthesis?.speak(Object.assign(new SpeechSynthesisUtterance(" "), { volume: 0 })); } catch { /* no voice */ }
+    // The same <audio> later plays the natural voice: one muted play inside the tap unlocks it on iPhone.
+    const a = player.current;
+    if (a) { a.muted = true; a.src = SILENT; a.play().then(() => a.pause(), () => {}); }
   }
   useEffect(() => () => stopVoice.current(), []);
   useEffect(() => { if (style !== "podcast") hush(); }, [style]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -195,11 +209,12 @@ export function TutorTab({ item, onUpgrade }: { item: SavedAnalysis; onUpgrade?:
         ))}
       </div>
       <p className="muted small" style={{ margin: 0 }}>{cur.d}</p>
+      <audio ref={player} hidden preload="auto" />
       {style === "podcast" && (
         <div className={`card pod-teacher ${speaking ? "on" : ""}`} role="group" aria-label={tr("مدرّس بودكاست", "Teacher podcast")}>
           <div className="pod-teacher-head">
             <span className="pod-teacher-mic" aria-hidden>🎙️</span>
-            <b>{speaking ? tr("المدرّس بيشرح دلوقتي…", "The teacher is talking…") : busy ? tr("المدرّس بيحضّر الجزء الجاي…", "Preparing the next part…") : turns.length ? tr("واقف — تسأل ولا نكمّل؟", "Paused — ask or continue?") : tr("جاهز يبدأ الحلقة", "Ready to start")}</b>
+            <b>{preparing ? tr("المدرّس بيحضّر صوته…", "Preparing the voice…") : speaking ? tr("المدرّس بيشرح دلوقتي…", "The teacher is talking…") : busy ? tr("المدرّس بيحضّر الجزء الجاي…", "Preparing the next part…") : turns.length ? tr("واقف — تسأل ولا نكمّل؟", "Paused — ask or continue?") : tr("جاهز يبدأ الحلقة", "Ready to start")}</b>
           </div>
           {canSpeak ? (
             <div className="row wrap" style={{ gap: 8 }}>
@@ -213,9 +228,14 @@ export function TutorTab({ item, onUpgrade }: { item: SavedAnalysis; onUpgrade?:
                   <button className="btn primary" disabled={busy || walled} onClick={() => send(turns.length ? tr("كمّل", "Continue") : tr("ابدأ الحلقة من أول محاضرة بالترتيب.", "Start the episode from lecture 1, in order."))}>
                     {turns.length ? `⏭ ${tr("كمّل الحلقة", "Continue")}` : `▶ ${tr("ابدأ الحلقة", "Start the episode")}`}
                   </button>
-                  {lastAnswer && <button className="btn" disabled={busy} onClick={() => say(lastAnswer)}>🔁 {tr("اسمع آخر جزء تاني", "Replay last part")}</button>}
+                  {lastAnswer && <button className="btn" disabled={busy} onClick={() => { unlockVoice(); say(lastAnswer); }}>🔁 {tr("اسمع آخر جزء تاني", "Replay last part")}</button>}
                 </>
               )}
+              <div className="seg" role="group" aria-label={tr("الصوت", "Voice")}>
+                {([[true, tr("🎙️ صوت طبيعي", "🎙️ Natural")], [false, tr("📱 صوت الموبايل", "📱 Device")]] as const).map(([v, label]) => (
+                  <button key={String(v)} aria-pressed={natural === v} onClick={() => { setNatural(v); try { localStorage.setItem("tawaqqa.teacherVoice", v ? "natural" : "device"); } catch { /* */ } }}>{label}</button>
+                ))}
+              </div>
               <div className="seg" role="group" aria-label={tr("السرعة", "Speed")}>
                 {[0.9, 1, 1.2].map((x) => <button key={x} aria-pressed={rate === x} onClick={() => setRate(x)} dir="ltr">{x}×</button>)}
               </div>
