@@ -215,7 +215,6 @@ export default function App() {
   const [intro, setIntro] = useState(shouldPlayIntro);
   const [gateHidden, setGateHidden] = useState(false);
   const [gateError, setGateError] = useState<string | null>(null);
-  const [completedGuide, setCompletedGuide] = useState<string | null>(null);
   const guideKey = `tawaqqa.firstStudy.v1:${profile?.id ?? "local"}`;
   const [entryLink] = useState(() => {
     const params = new URLSearchParams(location.search);
@@ -458,7 +457,6 @@ export default function App() {
   /** The upload gate replaces the first-run goal picker, so it never opens on top of the result. */
   function finishGuide() {
     try { localStorage.setItem(guideKey, "done"); } catch { /* Session state is enough. */ }
-    setCompletedGuide(guideKey);
     setWelcome(false);
   }
 
@@ -469,7 +467,6 @@ export default function App() {
 
   function chooseFirstStudy(goal: StudyGoal, choice: StudyContext) {
     try { localStorage.setItem(guideKey, "done"); } catch { /* Session state is enough. */ }
-    setCompletedGuide(guideKey);
     setWelcome(false);
     setGuideGoal(undefined);
     switch (goal) {
