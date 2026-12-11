@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
-import { supportAppeal, supportResolve } from "../lib/api";
+import { supportAppeal, supportQuote, supportResolve } from "../lib/api";
 import type { Ticket } from "../lib/cloudData";
-import { appealedAs, canAppeal, expiredOf, firstReplyMinutes, fromTeam, isAppeal, leftText, SLA_MS, slaLeft, stepTimes, ticketStep, ticketThread, waitingOnTeam } from "../lib/ticketThread";
+import { quietEnd, quoteAsk, appealedAs, canAppeal, expiredOf, firstReplyMinutes, fromTeam, isAppeal, leftText, SLA_MS, slaLeft, stepTimes, ticketStep, ticketThread, waitingOnTeam } from "../lib/ticketThread";
 import { useT } from "./context";
 
 const when = (iso: string, lang: string) => new Date(iso).toLocaleString(lang === "ar" ? "ar-EG" : "en-GB", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
@@ -104,6 +104,7 @@ export function ExpiredBox({ t, onDone }: { t: Ticket; onDone: () => void }) {
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const e = expiredOf(t);
   if (!e) return null;
+  if (quietEnd(t)) return <div className="tk-expired calm"><b>💬 {tr("المحادثة اتقفلت", "Conversation closed")}</b><span>{tr("لو عايز تكلمنا تاني، ابعت رسالة جديدة من «الدعم» وهنرد عليك 🙏", "Write a new message from Support any time.")}</span></div>;
   const why = e.reason === "not_confirmed" ? tr("الفريق قال إنها اتحلت ومأكدتش خلال المدة.", "The team marked it solved and you didn't confirm in time.") : tr("عدّت 48 ساعة ومشكلتك ماتحلتش — ودي غلطتنا مش غلطتك.", "48 hours passed without a fix — that's on us.");
   async function send() {
     setBusy(true);
@@ -138,6 +139,47 @@ export function ExpiredBox({ t, onDone }: { t: Ticket; onDone: () => void }) {
         </div>
       ) : null}
       {msg && <div className={msg.ok ? "banner small" : "error small"} role="status">{msg.text}</div>}
+    </div>
+  );
+}
+
+/**
+ * «⭐ ننشر كلامك؟» — the team asked to show what the student wrote at the top of توقّع (first name only).
+ * Nothing goes public until they tap «موافق» here; «لأ» keeps it private, no questions asked.
+ */
+export function QuoteConsent({ t, onDone }: { t: Ticket; onDone: () => void }) {
+  const { lang } = useT();
+  const tr = (ar: string, en: string) => (lang === "ar" ? ar : en);
+  const ask = quoteAsk(t);
+  const [rating, setRating] = useState(5);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  if (!ask) return null;
+  async function answer(ok: boolean) {
+    setBusy(true);
+    setErr(null);
+    try {
+      await supportQuote(t.id, ok, ok ? rating : undefined);
+      onDone();
+    } catch {
+      setErr(tr("ما اتبعتش. جرّب تاني.", "Not sent. Try again."));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <div className="tk-quote" role="group" aria-label={tr("ننشر كلامك؟", "Share your words?")}>
+      <b>⭐ {tr("ننشر كلامك في أول صفحة توقّع؟", "Show your words on Tawaqqa's front page?")}</b>
+      <blockquote>«{ask.text}»</blockquote>
+      <span className="small muted">{tr("هيظهر باسمك الأول بس — من غير رقمك ولا إيميلك. وتقدر تطلب نشيله في أي وقت.", "Shown with your first name only — never your number or email. Ask us to remove it any time.")}</span>
+      <div className="tk-stars" role="radiogroup" aria-label={tr("تقييمك لتوقّع", "Your rating")}>
+        {[1, 2, 3, 4, 5].map((n) => <button key={n} role="radio" aria-checked={rating === n} className={n <= rating ? "on" : ""} onClick={() => setRating(n)} aria-label={`${n}`}>★</button>)}
+      </div>
+      <div className="row wrap" style={{ gap: 8 }}>
+        <button className="btn primary grow" disabled={busy} onClick={() => answer(true)}>✅ {tr("موافق تنشروه", "Yes, share it")}</button>
+        <button className="btn grow" disabled={busy} onClick={() => answer(false)}>{tr("لأ، خليه بيننا", "No, keep it private")}</button>
+      </div>
+      {err && <div className="error small">{err}</div>}
     </div>
   );
 }

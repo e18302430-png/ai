@@ -831,6 +831,10 @@ export async function ticketSubmitted(id: string) {
 export async function supportMessage(id: string, text: string) {
   return call<{ ok: boolean }>("/api/support/message", { method: "POST", headers: { ...(await headers()), "content-type": "application/json" }, body: JSON.stringify({ id, text }) });
 }
+/** «⭐ ننشر كلامك؟» — the student's own answer. */
+export async function supportQuote(id: string, ok: boolean, rating?: number) {
+  return call<{ ok: boolean }>("/api/support/quote", { method: "POST", headers: { ...(await headers()), "content-type": "application/json" }, body: JSON.stringify({ id, ok, rating }) });
+}
 /** «📜 قدّم تظلم رسمي» on a request the 48-hour clock closed unsolved. */
 export async function supportAppeal(id: string, text: string) {
   return call<{ ok: boolean; id?: string }>("/api/support/appeal", { method: "POST", headers: { ...(await headers()), "content-type": "application/json" }, body: JSON.stringify({ id, text }) });
@@ -871,6 +875,9 @@ export const adminApi = {
   student: async (id: string) => call<AdminStudentDetail>(`/api/admin/students/${id}`, { headers: await headers() }),
   act: async (id: string, body: { action: string; reason?: string; days?: number; n?: number; confirm?: string }) =>
     call<{ ok: boolean; paid_until?: string }>(`/api/admin/students/${id}`, { method: "POST", headers: { ...(await headers()), "content-type": "application/json" }, body: JSON.stringify(body) }),
+  /** «⭐ اطلب إذنه ننشر كلامه» in a support conversation. */
+  quoteAsk: async (ticketId: string, text: string) =>
+    call<{ ok: boolean; tg: boolean; email: boolean; error?: string }>(`/api/admin/tickets/${ticketId}/quote-ask`, { method: "POST", headers: { ...(await headers()), "content-type": "application/json" }, body: JSON.stringify({ text }) }),
   /** «✉️ ابعتله رسالة» to one student: Telegram + email + their «الدعم». */
   message: async (id: string, text: string) =>
     call<{ ok: boolean; tg: boolean; email: boolean; ticket?: string; error?: string }>(`/api/admin/students/${id}/message`, { method: "POST", headers: { ...(await headers()), "content-type": "application/json" }, body: JSON.stringify({ text }) }),

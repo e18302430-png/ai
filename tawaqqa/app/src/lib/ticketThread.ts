@@ -11,7 +11,9 @@ type Ctx = {
   resolved?: { at: string; rating: number | null };
   from_team?: boolean;
   clock_from?: string;
-  expired?: { at: string; reason: "no_solution" | "not_confirmed" | "no_reply" };
+  expired?: { at: string; reason: "no_solution" | "not_confirmed" | "no_reply" | "quiet" };
+  quote_ask?: { text: string; at: string };
+  quote_answer?: { ok: boolean; at: string };
   appeal_of?: string;
   appealed?: string;
 };
@@ -28,7 +30,14 @@ export const isAppeal = (t: Ticket) => !!ctxOf(t).appeal_of;
 /** The student may file one formal appeal against a request that expired unsolved. */
 export function canAppeal(t: Ticket): boolean {
   const c = ctxOf(t);
-  return t.status === "closed" && !!c.expired && c.expired.reason !== "no_reply" && !c.appeal_of && !c.appealed;
+  return t.status === "closed" && !!c.expired && (c.expired.reason === "no_solution" || c.expired.reason === "not_confirmed") && !c.appeal_of && !c.appealed;
+}
+/** «⭐ ننشر كلامك؟»: the pending ask (null once answered or never asked). */
+export const quoteAsk = (t: Ticket) => (ctxOf(t).quote_ask && !ctxOf(t).quote_answer ? ctxOf(t).quote_ask! : null);
+export const quoteAnswer = (t: Ticket) => ctxOf(t).quote_answer ?? null;
+export function quietEnd(t: Ticket): boolean {
+  const r = ctxOf(t).expired?.reason;
+  return r === "no_reply" || r === "quiet";
 }
 export const appealedAs = (t: Ticket) => ctxOf(t).appealed ?? null;
 /** «فاضل 31 ساعة» / «فاضل 40 دقيقة». */

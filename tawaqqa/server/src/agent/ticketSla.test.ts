@@ -19,7 +19,8 @@ describe("⏳ 48 hours per support request", () => {
     expect(expireReason(tk())).toBe("no_solution");
     expect(expireReason(tk({ context: { resolve_asked_at: ago(1) } }))).toBe("not_confirmed");
     expect(expireReason(tk({ context: { from_team: true, thread: [{ by: "admin", text: "ليه اشتركت؟", at: ago(49) }] } }))).toBe("no_reply");
-    expect(expireReason(tk({ context: { from_team: true, thread: [{ by: "admin", text: "?", at: ago(49) }, { by: "student", text: "عشان…", at: ago(48) }] } }))).toBe("no_solution");
+    expect(expireReason(tk({ context: { from_team: true, thread: [{ by: "admin", text: "?", at: ago(49) }, { by: "student", text: "عشان…", at: ago(48) }] } }))).toBe("quiet");
+    expect(canAppeal(tk({ status: "closed", context: { expired: { at: ago(1), reason: "quiet" } } }))).toBe(false);
   });
   it("one formal appeal per expired request; never an appeal of an appeal or of a quiet team message", () => {
     const expired = tk({ status: "closed", context: { expired: { at: ago(1), reason: "no_solution" } } });

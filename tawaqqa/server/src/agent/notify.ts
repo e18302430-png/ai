@@ -315,6 +315,55 @@ export async function messageStudent(uid: string, text: string, opts: { appUrl?:
   return { ok: true, tg: r.tg, email: r.email, ticket: id };
 }
 
+/**
+ * «⭐ اطلب إذنه ننشر كلامه»: the admin picks what the student wrote (e.g. why they subscribed) and asks, in
+ * the same conversation, to show it at the top of توقّع with their first name only. Nothing is published
+ * until the student taps «موافق» themselves (studentQuoteAnswer).
+ */
+export async function askQuoteConsent(ticketId: string, quote: string, opts: { appUrl?: string; byAdmin?: string | null }): Promise<{ ok: boolean; tg: boolean; email: boolean; error?: string }> {
+  const q = quote.trim().slice(0, 600);
+  if (q.length < 5) return { ok: false, tg: false, email: false, error: "too_short" };
+  const ask = `🙏 كلامك ده فرق معانا جدًا:\n«${q}»\n\nتسمحلنا ننشره في أول صفحة توقّع باسمك الأول بس؟ ده هيساعد طلاب زيك يثقوا ويبدأوا. القرار ليك — دوس «موافق» أو «لأ» تحت.`;
+  const r = await answerTicket(ticketId, ask, opts);
+  if (!r.ok) return r;
+  const t = await ticketRow(ticketId);
+  if (t) {
+    const ctx: Record<string, unknown> = { ...(t.context ?? {}), quote_ask: { text: q, at: new Date().toISOString() } };
+    delete ctx.quote_answer;
+    await cloud.admin!.from("tickets").update({ context: ctx }).eq("id", ticketId);
+  }
+  return r;
+}
+
+/** The student's answer to «ننشر كلامك؟». Yes → it becomes a real, approved testimonial on the landing page. */
+export async function studentQuoteAnswer(id: string, userId: string, ans: { ok: boolean; rating?: number }, appUrl?: string): Promise<{ ok: boolean; error?: string }> {
+  const t = await ticketRow(id);
+  if (!t || t.user_id !== userId) return { ok: false, error: "not_found" };
+  const ctx = (t.context ?? {}) as { quote_ask?: { text: string }; quote_answer?: unknown };
+  if (!ctx.quote_ask || ctx.quote_answer) return { ok: false, error: "nothing_to_answer" };
+  const at = new Date().toISOString();
+  let feedbackId: string | null = null;
+  if (ans.ok) {
+    const { data: a } = await cloud.admin!.from("analyses").select("subject").eq("user_id", userId).order("created_at", { ascending: false }).limit(1).maybeSingle();
+    const rating = ans.rating && ans.rating >= 1 && ans.rating <= 5 ? Math.round(ans.rating) : 5;
+    const { data, error } = await cloud.admin!.from("exam_feedback").insert({
+      user_id: userId, analysis_id: null, subject: ((a as { subject?: string } | null)?.subject || "توقّع").slice(0, 80),
+      rating, topics_hit: null, comment: ctx.quote_ask.text.slice(0, 1000), public_ok: true, approved: true,
+    }).select("id").single();
+    if (error) return { ok: false, error: error.message.slice(0, 160) };
+    feedbackId = (data as { id: string }).id;
+  }
+  const thread = [...threadOf(t.context), { by: "student" as const, text: ans.ok ? "✅ موافق تنشروا كلامي" : "❌ لأ، خليه بيني وبينكم", at }].slice(-60);
+  await cloud.admin!.from("tickets").update({ updated_at: at, context: { ...(t.context ?? {}), thread, student_read_at: at, quote_answer: { ok: ans.ok, at, feedback_id: feedbackId } } }).eq("id", id);
+  const who = await cloud.emailProfile(userId).catch(() => null);
+  await tellAdmins({
+    appUrl,
+    subject: ans.ok ? `⭐ ${nameOf(who)} وافق ننشر كلامه` : `${nameOf(who)} مش عايز كلامه يتنشر`,
+    text: ans.ok ? `⭐ ${nameOf(who)} وافق — كلامه ظهر دلوقتي في أول صفحة توقّع:\n«${ctx.quote_ask.text.slice(0, 400)}»\n\nتقدر تخفيه في أي وقت من الإدارة ← الدعم ← آراء الطلاب.` : `${nameOf(who)} قال لأ — كلامه هيفضل بينك وبينه بس.`,
+  }).catch(() => null);
+  return { ok: true };
+}
+
 /** «💬 رد على الطالب» under a ticket on Telegram: the admin's next message becomes the reply. */
 export const TICKET_BUTTON = /^tk:r:([0-9a-f-]{36})$/i;
 /** «✅ اتحلت» on Telegram: ask the student to confirm (only the student closes it). */

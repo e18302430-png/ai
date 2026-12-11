@@ -5,7 +5,7 @@ import { admin, type Feedback, type Payment, type ProfileLite, type Ticket } fro
 import { planName, planUntil, waLink } from "../lib/config";
 import { useT } from "../ui/context";
 import { TicketChat, TicketClock, TicketTracker } from "../ui/TicketChat";
-import { appealedAs, expiredOf, firstReplyMinutes, fromTeam, isAppeal, slaDeadline, studentSawReply, ticketStep, ticketThread } from "../lib/ticketThread";
+import { quoteAnswer, quoteAsk, appealedAs, expiredOf, firstReplyMinutes, fromTeam, isAppeal, slaDeadline, studentSawReply, ticketStep, ticketThread } from "../lib/ticketThread";
 import { AdminGrowth, AdminTeam, AdminToday, PaymentNumbers, type AdminSection } from "./AdminHome";
 import { AdminRoomCard } from "../ui/AdminRoom";
 import { AdminRoomPanel } from "./AdminRoomPanel";
@@ -365,6 +365,7 @@ function TicketCard({ t, who, onDone }: { t: Ticket; who?: ProfileLite; onDone: 
         {(t.context as { resolved?: { rating?: number | null } }).resolved?.rating ? <span>{tr("تقييم الطالب", "Rating")}: {"⭐".repeat((t.context as { resolved: { rating: number } }).resolved.rating)}</span> : null}
       </div>
       <TicketChat t={t} side="admin" />
+      <QuoteAskBox t={t} onDone={onDone} />
       {ctx.content && <div className="answer tiny" style={{ maxHeight: 140, overflow: "auto" }}>{ctx.itemRef}: {ctx.content}</div>}
       {!expired && <><textarea className="input" value={reply} onChange={(e) => setReply(e.target.value)} placeholder={tr("اكتب ردك… هيوصل للطالب في المحادثة + تيليجرام + إيميل «تم الرد»", "Your reply… reaches the student here + Telegram + email")} />
       <div className="row wrap" style={{ gap: 8 }}>
@@ -375,6 +376,45 @@ function TicketCard({ t, who, onDone }: { t: Ticket; who?: ProfileLite; onDone: 
       {busy && <div className="muted small">{tr("بيتبعت…", "Sending…")}</div>}
       {note && <div className={note.ok ? "banner" : "banner warn"} role="status">{note.text}</div>}
     </article>
+  );
+}
+
+/**
+ * «⭐ اطلب إذنه ننشر كلامه»: pick what the student wrote (trim it if you like) and ask them, in the same
+ * conversation, to show it at the top of توقّع. It goes public only when THEY tap «موافق».
+ */
+function QuoteAskBox({ t, onDone }: { t: Ticket; onDone: () => void }) {
+  const said = ticketThread(t).filter((m) => m.by === "student" && !/^(✅|❌) /.test(m.text));
+  const [open, setOpen] = useState(false);
+  const [text, setText] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const ans = quoteAnswer(t);
+  if (ans) return <div className={ans.ok ? "banner small" : "muted small"}>{ans.ok ? "⭐ الطالب وافق — كلامه ظاهر دلوقتي في أول صفحة توقّع (تقدر تخفيه من «⭐ آراء الطلاب» تحت)." : "الطالب قال لأ — كلامه فاضل بينكم بس."}</div>;
+  if (quoteAsk(t)) return <div className="muted small">⏳ مستنيين الطالب يوافق ننشر كلامه…</div>;
+  if (!said.length || expiredOf(t)) return null;
+  if (!open) return <button className="btn" onClick={() => { setText(said[said.length - 1].text.slice(0, 600)); setOpen(true); }}>⭐ اطلب إذنه ننشر كلامه في أول المنصة</button>;
+  return (
+    <div className="stack" style={{ gap: 6 }}>
+      <span className="small muted">ده الكلام اللي هيظهر (تقدر تختصره — بس من غير ما تغيّر معناه):</span>
+      <textarea className="input" rows={3} maxLength={600} value={text} onChange={(e) => setText(e.target.value)} />
+      <div className="row wrap" style={{ gap: 8 }}>
+        <button className="btn primary" disabled={busy || text.trim().length < 5} onClick={async () => {
+          setBusy(true);
+          setMsg(null);
+          try {
+            const r = await adminApi.quoteAsk(t.id, text.trim());
+            if (!r.ok) throw new Error(r.error ?? "failed");
+            setMsg({ ok: true, text: "✅ اتبعتله «ننشر كلامك؟» — أول ما يوافق هيظهر في أول المنصة ويوصلك إشعار." });
+            setTimeout(onDone, 1500);
+          } catch (e) {
+            setMsg({ ok: false, text: `❌ ماتبعتش: ${(e as Error).message}` });
+          } finally { setBusy(false); }
+        }}>{busy ? "…" : "🙏 ابعتله طلب الإذن"}</button>
+        <button className="btn" onClick={() => setOpen(false)}>إلغاء</button>
+      </div>
+      {msg && <div className={msg.ok ? "banner small" : "error small"}>{msg.text}</div>}
+    </div>
   );
 }
 

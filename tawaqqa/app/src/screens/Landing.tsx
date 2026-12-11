@@ -225,6 +225,13 @@ export function Landing({ onLang, onLocalStart, onStudy }: { onLang: (l: Lang) =
               <li><Ico d={I.check} size={15} /> {tr("احتمالات مش ضمانات", "Probabilities, not guarantees")}</li>
               <li><Ico d={I.check} size={15} /> {tr("ملفاتك ليك إنت بس", "Your files stay yours")}</li>
             </ul>
+            {/* A real student's own words, first thing on the page — only ones they agreed to share (never invented). */}
+            {quotes[0]?.comment && (
+              <figure className="wx-hero-quote">
+                <blockquote>«{quotes[0].comment.length > 160 ? `${quotes[0].comment.slice(0, 157)}…` : quotes[0].comment}»</blockquote>
+                <figcaption><span aria-label={`${quotes[0].rating}/5`}>{"★".repeat(quotes[0].rating)}</span> {quotes[0].first_name}{quotes[0].subject && quotes[0].subject !== "توقّع" ? ` · ${quotes[0].subject}` : ""} · {tr("طالب على توقّع", "Tawaqqa student")}</figcaption>
+              </figure>
+            )}
           </div>
           <div className="wx-chart-labels" aria-hidden={hero.step === 0}>
             {bars.map((b, i) => (
