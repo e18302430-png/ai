@@ -215,7 +215,6 @@ export default function App() {
   const [intro, setIntro] = useState(shouldPlayIntro);
   const [gateHidden, setGateHidden] = useState(false);
   const [gateError, setGateError] = useState<string | null>(null);
-  const [completedGuide, setCompletedGuide] = useState<string | null>(null);
   const guideKey = `tawaqqa.firstStudy.v1:${profile?.id ?? "local"}`;
   const [entryLink] = useState(() => {
     const params = new URLSearchParams(location.search);
@@ -452,18 +451,12 @@ export default function App() {
     if (draft) swap({ name: "learn", draft });
   }, [loaded, auth, settings.onboarded]);
 
-  useEffect(() => {
-    if (!loaded || auth !== "ready" || (cloud ? !profile || profile.role === "admin" : !settings.onboarded) || challengeId) return;
-    try {
-      if (localStorage.getItem(guideKey) === "done") return;
-    } catch { /* The guide remains available for this session. */ }
-    if (completedGuide !== guideKey && !entryLink) setWelcome(true);
-  }, [loaded, auth, profile, settings.onboarded, guideKey, completedGuide]);
+  // The «إيه هدفك؟» picker (WelcomeParty) no longer opens by itself after sign-up: it flashed before the upload
+  // gate and confused new students. It opens only when asked for (startGuide).
 
   /** The upload gate replaces the first-run goal picker, so it never opens on top of the result. */
   function finishGuide() {
     try { localStorage.setItem(guideKey, "done"); } catch { /* Session state is enough. */ }
-    setCompletedGuide(guideKey);
     setWelcome(false);
   }
 
@@ -474,7 +467,6 @@ export default function App() {
 
   function chooseFirstStudy(goal: StudyGoal, choice: StudyContext) {
     try { localStorage.setItem(guideKey, "done"); } catch { /* Session state is enough. */ }
-    setCompletedGuide(guideKey);
     setWelcome(false);
     setGuideGoal(undefined);
     switch (goal) {
