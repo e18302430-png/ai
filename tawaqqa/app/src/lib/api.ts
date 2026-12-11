@@ -116,13 +116,27 @@ async function uploadToStorage(files: File[], onProgress?: (done: number, total:
 async function waitForSaved(id: string, signal?: AbortSignal): Promise<AnalysisResult | null> {
   if (!supabase) return null;
   const until = Date.now() + 5.5 * 60_000;
+  let failedSeen = 0;
   while (Date.now() < until) {
     if (signal?.aborted) throw new DOMException("aborted", "AbortError");
     await new Promise((r) => setTimeout(r, 5000));
     try {
-      const { data } = await supabase.from("analyses").select("result").eq("id", id).maybeSingle();
+      const [{ data }, job] = await Promise.all([
+        supabase.from("analyses").select("result").eq("id", id).maybeSingle(),
+        supabase.from("analysis_jobs").select("status,error").eq("id", id).maybeSingle(),
+      ]);
       if (data?.result) return data.result as AnalysisResult;
-    } catch {
+      // The server finished without a result: say what really happened instead of waiting 5 minutes.
+      // (Seen twice in a row: a queued retry flips a failed job back to running.)
+      const j = job.data as { status: string; error: string | null } | null;
+      if (j && (j.status === "failed" || j.status === "refunded") && j.error !== "cancelled") {
+        if (++failedSeen >= 2) {
+          const code = (j.error ?? "internal").split(":")[0].trim();
+          throw new ApiError(code === "rate_limited" || code === "upstream" ? "queued" : code || "internal");
+        }
+      } else failedSeen = 0;
+    } catch (e) {
+      if (e instanceof ApiError) throw e;
       /* still offline — keep waiting */
     }
   }
@@ -140,7 +154,7 @@ export async function fetchSaved(id: string): Promise<AnalysisResult | null> {
   }
 }
 
-async function call<T>(path: string, init: RequestInit, signal?: AbortSignal): Promise<T> {
+async function call<T>(path: string, init: RequestInit, signal?: AbortSignal, opts: { quietNetwork?: boolean } = {}): Promise<T> {
   let r: Response | null = null;
   // Reads are retried quietly (a weak connection or a deploy switching over is a few seconds).
   const safe = !init.method || init.method === "GET";
@@ -153,7 +167,7 @@ async function call<T>(path: string, init: RequestInit, signal?: AbortSignal): P
     } catch (e) {
       if ((e as Error).name === "AbortError") throw e;
       if (safe && i < 2) { await new Promise((ok) => setTimeout(ok, 800 * (i + 1))); continue; }
-      trackProblem(navigator.onLine === false ? "offline" : "network", path);
+      if (!opts.quietNetwork) trackProblem(navigator.onLine === false ? "offline" : "network", path);
       throw new ApiError("network");
     }
   }
@@ -290,13 +304,17 @@ export async function analyze(input: AnalyzeInput, signal?: AbortSignal): Promis
   if (cloud) {
     const files = await uploadToStorage(input.files.map((f) => f.file), input.onUpload);
     try {
-      return await call("/api/analyze", { method: "POST", headers: { ...(await headers()), "content-type": "application/json" }, body: JSON.stringify({ meta, files }) }, signal);
+      // A dropped connection is reported only if the analysis is really lost (see below), not for every blink.
+      return await call("/api/analyze", { method: "POST", headers: { ...(await headers()), "content-type": "application/json" }, body: JSON.stringify({ meta, files }) }, signal, { quietNetwork: true });
     } catch (e) {
       // Phones drop a long request when the screen locks or the network blinks. The server keeps
       // working and saves the result under our request id — wait for it instead of failing.
       if (!(e instanceof ApiError) || e.code !== "network") throw e;
       const result = await waitForSaved(meta.request_id, signal);
-      if (!result) throw e;
+      if (!result) {
+        trackProblem(navigator.onLine === false ? "offline" : "network", "/api/analyze", "lost: no result after 5.5 min");
+        throw e;
+      }
       return { result, quota: (await getQuota()) as QuotaStatus };
     }
   }
