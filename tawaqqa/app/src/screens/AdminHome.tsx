@@ -1,3 +1,4 @@
+import { PlatformHealth } from "../ui/PlatformHealth";
 import { AdminOpsCard } from "../ui/AdminOps";
 import { AdminTelegramCard } from "../ui/AdminTelegram";
 import { AdminInsightsCard } from "../ui/AdminInsights";
@@ -54,6 +55,7 @@ export function AdminToday({ go, pending }: { go: (s: AdminSection) => void; pen
 
   return (
     <div className="ah">
+      <PlatformHealth />
       <section className={`ah-hero ${hot ? "busy" : "calm"}`}>
         <div>
           <span className="ah-kicker">{new Date().toLocaleDateString("ar-EG", { weekday: "long", day: "numeric", month: "long" })} · بتتحدّث لوحدها</span>

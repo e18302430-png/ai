@@ -215,7 +215,7 @@ app.get("/api/health", async (_req, res) => {
       // The backup AI chain: names and whether each is resting right now (never keys).
       gemini_spent_today: spentModels(), // models whose free daily quota is used up (reset 08:00 UTC ≈ 10:00 Cairo)
       free_vision: visionConfigured(),
-      ai_chain: chainStatus().map((p) => ({ name: p.label, model: p.model, resting: p.resting, restSeconds: p.restSeconds, lastError: p.lastError })),
+      ai_chain: chainStatus().map((p) => ({ name: p.label, model: p.model, paid: p.paid, resting: p.resting, restSeconds: p.restSeconds, lastError: p.lastError })),
     },
   });
 });
