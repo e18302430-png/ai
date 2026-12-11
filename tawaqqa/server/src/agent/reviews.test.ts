@@ -14,3 +14,11 @@ describe("pickTestimonials", () => {
     expect(out[1]).toMatchObject({ first_name: "منى", subscriber: false });
   });
 });
+
+import { reviewStats } from "./reviews.js";
+describe("reviewStats", () => {
+  it("is the real average, one decimal", () => {
+    expect(reviewStats([{ rating: 5 }, { rating: 4 }, { rating: 5 }])).toEqual({ count: 3, avg: 4.7 });
+    expect(reviewStats([])).toEqual({ count: 0, avg: 0 });
+  });
+});

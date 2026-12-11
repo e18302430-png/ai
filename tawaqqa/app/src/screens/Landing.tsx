@@ -15,6 +15,7 @@ import { EmailLogin } from "../ui/EmailLogin";
 import { trackVisit } from "../lib/track";
 import { FROM_EGP, GOOGLE_LOGIN, PLAN, SHORT_PLANS, SUPPORT_WHATSAPP, waLink } from "../lib/config";
 import { testimonials } from "../lib/cloudData";
+import { ReviewWall } from "../ui/ReviewWall";
 import { FACULTIES, UNIVERSITIES } from "../lib/catalog";
 import { subjectsFor } from "../lib/subjects";
 import { UniMarquee, useReveal } from "./LandingMotion";
@@ -248,6 +249,8 @@ export function Landing({ onLang, onLocalStart, onStudy }: { onLang: (l: Lang) =
         </div>
       </section>
 
+      <ReviewWall ar={ar} />
+
       <section className="wx-numbers">
         <div className="lp-wrap wx-num-grid lp-reveal">
           <div><b data-count="880" data-prefix="+" data-suffix={tr(" ألف", "k")}>{tr("+880 ألف", "+880k")}</b><span>{tr("عدد طلاب الثانوية العامة في مصر 2026", "Thanaweya students in Egypt, 2026")}</span></div>
@@ -361,20 +364,6 @@ export function Landing({ onLang, onLocalStart, onStudy }: { onLang: (l: Lang) =
       </section>
 
 
-      {quotes.filter((q) => q.comment).length >= 2 && (
-        <section className="wx-quotes-sec">
-          <div className="wx-quotes" aria-label={tr("آراء الطلاب", "What students say")}>
-            <div className="wx-quotes-track">
-              {[...quotes.slice(0, 8), ...quotes.slice(0, 8)].map((q, i) => (
-                <blockquote key={`${q.id}-${i}`} className="wx-quote" aria-hidden={i >= Math.min(8, quotes.length)}>
-                  {q.comment && <p>«{q.comment}»</p>}
-                  <footer>{"★".repeat(q.rating)} {q.first_name}{q.subject && !["توقّع", "اشتراك توقّع"].includes(q.subject) ? ` · ${q.subject}` : ""}{q.subscriber ? " · ✅ مشترك" : ""}</footer>
-                </blockquote>
-              ))}
-            </div>
-          </div>
-        </section>
-      )}
 
       <FightPrivate onStart={start} />
 

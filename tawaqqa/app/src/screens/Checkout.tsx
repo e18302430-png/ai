@@ -9,7 +9,7 @@ import { cloud, normalizeEgyptPhone } from "../lib/supabase";
 import { compressImage } from "../lib/api";
 import { useT } from "../ui/context";
 import { BatchProof } from "../ui/BatchProof";
-import { SubscriberVoices } from "../ui/SubscriberVoices";
+import { ReviewWall } from "../ui/ReviewWall";
 import { markPayStarted } from "../lib/track";
 
 /** Instant payment (Paymob: card or any mobile wallet) when it is switched on, plus manual transfer + receipt approved by an admin. */
@@ -144,6 +144,7 @@ export function Checkout({ paidUntil, notice, onDone }: { paidUntil: string | nu
           </button>
         </div>
       )}
+      <ReviewWall variant="pay" ar={lang === "ar"} />
       {credit > 0 && !short && <div className="banner upgrade-credit" role="status">🎁 {tr(`الـ${credit} جنيه اللي دفعتهم في الباقة القصيرة اتخصموا: كمّل الترم كله بـ${plan.egp} جنيه بس.`, `The EGP ${credit} you paid for the short pass is deducted: the whole term is EGP ${plan.egp}.`)}</div>}
       <div className="pay-trust" role="note">
         <b>{tr("⚡ أول ما تبعت التحويل، كل حاجة بتتفتحلك في ثانية", "⚡ Everything unlocks the second you send the transfer")}</b>
@@ -207,7 +208,6 @@ export function Checkout({ paidUntil, notice, onDone }: { paidUntil: string | nu
         </button>
       </section>
 
-      <SubscriberVoices />
       <TrustCard official={nums.vodafone_cash} />
 
       <PlanCard short={short} price={plan.egp} />

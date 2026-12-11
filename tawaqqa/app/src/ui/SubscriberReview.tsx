@@ -8,6 +8,7 @@ const snoozed = () => { try { return Date.now() < Number(localStorage.getItem(SN
 /** «⭐ قيّم اشتراكك» — only for students with an approved payment, once. Their words, their consent. */
 export function SubscriberReview() {
   const [show, setShow] = useState(false);
+  const [sub, setSub] = useState(false);
   const [stars, setStars] = useState(0);
   const [text, setText] = useState("");
   const [pub, setPub] = useState(true);
@@ -16,7 +17,7 @@ export function SubscriberReview() {
   const [err, setErr] = useState<string | null>(null);
   useEffect(() => {
     if (snoozed()) return;
-    reviewState().then((s) => setShow(s.eligible && !s.done)).catch(() => {});
+    reviewState().then((s) => { setShow(s.eligible && !s.done); setSub(!!s.subscriber); }).catch(() => {});
   }, []);
   if (!show) return null;
   if (done) {
@@ -42,7 +43,7 @@ export function SubscriberReview() {
   return (
     <section className="rv-card" aria-label="قيّم اشتراكك">
       <h3>⭐ إيه رأيك في توقّع لحد دلوقتي؟</h3>
-      <p className="muted small">إنت من أول المشتركين. رأيك الحقيقي، حلو أو وحش، هو اللي بيحسّن توقّع.</p>
+      <p className="muted small">{sub ? "إنت من أول المشتركين. " : ""}رأيك الحقيقي، حلو أو وحش، هو اللي بيحسّن توقّع وبيساعد طلاب زيك يقرروا.</p>
       <div className="rv-stars" role="radiogroup" aria-label="التقييم">
         {[1, 2, 3, 4, 5].map((n) => (
           <button key={n} type="button" role="radio" aria-checked={stars === n} aria-label={`${n} من 5`} className={n <= stars ? "on" : ""} onClick={() => setStars(n)}>★</button>

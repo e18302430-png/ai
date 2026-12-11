@@ -1045,12 +1045,16 @@ export const adminRoom = {
 
 /* «⭐ آراء المشتركين» (server: agent/reviews.ts) */
 export interface Testimonial { id: string; first_name: string; subject: string; rating: number; topics_hit: number | null; comment: string | null; subscriber?: boolean }
-let tP: Promise<Testimonial[]> | null = null;
-/** Real reviews, subscribers first (cached for the session). */
-export function publicTestimonials(): Promise<Testimonial[]> {
-  return (tP ??= call<{ items: Testimonial[] }>("/api/testimonials", {}).then((r) => r.items).catch(() => { tP = null; return []; }));
+export interface PublicReviews { items: Testimonial[]; stats: { count: number; avg: number } }
+let tP: Promise<PublicReviews> | null = null;
+/** Real reviews, subscribers first, + the real average (cached for the session). */
+export function publicReviews(): Promise<PublicReviews> {
+  return (tP ??= call<PublicReviews>("/api/testimonials", {}).then((r) => ({ items: r.items ?? [], stats: r.stats ?? { count: 0, avg: 0 } })).catch(() => { tP = null; return { items: [], stats: { count: 0, avg: 0 } }; }));
 }
-export async function reviewState(): Promise<{ eligible: boolean; done: boolean }> {
+export function publicTestimonials(): Promise<Testimonial[]> {
+  return publicReviews().then((r) => r.items);
+}
+export async function reviewState(): Promise<{ eligible: boolean; done: boolean; subscriber?: boolean }> {
   return call("/api/review", { headers: await headers() });
 }
 export async function sendReview(body: { rating: number; comment: string; public_ok: boolean }): Promise<{ ok: boolean; published: boolean }> {
