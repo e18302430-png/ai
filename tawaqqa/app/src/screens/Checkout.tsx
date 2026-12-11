@@ -1,4 +1,5 @@
 import { InviteFriends } from "../ui/InviteFriends";
+import { TrustCard } from "../ui/TrustCard";
 import { useEffect, useState } from "react";
 import { PAY_INSTAPAY, PAY_VODAFONE_CASH, PLAN, SHORT_PLANS, chosenPlan, discountLabel, planName, termEnd, waShare, type PlanCode } from "../lib/config";
 import { isUniStudent, parentPayText, perDay, perSubject } from "../lib/paywall";
@@ -204,6 +205,8 @@ export function Checkout({ paidUntil, notice, onDone }: { paidUntil: string | nu
           {pending ? tr("عندك طلب لسه بيتراجع", "You have a request under review") : !receipt && senderOk ? tr("📸 ارفع السكرين شوت الأول", "📸 Add the screenshot first") : tr(`أكّد الدفع (${plan.egp} ج)`, `Confirm payment (EGP ${plan.egp})`)}
         </button>
       </section>
+
+      <TrustCard official={nums.vodafone_cash} />
 
       <PlanCard short={short} price={plan.egp} />
       <BatchProof />
