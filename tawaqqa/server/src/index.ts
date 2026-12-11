@@ -40,6 +40,7 @@ if (cloud.cloudMode) memory.store = supabaseMemory;
 import { conversationFor, history as convHistory } from "./agent/store.js";
 import { sendWeeklyDigests } from "./agent/weekly.js";
 import { appealTicket } from "./agent/ticketSla.js";
+import { studentStory } from "./agent/studentStory.js";
 import { accountChanged, adminIntent, adminOfChat, adminReply, analysisRefunded, answerTicket, broadcastTelegram, finishTicketReply, markTicketSeen, studentFollowUp, studentRead, studentResolve, paymentReceived, pendingTicketReply, startTicketReply, tellAdmins, tellStudentEverywhere, TICKET_BUTTON, TICKET_SOLVED, askTicketSolved, ticketAnswered, ticketReceived, messageStudent, askQuoteConsent, studentQuoteAnswer } from "./agent/notify.js";
 import { adminChats, adminStats, alertNewPayment, automation, dailyAdminReport, expiryReminders, handleAdminCallback, tellPaymentResult, tellStudent } from "./agent/automation.js";
 import { hashCode, newLinkCode, parseWebhook, probeMeta, verifySignature, waConfigured, waPublicNumber } from "./agent/whatsapp.js";
@@ -1913,7 +1914,7 @@ app.get("/api/admin/students/:id", async (req, res, next) => {
     if (!uuidOk(req.params.id)) return res.status(400).json({ error: "bad_id" });
     const d = await cloud.adminStudent(req.params.id);
     if (!d) return res.status(404).json({ error: "not_found" });
-    res.json(d);
+    res.json({ ...d, story: studentStory(d.journey, d.tickets, d.ops) });
   } catch (e) {
     next(e);
   }

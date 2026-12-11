@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { StudentStoryCard } from "../ui/StudentStory";
 import { adminApi, type AdminStudentDetail, type AdminStudentRow } from "../lib/api";
 import { decodeFingerprints } from "../lib/fingerprint";
 import { WALLS } from "../lib/track";
@@ -71,7 +72,7 @@ export function AdminStudents() {
         {rows?.map((r) => (
           <button key={r.id} className={`adm-row ${r.status === "suspended" ? "susp" : ""}`} onClick={() => setOpen(r.id)}>
             <span className="adm-av">{(r.full_name || r.email || "?").trim().charAt(0).toUpperCase()}</span>
-            <span className="adm-main">
+            <span className="adm-who">
               <b>{r.full_name || "—"} {r.role === "admin" && <span className="pill brand" style={{ fontSize: 11 }}>أدمن</span>}</b>
               <span className="tiny muted" dir="ltr">{r.email} · {r.whatsapp ?? "—"}</span>
               <span className="tiny muted">{placeLabel(decodePlace(r.track), "ar") || "لسه مكمّلش بياناته"}</span>
@@ -137,6 +138,8 @@ export function StudentDrawer({ id, onClose, onChanged }: { id: string; onClose:
                 <span className="adm-tag">آخر ظهور {ago(p!.last_seen)}</span>
               </div>
             </div>
+
+            {d.story && <StudentStoryCard story={d.story} />}
 
             <MessageStudent id={id} name={p!.full_name} paid={paid(p!)} compact />
 

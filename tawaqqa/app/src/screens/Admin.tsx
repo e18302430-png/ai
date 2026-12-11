@@ -989,7 +989,7 @@ function WhatsAppAdmin() {
     <div className="stack">
       <section className="card stack" style={{ gap: 6 }}>
         <b>{d.configured ? "إعدادات واتساب موجودة" : "إعدادات واتساب ناقصة"}</b>
-        {Object.entries(d.env).map(([k, v]) => row(k, v))}
+        {Object.entries(d.env ?? {}).map(([k, v]) => row(k, v))}
         {row("webhook URL", d.webhook)}
         {row("جداول الربط", d.tables)}
         {d.connection && (
