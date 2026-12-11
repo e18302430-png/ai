@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { AdminStudents, Broadcast, LeakTrace } from "./AdminStudents";
+import { AdminStudents, Broadcast, LeakTrace, MessageStudent } from "./AdminStudents";
 import { adminApi, adminTestEmail, serviceStatus, type Services } from "../lib/api";
 import { admin, type Feedback, type Payment, type ProfileLite, type Ticket } from "../lib/cloudData";
 import { planName, planUntil, waLink } from "../lib/config";
@@ -242,6 +242,7 @@ function PaymentCard({ p, who, onDone }: { p: Payment; who?: ProfileLite; onDone
           <a className="btn wa-btn" target="_blank" rel="noreferrer" href={waLink(wa(who), tr(`أهلًا ${who?.full_name ?? ""}، بخصوص اشتراكك في توقّع…`, `Hi ${who?.full_name ?? ""}, about your Tawaqqa subscription…`))}>WhatsApp</a>
         )}
       </div>
+      <MessageStudent id={p.user_id} name={who?.full_name} paid={p.status === "approved"} compact />
       {p.status === "pending" && (
         <>
           <input className="input" placeholder={tr("ملاحظة للطالب (اختياري للقبول، مطلوبة للرفض)", "Note to student (required to reject)")} value={note} onChange={(e) => setNote(e.target.value)} />

@@ -9,7 +9,10 @@ type Ctx = {
   student_read_at?: string;
   resolve_asked_at?: string;
   resolved?: { at: string; rating: number | null };
+  from_team?: boolean;
 };
+/** The team wrote first («✉️ ابعتله رسالة»): there is no student message to show before it. */
+export const fromTeam = (t: Ticket) => !!ctxOf(t).from_team;
 const ctxOf = (t: Ticket) => (t.context ?? {}) as Ctx;
 
 /**
@@ -18,7 +21,7 @@ const ctxOf = (t: Ticket) => (t.context ?? {}) as Ctx;
  */
 export function ticketThread(t: Ticket): Bubble[] {
   const ctx = ctxOf(t);
-  const out: Bubble[] = [{ by: "student", text: t.message, at: t.created_at }];
+  const out: Bubble[] = ctx.from_team ? [] : [{ by: "student", text: t.message, at: t.created_at }];
   if (ctx.bot?.reply) out.push({ by: "bot", text: ctx.bot.reply, at: ctx.bot.at ?? t.created_at });
   const thread = Array.isArray(ctx.thread) ? ctx.thread.filter((m) => m && typeof m.text === "string") : [];
   out.push(...thread);

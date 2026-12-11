@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { SUPPORT_WHATSAPP, waLink } from "../lib/config";
 import { supportMessage, supportRead } from "../lib/api";
-import { ticketStep, unreadForStudent } from "../lib/ticketThread";
+import { fromTeam, ticketStep, unreadForStudent } from "../lib/ticketThread";
 import { createTicket, myTickets, type Ticket } from "../lib/cloudData";
 import { cloud } from "../lib/supabase";
 import { Mascot } from "../ui/art";
@@ -140,7 +140,7 @@ function TicketThread({ t, open, focus, label, onSent }: { t: Ticket; open: bool
     <details ref={ref} className={`card stack${focus ? " tk-focus" : ""}`} style={{ gap: 10 }} open={isOpen} onToggle={(e) => setIsOpen((e.target as HTMLDetailsElement).open)}>
       <summary className="row between wrap" style={{ cursor: "pointer", listStyle: "none", gap: 8 }}>
         <span className="row" style={{ gap: 6 }}>
-          <span className="pill">{label}</span>
+          <span className="pill">{fromTeam(t) ? tr("📩 من فريق توقّع", "📩 From the team") : label}</span>
           <span className="muted tiny">{t.message.slice(0, 40)}{t.message.length > 40 ? "…" : ""}</span>
         </span>
         <span className={`status ${t.status}`}>{pill}</span>
