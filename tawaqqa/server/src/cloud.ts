@@ -119,8 +119,10 @@ export async function adminStudent(id: string) {
     admin!.from("payments").select("id, amount_egp, method, status, created_at, reviewed_at").eq("user_id", id).order("created_at", { ascending: false }),
     admin!.from("user_devices").select("device, ip, user_agent, first_seen, last_seen").eq("user_id", id).order("last_seen", { ascending: false }),
     admin!.from("activity").select("action, detail, ip, created_at").eq("user_id", id).order("created_at", { ascending: false }).limit(200),
-    admin!.from("tickets").select("category, message, status, created_at").eq("user_id", id).order("created_at", { ascending: false }).limit(20),
+    admin!.from("tickets").select("id, category, message, status, created_at, updated_at, context").eq("user_id", id).order("created_at", { ascending: false }).limit(20),
   ]);
+  // What «موظف توقّع» did for this student (refunds, replies…) — part of the problems story.
+  const { data: ops } = await admin!.from("ops_actions").select("kind, code, action, ok, created_at").eq("user_id", id).order("created_at", { ascending: false }).limit(40).then((r) => r, () => ({ data: null }));
   // The student's own journey: which screens they opened and any problem they hit.
   const { data: journey } = await admin!.from("app_events").select("kind, path, code, detail, created_at").eq("user_id", id).order("created_at", { ascending: false }).limit(120);
   if (!profile) return null;
@@ -134,6 +136,7 @@ export async function adminStudent(id: string) {
     devices: devices ?? [],
     activity: activity ?? [],
     tickets: tickets ?? [],
+    ops: ops ?? [],
     journey: ((journey as { kind: string; path: string; code: string; detail?: { message?: string } | null; created_at: string }[] | null) ?? []).map((j) => ({ kind: j.kind, path: j.path, code: j.code, message: j.detail?.message?.slice(0, 200) ?? null, created_at: j.created_at })),
   };
 }

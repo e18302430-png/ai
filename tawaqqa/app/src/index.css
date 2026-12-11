@@ -1106,8 +1106,8 @@ textarea.input { min-height: 96px; resize: vertical; }
 .adm-row:hover { border-color: var(--brand); }
 .adm-row.susp { border-color: var(--bad); opacity: .85; }
 .adm-av { flex: none; width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; background: var(--brand-soft); color: var(--brand); font-weight: 700; }
-.adm-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-.adm-main > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.adm-who { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.adm-who > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .adm-tags { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
 .adm-tag { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line-strong); color: var(--muted); }
 .adm-tag.ok { border-color: var(--ok); color: var(--ok); }
@@ -1809,3 +1809,28 @@ textarea.input { min-height: 96px; resize: vertical; }
 .tk-quote { display: grid; gap: 8px; padding: 14px; border-radius: 16px; border: 2px solid #e0a100; background: color-mix(in srgb, #e0a100 9%, var(--card)); }
 .tk-quote blockquote { margin: 0; padding: 10px 12px; border-radius: 12px; background: var(--card); font-weight: 700; line-height: 1.7; }
 .tk-expired.calm { border-color: var(--line); background: var(--sunk); }
+
+/* «🩺 مشاكله واتحلت إزاي» — student file */
+.ss-card { display: grid; gap: 10px; padding: 12px; border-radius: 14px; background: var(--card); border: 1.5px solid var(--line); }
+.ss-dir { display: grid; gap: 2px; padding: 10px 12px; border-radius: 12px; background: color-mix(in srgb, var(--ok) 12%, var(--card)); }
+.ss-dir.warn { background: color-mix(in srgb, #e39b1b 14%, var(--card)); }
+.ss-dir.bad { background: color-mix(in srgb, var(--bad) 12%, var(--card)); }
+.ss-dir b { font-size: 14.5px; line-height: 1.6; }
+.ss-dir small { color: var(--muted); font-size: 12px; }
+.ss-totals { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.ss-totals span { display: grid; gap: 1px; padding: 8px; border-radius: 10px; background: var(--bg-2); text-align: center; font-size: 11.5px; color: var(--muted); }
+.ss-totals b { font: 800 17px var(--f-display); color: var(--ink, inherit); }
+.ss-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.ss-list li { display: grid; gap: 4px; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--line); border-inline-start: 4px solid var(--muted); min-width: 0; }
+.ss-list li[data-state="solved"] { border-inline-start-color: var(--ok); }
+.ss-list li[data-state="open"], .ss-list li[data-state="waiting_you"] { border-inline-start-color: var(--bad); }
+.ss-list li[data-state="expired"], .ss-list li[data-state="waiting_student"] { border-inline-start-color: #e39b1b; }
+.ss-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; font-size: 13.5px; line-height: 1.6; }
+.ss-top b { min-width: 0; overflow-wrap: anywhere; }
+.ss-top em { flex: none; font-style: normal; font-size: 11.5px; font-weight: 700; padding: 1px 8px; border-radius: 99px; background: var(--bg-2); }
+.ss-list li[data-state="solved"] .ss-top em { color: var(--ok); }
+.ss-list li[data-state="open"] .ss-top em, .ss-list li[data-state="waiting_you"] .ss-top em { color: var(--bad); }
+.ss-time { display: flex; flex-wrap: wrap; gap: 2px 12px; font-size: 12px; color: var(--muted); }
+.ss-how { font-size: 12.5px; font-weight: 600; line-height: 1.6; }
+.ss-bot { font-size: 12px; color: var(--brand); }
+.ss-list code { font-size: 11px; padding: 4px 8px; border-radius: 8px; background: var(--bg-2); overflow-wrap: anywhere; white-space: pre-wrap; }

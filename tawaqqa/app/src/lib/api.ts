@@ -779,6 +779,18 @@ export interface AdminStudentDetail {
   activity: { action: string; detail: Record<string, unknown>; ip: string | null; created_at: string }[];
   journey?: { kind: string; path: string; code: string; message?: string | null; created_at: string }[];
   tickets: { category: string; message: string; status: string; created_at: string }[];
+  story?: StudentStory;
+}
+/** «🩺 مشاكله واتحلت إزاي» (server: agent/studentStory.ts). */
+export interface StudentStoryItem {
+  kind: "app" | "ticket"; title: string; fix?: string; tone: "bad" | "warn" | "info"; started: string; ended: string | null;
+  state: "solved" | "open" | "expired" | "waiting_you" | "waiting_student"; how: string; took_ms: number | null; count: number; bot?: string; sample?: string;
+}
+export interface StudentStory {
+  last: { label: string; at: string } | null;
+  direction: { tone: "ok" | "warn" | "bad"; text: string };
+  items: StudentStoryItem[];
+  totals: { open: number; solved: number; avg_ms: number | null };
 }
 
 export type KnowledgeSourceRow = {

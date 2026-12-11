@@ -38,19 +38,19 @@ export function AdminOnlineCard() {
           <div className="ai-tiles">
             <div className="ai-tile live"><b>{d.now.total}</b><small>🟢 فاتحين دلوقتي</small></div>
             <div className="ai-tile"><b>{d.now.students}</b><small>🎓 طلاب مسجلين</small></div>
-            <div className="ai-tile"><b>{d.now.guests}</b><small>👀 زوار مش مسجلين</small></div>
+            <div className="ai-tile"><b>{d.now.guests}</b><small>👀 زوار لسه ماعملوش حساب</small></div>
             <div className="ai-tile"><b>{d.last15}</b><small>⏱️ آخر 15 دقيقة · {d.today} النهارده</small></div>
           </div>
           {rows.length === 0 ? <p className="ah-clear">😴 مفيش حد فاتح المنصة دلوقتي.</p> : (
             <ul className="ao-list">
               {shown.map((r) => {
-                const who = r.user_id ? (r.name || "طالب من غير اسم") : "زائر مش مسجل";
+                const who = r.user_id ? (r.name || "طالب من غير اسم") : "👀 زائر";
                 const body = (
                   <>
                     <span className="ao-who">
                       <b>{who}</b>
                       <small>
-                        {r.user_id ? placeLabel(decodePlace(r.track), "ar") || [r.level === "university" ? "جامعة" : r.level ? "ثانوي" : ""].filter(Boolean).join("") || "—" : "لسه بيتفرج"}
+                        {r.user_id ? placeLabel(decodePlace(r.track), "ar") || [r.level === "university" ? "جامعة" : r.level ? "ثانوي" : ""].filter(Boolean).join("") || "—" : "لسه ماعملش حساب — بيتفرج"}
                         {r.plan === "paid" && <em className="ao-paid">⭐ مشترك</em>}
                       </small>
                     </span>

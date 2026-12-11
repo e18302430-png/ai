@@ -62,7 +62,10 @@
 /* ---------- Admin shell v2: grouped sidebar (desktop) · bottom dock + «المزيد» sheet (phone) ---------- */
 .adm2 { display: block; padding-bottom: calc(86px + var(--safe-bottom, 0px)); }
 .adm-side { display: none; }
-.adm-main { display: grid; gap: 14px; min-width: 0; }
+.adm-main { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; min-width: 0; }
+.adm-main > *, .adm-body > * { min-width: 0; }
+/* Every grid inside the desk fits the screen: a long name or number never pushes the page sideways. */
+.adm2 :is(.stack, .stack-lg, .adm-body, .ah, .ah-card, .ao-list, .card) { grid-template-columns: minmax(0, 1fr); }
 .adm-head { padding: 18px 18px 16px; border-radius: 22px; color: #fff; background: radial-gradient(120% 90% at 0% 0%, #22c55e44, transparent 55%), linear-gradient(150deg, var(--hero-a), var(--hero-b)); }
 .adm-crumb { font-size: 12px; font-weight: 700; opacity: .8; }
 .adm-head h2 { margin: 2px 0; font: 800 clamp(22px, 5vw, 28px) var(--f-display); }
@@ -75,7 +78,7 @@
 .adm-side button[aria-current="page"] { background: var(--ink); color: var(--bg); }
 .adm-side button b, .adm-dock button b { font-weight: 700; }
 .adm-side button span { width: 22px; text-align: center; font-size: 17px; }
-.adm2 em { font-style: normal; font-size: 11.5px; font-weight: 800; min-width: 20px; padding: 1px 6px; border-radius: 99px; background: var(--bad); color: #fff; text-align: center; margin-inline-start: auto; }
+:is(.adm-side, .adm-dock, .adm-sheet) button > em { font-style: normal; font-size: 11.5px; font-weight: 800; min-width: 20px; padding: 1px 6px; border-radius: 99px; background: var(--bad); color: #fff; text-align: center; margin-inline-start: auto; }
 .adm-brand { padding: 4px 12px 8px; font-size: 16px; }
 
 .adm-dock { position: fixed; z-index: 30; inset-inline: 0; bottom: 0; display: grid; grid-template-columns: repeat(5, 1fr); padding: 6px 6px calc(6px + var(--safe-bottom, 0px)); background: color-mix(in srgb, var(--card) 92%, transparent); backdrop-filter: blur(12px); border-top: 1px solid var(--line); }
