@@ -150,11 +150,16 @@ export async function adminStats(now = new Date()) {
   const db = cloud.admin!;
   const dayStart = new Date(`${cairoDay(now)}T00:00:00+02:00`).toISOString();
   const monthStart = new Date(now.getFullYear(), now.getMonth(), 1).toISOString();
-  const count = async (q: PromiseLike<{ count: number | null }>) => (await q).count ?? 0;
+  const errors: string[] = [];
+  const count = async (q: PromiseLike<{ count: number | null; error?: { message: string } | null }>, name = "") => {
+    const r = await q;
+    if (r.error) { errors.push(`${name}: ${r.error.message}`); console.error("adminStats", name, r.error.message); }
+    return r.count ?? 0;
+  };
   const [students, newToday, paidNow, analysesToday, pending, openTickets, tgLinked] = await Promise.all([
-    count(db.from("profiles").select("id", { count: "exact", head: true }).neq("role", "admin")),
-    count(db.from("profiles").select("id", { count: "exact", head: true }).gte("created_at", dayStart)),
-    count(db.from("profiles").select("id", { count: "exact", head: true }).gt("paid_until", now.toISOString())),
+    count(db.from("profiles").select("id", { count: "exact", head: true }).neq("role", "admin"), "students"),
+    count(db.from("profiles").select("id", { count: "exact", head: true }).gte("created_at", dayStart), "newToday"),
+    count(db.from("profiles").select("id", { count: "exact", head: true }).gt("paid_until", now.toISOString()), "paidNow"),
     count(db.from("analyses").select("id", { count: "exact", head: true }).gte("created_at", dayStart)),
     count(db.from("payments").select("id", { count: "exact", head: true }).eq("status", "pending").neq("method", "paymob")),
     count(db.from("tickets").select("id", { count: "exact", head: true }).eq("status", "open")),
@@ -165,7 +170,7 @@ export async function adminStats(now = new Date()) {
   const revenueMonth = rows.reduce((a, r) => a + r.amount_egp, 0);
   const revenueToday = rows.filter((r) => r.reviewed_at >= dayStart).reduce((a, r) => a + r.amount_egp, 0);
   const { count: refunded } = await db.from("analysis_jobs").select("id", { count: "exact", head: true }).eq("status", "refunded").gte("updated_at", dayStart);
-  return { students, newToday, paidNow, analysesToday, pending, openTickets, tgLinked, revenueMonth, revenueToday, refundedToday: refunded ?? 0 };
+  return { students, newToday, paidNow, analysesToday, pending, openTickets, tgLinked, revenueMonth, revenueToday, refundedToday: refunded ?? 0, ...(errors.length ? { errors } : {}) };
 }
 
 /** The report text (also answered on demand when an admin types «تقرير» to the bot). */

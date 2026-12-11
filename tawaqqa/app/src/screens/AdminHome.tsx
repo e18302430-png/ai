@@ -64,6 +64,8 @@ export function AdminToday({ go, pending }: { go: (s: AdminSection) => void; pen
       <AiCapacityCard compact />
       {err && <div className="error small">{err.includes("migration") ? "شغّل ملف قاعدة البيانات 0025 في Supabase عشان الأرقام والأوتوماتيك يشتغلوا." : err}</div>}
 
+      {o && !s && <div className="error small">مقدرناش نحسب الأرقام دلوقتي{o.statsError ? ` (${o.statsError})` : ""}. <button className="btn ghost" onClick={load}>جرّب تاني ↻</button></div>}
+      {s?.errors?.length ? <div className="error small">فيه أرقام ماتحسبتش صح: {s.errors.join(" · ")}</div> : null}
       <div className="ah-kpis">
         <Kpi icon="💵" label="إيراد الشهر" value={s ? `${s.revenueMonth.toLocaleString("en-US")} ج` : undefined} sub={s ? `النهارده ${s.revenueToday.toLocaleString("en-US")} ج` : ""} tone="money" />
         <Kpi icon="⭐" label="مشتركين دلوقتي" value={s?.paidNow} sub={s && s.students ? `${Math.round((s.paidNow / s.students) * 100)}% من الطلاب` : ""} />

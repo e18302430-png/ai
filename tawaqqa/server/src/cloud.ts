@@ -105,6 +105,24 @@ export async function adminStudents(q: { search?: string; status?: string; limit
   return rows.map((r) => ({ ...r, analyses: counts.get(r.id as string) ?? 0 }));
 }
 
+/** «طالب مسجّل / مشترك / نشط / معلّق» for the whole platform: exact counts, not the (capped, filtered) list length. */
+export async function adminStudentTotals() {
+  const now = Date.now();
+  const n = async (q: PromiseLike<{ count: number | null; error: { message: string } | null }>) => {
+    const r = await q;
+    if (r.error) throw new Error(r.error.message);
+    return r.count ?? 0;
+  };
+  const base = () => admin!.from("profiles").select("id", { count: "exact", head: true }).neq("role", "admin");
+  const [total, paid, active7, suspended] = await Promise.all([
+    n(base()),
+    n(base().gt("paid_until", new Date(now).toISOString())),
+    n(base().gte("last_seen", new Date(now - 7 * 86_400_000).toISOString())),
+    n(base().eq("status", "suspended")),
+  ]);
+  return { total, paid, active7, suspended };
+}
+
 /** The student is browsing: move «آخر ظهور» without touching devices. */
 export async function touchSeen(uid: string): Promise<void> {
   await admin!.from("profiles").update({ last_seen: new Date().toISOString() }).eq("id", uid);

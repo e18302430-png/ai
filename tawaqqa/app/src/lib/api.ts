@@ -813,7 +813,8 @@ export type KnowledgeSourceReview = {
 
 export interface AutomationFlags { admin_payment_alerts: boolean; daily_admin_report: boolean; expiry_reminders: boolean; auto_refund_stuck: boolean; weekly_digest: boolean; ops_bot?: boolean; room_daily?: boolean }
 export interface AdminOverview {
-  stats: { students: number; newToday: number; paidNow: number; analysesToday: number; pending: number; openTickets: number; tgLinked: number; revenueMonth: number; revenueToday: number; refundedToday: number } | null;
+  stats: { students: number; newToday: number; paidNow: number; analysesToday: number; pending: number; openTickets: number; tgLinked: number; revenueMonth: number; revenueToday: number; refundedToday: number; errors?: string[] } | null;
+  statsError?: string | null;
   automation: AutomationFlags;
   adminTelegram: number;
   jobs: { id: string; user_id: string; status: string; error: string | null; created_at: string }[];
@@ -891,6 +892,8 @@ export const adminApi = {
   reviewKnowledgeSource: async (id: string, body: KnowledgeSourceReview) =>
     call<{ item: KnowledgeSourceRow }>(`/api/admin/knowledge/sources/${id}`, { method: "PATCH", headers: { ...(await headers()), "content-type": "application/json" }, body: JSON.stringify(body) }),
   students: async (q: string, status: string) => (await call<{ items: AdminStudentRow[] }>(`/api/admin/students?${new URLSearchParams({ q, status })}`, { headers: await headers() })).items,
+  /** Same call, with the platform-wide exact totals. */
+  studentsWithTotals: async (q: string, status: string) => call<{ items: AdminStudentRow[]; totals: { total: number; paid: number; active7: number; suspended: number } | null }>(`/api/admin/students?${new URLSearchParams({ q, status })}`, { headers: await headers() }),
   student: async (id: string) => call<AdminStudentDetail>(`/api/admin/students/${id}`, { headers: await headers() }),
   act: async (id: string, body: { action: string; reason?: string; days?: number; n?: number; confirm?: string }) =>
     call<{ ok: boolean; paid_until?: string }>(`/api/admin/students/${id}`, { method: "POST", headers: { ...(await headers()), "content-type": "application/json" }, body: JSON.stringify(body) }),
