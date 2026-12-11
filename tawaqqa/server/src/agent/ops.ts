@@ -21,7 +21,7 @@ import { supportAnswer } from "../engine.js";
 import { drain } from "./aiQueue.js";
 import { examRush } from "./examRush.js";
 import { probeAi } from "../aiShared.js";
-import { automation, tellStudent } from "./automation.js";
+import { automation, tellStudent, tellStudentVia } from "./automation.js";
 import { analysisRefunded, tellAdmins, tellStudentEverywhere } from "./notify.js";
 import { PRICES } from "../paymob.js";
 import { investigate, type Finding } from "./supportAgent.js";
@@ -131,9 +131,10 @@ export async function onProblem(uid: string | null, rawCode: string, appUrl: str
     if (!(await once(slot, uid))) return;
     // Telegram only: email shares Resend's free 100/day with login codes — a spike must never block sign-ins.
     // (The student already sees the error in the app; this is the «here's how to fix it» follow-up.)
-    const tg = await tellStudent(uid, { kind: "text", body: `${msg.title}\n\n${msg.text}` }).catch(() => false);
-    // Always kept for «📬 صندوق توقّع» in the app too — the only way it reaches a student who isn't on Telegram.
-    await log(kind, code, uid, tg ? `بعتله على تيليجرام + صندوق التطبيق: ${msg.title}` : `مش مربوط بتيليجرام ← وصلته في «📬 صندوق توقّع» جوه التطبيق`, true, { tg, title: msg.title, text: msg.text });
+    const via = await tellStudentVia(uid, { kind: "text", body: `${msg.title}\n\n${msg.text}` }).catch(() => null);
+    const tg = via === "telegram";
+    // Always kept for «📬 صندوق توقّع» in the app too; a phone notification reaches those not on Telegram.
+    await log(kind, code, uid, via === "telegram" ? `بعتله على تيليجرام + صندوق التطبيق: ${msg.title}` : via === "push" ? `🔔 إشعار على موبايله + صندوق التطبيق: ${msg.title}` : `مش مربوط بتيليجرام ولا مفعّل الإشعارات ← وصلته في «📬 صندوق توقّع» جوه التطبيق`, true, { tg, push: via === "push", title: msg.title, text: msg.text });
   } catch (e) {
     console.error("ops onProblem", (e as Error).message);
   }

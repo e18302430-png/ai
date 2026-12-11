@@ -10,6 +10,7 @@
 import * as cloud from "../cloud.js";
 import { announcementEmail, sendEmail } from "../reminders.js";
 import { sendTelegram, sendTelegramPhoto, tgConfigured } from "./telegram.js";
+import { pushStudent, pushText } from "./push.js";
 import type { OutMsg } from "./whatsapp.js";
 
 export interface Automation {
@@ -50,15 +51,26 @@ export async function adminChats(): Promise<{ uid: string; chat: string }[]> {
 
 /** Message a student on Telegram if they linked it. Never throws. */
 export async function tellStudent(uid: string, m: OutMsg): Promise<boolean> {
-  if (!tgConfigured() || !cloud.cloudMode) return false;
-  try {
-    const { data } = await cloud.admin!.from("telegram_links").select("chat_id").eq("user_id", uid).is("opted_out_at", null).maybeSingle();
-    if (!data) return false;
-    await sendTelegram((data as { chat_id: string }).chat_id, m);
-    return true;
-  } catch {
-    return false;
+  return (await tellStudentVia(uid, m)) !== null;
+}
+
+/**
+ * Reach the student outside the app: Telegram when linked, otherwise a phone notification (Web Push).
+ * Says which one worked (null = neither: the message only waits in «📬 صندوق توقّع»).
+ */
+export async function tellStudentVia(uid: string, m: OutMsg, url?: string): Promise<"telegram" | "push" | null> {
+  if (!cloud.cloudMode) return null;
+  if (tgConfigured()) {
+    try {
+      const { data } = await cloud.admin!.from("telegram_links").select("chat_id").eq("user_id", uid).is("opted_out_at", null).maybeSingle();
+      if (data) {
+        await sendTelegram((data as { chat_id: string }).chat_id, m);
+        return "telegram";
+      }
+    } catch { /* fall through to push */ }
   }
+  const { title, text } = pushText(m.body);
+  return (await pushStudent(uid, { title, text, url }).catch(() => false)) ? "push" : null;
 }
 
 interface PaymentRow { id: string; user_id: string; amount_egp: number; method: string; sender_phone: string; reference: string | null; receipt_path: string | null; status: string; created_at: string }

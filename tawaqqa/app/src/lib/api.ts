@@ -851,6 +851,13 @@ export async function supportQuote(id: string, ok: boolean, rating?: number) {
 export async function supportAppeal(id: string, text: string) {
   return call<{ ok: boolean; id?: string }>("/api/support/appeal", { method: "POST", headers: { ...(await headers()), "content-type": "application/json" }, body: JSON.stringify({ id, text }) });
 }
+/** «🔔 إشعارات على الموبايل»: the server's public key, and this device's subscription. */
+export async function pushKey(): Promise<string | null> {
+  return (await call<{ key: string | null }>("/api/push/key", {})).key;
+}
+export async function pushSubscribe(subscription: PushSubscriptionJSON) {
+  return call<{ ok: boolean; test: boolean }>("/api/push/subscribe", { method: "POST", headers: { ...(await headers()), "content-type": "application/json" }, body: JSON.stringify({ subscription }) });
+}
 /** The student opened the conversation → the team's read receipt. */
 export async function supportRead(id: string) {
   await call("/api/support/read", { method: "POST", headers: { ...(await headers()), "content-type": "application/json" }, body: JSON.stringify({ id }) }).catch(() => {});
