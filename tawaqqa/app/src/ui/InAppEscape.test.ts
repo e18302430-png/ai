@@ -9,3 +9,12 @@ describe("«افتح في المتصفح»", () => {
     expect(u.hash).toBe("#try");
   });
 });
+
+import { iosBrowserLinks } from "./InAppEscape";
+describe("iPhone: straight out to Chrome or Safari", () => {
+  it("builds Chrome's and Safari's own links for the same page", () => {
+    const l = iosBrowserLinks("https://tawaqqa.gaddedhaeg.com/?ref=abc&from=inapp_instagram");
+    expect(l.chrome).toBe("googlechromes://tawaqqa.gaddedhaeg.com/?ref=abc&from=inapp_instagram");
+    expect(l.safari).toBe("x-safari-https://tawaqqa.gaddedhaeg.com/?ref=abc&from=inapp_instagram");
+  });
+});

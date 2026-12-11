@@ -15,9 +15,12 @@ const DotsIcon = () => (
 /** The two taps, shown where they happen: on iPhone the Share button is at the bottom; on Android ⋮ is at the top. */
 function InstallGuide({ way, onClose }: { way: Exclude<InstallWay, "prompt" | null>; onClose: () => void }) {
   const ios = way === "ios";
+  // iPhone Chrome keeps Share at the top (next to the address); Safari keeps it at the bottom.
+  const iosChrome = ios && /CriOS/i.test(navigator.userAgent);
+  const down = ios && !iosChrome;
   return (
     <div className="ins-guide-back" onClick={onClose}>
-      <div className={`ins-arrow ${ios ? "down" : "up"}`} aria-hidden>{ios ? "⬇" : "⬆"}</div>
+      <div className={`ins-arrow ${down ? "down" : "up"}`} aria-hidden>{down ? "⬇" : "⬆"}</div>
       <div className="ins-guide" role="dialog" aria-modal="true" aria-label="إزاي تنزّل توقّع" onClick={(e) => e.stopPropagation()}>
         <button className="lp-sheet-x" onClick={onClose} aria-label="قفل">×</button>
         <img src="/brand/logo-96.png" alt="" width="56" height="56" className="ins-logo" />
@@ -25,7 +28,7 @@ function InstallGuide({ way, onClose }: { way: Exclude<InstallWay, "prompt" | nu
         <ol className="ins-steps">
           {ios ? (
             <>
-              <li><span className="ins-ico"><ShareIcon /></span><span>دوس زرار <b>المشاركة</b> تحت في Safari</span></li>
+              <li><span className="ins-ico"><ShareIcon /></span><span>{iosChrome ? <>دوس زرار <b>المشاركة</b> فوق جنب العنوان في Chrome</> : <>دوس زرار <b>المشاركة</b> تحت في Safari</>}</span></li>
               <li><span className="ins-ico"><PlusIcon /></span><span>انزل واختار <b>«إضافة إلى الشاشة الرئيسية»</b> ← <b>إضافة</b></span></li>
             </>
           ) : (
