@@ -1,9 +1,10 @@
-import { PLAN, waShare } from "../lib/config";
+import { PLAN } from "../lib/config";
 import { PlanLadder } from "./PlanLadder";
-import { isUniStudent, parentPayText, perDay, perSubject } from "../lib/paywall";
+import { isUniStudent, perDay, perSubject } from "../lib/paywall";
 import { useT } from "./context";
 import { BatchProof } from "./BatchProof";
 import { TrustCard } from "./TrustCard";
+import { ParentInvite } from "./ParentInvite";
 
 /** One paywall card used at every "stop" moment: show the value, hide the payoff, offer the parent route. */
 export function Paywall(props: { headline: string; value: string; cta: string; onUpgrade?: () => void; subject?: string; compact?: boolean }) {
@@ -28,9 +29,7 @@ export function Paywall(props: { headline: string; value: string; cta: string; o
           {isUniStudent()
             ? props.onUpgrade && <button type="button" className="link-btn" onClick={props.onUpgrade}>🎁 {tr("أو هات 3 من دفعتك والترم ببلاش", "Or bring 3 classmates and get the term free")}</button>
             : (
-              <a className="link-btn" href={waShare(parentPayText(lang, props.subject ?? tr("المذاكرة", "my subjects"), location.origin))} target="_blank" rel="noreferrer">
-                👨‍👩‍👦 {tr("ابعت لولي أمرك يدفع على واتساب", "Ask a parent to pay on WhatsApp")}
-              </a>
+              <ParentInvite compact where="paywall" />
             )}
         </>
       )}

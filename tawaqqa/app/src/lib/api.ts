@@ -1072,3 +1072,20 @@ export async function sendReview(body: { rating: number; comment: string; public
   tP = null;
   return call("/api/review", { method: "POST", headers: { ...(await headers()), "content-type": "application/json" }, body: JSON.stringify(body) });
 }
+
+/* ───────── «👨‍👩‍👦 ولي الأمر»: private report link + paying from the parent's page ───────── */
+export interface ParentReport {
+  name: string;
+  paid: boolean;
+  paidUntil: string | null;
+  pending: boolean;
+  week: { minutes: number; activeDays: number; questions: number; mastered: number };
+  subjects: { subject: string; top: string[]; mastered: number; total: number }[];
+  nextExam: { subject: string; days: number } | null;
+  since: string | null;
+  pay?: { vodafone_cash: string; instapay: string };
+}
+export const parentLinkToken = async () => (await call<{ token: string }>("/api/parent-link", { headers: await headers() })).token;
+export const getParentReport = (token: string) => call<ParentReport>(`/api/parent/${encodeURIComponent(token)}`, {});
+export const parentPay = (token: string, body: { plan_code: "exam_pass" | "monthly" | "all"; method: "vodafone_cash" | "instapay"; sender: string; receipt: string }) =>
+  call<{ ok: boolean }>(`/api/parent/${encodeURIComponent(token)}/pay`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });

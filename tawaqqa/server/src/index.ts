@@ -21,6 +21,7 @@ import * as quota from "./quota.js";
 import * as guard from "./guard.js";
 import * as cloud from "./cloud.js";
 import * as challenges from "./challenges.js";
+import * as parent from "./parent.js";
 import * as suggestions from "./suggestions.js";
 import * as learning from "./learning.js";
 import { tutorContext } from "./tutor.js";
@@ -2544,6 +2545,52 @@ app.post("/api/challenges", json, async (req, res, next) => {
     if (qs.length < 3) return res.status(422).json({ error: "not_enough_questions" });
     const id = await challenges.createChallenge(who.id, body.data.subject, body.data.title || body.data.subject, qs);
     res.json({ id });
+  } catch (e) {
+    next(e);
+  }
+});
+
+/* ───────── «👨‍👩‍👦 ولي الأمر»: the student's private link → the parent sees the week and can pay for the child ───────── */
+app.get("/api/parent-link", async (req, res, next) => {
+  try {
+    const who = await identify(req, res, { needProfile: true });
+    if (!who) return;
+    res.json({ token: parent.parentToken(who.id) });
+  } catch (e) {
+    next(e);
+  }
+});
+app.get("/api/parent/:token", async (req, res, next) => {
+  try {
+    if (!cloud.cloudMode) return res.status(503).json({ error: "offline" });
+    if (!guard.allow(`parentview:${ipOf(req)}`, 120)) return res.status(429).json({ error: "rate_limited" });
+    const uid = parent.parentUid(String(req.params.token));
+    if (!uid) return res.status(404).json({ error: "not_found" });
+    res.json(await parent.parentReport(uid));
+  } catch (e) {
+    next(e);
+  }
+});
+const ParentPayBody = z.object({
+  plan_code: z.enum(["exam_pass", "monthly", "all"]),
+  method: z.enum(["vodafone_cash", "instapay"]),
+  sender: z.string().trim().min(3).max(80),
+  receipt: z.string().max(2_400_000).regex(/^data:image\/(jpeg|png|webp);base64,/),
+});
+app.post("/api/parent/:token/pay", express.json({ limit: "2600kb" }), async (req, res, next) => {
+  try {
+    if (!cloud.cloudMode) return res.status(503).json({ error: "offline" });
+    const uid = parent.parentUid(String(req.params.token));
+    if (!uid) return res.status(404).json({ error: "not_found" });
+    if (!guard.allow(`parentpay:${uid}`, 4) || !guard.allow(`parentpayip:${ipOf(req)}`, 8)) return res.status(429).json({ error: "rate_limited" });
+    const b = ParentPayBody.safeParse(req.body);
+    if (!b.success) return res.status(400).json({ error: "bad_meta" });
+    const m = /^data:(image\/(?:jpeg|png|webp));base64,(.+)$/.exec(b.data.receipt)!;
+    const receipt = Buffer.from(m[2], "base64");
+    if (receipt.length < 2000) return res.status(400).json({ error: "bad_receipt" });
+    const id = await parent.parentPayment(uid, { plan_code: b.data.plan_code, amount_egp: planPrice(b.data.plan_code as PlanCode), method: b.data.method, sender: b.data.sender, receipt, type: m[1] });
+    await Promise.all([alertNewPayment(id, uid).catch(() => 0), paymentReceived(id, uid, appUrlOf(req)).catch((e) => console.error("parent payment received", e))]);
+    res.json({ ok: true });
   } catch (e) {
     next(e);
   }

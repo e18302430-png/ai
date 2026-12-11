@@ -1,8 +1,9 @@
 import { InviteFriends } from "../ui/InviteFriends";
+import { ParentInvite } from "../ui/ParentInvite";
 import { TrustCard } from "../ui/TrustCard";
 import { useEffect, useState } from "react";
-import { PAY_INSTAPAY, PAY_VODAFONE_CASH, PLAN, SHORT_PLANS, chosenPlan, discountLabel, planName, termEnd, waShare, type PlanCode } from "../lib/config";
-import { isUniStudent, parentPayText, perDay, perSubject } from "../lib/paywall";
+import { PAY_INSTAPAY, PAY_VODAFONE_CASH, PLAN, SHORT_PLANS, chosenPlan, discountLabel, planName, termEnd, type PlanCode } from "../lib/config";
+import { isUniStudent, perDay, perSubject } from "../lib/paywall";
 import { myPayments, paySettings, submitPayment, type PayMethod, type PaySettings, type Payment } from "../lib/cloudData";
 import { health, paymentSubmitted, payWithPaymob } from "../lib/api";
 import { cloud, normalizeEgyptPhone } from "../lib/supabase";
@@ -129,6 +130,7 @@ export function Checkout({ paidUntil, notice, onDone }: { paidUntil: string | nu
         <button className="link-btn" onClick={onDone}>{tr("رجوع", "Back")}</button>
       </header>
       {notice && <div className="banner" role="status">ℹ️ {notice}</div>}
+      {!active && !pending && <ParentInvite where="checkout" />}
       {isUniStudent() && <InviteFriends compact />}
       {active && <div className="banner">{tr(`باقتك شغالة لحد ${new Date(paidUntil!).toLocaleDateString("ar-EG")}. لو اشتركت تاني المدة هتتزود.`, `Your plan is active until ${new Date(paidUntil!).toLocaleDateString("en-GB")}. Buying again extends it.`)}</div>}
 
@@ -248,9 +250,6 @@ function PlanCard({ short, price }: { short?: (typeof SHORT_PLANS)[number]; pric
       <ul className="plan-features">
         {(lang === "ar" ? PLAN.featuresAr : PLAN.featuresEn).map((f) => <li key={f}>{f}</li>)}
       </ul>
-      <a className={`plan-parent ${isUniStudent() ? "quiet" : ""}`} href={waShare(parentPayText(lang, tr("المذاكرة", "my subjects"), location.origin, short ? { egp: short.egp, name: short[lang] } : { egp: price ?? PLAN.egp }))} target="_blank" rel="noreferrer">
-        👨‍👩‍👦 {isUniStudent() ? tr("أهلك هيدفعوا؟ ابعتلهم رسالة جاهزة", "Family paying? Send them a ready message") : tr("ولي أمرك هيدفع؟ ابعتله رسالة جاهزة على واتساب", "Parent paying? Send them a ready message on WhatsApp")}
-      </a>
       <div className="plan-guarantee">🛡️ {tr("مش عاجبك؟ فلوسك ترجعلك كاملة خلال 7 أيام من الاشتراك (مرة واحدة لكل طالب).", "Not for you? Full refund within 7 days (once per student).")}</div>
     </section>
   );

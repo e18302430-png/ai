@@ -50,6 +50,7 @@ const Tools = lazyRetry(() => import("./screens/Tools").then((m) => ({ default: 
 const Support = lazyRetry(() => import("./screens/Support").then((m) => ({ default: m.Support })));
 const Checkout = lazyRetry(() => import("./screens/Checkout").then((m) => ({ default: m.Checkout })));
 const AdminPanel = lazyRetry(() => import("./screens/AdminPanel").then((m) => ({ default: m.AdminPanel })), { admin: true });
+const ParentPage = lazyRetry(() => import("./screens/ParentPage").then((m) => ({ default: m.ParentPage })));
 const ChallengePage = lazyRetry(() => import("./screens/ChallengePage").then((m) => ({ default: m.ChallengePage })));
 const Schedule = lazyRetry(() => import("./screens/Schedule").then((m) => ({ default: m.Schedule })));
 const Room = lazyRetry(() => import("./screens/Room").then((m) => ({ default: m.Room })));
@@ -84,6 +85,8 @@ const BOTTOM_NAV: string[] = ["home", "learn", "lectures", "bank", "room", "sugg
 /** The admin chose to look at their own student account in this tab (else they land on /admin). */
 const studentView = () => { try { return sessionStorage.getItem("tawaqqa.studentView") === "1"; } catch { return false; } };
 const setStudentView = (on: boolean) => { try { if (on) sessionStorage.setItem("tawaqqa.studentView", "1"); else sessionStorage.removeItem("tawaqqa.studentView"); } catch { /* private mode */ } };
+/** «👨‍👩‍👦 تقرير ولي الأمر»: /p/<token> — public, no account. */
+const parentToken = location.pathname.match(/^\/p\/([A-Za-z0-9_-]{34})\/?$/)?.[1] ?? null;
 const challengeId = location.pathname.match(/^\/c\/([A-Za-z0-9]{6,12})\/?$/)?.[1] ?? null;
 
 type AuthState = "loading" | "signed_out" | "need_profile" | "suspended" | "ready";
@@ -691,6 +694,7 @@ export default function App() {
 
   // Public challenge page — no account required.
   if (challengeId) return wrap(<ChallengePage id={challengeId} />);
+  if (parentToken) return wrap(<ParentPage token={parentToken} />);
 
   if (cloud) {
     if (auth === "loading") return null;

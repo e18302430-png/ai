@@ -1,0 +1,8 @@
+.pinv { display: flex; flex-direction: column; gap: 12px; padding: 16px; border-radius: 20px; border: 2px solid var(--brand, #3A5BE0); background: linear-gradient(160deg, rgba(58, 91, 224, .12), transparent 70%); }
+.pinv.compact { padding: 12px; gap: 10px; }
+.pinv-top { display: flex; align-items: flex-start; gap: 12px; }
+.pinv-ico { font-size: 34px; line-height: 1; }
+.pinv-top b { display: block; font-size: 17px; line-height: 1.4; }
+.pinv-top small { display: block; margin-top: 4px; opacity: .75; line-height: 1.55; }
+.pinv-share { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.pinv-share .btn { text-align: center; }
