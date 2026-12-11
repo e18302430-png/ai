@@ -16,6 +16,7 @@ import { DailyBoost } from "../ui/DailyBoost";
 import { BatchProof } from "../ui/BatchProof";
 import { RoomEntry } from "../ui/RoomEntry";
 import { InboxCard } from "../ui/InboxCard";
+import { PushCard } from "../ui/PushCard";
 import { SupportPulse } from "../ui/SupportPulse";
 import { ExamRush } from "../ui/ExamRush";
 import { PlanLadder } from "../ui/PlanLadder";
@@ -128,6 +129,7 @@ export function Home(props: {
       <ExamRush items={items} exams={props.exams} onOpen={props.onOpen} />
 
       {/* 📬 What «موظف توقّع» sent this student (fixes, delayed answers) — reaches students without Telegram. */}
+      <PushCard />
       {props.onRoom && <InboxCard onTelegram={props.onProfile} />}
 
       {/* 0 · The open box: any question at all, no tabs — before anything else. */}

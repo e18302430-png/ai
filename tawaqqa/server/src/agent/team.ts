@@ -21,7 +21,7 @@ import * as cloud from "../cloud.js";
 import { PRICES, type PlanCode } from "../paymob.js";
 import { announcementEmail, sendEmail } from "../reminders.js";
 import type { OutMsg } from "./whatsapp.js";
-import { cairoDay, tellStudent } from "./automation.js";
+import { cairoDay, tellStudent, tellStudentVia } from "./automation.js";
 import { sendTelegram } from "./telegram.js";
 
 const H = 3_600_000;
@@ -292,7 +292,8 @@ async function claimOnce(key: string): Promise<boolean> {
 
 async function deliver(uid: string, kind: Employee, code: string, m: Msg, opts: { email: boolean; appUrl: string; emailQuota: { left: number } }): Promise<{ tg: boolean; email: boolean }> {
   const out: OutMsg = m.buttons?.length ? { kind: "buttons", body: `${m.title}\n\n${m.text}`, buttons: m.buttons } : { kind: "text", body: `${m.title}\n\n${m.text}` };
-  const tg = await tellStudent(uid, out).catch(() => false);
+  const via = await tellStudentVia(uid, out, m.cta?.url).catch(() => null);
+  const tg = via !== null;
   let email = false;
   // Email only when Telegram can't reach them, only for first touches, within this run's share of the quota.
   if (!tg && opts.email && opts.emailQuota.left > 0) {
@@ -304,7 +305,7 @@ async function deliver(uid: string, kind: Employee, code: string, m: Msg, opts: 
     }
   }
   // Always in «📬 صندوق توقّع» inside the app (title + text) — and it's the employee's log line.
-  const where = [tg ? "تيليجرام" : "", email ? "إيميل" : "", "صندوق التطبيق"].filter(Boolean).join(" + ");
+  const where = [via === "telegram" ? "تيليجرام" : via === "push" ? "🔔 إشعار موبايل" : "", email ? "إيميل" : "", "صندوق التطبيق"].filter(Boolean).join(" + ");
   await cloud.admin!.from("ops_actions").insert({ kind, code, user_id: uid, action: `${m.title} ← ${where}`, ok: true, detail: { title: m.title, text: m.text, tg, email } }).then(() => {}, () => {});
   return { tg, email };
 }

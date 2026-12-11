@@ -41,6 +41,7 @@ import { conversationFor, history as convHistory } from "./agent/store.js";
 import { sendWeeklyDigests } from "./agent/weekly.js";
 import { appealTicket } from "./agent/ticketSla.js";
 import { studentStory } from "./agent/studentStory.js";
+import { pushPublicKey, pushStudent, subscribePush, unsubscribePush, validSub } from "./agent/push.js";
 import { countAi, setAiCountSink } from "./aiCount.js";
 import { aiCapacity } from "./agent/aiUsage.js";
 import { accountChanged, adminIntent, adminOfChat, adminReply, analysisRefunded, answerTicket, broadcastTelegram, finishTicketReply, markTicketSeen, studentFollowUp, studentRead, studentResolve, paymentReceived, pendingTicketReply, startTicketReply, tellAdmins, tellStudentEverywhere, TICKET_BUTTON, TICKET_SOLVED, askTicketSolved, ticketAnswered, ticketReceived, messageStudent, askQuoteConsent, studentQuoteAnswer } from "./agent/notify.js";
@@ -2100,6 +2101,39 @@ app.post("/api/support/appeal", json, async (req, res, next) => {
   }
 });
 /** The student opened the conversation (read receipt for the team). */
+/* ───────── «🔔 إشعارات على الموبايل» (Web Push): replies and fixes reach students who aren't on Telegram ───────── */
+app.get("/api/push/key", async (_req, res, next) => {
+  try {
+    res.json({ key: cloud.cloudMode ? await pushPublicKey() : null });
+  } catch (e) {
+    next(e);
+  }
+});
+app.post("/api/push/subscribe", json, async (req, res, next) => {
+  try {
+    const who = await identify(req, res);
+    if (!who) return;
+    if (!validSub(req.body?.subscription)) return res.status(400).json({ error: "bad_meta" });
+    if (!guard.allow(`push:${who.id}`, 20)) return res.status(429).json({ error: "rate_limited" });
+    await subscribePush(who.id, req.body.subscription);
+    // A first «it works» so the student sees exactly what a notification from توقّع looks like.
+    const test = await pushStudent(who.id, { title: "🔔 الإشعارات اشتغلت", text: "أي رد من فريق توقّع أو حل لمشكلة هيوصلك هنا على طول، حتى لو الموقع مقفول.", tag: "tw-hello" }).catch(() => false);
+    res.json({ ok: true, test });
+  } catch (e) {
+    next(e);
+  }
+});
+app.post("/api/push/unsubscribe", json, async (req, res, next) => {
+  try {
+    const who = await identify(req, res);
+    if (!who) return;
+    if (typeof req.body?.endpoint === "string") await unsubscribePush(who.id, req.body.endpoint);
+    res.json({ ok: true });
+  } catch (e) {
+    next(e);
+  }
+});
+
 app.post("/api/support/read", json, async (req, res, next) => {
   try {
     const who = await identify(req, res, { needProfile: true });

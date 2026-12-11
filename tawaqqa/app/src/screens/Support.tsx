@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { PushCard } from "../ui/PushCard";
 import { SUPPORT_WHATSAPP, waLink } from "../lib/config";
 import { supportMessage, supportRead } from "../lib/api";
 import { quietEnd, expiredOf, fromTeam, isAppeal, ticketStep, unreadForStudent } from "../lib/ticketThread";
@@ -57,6 +58,7 @@ export function Support({ whatsapp, focus }: { whatsapp: string | null; focus?: 
   return (
     <main className="screen stack-lg">
       <h2 style={{ fontSize: 24 }}>{tr("الدعم الفني", "Support")}</h2>
+      {cloud && <PushCard where="support" />}
 
       <section className="card tip" style={{ cursor: "default" }}>
         <Mascot />
