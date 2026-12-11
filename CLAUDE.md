@@ -6,4 +6,7 @@
 - For the next video, read `.claude/youtube/episodes.md` first: the approved style is «معاك ٨ ساعات»
   (ep2, countdown + suspense). The «ملفات الامتحان» case series is dropped: no Case 2.
   Don't ask him about style or offer options: write one strong video on that template.
+- Every video must run on the curiosity-gap engine in `.claude/youtube/hooks.md` («🧲 محرّك فجوة الفضول»):
+  the master loop, the rescue hook at 2.5–5 s, mini-loops every 6–9 s, a twist at ~60%, and the payoff
+  in the last 5 s. Run its checklist before handing over any script.
 - The user prefers replies in Egyptian Arabic, detailed and step by step.
