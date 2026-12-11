@@ -22,7 +22,6 @@ import { PushCard } from "../ui/PushCard";
 import { SupportPulse } from "../ui/SupportPulse";
 import { ExamRush } from "../ui/ExamRush";
 import { AfterExam } from "../ui/AfterExam";
-import { WeeklyExamCard } from "../ui/WeeklyExamCard";
 import { PlanLadder } from "../ui/PlanLadder";
 import { useMemo, useState } from "react";
 import { ASK_STARTS } from "./AskAnything";
@@ -132,8 +131,6 @@ export function Home(props: {
       {/* 🚨 The 48 hours before an exam: nothing matters more. */}
       <AfterExam items={items} onOpen={props.onOpen} />
       <ExamRush items={items} exams={props.exams} onOpen={props.onOpen} paid={!quota || quota.paid || props.isAdmin} onUpgrade={props.onUpgrade} />
-
-      <WeeklyExamCard where="home" />
 
       {/* 📬 What «موظف توقّع» sent this student (fixes, delayed answers) — reaches students without Telegram. */}
       <PushCard />
