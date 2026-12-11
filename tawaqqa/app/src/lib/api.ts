@@ -882,7 +882,7 @@ export const adminApi = {
   /** The admin opened the ticket → the student's tracker shows «فريق الدعم شاف رسالتك». */
   ticketSeen: async (id: string) => call<{ ok: boolean }>("/api/admin/ticket-seen", { method: "POST", headers: { ...(await headers()), "content-type": "application/json" }, body: JSON.stringify({ id }) }).catch(() => ({ ok: false })),
   ticketReply: async (id: string, reply: string, status: "answered" | "resolve") =>
-    call<{ ok: boolean; tg: boolean; email: boolean }>("/api/admin/ticket-reply", { method: "POST", headers: { ...(await headers()), "content-type": "application/json" }, body: JSON.stringify({ id, reply, status }) }),
+    call<{ ok: boolean; tg: boolean; push?: boolean; email: boolean }>("/api/admin/ticket-reply", { method: "POST", headers: { ...(await headers()), "content-type": "application/json" }, body: JSON.stringify({ id, reply, status }) }),
   ticketReplied: async (id: string) =>
     call<{ ok: boolean; tg?: boolean; email?: boolean }>("/api/admin/ticket-replied", { method: "POST", headers: { ...(await headers()), "content-type": "application/json" }, body: JSON.stringify({ id }) }).catch(() => ({ ok: false })),
   knowledgeSources: async (status = "") =>
@@ -902,7 +902,7 @@ export const adminApi = {
     call<{ ok: boolean; tg: boolean; email: boolean; error?: string }>(`/api/admin/tickets/${ticketId}/quote-ask`, { method: "POST", headers: { ...(await headers()), "content-type": "application/json" }, body: JSON.stringify({ text }) }),
   /** «✉️ ابعتله رسالة» to one student: Telegram + email + their «الدعم». */
   message: async (id: string, text: string) =>
-    call<{ ok: boolean; tg: boolean; email: boolean; ticket?: string; error?: string }>(`/api/admin/students/${id}/message`, { method: "POST", headers: { ...(await headers()), "content-type": "application/json" }, body: JSON.stringify({ text }) }),
+    call<{ ok: boolean; tg: boolean; push?: boolean; email: boolean; ticket?: string; error?: string }>(`/api/admin/students/${id}/message`, { method: "POST", headers: { ...(await headers()), "content-type": "application/json" }, body: JSON.stringify({ text }) }),
   overview: async () => call<AdminOverview>("/api/admin/overview", { headers: await headers() }),
   online: async () => call<AdminOnline>("/api/admin/online", { headers: await headers() }),
   /** «🤖 موظف توقّع»: what the bot did in the last 24 h. */

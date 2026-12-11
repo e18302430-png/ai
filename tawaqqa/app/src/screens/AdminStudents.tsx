@@ -364,8 +364,9 @@ export function MessageStudent({ id, name, paid, compact = false }: { id: string
     try {
       const r = await adminApi.message(id, text.trim());
       if (!r.ok) throw new Error(r.error ?? "failed");
-      const where = [r.tg && "تيليجرام ✓", r.email && "الإيميل ✓"].filter(Boolean).join(" · ");
-      setRes({ ok: true, text: where ? `✅ وصلته على: ${where} — ورده هيوصلك في «🎧 الدعم» وعلى تيليجرام.` : "✅ اتحفظت في «الدعم» عنده — هيشوفها أول ما يفتح المنصة (مش مربوط بتيليجرام ولا وصله إيميل)." });
+      const where = [r.tg && "تيليجرام ✓", r.push && "🔔 إشعار الموبايل ✓", r.email && "الإيميل ✓"].filter(Boolean).join(" · ");
+      const noTg = r.tg ? "" : " · ❌ مش مربوط بتيليجرام";
+      setRes({ ok: true, text: where ? `✅ وصلته على: ${where}${noTg} + صفحة «الدعم» عنده. رده هيرجعلك في «🎧 الدعم».` : "✅ اتحفظت في «الدعم» عنده — هيشوفها أول ما يفتح المنصة (مش مربوط بتيليجرام ولا وصله إشعار ولا إيميل)." });
       setText("");
     } catch (e) {
       const code = (e as { code?: string }).code ?? (e as Error).message;

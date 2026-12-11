@@ -2263,7 +2263,7 @@ app.post("/api/admin/ticket-replied", json, async (req, res, next) => {
     const id = String(req.body?.id ?? "");
     if (!uuidOk(id)) return res.status(400).json({ error: "bad_meta" });
     const r = await ticketAnswered(id, { appUrl: appUrlOf(req), byAdmin: me.id });
-    res.json({ ok: !!r && (r.tg || r.email), ...(r ?? {}) });
+    res.json({ ok: !!r && (r.tg || r.push || r.email), ...(r ?? {}) });
   } catch (e) {
     next(e);
   }
@@ -2329,7 +2329,7 @@ app.post("/api/admin/notify", json, async (req, res, next) => {
     const note = typeof req.body?.note === "string" ? req.body.note.slice(0, 500) : null;
     const amount = typeof req.body?.amount === "number" ? req.body.amount : null;
     const r = await accountChanged(id, kind, { appUrl: appUrlOf(req), byAdmin: me.id, via: "panel", note, amount });
-    res.json({ ok: r.student.email || r.student.tg, ...r });
+    res.json({ ok: r.student.email || r.student.tg || r.student.push, ...r });
   } catch (e) {
     next(e);
   }

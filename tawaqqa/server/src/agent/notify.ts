@@ -8,7 +8,7 @@
  */
 import * as cloud from "../cloud.js";
 import { announcementEmail, noticeEmail, sendEmail, type NoticeKind } from "../reminders.js";
-import { adminChats, adminStats, cairoDay, egp, reportText, tellStudent } from "./automation.js";
+import { adminChats, adminStats, cairoDay, egp, reportText, tellStudentVia } from "./automation.js";
 import { sendTelegram, tgConfigured } from "./telegram.js";
 import type { OutMsg } from "./whatsapp.js";
 
@@ -48,13 +48,20 @@ export async function tellAdmins(ev: { subject: string; text: string; appUrl?: s
   return out;
 }
 
+/** Where a message to a student really arrived. */
+export interface Reach { tg: boolean; push: boolean; email: boolean }
+/** «تيليجرام + الإيميل» — only the channels that really delivered. */
+export function reachText(r: Partial<Reach> | null | undefined): string {
+  return [r?.tg && "تيليجرام", r?.push && "🔔 إشعار الموبايل", r?.email && "الإيميل"].filter(Boolean).join(" + ");
+}
 /** One student: Telegram (if linked) + email. */
-export async function tellStudentEverywhere(uid: string, ev: { subject: string; text: string; appUrl?: string; tg?: OutMsg; html?: { subject: string; html: string }; cta?: { label: string; url: string } }): Promise<{ tg: boolean; email: boolean }> {
-  const out = { tg: false, email: false };
+export async function tellStudentEverywhere(uid: string, ev: { subject: string; text: string; appUrl?: string; tg?: OutMsg; html?: { subject: string; html: string }; cta?: { label: string; url: string } }): Promise<Reach> {
+  const out: Reach = { tg: false, push: false, email: false };
   if (!cloud.cloudMode) return out;
   const url = siteUrl(ev.appUrl);
   await Promise.all([
-    tellStudent(uid, ev.tg ?? { kind: "text", body: ev.text }).then((ok) => { out.tg = ok; }),
+    // Telegram only when it really went to their Telegram — a phone notification is told apart (never «تيليجرام ✓» for it).
+    tellStudentVia(uid, ev.tg ?? { kind: "text", body: ev.text }, url).then((via) => { out.tg = via === "telegram"; out.push = via === "push"; }, () => {}),
     (async () => {
       const p = await cloud.emailProfile(uid).catch(() => null);
       if (!p?.email) return;
@@ -101,7 +108,7 @@ const KIND_AR: Record<NoticeKind, { icon: string; done: string; student: (until:
  * Any change to a student's account (approve/reject payment, activate, suspend…), from the panel or Telegram:
  * the student gets Telegram + email, and every admin gets a confirmation on Telegram + email.
  */
-export async function accountChanged(uid: string, kind: NoticeKind, opts: { appUrl?: string; byAdmin?: string | null; via: "panel" | "telegram"; note?: string | null; skipChat?: string; amount?: number | null }): Promise<{ student: { tg: boolean; email: boolean }; admins: { tg: number; email: number } }> {
+export async function accountChanged(uid: string, kind: NoticeKind, opts: { appUrl?: string; byAdmin?: string | null; via: "panel" | "telegram"; note?: string | null; skipChat?: string; amount?: number | null }): Promise<{ student: Reach; admins: { tg: number; email: number } }> {
   const [p, by] = await Promise.all([
     cloud.emailProfile(uid).catch(() => null),
     opts.byAdmin ? cloud.emailProfile(opts.byAdmin).catch(() => null) : Promise.resolve(null),
@@ -117,7 +124,7 @@ export async function accountChanged(uid: string, kind: NoticeKind, opts: { appU
     tg: { kind: "text", menu: kind === "activated", body: studentMsg },
     html: p ? noticeEmail(p, kind, url, { until, note: opts.note ?? null }) : undefined,
   });
-  const told = [student.tg ? "تيليجرام" : "", student.email ? "الإيميل" : ""].filter(Boolean);
+  const told = reachText(student);
   const admins = await tellAdmins({
     appUrl: url,
     skipChat: opts.skipChat,
@@ -128,7 +135,7 @@ export async function accountChanged(uid: string, kind: NoticeKind, opts: { appU
       opts.amount ? `المبلغ: ${egp(opts.amount)}` : "",
       opts.note ? `ملاحظة: ${opts.note}` : "",
       `بواسطة: ${nameOf(by, "مشرف")} — من ${opts.via === "telegram" ? "تيليجرام" : "لوحة الإدارة"}.`,
-      told.length ? `📨 الطالب اتبلّغ على: ${told.join(" + ")}.` : `⚠️ الطالب مش مربوط بتيليجرام والإيميل ماتبعتش — بلّغه بنفسك.`,
+      told ? `📨 الطالب اتبلّغ على: ${told}.` : `⚠️ الطالب مش مربوط بتيليجرام والإيميل ماتبعتش — بلّغه بنفسك.`,
     ].filter(Boolean).join("\n"),
   }).catch(() => ({ tg: 0, email: 0 }));
   return { student, admins };
@@ -161,7 +168,7 @@ export async function ticketReceived(ticketId: string, appUrl?: string): Promise
 }
 
 /** The admin answered a ticket: the reply reaches the student on Telegram + email; the other admins see it was handled. */
-export async function ticketAnswered(ticketId: string, opts: { appUrl?: string; byAdmin?: string | null; skipChat?: string }): Promise<{ tg: boolean; email: boolean } | null> {
+export async function ticketAnswered(ticketId: string, opts: { appUrl?: string; byAdmin?: string | null; skipChat?: string }): Promise<Reach | null> {
   const t = await ticketRow(ticketId);
   if (!t?.admin_reply) return null;
   const asked = !!(t.context as { resolve_asked_at?: string } | null)?.resolve_asked_at;
@@ -267,7 +274,7 @@ export async function studentResolve(id: string, userId: string, ans: { solved: 
  * Save an admin's reply (service role, so no browser/RLS surprises) and deliver it: Telegram + an email
  * «✅ تم الرد على رسالتك». Returns where it reached, so the admin always knows.
  */
-export async function answerTicket(ticketId: string, reply: string, opts: { appUrl?: string; byAdmin?: string | null; resolve?: boolean; skipChat?: string }): Promise<{ ok: boolean; tg: boolean; email: boolean; error?: string }> {
+export async function answerTicket(ticketId: string, reply: string, opts: { appUrl?: string; byAdmin?: string | null; resolve?: boolean; skipChat?: string }): Promise<{ ok: boolean; tg: boolean; push?: boolean; email: boolean; error?: string }> {
   // Only the student closes a conversation: «اتحلت» from the team asks them to confirm it.
   const text = (reply.trim() || (opts.resolve ? "مشكلتك اتحلت ✅ جرّب كده وأكّدلنا." : "")).slice(0, 4000);
   const status = "answered";
@@ -288,7 +295,7 @@ export async function answerTicket(ticketId: string, reply: string, opts: { appU
   if (!data) return { ok: false, tg: false, email: false, error: "not_found" };
   if (!text) return { ok: true, tg: false, email: false };
   const r = await ticketAnswered(ticketId, { appUrl: opts.appUrl, byAdmin: opts.byAdmin, skipChat: opts.skipChat }).catch(() => null);
-  return { ok: true, tg: !!r?.tg, email: !!r?.email };
+  return { ok: true, tg: !!r?.tg, push: !!r?.push, email: !!r?.email };
 }
 
 /**
@@ -296,7 +303,7 @@ export async function answerTicket(ticketId: string, reply: string, opts: { appU
  * conversation in their «الدعم» (marked from_team, so no fake «student» bubble), reaches only them on
  * Telegram + email, and their answer comes back to the admins like any ticket reply (with a 💬 button).
  */
-export async function messageStudent(uid: string, text: string, opts: { appUrl?: string; byAdmin?: string | null }): Promise<{ ok: boolean; tg: boolean; email: boolean; ticket?: string; error?: string }> {
+export async function messageStudent(uid: string, text: string, opts: { appUrl?: string; byAdmin?: string | null }): Promise<{ ok: boolean; tg: boolean; push?: boolean; email: boolean; ticket?: string; error?: string }> {
   const body = text.trim().slice(0, 4000);
   if (body.length < 3) return { ok: false, tg: false, email: false, error: "too_short" };
   const now = new Date().toISOString();
@@ -311,8 +318,8 @@ export async function messageStudent(uid: string, text: string, opts: { appUrl?:
     subject: "📩 رسالة ليك من فريق توقّع",
     text: `📩 رسالة ليك من فريق توقّع:\n\n${body}\n\n💬 رد علينا من هنا (الرد بيوصلنا على طول): ${ticketLink(opts.appUrl, id)}`,
     cta: { label: "💬 رد على الفريق", url: ticketLink(opts.appUrl, id) },
-  }).catch(() => ({ tg: false, email: false }));
-  return { ok: true, tg: r.tg, email: r.email, ticket: id };
+  }).catch((): Reach => ({ tg: false, push: false, email: false }));
+  return { ok: true, tg: r.tg, push: r.push, email: r.email, ticket: id };
 }
 
 /**
@@ -320,7 +327,7 @@ export async function messageStudent(uid: string, text: string, opts: { appUrl?:
  * the same conversation, to show it at the top of توقّع with their first name only. Nothing is published
  * until the student taps «موافق» themselves (studentQuoteAnswer).
  */
-export async function askQuoteConsent(ticketId: string, quote: string, opts: { appUrl?: string; byAdmin?: string | null }): Promise<{ ok: boolean; tg: boolean; email: boolean; error?: string }> {
+export async function askQuoteConsent(ticketId: string, quote: string, opts: { appUrl?: string; byAdmin?: string | null }): Promise<{ ok: boolean; tg: boolean; push?: boolean; email: boolean; error?: string }> {
   const q = quote.trim().slice(0, 600);
   if (q.length < 5) return { ok: false, tg: false, email: false, error: "too_short" };
   const ask = `🙏 كلامك ده فرق معانا جدًا:\n«${q}»\n\nتسمحلنا ننشره في أول صفحة توقّع باسمك الأول بس؟ ده هيساعد طلاب زيك يثقوا ويبدأوا. القرار ليك — دوس «موافق» أو «لأ» تحت.`;
@@ -412,8 +419,8 @@ async function finishTicketReplyText(chat: string, adminId: string, text: string
   if (/^(إلغاء|الغاء|الغي|cancel)$/i.test(text.trim())) return "تمام، اتلغى. الرسالة لسه مفتوحة.";
   const r = await answerTicket(id, text, { appUrl, byAdmin: adminId, skipChat: chat });
   if (!r.ok) return `⚠️ الرد ماتحفظش (${r.error ?? "خطأ"}). جرّب تاني أو رد من لوحة الإدارة.`;
-  const told = [r.tg && "تيليجرام", r.email && "الإيميل"].filter(Boolean);
-  return told.length ? `✅ الرد اتبعت للطالب على ${told.join(" + ")}.` : "⚠️ الرد اتحفظ ويظهر للطالب في صفحة الدعم، بس ماوصلوش إشعار (مش مربوط بتيليجرام والإيميل ماتبعتش).";
+  const told = reachText(r);
+  return told ? `✅ الرد اتبعت للطالب على ${told}.` : "⚠️ الرد اتحفظ ويظهر للطالب في صفحة الدعم، بس ماوصلوش إشعار (مش مربوط بتيليجرام والإيميل ماتبعتش).";
 }
 
 /* ---------------- the admin talking to the bot ---------------- */

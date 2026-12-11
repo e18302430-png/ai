@@ -335,7 +335,7 @@ function TicketCard({ t, who, onDone }: { t: Ticket; who?: ProfileLite; onDone: 
     try {
       // The server saves it and sends it: Telegram + an email «✅ تم الرد على رسالتك».
       const r = await adminApi.ticketReply(t.id, reply.trim(), status);
-      const told = [r.email && tr("الإيميل", "email"), r.tg && tr("تيليجرام", "Telegram")].filter(Boolean).join(" + ");
+      const told = [r.tg && tr("تيليجرام", "Telegram"), r.push && tr("🔔 إشعار الموبايل", "phone notification"), r.email && tr("الإيميل", "email")].filter(Boolean).join(" + ");
       if (status === "resolve") setNote({ ok: true, text: tr(`✅ الطالب اتسأل «مشكلتك اتحلت؟»${told ? ` (على ${told})` : ""}. المحادثة هتتقفل أول ما يأكد.`, "✅ The student was asked to confirm. It closes when they do.") });
       else setNote(told ? { ok: true, text: tr(`✅ الرد اتبعت للطالب على ${told}`, `✅ Sent to the student by ${told}`) } : { ok: false, text: tr("⚠️ الرد اتحفظ ويظهر للطالب في صفحة الدعم، بس الإشعار ماوصلش (مفيش إيميل/تيليجرام شغال للطالب ده).", "⚠️ Saved and visible on the student's support page, but no notification was delivered.") });
       setTimeout(onDone, 2500);
