@@ -144,7 +144,14 @@ export function Landing({ onLang, onLocalStart, onStudy }: { onLang: (l: Lang) =
   }, [hold]);
   const hero = useSectionProgress<HTMLElement>(2);
   const bentoRef = usePointerVars<HTMLDivElement>();
-  const start = () => { onStudy(null); setSheet(true); };
+  // Inside Instagram/TikTok on Android, Google sign-in is blocked (28% got in vs 88% in a real browser):
+  // «ابدأ» jumps straight to Chrome. The sheet (with email) still opens in case the jump is refused.
+  const start = () => {
+    onStudy(null);
+    setSheet(true);
+    const out = inApp ? openInBrowserUrl(escapeHref(inApp)) : null;
+    if (out) { trackVisit("inapp_escape_auto"); location.href = out; }
+  };
 
   const words = ar ? ["الملزمة", "المحاضرة", "امتحانات الدكتور", "تسجيل الحصة"] : ["handout", "lecture", "past exams", "class recording"];
   const w = useCycle(words.length, 2000);
