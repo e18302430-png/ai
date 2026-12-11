@@ -2064,7 +2064,7 @@ app.get("/api/testimonials", async (_req, res, next) => {
   try {
     if (!cloud.cloudMode) return res.json({ items: [] });
     res.set("cache-control", "public, max-age=120");
-    res.json({ items: await reviews.testimonials().catch(() => []) });
+    res.json(await reviews.publicReviews().catch(() => ({ items: [], stats: { count: 0, avg: 0 } })));
   } catch (e) {
     next(e);
   }
@@ -2073,7 +2073,7 @@ app.get("/api/review", async (req, res, next) => {
   try {
     const who = await identify(req, res);
     if (!who) return;
-    if (!cloud.cloudMode) return res.json({ eligible: false, done: false });
+    if (!cloud.cloudMode) return res.json({ eligible: false, done: false, subscriber: false });
     res.json(await reviews.reviewState(who.id));
   } catch (e) {
     next(e);
@@ -2089,14 +2089,14 @@ app.post("/api/review", json, async (req, res, next) => {
     if (!b.success) return res.status(400).json({ error: "bad_meta" });
     if (!guard.allow(`review:${who.id}`, 5)) return res.status(429).json({ error: "rate_limited" });
     const r = await reviews.saveReview(who.id, b.data);
-    if (!r.ok) return res.status(r.error === "not_subscriber" ? 403 : 409).json({ error: r.error });
+    if (!r.ok) return res.status(r.error === "not_eligible" ? 403 : 409).json({ error: r.error });
     const p = await cloud.emailProfile(who.id).catch(() => null);
-    const name = (p as { full_name?: string | null } | null)?.full_name || "مشترك";
+    const name = (p as { full_name?: string | null } | null)?.full_name || "طالب";
     const stars = "★".repeat(b.data.rating) + "☆".repeat(5 - b.data.rating);
     await tellAdmins({
       appUrl: appUrlOf(req),
       subject: `${stars} تقييم جديد من ${name}`,
-      text: `${stars} ${name} قيّم اشتراكه في توقّع${b.data.comment.trim() ? `:\n«${b.data.comment.trim().slice(0, 400)}»` : "."}\n\n${r.published ? "✅ وافق ينتشر، وظهر دلوقتي في أول صفحة وصفحة الدفع. تقدر تخفيه من الإدارة ← الدعم ← آراء الطلاب." : b.data.rating <= 3 ? "⚠️ تقييم قليل: كلّمه وشوف إيه اللي مضايقه." : "🔒 مش عايز كلامه يتنشر — ده بينك وبينه بس."}`,
+      text: `${stars} ${name} قيّم توقّع${b.data.comment.trim() ? `:\n«${b.data.comment.trim().slice(0, 400)}»` : "."}\n\n${r.published ? "✅ وافق ينتشر، وظهر دلوقتي في أول صفحة وصفحة الدفع. تقدر تخفيه من الإدارة ← الدعم ← آراء الطلاب." : b.data.rating <= 3 ? "⚠️ تقييم قليل: كلّمه وشوف إيه اللي مضايقه." : "🔒 مش عايز كلامه يتنشر — ده بينك وبينه بس."}`,
     }).catch(() => null);
     res.json(r);
   } catch (e) {
