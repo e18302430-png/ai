@@ -5,6 +5,7 @@ import { baseLang, langDirective, resolveMode, type Mode } from "./langmode.js";
 import { timestamped, type Transcript } from "./stt.js";
 import { geminiChat, geminiConfigured, geminiHasQuota, geminiStructured, GeminiError, type GPart, type GTask } from "./ai-gemini.js";
 import { z } from "zod";
+import { countAi } from "./aiCount.js";
 import { chainChat, chainConfigured, chainStructured, chainVisionText, ChainError, visionConfigured } from "./ai-chain.js";
 import { facultyStyle } from "./faculty.js";
 import { confidenceFor, rankTopics } from "./scoring.js";
@@ -330,8 +331,10 @@ async function callStructured<T>(args: {
         messages: [{ role: "user", content: args.content }],
       }, { signal: args.signal })
       .finalMessage();
+    countAi("claude", true);
   } catch (err) {
     if (args.signal?.aborted) throw new AnalysisError("aborted", "Cancelled");
+    countAi("claude", false);
     if (err instanceof Anthropic.RateLimitError) throw new AnalysisError("rate_limited", "AI is busy, retry shortly");
     if (err instanceof Anthropic.BadRequestError) {
       console.error("AI bad request", err.message); // keep upstream detail server-side only

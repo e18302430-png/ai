@@ -902,6 +902,7 @@ export const adminApi = {
   /** «💬 أوضة الدفعة»: what students reported (hidden after 3 reports), with the real author. */
   roomFlagged: async () => call<{ posts: { id: string; room: string; user_id: string; body: string; reports: number; created_at: string }[]; replies: { id: string; post_id: string; user_id: string; body: string; reports: number; created_at: string }[] }>("/api/admin/room", { headers: await headers() }),
   roomRestore: async (id: string) => call<{ ok: true }>("/api/admin/room/restore", { method: "POST", headers: { ...(await headers()), "content-type": "application/json" }, body: JSON.stringify({ id }) }),
+  aiUsage: async () => call<AiUsage>("/api/admin/ai-usage", { headers: await headers() }),
   insights: async (days = 14) => call<AdminInsights>(`/api/admin/insights?days=${days}`, { headers: await headers() }),
   saveAutomation: async (patch: Partial<AutomationFlags>) =>
     call<{ automation: AutomationFlags }>("/api/admin/automation", { method: "POST", headers: { ...(await headers()), "content-type": "application/json" }, body: JSON.stringify(patch) }),
@@ -922,6 +923,16 @@ export const adminApi = {
     call<{ configured: boolean; tier?: string; tiers?: { task: string; configured: string; served: string | null; ms: number; error: string | null }[]; voice?: { ok: boolean; ms: number; error: string | null; provider: string | null } }>("/api/admin/ai-selftest", { method: "POST", headers: await headers() }),
   trace: async (prefix: string) => (await call<{ items: { id: string; email: string | null; full_name: string | null; whatsapp: string | null; track: string | null; created_at: string }[] }>("/api/admin/trace", { method: "POST", headers: { ...(await headers()), "content-type": "application/json" }, body: JSON.stringify({ prefix }) })).items,
 };
+
+/** «⚡ سعة الذكاء الاصطناعي» (server: agent/aiUsage.ts). */
+export interface AiUsage {
+  ready: boolean;
+  today?: { ok: number; fail: number; cache: number; paid: number };
+  capacity?: number; used?: number; pct?: number; projected?: number | null; students?: number; perStudent?: number | null; roomFor?: number | null;
+  level?: "ok" | "warn" | "bad"; advice?: string;
+  providers?: { name: string; label: string; ok: number; fail: number; est: number | null; out: boolean; note: string | null }[];
+  days?: { day: string; ok: number; fail: number; cache: number }[];
+}
 
 /** «📈 الزيارات ومشاكل الطلاب» (server: agent/insights.ts). */
 export interface AdminInsights {

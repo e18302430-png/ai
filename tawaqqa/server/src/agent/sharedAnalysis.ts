@@ -9,6 +9,7 @@
  * file names shown back are the student's own.
  */
 import { createHash, randomUUID } from "node:crypto";
+import { countAi } from "../aiCount.js";
 import * as cloud from "../cloud.js";
 import type { AnalysisResult, AnalyzeMeta } from "../schemas.js";
 
@@ -61,6 +62,7 @@ export async function findShared(key: string | null): Promise<AnalysisResult | n
     const saved = JSON.parse(row.answer) as AnalysisResult;
     if (!saved?.topics?.length) return null;
     void cloud.admin!.from("ai_cache").update({ hits: row.hits + 1 }).eq("key", key).then(() => {}, () => {});
+    countAi("cache", true);
     return saved;
   } catch {
     return null; // no cache table, or a broken row: analyse as usual

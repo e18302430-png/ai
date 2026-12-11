@@ -8,6 +8,7 @@ import { admin, paySettings, type PaySettings } from "../lib/cloudData";
 import { PAY_INSTAPAY, PAY_VODAFONE_CASH } from "../lib/config";
 import { normalizeEgyptPhone } from "../lib/supabase";
 import { TelegramConnect } from "../ui/TelegramConnect";
+import { AiCapacityCard } from "../ui/AiCapacity";
 import "./admin-home.css";
 
 export type AdminSection = "today" | "money" | "students" | "support" | "growth" | "team" | "room" | "reach" | "content" | "safety";
@@ -60,6 +61,7 @@ export function AdminToday({ go, pending }: { go: (s: AdminSection) => void; pen
         </div>
         <button className="ah-refresh" onClick={load} aria-label="تحديث">↻</button>
       </section>
+      <AiCapacityCard compact />
       {err && <div className="error small">{err.includes("migration") ? "شغّل ملف قاعدة البيانات 0025 في Supabase عشان الأرقام والأوتوماتيك يشتغلوا." : err}</div>}
 
       <div className="ah-kpis">
@@ -129,7 +131,7 @@ export function AdminTeam({ go }: { go: (s: AdminSection) => void }) {
 
 /** «📈 النمو» — where students come from, where they stop, what to fix. */
 export function AdminGrowth({ go }: { go: (s: AdminSection) => void }) {
-  return <div className="ah"><AdminInsightsCard go={go} /></div>;
+  return <div className="ah"><AiCapacityCard /><AdminInsightsCard go={go} /></div>;
 }
 
 /** «📨 الإشعارات» — test both channels on yourself in one tap, and reach every student. */

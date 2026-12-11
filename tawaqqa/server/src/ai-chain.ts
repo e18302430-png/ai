@@ -10,6 +10,8 @@
 // minute), after a bad key or missing model it rests for an hour, after a 5xx / timeout for 30s.
 // Resting providers are skipped instantly, so a busy provider costs the student nothing.
 
+import { countAi } from "./aiCount.js";
+
 export interface ChainProvider {
   name: string;
   label: string;
@@ -332,10 +334,17 @@ async function runChain<T>(msgs: Msg[], o: { json: boolean; maxTokens: number; t
       return await Promise.any(group.map(async (p) => {
         // Re-checked here: an earlier group may have just rested this entry (e.g. its key turned out bad).
         if (resting(p.name)) throw new ChainError("rate_limited", `${p.name} resting`);
-        const r = await callOne(p, msgs, { ...o, signal: ctrl.signal, timeoutMs: Math.min(o.timeoutMs, left) });
+        let r: Awaited<ReturnType<typeof callOne>>;
+        try { r = await callOne(p, msgs, { ...o, signal: ctrl.signal, timeoutMs: Math.min(o.timeoutMs, left) }); } catch (err) {
+          if (!ctrl.signal.aborted) countAi(p.name, false); // a loser cancelled by the winner isn't a failure
+          throw err;
+        }
         try {
-          return { value: o.accept(r.text), provider: p, model: r.model, input: r.input, output: r.output };
+          const value = o.accept(r.text);
+          countAi(p.name, true);
+          return { value, provider: p, model: r.model, input: r.input, output: r.output };
         } catch {
+          countAi(p.name, false);
           console.warn(`chain: ${p.name} returned unusable output, trying next`);
           throw new ChainError("bad_output", `${p.name} unusable`);
         }
