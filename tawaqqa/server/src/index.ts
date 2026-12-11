@@ -22,6 +22,7 @@ import * as guard from "./guard.js";
 import * as cloud from "./cloud.js";
 import * as challenges from "./challenges.js";
 import * as parent from "./parent.js";
+import * as proofs from "./proof.js";
 import * as suggestions from "./suggestions.js";
 import * as learning from "./learning.js";
 import { tutorContext } from "./tutor.js";
@@ -2573,6 +2574,31 @@ app.post("/api/challenges", json, async (req, res, next) => {
 });
 
 /* ───────── «👨‍👩‍👦 ولي الأمر»: the student's private link → the parent sees the week and can pay for the child ───────── */
+/** «✅ التوقعات اتحققت؟»: public, real numbers from students' post-exam logs (hidden until there's enough). */
+app.get("/api/proof", async (_req, res, next) => {
+  try {
+    if (!cloud.cloudMode) return res.json({ ready: false, students: 0, questions: 0, hit: 0, subjects: [] });
+    res.set("cache-control", "public, max-age=300");
+    res.json(await proofs.proof());
+  } catch (e) {
+    next(e);
+  }
+});
+/** «👨‍👩‍👧 خصم الإخوات»: a sibling's checkout checks that the brother/sister behind the family link is subscribed. */
+app.get("/api/family/:token", async (req, res, next) => {
+  try {
+    const who = await identify(req, res, { needProfile: true });
+    if (!who) return;
+    const uid = parent.parentUid(String(req.params.token));
+    if (!uid || uid === who.id || !cloud.cloudMode) return res.json({ ok: false });
+    const { data } = await cloud.admin!.from("profiles").select("full_name,paid_until").eq("id", uid).maybeSingle();
+    const p = data as { full_name: string | null; paid_until: string | null } | null;
+    const ok = !!p?.paid_until && new Date(p.paid_until).getTime() > Date.now();
+    res.json({ ok, name: ok ? (p!.full_name ?? "").trim().split(/\s+/)[0] ?? "" : "" });
+  } catch (e) {
+    next(e);
+  }
+});
 app.get("/api/parent-link", async (req, res, next) => {
   try {
     const who = await identify(req, res, { needProfile: true });

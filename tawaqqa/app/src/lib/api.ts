@@ -1090,3 +1090,8 @@ export const parentLinkToken = async () => (await call<{ token: string }>("/api/
 export const getParentReport = (token: string) => call<ParentReport>(`/api/parent/${encodeURIComponent(token)}`, {});
 export const parentPay = (token: string, body: { plan_code: "exam_pass" | "monthly" | "all"; method: "vodafone_cash" | "instapay"; sender: string; receipt: string }) =>
   call<{ ok: boolean }>(`/api/parent/${encodeURIComponent(token)}/pay`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+
+/** «✅ التوقعات اتحققت؟»: real post-exam logs, aggregated (ready=false until there's enough). */
+export interface Proof { ready: boolean; students: number; questions: number; hit: number; subjects: { subject: string; questions: number; hit: number }[] }
+export const getProof = () => call<Proof>("/api/proof", {});
+export const familyCheck = async (token: string) => call<{ ok: boolean; name?: string }>(`/api/family/${encodeURIComponent(token)}`, { headers: await headers() });

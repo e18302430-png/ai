@@ -1,0 +1,9 @@
+.proof { display: grid; gap: 10px; padding: 16px; border-radius: 20px; border: 2px solid #4CC38A; background: linear-gradient(160deg, rgba(76, 195, 138, .14), transparent 75%); }
+.proof.compact { padding: 12px; }
+.proof-head { display: flex; align-items: center; gap: 14px; }
+.proof-big { font-size: 40px; font-weight: 800; color: #2f9e6b; line-height: 1; }
+.proof-head b { display: block; font-size: 16px; line-height: 1.4; }
+.proof-head small { display: block; margin-top: 4px; opacity: .75; line-height: 1.55; }
+.proof-subjects { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.proof-subjects li { display: grid; grid-template-columns: 90px 1fr auto; align-items: center; gap: 8px; font-size: 14px; }
+.proof-subjects i { height: 8px; border-radius: 4px; background: #4CC38A; display: block; }

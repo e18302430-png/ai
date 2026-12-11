@@ -1,7 +1,7 @@
 import { LectureReview } from "../ui/LectureReview";
 import { ExamDebrief } from "../ui/ExamDebrief";
 import { ExamEvidence } from "../ui/ExamEvidence";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { shareCard } from "../lib/shareCard";
 import { addMistakes } from "../lib/mistakes";
 import { planFor } from "../lib/stats";
@@ -11,6 +11,7 @@ import { daysUntil, toISODate, type PlanDay, type PlanTask } from "../lib/plan";
 import { createChallenge, modeOf, recallCheck, report, solveMissingAnswers, ApiError, type RecallCheck } from "../lib/api";
 import { TutorTab } from "./TutorTab";
 import { Paywall } from "../ui/Paywall";
+import { DEBRIEF_KEY } from "../ui/AfterExam";
 import { FREE_TOPICS, lockedSummary, visibleTopicIds } from "../lib/paywall";
 import { CardsTab } from "./CardsTab";
 import { BubbleSheet } from "./BubbleSheet";
@@ -234,6 +235,10 @@ const GROUPS: { tiers: RankedTopic["tier"][]; ar: [string, string]; en: [string,
 ];
 
 function MapTab({ item, onChange, paid, onUpgrade, onAskBatch }: { item: SavedAnalysis; onChange: (a: SavedAnalysis) => void; paid: boolean; onUpgrade?: () => void; onAskBatch?: (topic: string) => void }) {
+  // Opened from Home «خرجت من الامتحان؟»: start with the debrief open and in view.
+  const debriefRef = useRef<HTMLDetailsElement>(null);
+  const [debriefOpen] = useState(() => { try { const id = sessionStorage.getItem(DEBRIEF_KEY); if (id === item.result.id) { sessionStorage.removeItem(DEBRIEF_KEY); return true; } } catch { /* private mode */ } return false; });
+  useEffect(() => { if (debriefOpen) { const t = setTimeout(() => debriefRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 300); return () => clearTimeout(t); } }, [debriefOpen]);
   const { t, lang } = useT();
   const ar = lang === "ar";
   const r = item.result;
@@ -351,7 +356,7 @@ function MapTab({ item, onChange, paid, onUpgrade, onAskBatch }: { item: SavedAn
         </div>
       </details>
 
-      <details className="map-why">
+      <details className="map-why" open={debriefOpen} ref={debriefRef}>
         <summary>🧾 {ar ? "خرجت من الامتحان؟ سجّل الأسئلة اللي افتكرتها" : "Just sat the exam? Log what you remember"}</summary>
         <ExamDebrief key={r.id} item={item} paid={paid} onChange={onChange} />
       </details>

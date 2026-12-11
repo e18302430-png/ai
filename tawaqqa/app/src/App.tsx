@@ -22,6 +22,7 @@ import { decodePlace, placeLabel } from "./lib/studentProfile";
 import { installCopyFingerprint } from "./lib/fingerprint";
 import { exitAsked, installProblemTracking, trackVisit } from "./lib/track";
 import { ExitAsk } from "./ui/ExitAsk";
+import { captureFamily } from "./lib/family";
 import { choosePlan, PAY_INSTAPAY, PAY_VODAFONE_CASH, SUPPORT_WHATSAPP, waLink } from "./lib/config";
 import { setParentFacts } from "./lib/paywall";
 import { Watermark } from "./ui/Watermark";
@@ -85,6 +86,7 @@ const BOTTOM_NAV: string[] = ["home", "learn", "lectures", "bank", "room", "sugg
 /** The admin chose to look at their own student account in this tab (else they land on /admin). */
 const studentView = () => { try { return sessionStorage.getItem("tawaqqa.studentView") === "1"; } catch { return false; } };
 const setStudentView = (on: boolean) => { try { if (on) sessionStorage.setItem("tawaqqa.studentView", "1"); else sessionStorage.removeItem("tawaqqa.studentView"); } catch { /* private mode */ } };
+captureFamily();
 /** «👨‍👩‍👦 تقرير ولي الأمر»: /p/<token> — public, no account. */
 const parentToken = location.pathname.match(/^\/p\/([A-Za-z0-9_-]{34})\/?$/)?.[1] ?? null;
 const challengeId = location.pathname.match(/^\/c\/([A-Za-z0-9]{6,12})\/?$/)?.[1] ?? null;
