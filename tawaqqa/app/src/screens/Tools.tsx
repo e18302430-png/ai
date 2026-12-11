@@ -1,3 +1,4 @@
+import { ParentInvite } from "../ui/ParentInvite";
 import { useEffect, useRef, useState } from "react";
 import { useNavState } from "../lib/nav";
 import { compressImage, scan, ApiError, type ScanNotes } from "../lib/api";
@@ -281,6 +282,8 @@ function ParentReport(props: { items: SavedAnalysis[]; name: string; parent: { p
     <main className="screen stack-lg">
       <button className="link-btn" onClick={props.onBack}>{tr("→ الأدوات", "← Tools")}</button>
       <h2 style={{ fontSize: 24 }}>👨‍👩‍👦 {tr("تقرير الأهل", "Parent report")}</h2>
+      <ParentInvite where="tools" />
+      <p className="muted small">{tr("أو ابعت رسالة نصية بالأرقام:", "Or send a text message:")}</p>
       <p className="muted">{tr("إنت اللي بتقرر تبعت إيه ولمين. التقرير فيه أرقام بس، من غير مقارنات ومن غير أي تفاصيل خاصة.", "You decide what to send and to whom. Just numbers — no comparisons, nothing private.")}</p>
       <pre className="card report-preview">{text}</pre>
       <label className="field">
