@@ -305,7 +305,10 @@ async function callOne(p: ChainProvider, msgs: Msg[], o: { json: boolean; maxTok
     }
     if (r.status === 429 || r.status === 402) {
       const after = Number(r.headers.get("retry-after"));
-      rest(p.name, Number.isFinite(after) && after > 0 ? Math.min(after, 3600) * 1000 : 60_000, `${r.status} busy / quota`);
+      // 402 from a paid provider = billing refused (no credit / spending limit hit): retrying every minute is
+      // pointless, so rest it for an hour and say so plainly in the admin.
+      const billing = r.status === 402 && PROVIDERS[p.base_name ?? p.name]?.free === false;
+      rest(p.name, billing ? 3_600_000 : Number.isFinite(after) && after > 0 ? Math.min(after, 3600) * 1000 : 60_000, billing ? "402 billing: credit or spending limit" : `${r.status} busy / quota`);
       throw new ChainError("rate_limited", `${p.name} ${r.status}`);
     }
     if (r.status === 401 || r.status === 403) {
@@ -499,6 +502,7 @@ export function adviceFor(name: string, error: string): string {
   const d = PROVIDERS[name];
   const env = d?.keyEnv ?? "المفتاح";
   if (/^40[13]/.test(error)) return `المفتاح مرفوض: اعمل مفتاح جديد من موقع ${d?.label ?? name} وحطه في Vercel مكان ${env} (من غير مسافات أو علامات تنصيص)، وبعدين Redeploy.`;
+  if (/^402 billing/.test(error)) return `${d?.label ?? name} رفض الطلب لأسباب فلوس (الرصيد خلص أو حد الصرف الشهري اتوصل). افتح لوحة الفواتير بتاعتهم وشوف Usage و Spending limit.`;
   if (/^402/.test(error)) return name === "mistral" ? "Mistral محتاج تفعّل الخطة المجانية «Experiment» وتأكد رقم موبايلك من console.mistral.ai ← Billing." : name === "huggingface" ? "الرصيد المجاني الشهري في Hugging Face خلص، بيرجع أول الشهر لوحده. مفيش حاجة تعملها." : `الحصة المجانية في ${d?.label ?? name} خلصت دلوقتي، بترجع لوحدها.`;
   if (/^429/.test(error)) return "مشغول دلوقتي أو الحصة الدقيقة خلصت، بيرجع لوحده خلال دقايق.";
   if (/^(404|410)/.test(error)) return `الموديل اتشال من عندهم، ومالقيناش بديل مناسب أوتوماتيك. لو عايز تحدد واحد: حط في Vercel متغير ${name.toUpperCase()}_MODEL باسم موديل موجود.`;

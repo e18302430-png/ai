@@ -20,7 +20,6 @@ import { cairoDay } from "../limits.js";
 import { supportAnswer } from "../engine.js";
 import { drain } from "./aiQueue.js";
 import { examRush } from "./examRush.js";
-import { probeAi } from "../aiShared.js";
 import { automation, tellStudent, tellStudentVia } from "./automation.js";
 import { analysisRefunded, tellAdmins, tellStudentEverywhere } from "./notify.js";
 import { PRICES } from "../paymob.js";
@@ -244,10 +243,8 @@ export async function sweep(appUrl: string, now = new Date()) {
     out.queued = q.answered;
     if (q.answered) await log("queue_answer", "ai_busy", null, `📬 جاوب ${q.answered} سؤال كانوا متأجلين وبعتهم للطلاب`, true, q);
   } catch (e) { console.error("ops queue", (e as Error).message); }
-  // 5) Hourly AI probe → the chat model switches to the fastest tier when the usual one is slow.
-  try {
-    if (await claim(`probe:${Math.floor(now.getTime() / 3_600_000)}`)) await probeAi();
-  } catch (e) { console.error("ops probe", (e as Error).message); }
+  // 5) (removed) The hourly Gemini probe used ~3 calls/hour of the 20-a-day free quota students need.
+  //    The daily cron probe (index.ts) is enough.
   // 6) «🚨 غرفة الطوارئ» on Telegram: a quick question every 4 hours in the 48 hours before an exam.
   try {
     out.rush = await examRush(now, appUrl);
