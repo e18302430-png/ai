@@ -1042,3 +1042,18 @@ export const adminRoom = {
   post: (room: string, body: string, subject = "") => jsonPost<{ id: string }>("/api/admin/room/post", { room, body, subject }),
   reply: (postId: string, body: string) => jsonPost<{ id: string }>("/api/admin/room/reply", { postId, body }),
 };
+
+/* «⭐ آراء المشتركين» (server: agent/reviews.ts) */
+export interface Testimonial { id: string; first_name: string; subject: string; rating: number; topics_hit: number | null; comment: string | null; subscriber?: boolean }
+let tP: Promise<Testimonial[]> | null = null;
+/** Real reviews, subscribers first (cached for the session). */
+export function publicTestimonials(): Promise<Testimonial[]> {
+  return (tP ??= call<{ items: Testimonial[] }>("/api/testimonials", {}).then((r) => r.items).catch(() => { tP = null; return []; }));
+}
+export async function reviewState(): Promise<{ eligible: boolean; done: boolean }> {
+  return call("/api/review", { headers: await headers() });
+}
+export async function sendReview(body: { rating: number; comment: string; public_ok: boolean }): Promise<{ ok: boolean; published: boolean }> {
+  tP = null;
+  return call("/api/review", { method: "POST", headers: { ...(await headers()), "content-type": "application/json" }, body: JSON.stringify(body) });
+}

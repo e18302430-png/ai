@@ -103,7 +103,9 @@ export async function submitFeedback(f: { analysis_id: string; subject: string; 
   const { error } = await supabase!.from("exam_feedback").insert({ user_id: id, ...f });
   if (error) throw error;
 }
-export async function testimonials() {
+export async function testimonials(): Promise<{ id: string; first_name: string; subject: string; rating: number; topics_hit: number | null; comment: string | null; subscriber?: boolean }[]> {
+  const fromServer = await (await import("./api")).publicTestimonials().catch(() => []);
+  if (fromServer.length) return fromServer;
   if (!supabase) return [];
   const { data } = await supabase.from("testimonials").select("*").order("created_at", { ascending: false }).limit(12);
   return (data as { id: string; first_name: string; subject: string; rating: number; topics_hit: number | null; comment: string | null }[]) ?? [];

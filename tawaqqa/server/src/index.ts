@@ -44,6 +44,7 @@ import { studentStory } from "./agent/studentStory.js";
 import { pushPublicKey, pushStudent, subscribePush, unsubscribePush, validSub } from "./agent/push.js";
 import { countAi, setAiCountSink } from "./aiCount.js";
 import { aiCapacity } from "./agent/aiUsage.js";
+import * as reviews from "./agent/reviews.js";
 import { accountChanged, adminIntent, adminOfChat, adminReply, analysisRefunded, answerTicket, broadcastTelegram, finishTicketReply, markTicketSeen, studentFollowUp, studentRead, studentResolve, paymentReceived, pendingTicketReply, startTicketReply, tellAdmins, tellStudentEverywhere, TICKET_BUTTON, TICKET_SOLVED, askTicketSolved, ticketAnswered, ticketReceived, messageStudent, askQuoteConsent, studentQuoteAnswer } from "./agent/notify.js";
 import { adminChats, adminStats, alertNewPayment, automation, dailyAdminReport, expiryReminders, handleAdminCallback, tellPaymentResult, tellStudent } from "./agent/automation.js";
 import { hashCode, newLinkCode, parseWebhook, probeMeta, verifySignature, waConfigured, waPublicNumber } from "./agent/whatsapp.js";
@@ -2054,6 +2055,50 @@ app.post("/api/support/message", json, async (req, res, next) => {
     const r = await studentFollowUp(b.data.id, who.id, b.data.text, appUrlOf(req));
     if (!r.ok) return res.status(r.error === "not_found" ? 404 : r.error === "expired" ? 409 : 500).json({ error: r.error ?? "failed" });
     res.json({ ok: true });
+  } catch (e) {
+    next(e);
+  }
+});
+/* ── «⭐ آراء المشتركين»: real reviews for the landing + payment pages, written by paying students ── */
+app.get("/api/testimonials", async (_req, res, next) => {
+  try {
+    if (!cloud.cloudMode) return res.json({ items: [] });
+    res.set("cache-control", "public, max-age=120");
+    res.json({ items: await reviews.testimonials().catch(() => []) });
+  } catch (e) {
+    next(e);
+  }
+});
+app.get("/api/review", async (req, res, next) => {
+  try {
+    const who = await identify(req, res);
+    if (!who) return;
+    if (!cloud.cloudMode) return res.json({ eligible: false, done: false });
+    res.json(await reviews.reviewState(who.id));
+  } catch (e) {
+    next(e);
+  }
+});
+const ReviewBody = z.object({ rating: z.number().int().min(1).max(5), comment: z.string().max(600).default(""), public_ok: z.boolean().default(false) });
+app.post("/api/review", json, async (req, res, next) => {
+  try {
+    const who = await identify(req, res, { needProfile: true });
+    if (!who) return;
+    if (!cloud.cloudMode) return res.status(503).json({ error: "offline" });
+    const b = ReviewBody.safeParse(req.body);
+    if (!b.success) return res.status(400).json({ error: "bad_meta" });
+    if (!guard.allow(`review:${who.id}`, 5)) return res.status(429).json({ error: "rate_limited" });
+    const r = await reviews.saveReview(who.id, b.data);
+    if (!r.ok) return res.status(r.error === "not_subscriber" ? 403 : 409).json({ error: r.error });
+    const p = await cloud.emailProfile(who.id).catch(() => null);
+    const name = (p as { full_name?: string | null } | null)?.full_name || "مشترك";
+    const stars = "★".repeat(b.data.rating) + "☆".repeat(5 - b.data.rating);
+    await tellAdmins({
+      appUrl: appUrlOf(req),
+      subject: `${stars} تقييم جديد من ${name}`,
+      text: `${stars} ${name} قيّم اشتراكه في توقّع${b.data.comment.trim() ? `:\n«${b.data.comment.trim().slice(0, 400)}»` : "."}\n\n${r.published ? "✅ وافق ينتشر، وظهر دلوقتي في أول صفحة وصفحة الدفع. تقدر تخفيه من الإدارة ← الدعم ← آراء الطلاب." : b.data.rating <= 3 ? "⚠️ تقييم قليل: كلّمه وشوف إيه اللي مضايقه." : "🔒 مش عايز كلامه يتنشر — ده بينك وبينه بس."}`,
+    }).catch(() => null);
+    res.json(r);
   } catch (e) {
     next(e);
   }

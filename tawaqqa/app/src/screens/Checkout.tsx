@@ -9,6 +9,7 @@ import { cloud, normalizeEgyptPhone } from "../lib/supabase";
 import { compressImage } from "../lib/api";
 import { useT } from "../ui/context";
 import { BatchProof } from "../ui/BatchProof";
+import { SubscriberVoices } from "../ui/SubscriberVoices";
 import { markPayStarted } from "../lib/track";
 
 /** Instant payment (Paymob: card or any mobile wallet) when it is switched on, plus manual transfer + receipt approved by an admin. */
@@ -206,6 +207,7 @@ export function Checkout({ paidUntil, notice, onDone }: { paidUntil: string | nu
         </button>
       </section>
 
+      <SubscriberVoices />
       <TrustCard official={nums.vodafone_cash} />
 
       <PlanCard short={short} price={plan.egp} />
