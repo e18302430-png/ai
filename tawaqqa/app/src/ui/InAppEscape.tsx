@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { inAppBrowser, openInBrowserUrl, type InAppKind } from "../lib/inApp";
-import { trackVisit } from "../lib/track";
+import { trackVisit, visitor } from "../lib/track";
 
 const NAME: Record<string, string> = { instagram: "إنستجرام", facebook: "فيسبوك", tiktok: "تيك توك", snapchat: "سناب شات", webview: "التطبيق ده" };
 /** The exact words of the «open in browser» item in each app's ⋯ menu. */
@@ -16,6 +16,7 @@ const ITEM: Record<string, string> = {
 export function escapeHref(kind: InAppKind, href = location.href): string {
   const u = new URL(href);
   u.searchParams.set("from", `inapp_${kind ?? "webview"}`);
+  u.searchParams.set("vid", visitor());
   return u.toString();
 }
 

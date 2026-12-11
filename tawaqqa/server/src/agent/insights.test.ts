@@ -77,4 +77,13 @@ describe("problems from older code are marked fixed", () => {
   it("a report with an older build id is fixed", () => {
     expect(run([ev("a", "x", { build: "aaaaaaa" })])[0].fixed).toBe(true);
   });
+  it("in-app escape: one visitor id across Instagram and Chrome counts as signed in; escape steps stay out of «pages»", () => {
+    const v = (visitor: string, path: string, user_id: string | null = null) => ({ kind: "visit", visitor, user_id, path, code: "", detail: null, device: "inapp_instagram", created_at: at(5) });
+    const ins = buildInsights({
+      events: [v("ig1", "inapp_banner"), v("ig1", "inapp_escape"), v("ig1", "inapp_arrived"), v("ig1", "home", "u1"), v("ig2", "inapp_banner"), v("ig2", "landing")] as never,
+      jobs: [], signups: [], analyses: [], tickets: [], days: 7, now, ready: true,
+    });
+    expect(ins.escape).toEqual({ banner: 2, tapped: 1, arrived: 1, movie: 0, signedIn: 1 });
+    expect(ins.pages.map((p) => p.name).sort()).toEqual(["home", "landing"]);
+  });
 });

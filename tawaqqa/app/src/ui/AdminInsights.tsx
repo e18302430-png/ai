@@ -8,6 +8,9 @@ export const PAGE: Record<string, string> = {
   landing: "صفحة البداية (مش مسجل)", home: "الرئيسية", result: "صفحة المادة", processing: "بيحلل", ready: "التحليل جاهز", plan: "الخطة",
   progress: "التقدم", settings: "الإعدادات", support: "الدعم", tools: "الأدوات", learn: "ذاكر من غير رفع", lectures: "المحاضرات", bank: "مكتبة المادة",
   schedule: "الجدول", checkout: "الدفع", admin: "الإدارة", need_profile: "بيكمّل التسجيل", suspended: "حساب موقوف", new: "تحليل جديد",
+  room: "أوضة الدفعة", pwa_open: "📲 فتح من أيقونة الشاشة", pwa_installed: "📲 نزّل التطبيق على الشاشة",
+  inapp_banner: "🌐 شاف رسالة «افتح في المتصفح»", inapp_escape: "👆 داس «افتح في Chrome»", inapp_escape_chrome: "👆 داس Chrome (آيفون)", inapp_escape_safari: "👆 داس Safari (آيفون)",
+  inapp_movie: "📽️ الزرار مانفعش فشاف الشرح (آيفون)", inapp_copy: "📋 نسخ اللينك", inapp_arrived: "✅ وصل للمتصفح",
 };
 export const DEVICE: Record<string, string> = { mobile: "📱 موبايل (متصفح)", desktop: "💻 كمبيوتر", app: "🤖 تطبيق أندرويد", pwa: "📲 من أيقونة الشاشة", inapp_instagram: "📸 من جوه إنستجرام", inapp_facebook: "📘 من جوه فيسبوك", inapp_tiktok: "🎵 من جوه تيك توك", inapp_snapchat: "👻 من جوه سناب", inapp_webview: "🧩 متصفح جوه تطبيق" };
 const TICKET: Record<string, string> = { bug: "🐞 مشكلة في الموقع", payment: "💰 الدفع", analysis: "🔮 التحليل", content_report: "🚩 بلاغ عن محتوى", suggestion: "💡 اقتراح", other: "💬 تاني" };
@@ -59,7 +62,6 @@ export function AdminInsightsCard({ go }: { go: (s: AdminSection) => void }) {
               ...(f.opened > 0 ? [{ k: "🔑 فتحوا التسجيل", n: f.opened }] : []),
               { k: "✍️ سجّلوا", n: f.signups },
               { k: "📤 حللوا مادة", n: f.analysed },
-              ...(f.returned !== undefined ? [{ k: "🔁 رجعوا يوم تاني", n: f.returned }] : []),
               ...(f.checkout !== undefined ? [{ k: "💳 فتحوا صفحة الدفع", n: f.checkout }] : []),
               ...(f.requested !== undefined ? [{ k: "📨 بعتوا دفع", n: f.requested }] : []),
               ...(f.paid !== undefined ? [{ k: "✅ اتفعّلوا", n: f.paid }] : []),
@@ -78,6 +80,7 @@ export function AdminInsightsCard({ go }: { go: (s: AdminSection) => void }) {
                   ))}
                 </div>
                 {worst.i > 0 && <p className="ai-leak">🚪 أكبر نقطة بيمشوا عندها: بين «{steps[worst.i - 1].k}» و«{steps[worst.i].k}» — {worst.lost} {worst.lost === 1 ? "طالب" : "طالب"} وقفوا هنا ({100 - pct(steps[worst.i].n, steps[worst.i - 1].n)}%).</p>}
+                {f.returned !== undefined && <p className="ai-side">🔁 <b>{f.returned}</b> طالب رجعوا يوم تاني بعد أول زيارة{f.signups ? ` (${pct(f.returned, f.signups)}% من اللي سجّلوا)` : ""}</p>}
                 {f.since && <p className="muted tiny" style={{ margin: "4px 0 0" }}>القمع محسوب من {new Date(f.since).toLocaleDateString("ar-EG", { day: "numeric", month: "long" })} (من ساعة ما بدأنا نسجّل الزيارات) علشان الأرقام تبقى مقارنة صح.</p>}
               </>
             );
@@ -106,6 +109,22 @@ export function AdminInsightsCard({ go }: { go: (s: AdminSection) => void }) {
               {d.devices.length ? <ul className="ai-bars">{d.devices.map((p) => <li key={p.name}><span>{DEVICE[p.name] ?? p.name}</span><b>{pct(p.n, d.range.visits)}%</b><i style={{ width: `${pct(p.n, d.range.visits)}%` }} /></li>)}</ul> : <p className="muted small">—</p>}
             </div>
           </div>
+
+          {/* «🌐 جايين من جوه إنستجرام» — did the «open in browser» card get them out, and did they sign in? */}
+          {d.escape && d.escape.banner > 0 && (
+            <>
+              <h4 className="ai-h">🌐 جايين من جوه إنستجرام/تيك توك <small>المتصفح اللي جوه التطبيقات ده جوجل بيرفض فيه — فبنطلب منهم يفتحوا في Chrome</small></h4>
+              <div className="ai-funnel ai-esc">
+                {[
+                  { k: "👀 شافوا «افتح في المتصفح»", n: d.escape.banner },
+                  { k: "👆 داسوا الزرار", n: d.escape.tapped },
+                  { k: "✅ وصلوا للمتصفح", n: d.escape.arrived },
+                  { k: "🔑 دخلوا بحساب", n: d.escape.signedIn },
+                ].map((x, i) => <div key={x.k} className="ai-step"><span>{x.k}</span><b>{x.n}</b>{i > 0 && <small>{pct(x.n, d.escape!.banner)}% منهم</small>}</div>)}
+              </div>
+              {d.escape.movie > 0 && <p className="muted tiny" style={{ margin: "0 0 12px" }}>📽️ {d.escape.movie} على آيفون الزرار مانقلهمش لوحده، فشافوا شرح «⋯ ← Open in external browser».</p>}
+            </>
+          )}
 
           {/* «🔐 الدخول نجح لكام واحد» — by device: a broken sign-in on one platform shows up at once */}
           {d.logins && d.logins.length > 0 && (() => {

@@ -99,7 +99,9 @@ export function BookTool({ item, onChange, onUpgrade, onBack, jobId, onAttempt, 
     await runPool(order, BOOK_LANES, async (i) => {
       setReading((current) => [...current, i]);
       try {
-      for (let attempt = 0; attempt < 2; attempt++) {
+      // Google's «high demand» (503) passes in a minute or two: be patient before calling a part failed.
+      const WAIT = [5000, 15000, 40000];
+      for (let attempt = 0; attempt <= WAIT.length; attempt++) {
         try {
           const { result } = await bookPart(job.id, i);
           setRanges((current) => current.map((part, index) => i === index ? { ...part, status: "done", result } : part));
@@ -112,11 +114,11 @@ export function BookTool({ item, onChange, onUpgrade, onBack, jobId, onAttempt, 
         } catch (e) {
           const code = e instanceof ApiError ? e.code : "";
           if (code === "not_found") throw e;
-          if (attempt === 1) {
+          if (attempt === WAIT.length || !["upstream", "busy", "rate_limited", "network", "internal", "aborted", "timeout"].includes(code)) {
             setRanges((current) => current.map((part, index) => i === index ? { ...part, status: "failed" } : part));
             throw e;
           }
-          await new Promise((r) => setTimeout(r, code === "rate_limited" ? 20000 : 4000));
+          await new Promise((r) => setTimeout(r, code === "rate_limited" ? Math.max(20000, WAIT[attempt]) : WAIT[attempt]));
         }
       }
       } finally {

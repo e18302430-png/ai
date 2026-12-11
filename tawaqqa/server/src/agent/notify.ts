@@ -496,7 +496,7 @@ export async function broadcastTelegram(target: { audience: "all" | "paid" | "fr
     const { data } = await db.from("telegram_links").select("chat_id").eq("user_id", target.onlyUser).is("opted_out_at", null);
     chats = ((data ?? []) as { chat_id: string }[]).map((l) => l.chat_id);
   } else {
-    const { data } = await db.from("telegram_links").select("user_id,chat_id").is("opted_out_at", null).limit(5000);
+    const { data } = await cloud.allRows((a, b) => db.from("telegram_links").select("user_id,chat_id").is("opted_out_at", null).order("user_id").range(a, b), 50000);
     const links = (data ?? []) as { user_id: string; chat_id: string }[];
     if (links.length) {
       const now = new Date().toISOString();
