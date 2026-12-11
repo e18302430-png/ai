@@ -138,6 +138,8 @@ export function StudentDrawer({ id, onClose, onChanged }: { id: string; onClose:
               </div>
             </div>
 
+            <MessageStudent id={id} name={p!.full_name} paid={paid(p!)} compact />
+
             <section className="adm-actions">
               <b className="small">التحكم في الحساب</b>
               <div className="row wrap" style={{ gap: 6 }}>
@@ -325,3 +327,53 @@ export function Broadcast() {
     </div>
   );
 }
+
+/**
+ * «✉️ ابعتله رسالة» — to THIS student only: Telegram + email + a conversation in their «الدعم».
+ * Their answer comes back to you like any support reply (🎧 الدعم + Telegram with a 💬 button).
+ */
+export function MessageStudent({ id, name, paid, compact = false }: { id: string; name?: string | null; paid?: boolean; compact?: boolean }) {
+  const first = (name ?? "").trim().split(/\s+/)[0] || "";
+  const hi = first ? `أهلًا يا ${first}` : "أهلًا";
+  const TEMPLATES: [string, string][] = [
+    ["🙏 شكر + ليه اشتركت؟", `${hi} 🎉 شكرًا إنك اشتركت في توقّع — إنت من أول الناس اللي وثقوا فينا 💜\n\nعندي سؤال واحد بس يفرق معانا جدًا: إيه اللي خلاك تقرر تشترك؟ وإيه أكتر حاجة عجبتك لحد دلوقتي؟`],
+    ["❓ محتاج مساعدة؟", `${hi} 👋 معاك فريق توقّع. لو فيه أي حاجة واقفة معاك في المذاكرة أو في المنصة، قولّي هنا وأنا معاك خطوة بخطوة.`],
+    ["📸 الإيصال ناقص", `${hi}، وصلنا طلب اشتراكك 🙏 بس محتاجين سكرين شوت التحويل عشان نأكده. ارفعه من صفحة «اشترك» أو رد هنا وقولّي الرقم اللي حوّلت منه والساعة.`],
+  ];
+  const [open, setOpen] = useState(!compact);
+  const [text, setText] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [res, setRes] = useState<{ ok: boolean; text: string } | null>(null);
+  if (!open) return <button className="btn" onClick={() => setOpen(true)}>✉️ ابعتله رسالة</button>;
+  async function send() {
+    setBusy(true);
+    setRes(null);
+    try {
+      const r = await adminApi.message(id, text.trim());
+      if (!r.ok) throw new Error(r.error ?? "failed");
+      const where = [r.tg && "تيليجرام ✓", r.email && "الإيميل ✓"].filter(Boolean).join(" · ");
+      setRes({ ok: true, text: where ? `✅ وصلته على: ${where} — ورده هيوصلك في «🎧 الدعم» وعلى تيليجرام.` : "✅ اتحفظت في «الدعم» عنده — هيشوفها أول ما يفتح المنصة (مش مربوط بتيليجرام ولا وصله إيميل)." });
+      setText("");
+    } catch (e) {
+      const code = (e as { code?: string }).code ?? (e as Error).message;
+      setRes({ ok: false, text: code === "rate_limited" ? "بعت رسايل كتير في الساعة دي — استنى شوية." : "محصلش إرسال، جرّب تاني." });
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <section className="adm-actions msg-student">
+      <b className="small">✉️ ابعت رسالة لـ{first ? ` ${first}` : "لطالب ده"} بس</b>
+      <div className="chips">
+        {TEMPLATES.filter(([l]) => paid || !l.startsWith("🙏")).map(([l, t]) => <button key={l} type="button" className="pill" style={{ border: 0, cursor: "pointer" }} onClick={() => setText(t)}>{l}</button>)}
+      </div>
+      <textarea className="input" rows={5} maxLength={4000} value={text} onChange={(e) => setText(e.target.value)} placeholder="اكتب رسالتك… هتوصله هو بس على تيليجرام والإيميل، وتتحفظ عنده في «الدعم» عشان يرد عليك." />
+      <div className="row wrap" style={{ gap: 8 }}>
+        <button className="btn primary" disabled={busy || text.trim().length < 3} onClick={send}>{busy ? "بيتبعت…" : "📩 ابعت"}</button>
+        {compact && <button className="btn" onClick={() => setOpen(false)}>إلغاء</button>}
+      </div>
+      {res && <div className={res.ok ? "banner small" : "error small"}>{res.text}</div>}
+    </section>
+  );
+}
+

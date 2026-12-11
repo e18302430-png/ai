@@ -1,6 +1,5 @@
 import { AdminOpsCard } from "../ui/AdminOps";
 import { AdminTelegramCard } from "../ui/AdminTelegram";
-import { AdminRoomCard } from "../ui/AdminRoom";
 import { AdminInsightsCard } from "../ui/AdminInsights";
 import { AdminOnlineCard } from "../ui/AdminOnline";
 import { useCallback, useEffect, useState } from "react";
@@ -11,23 +10,19 @@ import { normalizeEgyptPhone } from "../lib/supabase";
 import { TelegramConnect } from "../ui/TelegramConnect";
 import "./admin-home.css";
 
-export type AdminSection = "home" | "money" | "students" | "room" | "support" | "reach" | "content" | "safety";
+export type AdminSection = "today" | "money" | "students" | "support" | "growth" | "team" | "room" | "reach" | "content" | "safety";
 
 const AUTOMATIONS: { key: keyof AutomationFlags; icon: string; title: string; how: string; run?: "report" | "expiry" | "sweep" | "weekly" | "ops" | "room"; runLabel?: string }[] = [
   { key: "ops_bot", icon: "🤖", title: "موظف توقّع: بيحل مشاكل الطلاب لوحده", how: "أول ما طالب يقابل مشكلة (تحليل فشل، ملف مش مقروء، رفع اتقطع…) بيبعتله الحل على تيليجرام في ثواني، بيرد على رسايل الدعم رد مبدئي، بيرجّع رصيد أي تحليل علّق خلال دقايق، بيفكّرك بأي دفع مستني، وبينبهك 🚨 لو نفس المشكلة حصلت لطلاب كتير. عمره ما بيوافق على دفع لوحده.", run: "ops", runLabel: "افحص دلوقتي" },
   { key: "room_daily", icon: "🌅", title: "سؤال اليوم في أوضة كل دفعة + ملخص الأسبوع", how: "كل يوم توقّع بينزّل سؤال في كل أوضة فيها طلاب من المواضيع المتوقعة في موادهم، وكل أسبوع بيلخّص أكتر حاجات الدفعة اتلخبطت فيها.", run: "room", runLabel: "نزّل سؤال النهارده" },
-  { key: "admin_payment_alerts", icon: "💰", title: "إشعار فوري بأي دفع جديد", how: "أول ما طالب يبعت إيصال، يوصلك على تيليجرام بالإيصال وزرارين: ✅ فعّل · ❌ ارفض. الطالب بيتفعّل ويتبلّغ لوحده." },
+  { key: "admin_payment_alerts", icon: "💰", title: "إشعار فوري بأي دفع جديد", how: "أول ما طالب يبعت سكرين شوت التحويل، توصلك الصورة نفسها على تيليجرام وتحتها زرارين: ✅ فعّل · ❌ ارفض. الطالب بيتفعّل ويتبلّغ لوحده." },
   { key: "daily_admin_report", icon: "📊", title: "تقرير يومي على تيليجرام", how: "كل يوم: الطلاب الجداد، التحليلات، الفلوس، واللي مستنيك.", run: "report", runLabel: "ابعت التقرير دلوقتي" },
   { key: "weekly_digest", icon: "📊", title: "ملخص أسبوعي للطلاب (كل جمعة)", how: "كل جمعة الصبح كل طالب مربوط بتيليجرام بيوصله: درجته المتوقعة في كل مادة، فاضله كام لهدفه، وأغلى درس يذاكره الأسبوع الجاي.", run: "weekly", runLabel: "ابعته دلوقتي" },
   { key: "expiry_reminders", icon: "⏳", title: "تذكير التجديد قبل الانتهاء", how: "قبل ما اشتراك أي طالب يخلص بـ 3 أيام، بيوصله تذكير لطيف على تيليجرام.", run: "expiry", runLabel: "شغّله دلوقتي" },
   { key: "auto_refund_stuck", icon: "↩️", title: "رجّع الرصيد لوحده لو تحليل وقع", how: "أي تحليل وقف في النص (السيرفر اتقفل) بيرجع رصيده للطالب تلقائي.", run: "sweep", runLabel: "افحص دلوقتي" },
 ];
 
-/**
- * «🏠 نظرة عامة» — the admin's home: today's numbers, what needs a human, where students pay,
- * and the automation switches. Everything else runs by itself.
- */
-export function AdminHome({ go }: { go: (s: AdminSection) => void }) {
+function useOverview() {
   const [o, setO] = useState<AdminOverview | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const load = useCallback(() => {
@@ -38,57 +33,66 @@ export function AdminHome({ go }: { go: (s: AdminSection) => void }) {
     const t = setInterval(load, 60_000); // live-ish without hammering
     return () => clearInterval(t);
   }, [load]);
+  return { o, err, load };
+}
 
+/**
+ * «🏠 النهارده» — one screen, one question: «إيه اللي مستنيني؟». Today's numbers, the transfers to check
+ * (screenshot inline, one tap), who's online. Everything that runs by itself lives in «🤖 الموظفين».
+ */
+export function AdminToday({ go, pending }: { go: (s: AdminSection) => void; pending?: React.ReactNode }) {
+  const { o, err, load } = useOverview();
   const s = o?.stats;
   const todo = s ? [
-    s.pending ? { icon: "💰", text: `${s.pending} دفع مستني تأكيدك`, go: "money" as const, hot: true } : null,
+    s.pending ? { icon: "💰", text: `${s.pending} دفع مستني تأكيدك — الإيصالات تحت 👇`, go: "money" as const, hot: true } : null,
     s.openTickets ? { icon: "🎧", text: `${s.openTickets} رسالة دعم مفتوحة`, go: "support" as const, hot: true } : null,
-    s.refundedToday ? { icon: "↩️", text: `${s.refundedToday} تحليل وقع النهارده ورجّعنا رصيده لوحده`, go: "home" as const, hot: false } : null,
+    o && o.adminTelegram === 0 ? { icon: "📲", text: "اربط تيليجرام بحسابك عشان الإيصالات توصلك على موبايلك", go: "team" as const, hot: false } : null,
+    s.refundedToday ? { icon: "↩️", text: `${s.refundedToday} تحليل وقع النهارده ورجّعنا رصيده لوحده`, go: "team" as const, hot: false } : null,
   ].filter((x): x is NonNullable<typeof x> => !!x) : [];
+  const hot = todo.filter((t) => t.hot).length;
 
   return (
     <div className="ah">
-      <section className="ah-hero">
+      <section className={`ah-hero ${hot ? "busy" : "calm"}`}>
         <div>
-          <span className="ah-kicker">🔄 بتتحدّث لوحدها كل دقيقة</span>
-          <h2>{todo.length ? `فيه ${todo.length} ${todo.length === 1 ? "حاجة مستنياك" : "حاجات مستنياك"} 👇` : "كل حاجة ماشية لوحدها ✨"}</h2>
+          <span className="ah-kicker">{new Date().toLocaleDateString("ar-EG", { weekday: "long", day: "numeric", month: "long" })} · بتتحدّث لوحدها</span>
+          <h2>{!o ? "بنجهّز يومك…" : hot ? `فيه ${hot} ${hot === 1 ? "حاجة مستنياك" : "حاجات مستنياك"} 👇` : "مفيش حاجة مستنياك — كل حاجة ماشية لوحدها ✨"}</h2>
         </div>
         <button className="ah-refresh" onClick={load} aria-label="تحديث">↻</button>
       </section>
       {err && <div className="error small">{err.includes("migration") ? "شغّل ملف قاعدة البيانات 0025 في Supabase عشان الأرقام والأوتوماتيك يشتغلوا." : err}</div>}
 
       <div className="ah-kpis">
-        <Kpi icon="👥" label="الطلاب" value={s?.students} sub={s ? `+${s.newToday} النهارده` : ""} />
-        <Kpi icon="⭐" label="مشتركين دلوقتي" value={s?.paidNow} sub={s && s.students ? `${Math.round((s.paidNow / s.students) * 100)}% من الطلاب` : ""} />
-        <Kpi icon="🔮" label="تحليلات النهارده" value={s?.analysesToday} />
         <Kpi icon="💵" label="إيراد الشهر" value={s ? `${s.revenueMonth.toLocaleString("en-US")} ج` : undefined} sub={s ? `النهارده ${s.revenueToday.toLocaleString("en-US")} ج` : ""} tone="money" />
-        <Kpi icon="✈️" label="مربوطين بتيليجرام" value={s?.tgLinked} />
+        <Kpi icon="⭐" label="مشتركين دلوقتي" value={s?.paidNow} sub={s && s.students ? `${Math.round((s.paidNow / s.students) * 100)}% من الطلاب` : ""} />
+        <Kpi icon="👥" label="الطلاب" value={s?.students} sub={s ? `+${s.newToday} النهارده` : ""} />
+        <Kpi icon="🔮" label="تحليلات النهارده" value={s?.analysesToday} />
       </div>
 
-      <section className="ah-card">
-        <h3>👈 محتاج منك</h3>
-        {!o ? <p className="muted small">بنحمّل…</p> : todo.length ? (
+      {todo.length > 0 && (
+        <section className="ah-card">
+          <h3>👈 محتاج منك</h3>
           <ul className="ah-todo">
             {todo.map((t, i) => (
               <li key={i}><button className={t.hot ? "hot" : ""} onClick={() => go(t.go)}><span>{t.icon}</span><b>{t.text}</b><i>←</i></button></li>
             ))}
           </ul>
-        ) : <p className="ah-clear">✅ مفيش حاجة مستنياك. الدفع والتذكيرات والتقارير شغالين أوتوماتيك.</p>}
-      </section>
+        </section>
+      )}
+
+      {pending}
 
       <AdminOnlineCard />
+    </div>
+  );
+}
 
-      <AdminRoomCard />
-
+/** «🤖 الموظفين والأوتوماتيك» — the employees' work, the switches, Telegram and notification checks. */
+export function AdminTeam({ go }: { go: (s: AdminSection) => void }) {
+  const { o, load } = useOverview();
+  return (
+    <div className="ah">
       <AdminOpsCard />
-
-      <AdminTelegramCard />
-
-      <AdminInsightsCard go={go} />
-
-      <NotifyCard go={go} />
-
-      <PaymentNumbers />
 
       <section className="ah-card">
         <h3>⚙️ الأوتوماتيك</h3>
@@ -96,7 +100,7 @@ export function AdminHome({ go }: { go: (s: AdminSection) => void }) {
         {o && o.adminTelegram === 0 && (
           <div className="ah-warn">
             <b>📲 اربط تيليجرام بحسابك الإداري</b>
-            <small>عشان توصلك إشعارات الدفع بزرار التفعيل والتقرير اليومي.</small>
+            <small>عشان توصلك صورة كل إيصال بزرار التفعيل، والتقرير اليومي.</small>
             <TelegramConnect />
           </div>
         )}
@@ -104,6 +108,10 @@ export function AdminHome({ go }: { go: (s: AdminSection) => void }) {
           {AUTOMATIONS.map((a) => <AutoRow key={a.key} a={a} on={o?.automation[a.key] ?? true} disabled={!o} onSaved={load} />)}
         </ul>
       </section>
+
+      <AdminTelegramCard />
+
+      <NotifyCard go={go} />
 
       {!!o?.jobs.length && (
         <details className="ah-card">
@@ -117,6 +125,11 @@ export function AdminHome({ go }: { go: (s: AdminSection) => void }) {
       )}
     </div>
   );
+}
+
+/** «📈 النمو» — where students come from, where they stop, what to fix. */
+export function AdminGrowth({ go }: { go: (s: AdminSection) => void }) {
+  return <div className="ah"><AdminInsightsCard go={go} /></div>;
 }
 
 /** «📨 الإشعارات» — test both channels on yourself in one tap, and reach every student. */

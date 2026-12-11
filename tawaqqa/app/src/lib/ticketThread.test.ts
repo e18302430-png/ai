@@ -46,3 +46,12 @@ describe("support ticket workflow", () => {
     expect(headlineTicket([{ ...base, status: "closed" }])).toBeNull();
   });
 });
+
+describe("the team writes first («✉️ ابعتله رسالة»)", () => {
+  it("shows only the team's message, as answered, waiting for the student", () => {
+    const t: Ticket = { ...base, message: "ليه اشتركت؟", status: "answered", admin_reply: "ليه اشتركت؟", context: { from_team: true, seen_at: base.created_at, thread: [{ by: "admin", text: "ليه اشتركت؟", at: base.created_at }] } };
+    expect(ticketThread(t)).toEqual([{ by: "admin", text: "ليه اشتركت؟", at: base.created_at }]);
+    expect(ticketStep(t)).toBe(2);
+    expect(unreadForStudent(t)).toBe(true);
+  });
+});

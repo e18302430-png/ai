@@ -867,6 +867,9 @@ export const adminApi = {
   student: async (id: string) => call<AdminStudentDetail>(`/api/admin/students/${id}`, { headers: await headers() }),
   act: async (id: string, body: { action: string; reason?: string; days?: number; n?: number; confirm?: string }) =>
     call<{ ok: boolean; paid_until?: string }>(`/api/admin/students/${id}`, { method: "POST", headers: { ...(await headers()), "content-type": "application/json" }, body: JSON.stringify(body) }),
+  /** «✉️ ابعتله رسالة» to one student: Telegram + email + their «الدعم». */
+  message: async (id: string, text: string) =>
+    call<{ ok: boolean; tg: boolean; email: boolean; ticket?: string; error?: string }>(`/api/admin/students/${id}/message`, { method: "POST", headers: { ...(await headers()), "content-type": "application/json" }, body: JSON.stringify({ text }) }),
   overview: async () => call<AdminOverview>("/api/admin/overview", { headers: await headers() }),
   online: async () => call<AdminOnline>("/api/admin/online", { headers: await headers() }),
   /** «🤖 موظف توقّع»: what the bot did in the last 24 h. */

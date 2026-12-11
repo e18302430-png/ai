@@ -144,6 +144,15 @@ export async function sendTelegram(chatId: string, m: OutMsg, fetchImpl: typeof 
   return `tg:${chatId}:${r.message_id}`;
 }
 
+/** A photo (by URL) with a caption and optional one-tap buttons — e.g. the payment screenshot for the admin. */
+export async function sendTelegramPhoto(chatId: string, photo: string, caption: string, buttons: { id: string; title: string }[] = [], fetchImpl: typeof fetch = fetch): Promise<string> {
+  if (!tgConfigured()) throw new Error("tg_not_configured");
+  const body: Record<string, unknown> = { chat_id: chatId, photo, caption: caption.slice(0, 1024) };
+  if (buttons.length) body.reply_markup = { inline_keyboard: buttons.slice(0, 10).map((b) => [{ text: b.title.slice(0, 60), callback_data: b.id.slice(0, 64) }]) };
+  const r = await call<{ message_id: number }>("sendPhoto", body, fetchImpl);
+  return `tg:${chatId}:${r.message_id}`;
+}
+
 export async function answerCallback(id: string, fetchImpl: typeof fetch = fetch) {
   await call("answerCallbackQuery", { callback_query_id: id }, fetchImpl).catch(() => {});
 }

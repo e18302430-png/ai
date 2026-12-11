@@ -56,8 +56,15 @@ export function Checkout({ paidUntil, notice, onDone }: { paidUntil: string | nu
   const vfDigits = nums.vodafone_cash.replace(/\D/g, "");
   const ussd = /^01\d{9}$/.test(vfDigits) ? `*9*7*${vfDigits}*${plan.egp}#` : "";
   const senderOk = method === "instapay" ? sender.trim().length >= 3 : !!normalizeEgyptPhone(sender);
-  // The receipt speeds up the review but is not required: the sender number + amount is enough to match the transfer.
-  const ready = senderOk && !busy;
+  // The transfer screenshot is required: no screenshot, no request (the admin checks it before activating).
+  const ready = senderOk && !!receipt && !busy;
+  const [shot, setShot] = useState<string | null>(null);
+  useEffect(() => {
+    if (!receipt) { setShot(null); return; }
+    const u = URL.createObjectURL(receipt);
+    setShot(u);
+    return () => URL.revokeObjectURL(u);
+  }, [receipt]);
   const active = paidUntil && new Date(paidUntil) > new Date();
   const pending = history.some((p) => p.status === "pending" && p.method !== "paymob");
   const shown = history.filter((p) => !(p.method === "paymob" && p.status === "pending"));
@@ -75,6 +82,7 @@ export function Checkout({ paidUntil, notice, onDone }: { paidUntil: string | nu
   }
 
   async function submit() {
+    if (!receipt) { setMsg({ ok: false, text: tr("ارفع سكرين شوت التحويل الأول 📸", "Upload the transfer screenshot first 📸") }); return; }
     setBusy(true);
     setMsg(null);
     try {
@@ -84,7 +92,7 @@ export function Checkout({ paidUntil, notice, onDone }: { paidUntil: string | nu
         method,
         sender_phone: method === "vodafone_cash" ? normalizeEgyptPhone(sender)! : sender.trim().slice(0, 80),
         reference: (credit && !short ? `${reference.trim()} [ترقية: خصم ${credit} ج]` : reference.trim()).trim().slice(0, 80),
-        receipt: receipt ? await compressImage(receipt) : null,
+        receipt: await compressImage(receipt!),
       });
       markPayStarted();
       if (paymentId) void paymentSubmitted(paymentId);
@@ -137,7 +145,7 @@ export function Checkout({ paidUntil, notice, onDone }: { paidUntil: string | nu
       {credit > 0 && !short && <div className="banner upgrade-credit" role="status">🎁 {tr(`الـ${credit} جنيه اللي دفعتهم في الباقة القصيرة اتخصموا: كمّل الترم كله بـ${plan.egp} جنيه بس.`, `The EGP ${credit} you paid for the short pass is deducted: the whole term is EGP ${plan.egp}.`)}</div>}
       <div className="pay-trust" role="note">
         <b>{tr("⚡ أول ما تبعت التحويل، كل حاجة بتتفتحلك في ثانية", "⚡ Everything unlocks the second you send the transfer")}</b>
-        <span>{tr("من غير ما تستنى المراجعة · ضمان استرجاع 7 أيام", "No waiting for review · 7-day refund")}</span>
+        <span>{tr("ابعت سكرين شوت التحويل وكمّل مذاكرة على طول · ضمان استرجاع 7 أيام", "Send the transfer screenshot and keep studying · 7-day refund")}</span>
       </div>
 
       {instant && !(credit > 0 && !short) && (
@@ -174,7 +182,7 @@ export function Checkout({ paidUntil, notice, onDone }: { paidUntil: string | nu
       </section>
 
       <section className="card stack">
-        <h3>{tr("2. ابعتلنا بيانات التحويل", "2. Tell us about the transfer")}</h3>
+        <h3>{tr("2. ابعتلنا سكرين شوت التحويل ورقمك", "2. Send the transfer screenshot and your number")}</h3>
         <label className="field">
           <span>{method === "vodafone_cash" ? tr("الرقم اللي حوّلت منه", "Number you sent from") : tr("اسم حساب InstaPay أو رقمه", "Your InstaPay handle or number")}</span>
           <input className="input" dir="ltr" style={{ textAlign: "left" }} value={sender} onChange={(e) => setSender(e.target.value)} placeholder={method === "vodafone_cash" ? "01xxxxxxxxx" : "name@instapay"} />
@@ -183,13 +191,17 @@ export function Checkout({ paidUntil, notice, onDone }: { paidUntil: string | nu
           <span>{tr("رقم العملية (اختياري)", "Transaction reference (optional)")}</span>
           <input className="input" dir="ltr" style={{ textAlign: "left" }} value={reference} onChange={(e) => setReference(e.target.value)} />
         </label>
-        <label className="field">
-          <span>{tr("صورة إيصال التحويل (اختياري — بتسرّع المراجعة)", "Receipt screenshot (optional — speeds up the review)")}</span>
-          <input className="input" type="file" accept="image/*" onChange={(e) => setReceipt(e.target.files?.[0] ?? null)} />
+        <label className={`receipt-pick ${receipt ? "has" : ""}`}>
+          <input type="file" accept="image/*" onChange={(e) => setReceipt(e.target.files?.[0] ?? null)} />
+          {shot ? <img src={shot} alt={tr("سكرين شوت التحويل", "Transfer screenshot")} /> : <span className="receipt-ico" aria-hidden>📸</span>}
+          <span className="stack" style={{ gap: 2 }}>
+            <b>{receipt ? tr("✅ السكرين شوت جاهز — دوس تاني لو عايز تغيّره", "✅ Screenshot ready — tap to change") : tr("ارفع سكرين شوت التحويل (لازم)", "Upload the transfer screenshot (required)")}</b>
+            <small className="muted">{tr("صوّر رسالة فودافون كاش أو شاشة InstaPay اللي فيها المبلغ والرقم والتاريخ.", "The Vodafone Cash SMS or InstaPay screen showing amount, number and date.")}</small>
+          </span>
         </label>
         {msg && <div className={msg.ok ? "banner" : "error"} role="status">{msg.text}</div>}
         <button className="btn primary block" disabled={!ready || pending} onClick={submit}>
-          {pending ? tr("عندك طلب لسه بيتراجع", "You have a request under review") : tr(`أكّد الدفع (${plan.egp} ج)`, `Confirm payment (EGP ${plan.egp})`)}
+          {pending ? tr("عندك طلب لسه بيتراجع", "You have a request under review") : !receipt && senderOk ? tr("📸 ارفع السكرين شوت الأول", "📸 Add the screenshot first") : tr(`أكّد الدفع (${plan.egp} ج)`, `Confirm payment (EGP ${plan.egp})`)}
         </button>
       </section>
 

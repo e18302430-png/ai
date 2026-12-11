@@ -1,7 +1,7 @@
 /**
  * «🛟 إنقاذ الدفع»: a student who opened the subscribe page and left without paying gets ONE friendly
  * message (Telegram + email) an hour or more later: the transfer number, a one-tap Vodafone Cash code,
- * "the receipt isn't required", and "everything unlocks the moment you send". Never twice, never to
+ * "send a screenshot of the transfer", and "everything unlocks the moment you send". Never twice, never to
  * someone who paid or has a request under review.
  */
 import * as cloud from "../cloud.js";
@@ -49,7 +49,7 @@ export function rescueText(nums: { vodafone_cash: string; instapay: string }, ap
     "",
     v ? `1️⃣ حوّل فودافون كاش على ${v}\n   أو من موبايلك اطلب: *9*7*${v}*${PRICES.all}#  (غيّر المبلغ حسب الباقة)` : nums.instapay ? `1️⃣ حوّل InstaPay على ${nums.instapay}` : "1️⃣ حوّل من صفحة الاشتراك",
     v && nums.instapay ? `   أو InstaPay على ${nums.instapay}` : "",
-    "2️⃣ اكتب الرقم اللي حوّلت منه في صفحة الاشتراك (صورة الإيصال مش شرط).",
+    "2️⃣ خد سكرين شوت للتحويل 📸 وارفعه في صفحة الاشتراك مع الرقم اللي حوّلت منه.",
     "3️⃣ أول ما تبعت، كل حاجة بتتفتحلك فورًا — من غير ما تستنى المراجعة.",
     "",
     `👉 ${appUrl.replace(/\/$/, "")}/?go=checkout`,

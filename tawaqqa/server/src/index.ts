@@ -39,7 +39,7 @@ import * as shared from "./agent/sharedAnalysis.js";
 if (cloud.cloudMode) memory.store = supabaseMemory;
 import { conversationFor, history as convHistory } from "./agent/store.js";
 import { sendWeeklyDigests } from "./agent/weekly.js";
-import { accountChanged, adminIntent, adminOfChat, adminReply, analysisRefunded, answerTicket, broadcastTelegram, finishTicketReply, markTicketSeen, studentFollowUp, studentRead, studentResolve, paymentReceived, pendingTicketReply, startTicketReply, tellAdmins, tellStudentEverywhere, TICKET_BUTTON, TICKET_SOLVED, askTicketSolved, ticketAnswered, ticketReceived } from "./agent/notify.js";
+import { accountChanged, adminIntent, adminOfChat, adminReply, analysisRefunded, answerTicket, broadcastTelegram, finishTicketReply, markTicketSeen, studentFollowUp, studentRead, studentResolve, paymentReceived, pendingTicketReply, startTicketReply, tellAdmins, tellStudentEverywhere, TICKET_BUTTON, TICKET_SOLVED, askTicketSolved, ticketAnswered, ticketReceived, messageStudent } from "./agent/notify.js";
 import { adminChats, adminStats, alertNewPayment, automation, dailyAdminReport, expiryReminders, handleAdminCallback, tellPaymentResult, tellStudent } from "./agent/automation.js";
 import { hashCode, newLinkCode, parseWebhook, probeMeta, verifySignature, waConfigured, waPublicNumber } from "./agent/whatsapp.js";
 import { handleInbound, tgDeps, waDeps } from "./agent/waHandler.js";
@@ -2076,6 +2076,21 @@ app.post("/api/admin/ticket-reply", json, async (req, res, next) => {
     const r = await answerTicket(b.data.id, b.data.reply, { appUrl: appUrlOf(req), byAdmin: me.id, resolve: b.data.status !== "answered" });
     if (!r.ok) return res.status(r.error === "not_found" ? 404 : 500).json({ error: r.error ?? "failed" });
     res.json(r);
+  } catch (e) {
+    next(e);
+  }
+});
+/** «✉️ ابعتله رسالة»: the team writes first to ONE student (Telegram + email + their «الدعم»). */
+app.post("/api/admin/students/:id/message", json, async (req, res, next) => {
+  try {
+    const me = await requireAdmin(req, res);
+    if (!me) return;
+    const id = req.params.id;
+    const text = typeof req.body?.text === "string" ? req.body.text : "";
+    if (!uuidOk(id) || text.trim().length < 3 || text.length > 4000) return res.status(400).json({ error: "bad_meta" });
+    if (!(await cloud.profileOf(id))) return res.status(404).json({ error: "not_found" });
+    if (!guard.allow(`adminmsg:${me.id}`, 60)) return res.status(429).json({ error: "rate_limited" });
+    res.json(await messageStudent(id, text, { appUrl: appUrlOf(req), byAdmin: me.id }));
   } catch (e) {
     next(e);
   }

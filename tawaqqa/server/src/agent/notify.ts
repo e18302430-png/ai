@@ -170,7 +170,7 @@ export async function ticketAnswered(ticketId: string, opts: { appUrl?: string; 
     tellStudentEverywhere(t.user_id, {
       appUrl: opts.appUrl,
       subject: "✅ تم الرد على رسالتك — توقّع",
-      text: `✅ تم الرد على رسالتك.\n\n💬 رد فريق توقّع:\n${t.admin_reply}\n\n— رسالتك كانت: «${lastStudentText(t).slice(0, 200)}»${asked ? "\n\n🔔 الفريق شايف إن مشكلتك اتحلت. أكّدلنا: اتحلت فعلًا ولا لسه؟ المحادثة مش هتتقفل غير لما تأكد إنت." : "\n\nعايز تكمّل الكلام؟ رد في نفس المحادثة."}\n\n👉 ${ticketLink(opts.appUrl, t.id)}`,
+      text: `✅ تم الرد على رسالتك.\n\n💬 رد فريق توقّع:\n${t.admin_reply}${lastStudentText(t) ? `\n\n— رسالتك كانت: «${lastStudentText(t).slice(0, 200)}»` : ""}${asked ? "\n\n🔔 الفريق شايف إن مشكلتك اتحلت. أكّدلنا: اتحلت فعلًا ولا لسه؟ المحادثة مش هتتقفل غير لما تأكد إنت." : "\n\nعايز تكمّل الكلام؟ رد في نفس المحادثة."}\n\n👉 ${ticketLink(opts.appUrl, t.id)}`,
       cta: { label: asked ? "أكّد إن مشكلتك اتحلت" : "افتح المحادثة ورد", url: ticketLink(opts.appUrl, t.id) },
     }),
     tellAdmins({
@@ -193,7 +193,7 @@ const threadOf = (ctx: Record<string, unknown> | null): ThreadMsg[] => (Array.is
 /** What the student said last (the first message, or a follow-up). */
 export function lastStudentText(t: { message: string; context: Record<string, unknown> | null }): string {
   const mine = threadOf(t.context).filter((m) => m.by === "student");
-  return mine.length ? mine[mine.length - 1].text : t.message;
+  return mine.length ? mine[mine.length - 1].text : (t.context as { from_team?: boolean } | null)?.from_team ? "" : t.message;
 }
 async function ticketRow(id: string): Promise<TicketRow | null> {
   const { data } = await cloud.admin!.from("tickets").select("id,user_id,message,status,admin_reply,context").eq("id", id).maybeSingle();
@@ -283,6 +283,30 @@ export async function answerTicket(ticketId: string, reply: string, opts: { appU
   if (!text) return { ok: true, tg: false, email: false };
   const r = await ticketAnswered(ticketId, { appUrl: opts.appUrl, byAdmin: opts.byAdmin, skipChat: opts.skipChat }).catch(() => null);
   return { ok: true, tg: !!r?.tg, email: !!r?.email };
+}
+
+/**
+ * The team writes FIRST to one student (thank a new subscriber, ask «ليه اشتركت؟», follow up): it opens a
+ * conversation in their «الدعم» (marked from_team, so no fake «student» bubble), reaches only them on
+ * Telegram + email, and their answer comes back to the admins like any ticket reply (with a 💬 button).
+ */
+export async function messageStudent(uid: string, text: string, opts: { appUrl?: string; byAdmin?: string | null }): Promise<{ ok: boolean; tg: boolean; email: boolean; ticket?: string; error?: string }> {
+  const body = text.trim().slice(0, 4000);
+  if (body.length < 3) return { ok: false, tg: false, email: false, error: "too_short" };
+  const now = new Date().toISOString();
+  const { data, error } = await cloud.admin!.from("tickets").insert({
+    user_id: uid, category: "other", message: body, status: "answered", admin_reply: body,
+    context: { from_team: true, by_admin: opts.byAdmin ?? null, seen_at: now, thread: [{ by: "admin", text: body, at: now }] },
+  }).select("id").single();
+  if (error || !data) return { ok: false, tg: false, email: false, error: error?.message.slice(0, 160) ?? "insert_failed" };
+  const id = (data as { id: string }).id;
+  const r = await tellStudentEverywhere(uid, {
+    appUrl: opts.appUrl,
+    subject: "📩 رسالة ليك من فريق توقّع",
+    text: `📩 رسالة ليك من فريق توقّع:\n\n${body}\n\n💬 رد علينا من هنا (الرد بيوصلنا على طول): ${ticketLink(opts.appUrl, id)}`,
+    cta: { label: "💬 رد على الفريق", url: ticketLink(opts.appUrl, id) },
+  }).catch(() => ({ tg: false, email: false }));
+  return { ok: true, tg: r.tg, email: r.email, ticket: id };
 }
 
 /** «💬 رد على الطالب» under a ticket on Telegram: the admin's next message becomes the reply. */
