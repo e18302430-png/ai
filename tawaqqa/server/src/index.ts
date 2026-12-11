@@ -12,7 +12,7 @@ import { chapterRecall, editionParts, fingerprintPages, relocatedChapters, extra
 import { geminiAudioMime, geminiConfigured, geminiModel, geminiPing, lastAi, setAiListener, spentModels } from "./ai-gemini.js";
 import { mockTranscript, sttConfigured, transcribe, SttError, type Transcript } from "./stt.js";
 import type { Mode } from "./langmode.js";
-import { podcastChars, podcastKey, synthesize, ttsConfigured, ttsProvider } from "./tts.js";
+import { podcastChars, podcastKey, synthesize, synthesizeTeacher, ttsConfigured, ttsProvider } from "./tts.js";
 import * as bank from "./bank.js";
 import { insights, recordEvent } from "./agent/insights.js";
 import { online, touchPresence } from "./agent/presence.js";
@@ -1806,6 +1806,36 @@ app.post("/api/podcast-audio", express.json({ limit: "64kb" }), async (req, res,
       sendBytes(audio);
     } catch (e) {
       await refundKind(who, "voice");
+      return res.status((e as Error).message === "tts_quota" ? 429 : 502).json({ error: (e as Error).message });
+    }
+  } catch (e) {
+    next(e);
+  }
+});
+
+/* «🎙️ مدرّس بودكاست»: the tutor's answer, spoken by a natural human-like voice (Gemini / Azure).
+   Not counted from the 30 lecture podcasts: the answer itself was already a tutor question.
+   Any failure → the app quietly falls back to the device voice. */
+const TeacherVoiceBody = z.object({ text: z.string().trim().min(1).max(1200), rate: z.number().min(0.7).max(1.5).default(1) });
+const teacherCache = new Map<string, { buf: Buffer; mime: string }>();
+app.post("/api/teacher-voice", express.json({ limit: "16kb" }), async (req, res, next) => {
+  try {
+    const who = await identify(req, res, { needProfile: true });
+    if (!who) return;
+    const body = TeacherVoiceBody.safeParse(req.body);
+    if (!body.success) return res.status(400).json({ error: "bad_meta" });
+    if (!ttsConfigured()) return res.status(503).json({ error: "tts_unconfigured" });
+    if (!guard.allow(`tvoice:${who.id}`, 150)) return res.status(429).json({ error: "rate_limited" });
+    const key = podcastKey([{ speaker: "A", line: `teacher:${body.data.text}` }], body.data.rate);
+    const send = (a: { buf: Buffer; mime: string }) => res.type(a.mime).setHeader("cache-control", "private, max-age=86400").send(a.buf);
+    const hit = teacherCache.get(key);
+    if (hit) return send(hit);
+    try {
+      const audio = await synthesizeTeacher(body.data.text, body.data.rate);
+      if (teacherCache.size > 60) teacherCache.delete(teacherCache.keys().next().value!);
+      teacherCache.set(key, audio);
+      send(audio);
+    } catch (e) {
       return res.status((e as Error).message === "tts_quota" ? 429 : 502).json({ error: (e as Error).message });
     }
   } catch (e) {

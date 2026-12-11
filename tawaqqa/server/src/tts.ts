@@ -169,3 +169,59 @@ async function synthesizeGemini(lines: Line[], rate: number): Promise<Audio> {
   const outRate = Math.min(sampleRate, 16000);
   return { buf: pcmToWav(resamplePcm16(pcm, sampleRate, outRate), outRate), mime: "audio/wav", ext: "wav" };
 }
+
+/* ───────── «🎙️ مدرّس بودكاست»: one warm teacher voice ───────── */
+
+/** How the teacher should sound: a real Egyptian teacher in a one-on-one podcast, not a reader. */
+export function teacherPrompt(text: string, rate = 1): string {
+  const pace = rate >= 1.15 ? "a little faster than usual, still clear" : rate <= 0.9 ? "slowly and clearly" : "at a natural, relaxed conversational pace";
+  return [
+    `Say this in Egyptian Arabic (Cairene accent) as a warm, confident, friendly teacher talking one-on-one to a student in a podcast, ${pace}.`,
+    "Sound natural and human: real intonation, small pauses between ideas, a smile in the voice when encouraging, slightly slower on key terms and numbers.",
+    "Pronounce English technical terms in clear English. Do not add, skip or change any words.",
+    "",
+    text,
+  ].join("\n");
+}
+
+/** One teacher segment (short text) → audio. Azure: one Egyptian neural voice; Gemini: a single natural voice. */
+export async function synthesizeTeacher(text: string, rate = 1): Promise<Audio> {
+  if (ttsProvider() === "azure") {
+    const voice = process.env.TTS_TEACHER_VOICE_AZURE || process.env.TTS_VOICE_B || "ar-EG-ShakirNeural";
+    const pct = `${Math.round((rate - 1) * 100)}%`;
+    const ssml = `<speak version="1.0" xmlns="http://www.w3.org/2001/10/synthesis" xml:lang="ar-EG"><voice name="${voice}"><prosody rate="${pct}">${esc(text)}</prosody></voice></speak>`;
+    const region = process.env.AZURE_SPEECH_REGION!;
+    const res = await fetch(`https://${region}.tts.speech.microsoft.com/cognitiveservices/v1`, {
+      method: "POST",
+      headers: { "Ocp-Apim-Subscription-Key": process.env.AZURE_SPEECH_KEY!, "Content-Type": "application/ssml+xml", "X-Microsoft-OutputFormat": "audio-24khz-48kbitrate-mono-mp3", "User-Agent": "tawaqqa" },
+      body: ssml,
+      signal: AbortSignal.timeout(60_000),
+    });
+    if (!res.ok) throw new Error(res.status === 429 ? "tts_quota" : "tts_failed");
+    return { buf: Buffer.from(await res.arrayBuffer()), mime: "audio/mpeg", ext: "mp3" };
+  }
+  const { GoogleGenAI } = await import("@google/genai");
+  const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY! });
+  const res = await ai.models.generateContent({
+    model: process.env.GEMINI_MODEL_TTS || "gemini-2.5-flash-preview-tts",
+    contents: [{ role: "user", parts: [{ text: teacherPrompt(text, rate) }] }],
+    config: {
+      responseModalities: ["AUDIO"],
+      speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: process.env.TTS_TEACHER_VOICE || "Charon" } } },
+      httpOptions: { timeout: 90_000 },
+    },
+  }).catch((e: { status?: number; message?: string }) => {
+    console.error("teacher TTS error", e?.status, String(e?.message ?? e).slice(0, 200));
+    throw new Error(e?.status === 429 ? "tts_quota" : "tts_failed");
+  });
+  const part = res.candidates?.[0]?.content?.parts?.find((p) => p.inlineData?.data);
+  if (!part?.inlineData?.data) throw new Error("tts_failed");
+  const mime = part.inlineData.mimeType ?? "";
+  const raw = Buffer.from(part.inlineData.data, "base64");
+  const isWav = /wav/i.test(mime);
+  const sampleRate = isWav ? raw.readUInt32LE(24) : Number(/rate=(\d+)/.exec(mime)?.[1] ?? 24000);
+  const pcm = isWav ? raw.subarray(44) : raw;
+  // 22 kHz keeps the voice crisp and a 30-second part under ~1.4 MB.
+  const outRate = Math.min(sampleRate, 22050);
+  return { buf: pcmToWav(resamplePcm16(pcm, sampleRate, outRate), outRate), mime: "audio/wav", ext: "wav" };
+}
