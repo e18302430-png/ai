@@ -14,7 +14,7 @@ describe("in-app browsers", () => {
     expect(inAppBrowser(IG, true)).toBeNull(); // our Capacitor app
   });
   it("builds an Android intent that opens the same page in the browser", () => {
-    expect(openInBrowserUrl("https://tawaqqa.gaddedhaeg.com/?go=support&t=1", IG)).toBe("intent://tawaqqa.gaddedhaeg.com/?go=support&t=1#Intent;scheme=https;action=android.intent.action.VIEW;S.browser_fallback_url=https%3A%2F%2Ftawaqqa.gaddedhaeg.com%2F%3Fgo%3Dsupport%26t%3D1;end");
+    expect(openInBrowserUrl("https://tawaqqa.gaddedhaeg.com/?go=support&t=1", IG)).toBe("intent://tawaqqa.gaddedhaeg.com/?go=support&t=1#Intent;scheme=https;package=com.android.chrome;action=android.intent.action.VIEW;S.browser_fallback_url=https%3A%2F%2Ftawaqqa.gaddedhaeg.com%2F%3Fgo%3Dsupport%26t%3D1;end");
     expect(openInBrowserUrl("https://x.com/", "iPhone")).toBeNull();
   });
 });

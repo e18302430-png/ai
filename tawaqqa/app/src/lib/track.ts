@@ -14,7 +14,9 @@ const KEY = "tawaqqa.visitor";
 try {
   const q = new URLSearchParams(location.search);
   const vid = q.get("vid") ?? "";
-  if (/^inapp_[a-z]+$/.test(q.get("from") ?? "") && /^[a-z0-9]{8,40}$/.test(vid) && !localStorage.getItem(KEY)) localStorage.setItem(KEY, vid);
+  // Always adopt it (even if this browser had another id): otherwise a student who escaped and signed in
+  // counts as a failed Instagram sign-in in the admin numbers.
+  if (/^inapp_[a-z]+$/.test(q.get("from") ?? "") && /^[a-z0-9]{8,40}$/.test(vid)) localStorage.setItem(KEY, vid);
 } catch { /* private mode */ }
 
 export function visitor(): string {

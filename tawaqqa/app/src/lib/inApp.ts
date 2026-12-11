@@ -23,5 +23,7 @@ function isNative(): boolean {
 export function openInBrowserUrl(href = location.href, ua = navigator.userAgent): string | null {
   if (!/Android/i.test(ua)) return null;
   const u = new URL(href);
-  return `intent://${u.host}${u.pathname}${u.search}#Intent;scheme=https;action=android.intent.action.VIEW;S.browser_fallback_url=${encodeURIComponent(href)};end`;
+  // package=Chrome: Instagram/TikTok open it directly instead of showing a chooser (or refusing a bare intent).
+  // No Chrome → the fallback URL just reloads here, where email sign-in still works.
+  return `intent://${u.host}${u.pathname}${u.search}#Intent;scheme=https;package=com.android.chrome;action=android.intent.action.VIEW;S.browser_fallback_url=${encodeURIComponent(href)};end`;
 }
