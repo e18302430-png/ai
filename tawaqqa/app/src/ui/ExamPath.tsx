@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { trackMark } from "../lib/markHistory";
-import { backtest, examPath, marksBank, type MarkLesson } from "../lib/marks";
+import { backtest, examPath, marksBank, whereFrom, whyMarks, type MarkLesson } from "../lib/marks";
 import { nextStep, type StepTab } from "../lib/nextStep";
 import type { SavedAnalysis } from "../lib/types";
 import type { Tab } from "../screens/Result";
@@ -32,6 +32,7 @@ export function ExamPath({ item, onOpen, home }: { item: SavedAnalysis; onOpen: 
   const path = examPath(item, lang);
   const step = nextStep(item, lang);
   const [allLessons, setAllLessons] = useState(false);
+  const [why, setWhy] = useState<string | null>(null);
   // «درجتك بتطلع»: today's mark is saved once a day; the home card shows how far it moved.
   const [move] = useState(() => (home ? trackMark(item.result.meta.subject, bank.now) : null));
   const best = bank.lessons[0];
@@ -149,6 +150,17 @@ export function ExamPath({ item, onOpen, home }: { item: SavedAnalysis; onOpen: 
                   <span className="ep-l-name" dir="auto">{l.topic.name}{l.doctor && <i title={tr("الدكتور قال مهم", "Doctor said")}> ⭐</i>}</span>
                   <span className="ep-l-meta"><b dir="ltr">+{l.marks}</b><small>{fmtMin(l.minutes, ar)}</small></span>
                 </button>
+                <div className="ep-l-sub">
+                  {whereFrom(l.topic) && <span className="ep-from" dir="auto">📄 {whereFrom(l.topic)}</span>}
+                  <button type="button" className="ep-why-btn" aria-expanded={why === l.topic.id} onClick={() => setWhy(why === l.topic.id ? null : l.topic.id)}>
+                    {tr(`ليه +${l.marks} درجة؟`, `Why +${l.marks}?`)} {why === l.topic.id ? "▴" : "▾"}
+                  </button>
+                </div>
+                {why === l.topic.id && (
+                  <ul className="ep-why">
+                    {whyMarks(item.result, l, ar).map((w, k) => <li key={k} dir="auto">{w}</li>)}
+                  </ul>
+                )}
               </li>
             ))}
           </ul>

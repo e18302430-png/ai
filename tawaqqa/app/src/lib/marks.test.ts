@@ -85,3 +85,21 @@ describe("🎯 دقة التوقع (backtest)", () => {
     expect(backtest(item().result)).toBeNull();
   });
 });
+
+import { whyMarks } from "./marks";
+describe("ليه +N درجة؟", () => {
+  it("names the past papers that asked it and the marks per paper", () => {
+    const topic = { id: "t1", name: "x", chapter: "محاضرة 3", probability: 0.8, tier: "very_likely", score: 1, signals: { frequency: 1, marks_share: 0.2, recency: 1, emphasis: 0.7, coverage: 0.2, gap_bonus: 0 }, times_asked: 2, exams_seen: 3, last_asked: "2024", emphasis_evidence: ["قال مهم"], key_points: [], why: "", likely_question_forms: [] };
+    const r = { topics: [topic], examPapers: [
+      { label: "2022", questions: [{ summary: "", topic_ids: ["t1"], type: "essay", marks: 6 }], withoutPaper: [] },
+      { label: "2023", questions: [{ summary: "", topic_ids: ["t2"], type: "essay", marks: 5 }], withoutPaper: [] },
+      { label: "2024", questions: [{ summary: "", topic_ids: ["t1"], type: "essay", marks: 10 }], withoutPaper: [] },
+    ] } as never;
+    const lines = whyMarks(r, { topic, from: 0, marks: 8, minutes: 30, doctor: false } as never, true);
+    expect(lines[0]).toContain("2 من 3");
+    expect(lines[0]).toContain("2022، 2024");
+    expect(lines[1]).toContain("8 درجة");
+    expect(lines.some((l) => l.includes("قال مهم"))).toBe(true);
+    expect(lines.at(-1)).toContain("+8");
+  });
+});

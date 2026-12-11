@@ -17,6 +17,7 @@ import { BatchProof } from "../ui/BatchProof";
 import { RoomEntry } from "../ui/RoomEntry";
 import { InboxCard } from "../ui/InboxCard";
 import { SubscriberReview } from "../ui/SubscriberReview";
+import { HowToUse } from "../ui/HowToUse";
 import { PushCard } from "../ui/PushCard";
 import { SupportPulse } from "../ui/SupportPulse";
 import { ExamRush } from "../ui/ExamRush";
@@ -143,6 +144,7 @@ export function Home(props: {
       {subjects.length > 1 && focusSubject && <SubjectBoard subjects={subjects} focus={focusSubject.key} onFocus={setFocusKey} colorOf={colorOf} />}
 
       {/* 2 · «النهارده»: the ONE next step, a one-line mark, 3 lessons — everything else folds or lives in the subject. */}
+      {focus && lang === "ar" && <HowToUse />}
       {focus ? (
         <ExamPath key={focus.result.id} home item={focus} onOpen={(tab) => props.onOpen(focus.result.id, tab)} />
       ) : (
