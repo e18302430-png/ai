@@ -46,12 +46,12 @@ import { handleInbound, tgDeps, waDeps } from "./agent/waHandler.js";
 import { sendMornings } from "./agent/tgMorning.js";
 import { answerCallback, botUsername, parseUpdate, sendTelegram, sendTyping, setupWebhook, tgConfigured, verifyTgSecret, webhookInfo } from "./agent/telegram.js";
 import { probeWahaSession, resolveWahaWebhook, sendWahaWhatsApp, verifyWahaSignature, wahaConfigured, wahaPublicNumber } from "./agent/waha.js";
-import { checkoutRescue } from "./agent/checkoutRescue.js";
+import * as team from "./agent/team.js";
 import { cairoDay, inExamBlackout, type Kind } from "./limits.js";
 import { chainStatus, testChain, visionConfigured } from "./ai-chain.js";
 import { shrinkToFit } from "./shrink.js";
 import { createIntention, paymobConfigured, planPrice, readTransaction, verifyHmac, type PlanCode } from "./paymob.js";
-import { announcementEmail, computeDue, emailToTelegram, startEmail, startKey, startTargets, lastBatchError, lastEmailError, noticeEmail, sendBatch, sendEmail, testEmail, unsubscribeUrl, verifyUnsubscribe, welcomeEmail, type NoticeKind, type ProfileRow } from "./reminders.js";
+import { announcementEmail, computeDue, emailToTelegram, lastBatchError, lastEmailError, noticeEmail, sendBatch, sendEmail, testEmail, unsubscribeUrl, verifyUnsubscribe, welcomeEmail, type NoticeKind, type ProfileRow } from "./reminders.js";
 
 /**
  * One Express app, two modes:
@@ -756,6 +756,12 @@ app.post("/api/telegram/webhook", express.json({ limit: "1mb" }), async (req, re
       ).catch((e: Error) => `⚠️ ${e.message.slice(0, 120)}`);
       if (out) await sendTelegram(m.from, { kind: "text", body: out }).catch(() => {});
     }
+    return res.sendStatus(200);
+  }
+  // «إيه اللي وقفك؟» answers to the follow-up / subscriptions employees.
+  if (m.replyId && team.WHY_BUTTON.test(m.replyId)) {
+    const fresh = await cloud.admin!.from("telegram_events").insert({ id: m.id, direction: "in", chat_id: m.from, kind: "team_why" });
+    if (!fresh.error) await team.onWhy(m.from, m.replyId, siteUrlOf(req)).catch(() => false);
     return res.sendStatus(200);
   }
   // «💬 رد على الطالب» under a support message: the admin's next message is the reply.
@@ -2123,6 +2129,7 @@ app.post("/api/admin/automation/run", json, async (req, res, next) => {
     if (what === "expiry") return res.json({ sent: await expiryReminders(new Date(), appUrlOf(req)) });
     if (what === "weekly") return res.json({ sent: await sendWeeklyDigests(new Date(), true) });
     if (what === "ops") return res.json(await ops.sweep(appUrlOf(req)));
+    if (what === "team") return res.json(await team.runTeam(appUrlOf(req), new Date(), { force: true }));
     if (what === "room") return res.json({ sent: (await roomDaily.postDailyQuestions(new Date())) + (await roomDaily.weeklyRoomDigests(new Date(), true)) });
     if (what === "sweep") {
       const r = await cloud.sweepStuckJobs();
@@ -2362,23 +2369,6 @@ app.post("/api/challenges/:id/attempt", json, async (req, res, next) => {
 
 /* ───────────────────────── email reminders (Vercel cron, every 15 min) ───────────────────────── */
 
-/** Activation: one «ارفع أول صورة» email (+ Telegram if linked) to signups that never uploaded anything. */
-async function startNudges(now: Date, appUrl: string) {
-  const data = await cloud.startData(now);
-  const targets = startTargets(data.profiles, data.started, data.sent, now).slice(0, Number(process.env.START_NUDGES_PER_RUN || 25));
-  const sent: { key: string; user_id: string }[] = [];
-  for (const p of targets) {
-    const m = startEmail(p, appUrl);
-    const [ok, tg] = await Promise.all([
-      sendEmail(p.email!, m.subject, m.html, { unsubscribeUrl: unsubscribeUrl(appUrl, p.id) }).catch(() => false),
-      tellStudent(p.id, { kind: "text", body: emailToTelegram(m.subject, m.html) }).catch(() => false),
-    ]);
-    if (ok || tg) sent.push({ key: startKey(p.id), user_id: p.id });
-  }
-  await cloud.markSent(sent);
-  return sent.length;
-}
-
 /** One retry from «⏳ طابور التحليل»: the real work behind analysisQueue.processNext. */
 async function runQueuedAnalysis(row: analysisQueue.QueueRow): Promise<analysisQueue.RunOutcome> {
   const parsed = AnalyzeMeta.safeParse(row.meta);
@@ -2470,7 +2460,9 @@ app.get("/api/cron/reminders", async (req, res, next) => {
     const report = await dailyAdminReport(now).catch(() => 0); // once a day per admin (claimed)
     const expiry = await expiryReminders(now, appUrl).catch(() => 0);
     const weekly = auto.weekly_digest ? await sendWeeklyDigests(now).catch((e: Error) => { console.error("weekly", e.message); return 0; }) : 0;
-    const start = await startNudges(now, appUrl).catch((e: Error) => { console.error("start", e.message); return 0; });
+    // «👥 فريق توقّع» (follow-up + subscriptions) replaced the one-time start nudge and checkout rescue;
+    // it runs hourly from the heartbeat, and here as a fallback (it keeps its own hours and memory).
+    const start = await team.runTeam(appUrl, now).catch((e: Error) => { console.error("team", e.message); return null; });
     // «💬 أوضة الدفعة» keeps itself alive: سؤال اليوم, Friday summary, one Telegram line per student.
     const room = {
       daily: await roomDaily.postDailyQuestions(now).catch((e: Error) => { console.error("room daily", e.message); return 0; }),
@@ -2478,9 +2470,8 @@ app.get("/api/cron/reminders", async (req, res, next) => {
       telegram: await roomDaily.telegramRoomDigest(now, appUrl).catch((e: Error) => { console.error("room tg", e.message); return 0; }),
     };
     const queued = await aiQueue.drain(appUrl, 10).catch(() => ({ answered: 0, failed: 0 }));
-    const rescue = await checkoutRescue(now, appUrl).catch((e: Error) => { console.error("rescue", e.message); return 0; });
     const broadcastRest = await continueBroadcast().catch((e: Error) => { console.error("broadcast rest", e.message); return 0; });
-    res.json({ ok: true, due: due.length, sent: sent.length, telegram, jobs, report, expiry, weekly, start, room, queued, broadcastRest, rescue });
+    res.json({ ok: true, due: due.length, sent: sent.length, telegram, jobs, report, expiry, weekly, start, room, queued, broadcastRest });
   } catch (e) {
     next(e);
   }
@@ -2702,7 +2693,8 @@ app.get("/api/admin/ops", async (req, res, next) => {
   try {
     if (!(await requireAdmin(req, res))) return;
     if (!cloud.cloudMode) return res.json({ ready: false, today: {}, recent: [] });
-    res.json(await ops.report());
+    const [r, t] = await Promise.all([ops.report(), team.teamReport().catch(() => null)]);
+    res.json({ ...r, team: t });
   } catch (e) {
     next(e);
   }

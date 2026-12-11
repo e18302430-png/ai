@@ -13,6 +13,7 @@
  *
  * Never: approve a payment, change a plan, or message the same student twice about the same thing in a day.
  */
+import { runTeam } from "./team.js";
 import * as cloud from "../cloud.js";
 import { cairoDay } from "../limits.js";
 import { supportAnswer } from "../engine.js";
@@ -24,7 +25,7 @@ import { analysisRefunded, tellAdmins, tellStudentEverywhere } from "./notify.js
 import { PRICES } from "../paymob.js";
 import { investigate, type Finding } from "./supportAgent.js";
 
-export type OpsKind = "queue_answer" | "analysis_failed" | "problem" | "ticket" | "payment_wait" | "spike" | "stuck_refund";
+export type OpsKind = "queue_answer" | "analysis_failed" | "problem" | "ticket" | "payment_wait" | "spike" | "stuck_refund" | "follow_up" | "sales";
 
 /* ───────────── pure: what to tell the student for each problem ───────────── */
 
@@ -193,7 +194,7 @@ export async function sweep(appUrl: string, now = new Date()) {
   if (!(await on())) return { ran: false };
   const bucket = Math.floor(now.getTime() / (5 * 60_000));
   if (!(await claim(`sweep:${bucket}`).catch(() => false))) return { ran: false };
-  const out = { ran: true, refunded: 0, payments: 0, alerts: 0, queued: 0, rush: 0 };
+  const out = { ran: true, refunded: 0, payments: 0, alerts: 0, queued: 0, rush: 0, follow: 0, sales: 0 };
   const db = cloud.admin!;
   // 1) Stuck analyses → refund within minutes (the daily cron used to catch them the next morning).
   try {
@@ -246,6 +247,12 @@ export async function sweep(appUrl: string, now = new Date()) {
   try {
     out.rush = await examRush(now, appUrl);
   } catch (e) { console.error("ops rush", (e as Error).message); }
+  // 7) «👥 فريق توقّع»: the follow-up and subscriptions employees (once an hour, 10:00–22:00 Cairo).
+  try {
+    const t = await runTeam(appUrl, now);
+    out.follow = t.follow;
+    out.sales = t.sales;
+  } catch (e) { console.error("ops team", (e as Error).message); }
   return out;
 }
 

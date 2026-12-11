@@ -116,13 +116,27 @@ async function uploadToStorage(files: File[], onProgress?: (done: number, total:
 async function waitForSaved(id: string, signal?: AbortSignal): Promise<AnalysisResult | null> {
   if (!supabase) return null;
   const until = Date.now() + 5.5 * 60_000;
+  let failedSeen = 0;
   while (Date.now() < until) {
     if (signal?.aborted) throw new DOMException("aborted", "AbortError");
     await new Promise((r) => setTimeout(r, 5000));
     try {
-      const { data } = await supabase.from("analyses").select("result").eq("id", id).maybeSingle();
+      const [{ data }, job] = await Promise.all([
+        supabase.from("analyses").select("result").eq("id", id).maybeSingle(),
+        supabase.from("analysis_jobs").select("status,error").eq("id", id).maybeSingle(),
+      ]);
       if (data?.result) return data.result as AnalysisResult;
-    } catch {
+      // The server finished without a result: say what really happened instead of waiting 5 minutes.
+      // (Seen twice in a row: a queued retry flips a failed job back to running.)
+      const j = job.data as { status: string; error: string | null } | null;
+      if (j && (j.status === "failed" || j.status === "refunded") && j.error !== "cancelled") {
+        if (++failedSeen >= 2) {
+          const code = (j.error ?? "internal").split(":")[0].trim();
+          throw new ApiError(code === "rate_limited" || code === "upstream" ? "queued" : code || "internal");
+        }
+      } else failedSeen = 0;
+    } catch (e) {
+      if (e instanceof ApiError) throw e;
       /* still offline — keep waiting */
     }
   }
@@ -140,7 +154,7 @@ export async function fetchSaved(id: string): Promise<AnalysisResult | null> {
   }
 }
 
-async function call<T>(path: string, init: RequestInit, signal?: AbortSignal): Promise<T> {
+async function call<T>(path: string, init: RequestInit, signal?: AbortSignal, opts: { quietNetwork?: boolean } = {}): Promise<T> {
   let r: Response | null = null;
   // Reads are retried quietly (a weak connection or a deploy switching over is a few seconds).
   const safe = !init.method || init.method === "GET";
@@ -153,7 +167,7 @@ async function call<T>(path: string, init: RequestInit, signal?: AbortSignal): P
     } catch (e) {
       if ((e as Error).name === "AbortError") throw e;
       if (safe && i < 2) { await new Promise((ok) => setTimeout(ok, 800 * (i + 1))); continue; }
-      trackProblem(navigator.onLine === false ? "offline" : "network", path);
+      if (!opts.quietNetwork) trackProblem(navigator.onLine === false ? "offline" : "network", path);
       throw new ApiError("network");
     }
   }
@@ -290,13 +304,17 @@ export async function analyze(input: AnalyzeInput, signal?: AbortSignal): Promis
   if (cloud) {
     const files = await uploadToStorage(input.files.map((f) => f.file), input.onUpload);
     try {
-      return await call("/api/analyze", { method: "POST", headers: { ...(await headers()), "content-type": "application/json" }, body: JSON.stringify({ meta, files }) }, signal);
+      // A dropped connection is reported only if the analysis is really lost (see below), not for every blink.
+      return await call("/api/analyze", { method: "POST", headers: { ...(await headers()), "content-type": "application/json" }, body: JSON.stringify({ meta, files }) }, signal, { quietNetwork: true });
     } catch (e) {
       // Phones drop a long request when the screen locks or the network blinks. The server keeps
       // working and saves the result under our request id — wait for it instead of failing.
       if (!(e instanceof ApiError) || e.code !== "network") throw e;
       const result = await waitForSaved(meta.request_id, signal);
-      if (!result) throw e;
+      if (!result) {
+        trackProblem(navigator.onLine === false ? "offline" : "network", "/api/analyze", "lost: no result after 5.5 min");
+        throw e;
+      }
       return { result, quota: (await getQuota()) as QuotaStatus };
     }
   }
@@ -826,6 +844,8 @@ export interface NotifyTest {
   telegram: { status: "sent" | "not_linked" | "not_configured" | "failed"; error: string | null };
 }
 export interface AdminTgRow { user_id: string; name: string | null; email: string | null; track: string | null; paid: boolean; username: string | null; linked_at: string; last_at: string | null; stopped_at: string | null }
+/** «👥 فريق توقّع»: what the follow-up and subscriptions employees achieved (last 7 days). */
+export interface TeamReport { days: number; follow_up: { reached: number; moved: number; why: Record<string, number> }; sales: { reached: number; moved: number; why: Record<string, number> } }
 export const adminApi = {
   /** A shared exam was approved → the student is thanked on Telegram + email and gets a gift analysis. */
   bankApproved: async (id: string) => call<{ rewarded: boolean; gift?: boolean }>("/api/admin/bank-approved", { method: "POST", headers: { ...(await headers()), "content-type": "application/json" }, body: JSON.stringify({ id }) }),
@@ -850,7 +870,7 @@ export const adminApi = {
   overview: async () => call<AdminOverview>("/api/admin/overview", { headers: await headers() }),
   online: async () => call<AdminOnline>("/api/admin/online", { headers: await headers() }),
   /** «🤖 موظف توقّع»: what the bot did in the last 24 h. */
-  ops: async () => call<{ ready: boolean; today: Record<string, number>; recent: { id: string; kind: string; code: string; action: string; ok: boolean; created_at: string; user_id: string | null; name: string | null }[] }>("/api/admin/ops", { headers: await headers() }),
+  ops: async () => call<{ ready: boolean; today: Record<string, number>; recent: { id: string; kind: string; code: string; action: string; ok: boolean; created_at: string; user_id: string | null; name: string | null }[]; team?: TeamReport | null }>("/api/admin/ops", { headers: await headers() }),
   /** «📲 المربوطين بتيليجرام». */
   telegramLinks: async () => call<{ rows: AdminTgRow[] }>("/api/admin/telegram/links", { headers: await headers() }),
   /** «💬 أوضة الدفعة»: what students reported (hidden after 3 reports), with the real author. */

@@ -4,6 +4,9 @@ import './index.css'
 import App from './App.tsx'
 import { captureRefFromUrl } from './lib/supabase'
 import { ErrorBoundary } from './ui/ErrorBoundary'
+import { AppLoginBridge } from './ui/AppLoginBridge'
+import { appLoginNonce } from './lib/nativeLogin'
+import { Capacitor } from '@capacitor/core'
 
 captureRefFromUrl()
 
@@ -12,10 +15,13 @@ captureRefFromUrl()
 // The error goes on to lazyRetry, which retries and then reloads once with a promise that never settles.
 window.addEventListener('vite:preloadError', () => {})
 
+// Chrome tab opened by the Android app for «ادخل بجوجل»: only Google's button, then back to the app.
+const appLogin = Capacitor.isNativePlatform() ? null : appLoginNonce()
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <ErrorBoundary>
-      <App />
+      {appLogin ? <AppLoginBridge nonce={appLogin} /> : <App />}
     </ErrorBoundary>
   </StrictMode>,
 )
