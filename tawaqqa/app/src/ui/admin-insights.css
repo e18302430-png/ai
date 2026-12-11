@@ -43,3 +43,21 @@
 .ai-notes li { padding: 8px 10px; border-radius: 10px; border: 1px solid var(--line); font-size: 13px; line-height: 1.6; }
 @media (max-width: 560px) { .ai-funnel { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .ai-side { margin: 6px 0 0; padding: 8px 12px; border-radius: 10px; background: var(--bg-2); font-size: 13px; }
+
+/* «⚡ سعة الذكاء الاصطناعي» */
+.aic-meter { display: grid; gap: 6px; margin: 12px 0 8px; }
+.aic-bar { height: 12px; border-radius: 99px; background: var(--bg-2); overflow: hidden; }
+.aic-bar i { display: block; height: 100%; border-radius: 99px; background: var(--ok); transition: width .4s; }
+.aic.warn .aic-bar i { background: #e39b1b; }
+.aic.bad .aic-bar i { background: var(--bad); }
+.aic-nums { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.aic-nums b { font: 800 26px var(--f-display); }
+.aic-nums span { color: var(--muted); font-size: 13px; }
+.aic-advice { margin: 0 0 4px; padding: 8px 12px; border-radius: 10px; font-size: 13px; line-height: 1.7; background: color-mix(in srgb, var(--ok) 10%, var(--card)); }
+.aic-advice.warn { background: color-mix(in srgb, #e39b1b 14%, var(--card)); }
+.aic-advice.bad { background: color-mix(in srgb, var(--bad) 12%, var(--card)); }
+.aic-chart { position: relative; }
+.aic-cap { position: absolute; inset-inline: 0; border-top: 2px dashed var(--muted); opacity: .6; pointer-events: none; }
+.aic-sql { max-height: 220px; overflow: auto; font-size: 11px; padding: 10px; border-radius: 10px; background: var(--bg-2); white-space: pre-wrap; }
+.aic-alert { padding: 10px 14px; border-radius: 14px; font-size: 13.5px; line-height: 1.7; border: 1px solid var(--line); background: color-mix(in srgb, #e39b1b 14%, var(--card)); }
+.aic-alert.bad { background: color-mix(in srgb, var(--bad) 12%, var(--card)); }

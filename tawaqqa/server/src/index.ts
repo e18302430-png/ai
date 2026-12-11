@@ -41,6 +41,8 @@ import { conversationFor, history as convHistory } from "./agent/store.js";
 import { sendWeeklyDigests } from "./agent/weekly.js";
 import { appealTicket } from "./agent/ticketSla.js";
 import { studentStory } from "./agent/studentStory.js";
+import { countAi, setAiCountSink } from "./aiCount.js";
+import { aiCapacity } from "./agent/aiUsage.js";
 import { accountChanged, adminIntent, adminOfChat, adminReply, analysisRefunded, answerTicket, broadcastTelegram, finishTicketReply, markTicketSeen, studentFollowUp, studentRead, studentResolve, paymentReceived, pendingTicketReply, startTicketReply, tellAdmins, tellStudentEverywhere, TICKET_BUTTON, TICKET_SOLVED, askTicketSolved, ticketAnswered, ticketReceived, messageStudent, askQuoteConsent, studentQuoteAnswer } from "./agent/notify.js";
 import { adminChats, adminStats, alertNewPayment, automation, dailyAdminReport, expiryReminders, handleAdminCallback, tellPaymentResult, tellStudent } from "./agent/automation.js";
 import { hashCode, newLinkCode, parseWebhook, probeMeta, verifySignature, waConfigured, waPublicNumber } from "./agent/whatsapp.js";
@@ -150,7 +152,12 @@ async function identify(req: express.Request, res: express.Response, opts: { nee
 installAiShared();
 // Persist the last real AI outcome (throttled) so /api/health shows it across serverless instances.
 let aiWrittenAt = 0;
+// «⚡ سعة الذكاء الاصطناعي»: every answer / failure, per provider per Cairo day (0035; silently off before it runs).
+setAiCountSink((provider, ok) => {
+  if (cloud.cloudMode) void cloud.admin!.rpc("ai_usage_bump", { p_provider: provider, p_ok: ok }).then(() => {}, () => {});
+});
 setAiListener((o) => {
+  countAi("gemini", o.ok);
   if (!cloud.cloudMode || (o.ok && Date.now() - aiWrittenAt < 60_000)) return;
   aiWrittenAt = Date.now();
   void cloud.admin!.from("app_meta").upsert({ key: "last_ai", value: JSON.stringify(o), updated_at: o.at }).then(() => {}, () => {});
@@ -1153,6 +1160,28 @@ app.get("/api/admin/insights", async (req, res, next) => {
     if (!(await requireAdmin(req, res))) return;
     const days = Math.min(60, Math.max(1, Number(req.query.days) || 14));
     res.json(await insights(days, new Date(), appUrlOf(req)));
+  } catch (e) {
+    next(e);
+  }
+});
+
+/** «⚡ سعة الذكاء الاصطناعي»: today's AI requests per provider vs the free daily capacity (0035). */
+app.get("/api/admin/ai-usage", async (req, res, next) => {
+  try {
+    if (!(await requireAdmin(req, res))) return;
+    const now = new Date();
+    const cairo = (d: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Cairo", year: "numeric", month: "2-digit", day: "2-digit" }).format(d);
+    const today = cairo(now);
+    const hm = new Intl.DateTimeFormat("en-GB", { timeZone: "Africa/Cairo", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(now).split(":").map(Number);
+    const since = cairo(new Date(now.getTime() - 13 * 86_400_000));
+    const db = cloud.admin!;
+    const [{ data, error }, students] = await Promise.all([
+      db.from("ai_usage").select("day,provider,ok,fail").gte("day", since).order("day").limit(1000),
+      // Students who used the platform today (signed in), to say «≈ N requests per student».
+      cloud.allRows<{ user_id: string }>((a, b) => db.from("app_events").select("user_id").not("user_id", "is", null).gte("created_at", `${today}T00:00:00+02:00`).order("id").range(a, b), 20000),
+    ]);
+    if (error) return res.json({ ready: false });
+    res.json(aiCapacity(data as never, chainStatus(), { today, geminiOn: geminiConfigured(), students: new Set(students.data.map((s) => s.user_id)).size, minutesIntoDay: hm[0] * 60 + hm[1] }));
   } catch (e) {
     next(e);
   }

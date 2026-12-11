@@ -4,6 +4,7 @@
  * "not remembered" — the AI does the work as before.
  */
 import * as cloud from "../cloud.js";
+import { countAi } from "../aiCount.js";
 import type { Memory } from "../engine.js";
 
 const MAX_AGE_MS = 60 * 86_400_000;
@@ -18,6 +19,7 @@ export const supabaseMemory: Memory = {
         if (Date.now() - new Date(row.created_at).getTime() > MAX_AGE_MS) continue;
         try {
           out.set(row.key, JSON.parse(row.answer));
+          countAi("cache", true);
           void cloud.admin!.from("ai_cache").update({ hits: row.hits + 1 }).eq("key", row.key).then(() => {}, () => {});
         } catch { /* a broken row is simply not remembered */ }
       }
