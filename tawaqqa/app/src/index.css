@@ -1805,3 +1805,7 @@ textarea.input { min-height: 96px; resize: vertical; }
 .trust-card.compact summary { cursor: pointer; list-style: none; display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; font-size: 14px; }
 .trust-card.compact summary span { color: var(--muted); font-size: 12.5px; }
 .trust-card.compact[open] summary { margin-bottom: 8px; }
+/* «⭐ ننشر كلامك؟» */
+.tk-quote { display: grid; gap: 8px; padding: 14px; border-radius: 16px; border: 2px solid #e0a100; background: color-mix(in srgb, #e0a100 9%, var(--card)); }
+.tk-quote blockquote { margin: 0; padding: 10px 12px; border-radius: 12px; background: var(--card); font-weight: 700; line-height: 1.7; }
+.tk-expired.calm { border-color: var(--line); background: var(--sunk); }

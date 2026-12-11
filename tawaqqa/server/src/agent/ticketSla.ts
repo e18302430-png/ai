@@ -26,9 +26,10 @@ export interface SlaCtx {
   expired?: { at: string; reason: ExpireReason };
   appeal_of?: string;
   appealed?: string;
+  quote_answer?: unknown;
 }
 export interface SlaTicket { id: string; user_id: string; message: string; status: string; created_at: string; context: SlaCtx | null }
-export type ExpireReason = "no_solution" | "not_confirmed" | "no_reply";
+export type ExpireReason = "no_solution" | "not_confirmed" | "no_reply" | "quiet";
 
 const ms = (iso?: string | null) => (iso ? new Date(iso).getTime() : 0);
 
@@ -48,7 +49,9 @@ export function slaState(t: SlaTicket, now: Date): "closed" | "overdue" | "warn"
 export function expireReason(t: SlaTicket): ExpireReason {
   const ctx = t.context ?? {};
   const studentSpoke = (ctx.thread ?? []).some((m) => m.by === "student");
-  if (ctx.from_team && !studentSpoke) return "no_reply";
+  // A chat the team started (thanks, «ليه اشتركت؟») or a «ننشر كلامك؟» that was answered isn't a problem report.
+  if (ctx.from_team) return studentSpoke ? "quiet" : "no_reply";
+  if (ctx.quote_answer) return "quiet";
   if (ctx.resolve_asked_at) return "not_confirmed";
   return "no_solution";
 }
@@ -56,7 +59,7 @@ export function expireReason(t: SlaTicket): ExpireReason {
 /** Pure: the student may file one formal appeal against a request that expired unsolved. */
 export function canAppeal(t: SlaTicket): boolean {
   const ctx = t.context ?? {};
-  return t.status === "closed" && !!ctx.expired && ctx.expired.reason !== "no_reply" && !ctx.appeal_of && !ctx.appealed;
+  return t.status === "closed" && !!ctx.expired && (ctx.expired.reason === "no_solution" || ctx.expired.reason === "not_confirmed") && !ctx.appeal_of && !ctx.appealed;
 }
 
 /** Pure: is the team the one who owes the next move? (warn only then) */
@@ -87,7 +90,7 @@ export async function enforceSla(appUrl: string, now = new Date()): Promise<{ wa
   for (const t of (data as SlaTicket[]) ?? []) {
     const state = slaState(t, now);
     const ctx: SlaCtx = { ...(t.context ?? {}) };
-    if (state === "warn" && !ctx.sla_warned && waitingOnTeam(t)) {
+    if (state === "warn" && !ctx.sla_warned && waitingOnTeam(t) && expireReason(t) !== "quiet") {
       if (!(await once(`slawarn:${t.id}:${deadlineOf(t)}`))) continue;
       const who = await cloud.emailProfile(t.user_id).catch(() => null);
       const name = (who as { full_name?: string | null } | null)?.full_name || "طالب";
@@ -106,7 +109,7 @@ export async function enforceSla(appUrl: string, now = new Date()): Promise<{ wa
     const { error: upErr } = await db.from("tickets").update({ status: "closed", updated_at: at, context: closed }).eq("id", t.id).neq("status", "closed");
     if (upErr) continue;
     out.expired++;
-    if (reason === "no_reply") continue; // our own message nobody answered: nothing to tell anyone
+    if (reason === "no_reply" || reason === "quiet") continue; // a team-started chat ending: nothing to tell anyone
     const link = ticketLink(appUrl, t.id);
     const isAppeal = !!ctx.appeal_of;
     const why = reason === "not_confirmed" ? "الفريق قال إن مشكلتك اتحلت، ومأكدتش خلال المدة." : "عدّت 48 ساعة ومشكلتك ماتحلتش.";

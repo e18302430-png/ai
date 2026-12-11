@@ -40,7 +40,7 @@ if (cloud.cloudMode) memory.store = supabaseMemory;
 import { conversationFor, history as convHistory } from "./agent/store.js";
 import { sendWeeklyDigests } from "./agent/weekly.js";
 import { appealTicket } from "./agent/ticketSla.js";
-import { accountChanged, adminIntent, adminOfChat, adminReply, analysisRefunded, answerTicket, broadcastTelegram, finishTicketReply, markTicketSeen, studentFollowUp, studentRead, studentResolve, paymentReceived, pendingTicketReply, startTicketReply, tellAdmins, tellStudentEverywhere, TICKET_BUTTON, TICKET_SOLVED, askTicketSolved, ticketAnswered, ticketReceived, messageStudent } from "./agent/notify.js";
+import { accountChanged, adminIntent, adminOfChat, adminReply, analysisRefunded, answerTicket, broadcastTelegram, finishTicketReply, markTicketSeen, studentFollowUp, studentRead, studentResolve, paymentReceived, pendingTicketReply, startTicketReply, tellAdmins, tellStudentEverywhere, TICKET_BUTTON, TICKET_SOLVED, askTicketSolved, ticketAnswered, ticketReceived, messageStudent, askQuoteConsent, studentQuoteAnswer } from "./agent/notify.js";
 import { adminChats, adminStats, alertNewPayment, automation, dailyAdminReport, expiryReminders, handleAdminCallback, tellPaymentResult, tellStudent } from "./agent/automation.js";
 import { hashCode, newLinkCode, parseWebhook, probeMeta, verifySignature, waConfigured, waPublicNumber } from "./agent/whatsapp.js";
 import { handleInbound, tgDeps, waDeps } from "./agent/waHandler.js";
@@ -2019,6 +2019,35 @@ app.post("/api/support/message", json, async (req, res, next) => {
     const r = await studentFollowUp(b.data.id, who.id, b.data.text, appUrlOf(req));
     if (!r.ok) return res.status(r.error === "not_found" ? 404 : r.error === "expired" ? 409 : 500).json({ error: r.error ?? "failed" });
     res.json({ ok: true });
+  } catch (e) {
+    next(e);
+  }
+});
+/** «⭐ ننشر كلامك؟» — the student's own yes/no (+ optional stars). */
+const QuoteBody = z.object({ id: z.string().uuid(), ok: z.boolean(), rating: z.number().int().min(1).max(5).optional() });
+app.post("/api/support/quote", json, async (req, res, next) => {
+  try {
+    const who = await identify(req, res, { needProfile: true });
+    if (!who) return;
+    if (!cloud.cloudMode) return res.status(503).json({ error: "offline" });
+    const b = QuoteBody.safeParse(req.body);
+    if (!b.success) return res.status(400).json({ error: "bad_meta" });
+    const r = await studentQuoteAnswer(b.data.id, who.id, b.data, appUrlOf(req));
+    if (!r.ok) return res.status(r.error === "not_found" ? 404 : 409).json({ error: r.error ?? "failed" });
+    res.json(r);
+  } catch (e) {
+    next(e);
+  }
+});
+/** «⭐ اطلب إذنه ننشر كلامه» from a support conversation (admin). */
+app.post("/api/admin/tickets/:id/quote-ask", json, async (req, res, next) => {
+  try {
+    const me = await requireAdmin(req, res);
+    if (!me) return;
+    const id = req.params.id;
+    const text = typeof req.body?.text === "string" ? req.body.text : "";
+    if (!uuidOk(id) || text.trim().length < 5) return res.status(400).json({ error: "bad_meta" });
+    res.json(await askQuoteConsent(id, text, { appUrl: appUrlOf(req), byAdmin: me.id }));
   } catch (e) {
     next(e);
   }
