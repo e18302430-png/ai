@@ -1740,7 +1740,6 @@ textarea.input { min-height: 96px; resize: vertical; }
 .esc-sub { opacity: .85; font-size: 14px; }
 .esc-why { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; font-size: 14px; }
 .esc-steps { padding: 10px 12px; border-radius: 12px; background: rgb(255 255 255 / .12); font-size: 15px; }
-.esc .btn.primary { background: #fff; color: #3b2a85; }
 .esc-go { font-size: 16px; animation: esc-pulse 1.8s ease-in-out infinite; }
 @keyframes esc-pulse { 50% { box-shadow: 0 0 0 8px rgb(255 255 255 / .18); } }
 .esc-stay { justify-self: center; background: none; border: 0; color: rgb(255 255 255 / .75); font: inherit; font-size: 13px; text-decoration: underline; padding: 4px; cursor: pointer; }
@@ -1748,3 +1747,28 @@ textarea.input { min-height: 96px; resize: vertical; }
 .esc-strip { position: fixed; bottom: 0; left: 0; right: 0; z-index: 60; padding-bottom: max(8px, env(safe-area-inset-bottom)); display: flex; gap: 10px; align-items: center; justify-content: space-between; padding: 8px 14px; background: #3b2a85; color: #fff; font-size: 13px; }
 .esc-strip a, .esc-strip button { color: #fff; font-weight: 700; background: none; border: 0; font: inherit; text-decoration: underline; cursor: pointer; }
 @keyframes fade-in { from { opacity: 0; } }
+
+/* Chrome / Safari picker + the «where to tap» movie */
+.esc-pick { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.esc-go { display: inline-flex; align-items: center; justify-content: center; gap: 10px; min-height: 54px; border-radius: 16px; border: 0; background: #fff; color: #1d1638; font: inherit; font-weight: 800; font-size: 16px; cursor: pointer; text-decoration: none; box-shadow: 0 6px 18px rgb(0 0 0 / .25); animation: esc-pulse 1.8s ease-in-out infinite; }
+.esc-safari { animation-delay: .9s; }
+.esc-go:active { transform: scale(.97); }
+.esc-hint { text-align: center; font-size: 13px; opacity: .8; }
+.esc-how { justify-self: center; background: rgb(255 255 255 / .12); border: 0; color: #fff; font: inherit; font-size: 13px; padding: 8px 14px; border-radius: 999px; cursor: pointer; }
+.esc-movie { display: grid; grid-template-columns: 118px 1fr; gap: 12px; align-items: center; padding: 10px; border-radius: 16px; background: rgb(255 255 255 / .08); }
+.esc-mphone { position: relative; width: 118px; height: 150px; border-radius: 18px; border: 3px solid #fff; background: #f4f0e6; overflow: hidden; }
+.esc-mbar { display: flex; align-items: center; justify-content: space-between; gap: 4px; padding: 6px 7px; background: #fff; color: #222; font-size: 10px; direction: ltr; }
+.esc-murl { flex: 1; text-align: center; color: #777; }
+.esc-mdots { font-weight: 900; font-size: 14px; line-height: 1; padding: 0 2px; border-radius: 6px; animation: esc-dot 4s infinite; }
+.esc-mbody { height: 60px; margin: 8px; border-radius: 8px; background: linear-gradient(90deg, #e6e0f5, #f1ecfb); }
+.esc-mmenu { position: absolute; left: 0; right: 0; bottom: 0; display: grid; background: #fff; border-radius: 12px 12px 0 0; box-shadow: 0 -4px 14px rgb(0 0 0 / .2); font-size: 9.5px; color: #222; direction: ltr; transform: translateY(100%); animation: esc-menu 4s infinite; }
+.esc-mmenu span { padding: 6px 8px; border-bottom: 1px solid #eee; text-align: left; }
+.esc-mhit { font-weight: 800; animation: esc-hit 4s infinite; }
+.esc-mhand { position: absolute; font-size: 26px; filter: drop-shadow(0 2px 3px rgb(0 0 0 / .35)); animation: esc-hand 4s infinite; }
+@keyframes esc-hand { 0% { top: 110px; left: 40px; } 25% { top: 10px; left: 86px; } 30% { top: 13px; left: 86px; } 55% { top: 120px; left: 30px; } 62% { top: 110px; left: 30px; } 70% { top: 113px; left: 30px; } 100% { top: 113px; left: 30px; } }
+@keyframes esc-dot { 0%, 24% { background: transparent; } 26%, 34% { background: #ffd400; } 36%, 100% { background: transparent; } }
+@keyframes esc-menu { 0%, 32% { transform: translateY(100%); } 40%, 92% { transform: translateY(0); } 100% { transform: translateY(100%); } }
+@keyframes esc-hit { 0%, 66% { background: #fff; } 70%, 92% { background: #ffd400; } 100% { background: #fff; } }
+.esc-msteps { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; font-size: 14px; }
+.esc-msteps li b:first-child { display: inline-grid; place-items: center; width: 22px; height: 22px; margin-inline-end: 6px; border-radius: 50%; background: #ffd400; color: #1d1638; font-size: 12px; }
+.esc-dots { padding: 0 6px; border-radius: 6px; background: rgb(255 255 255 / .2); }
