@@ -9,7 +9,7 @@ export const PAGE: Record<string, string> = {
   progress: "التقدم", settings: "الإعدادات", support: "الدعم", tools: "الأدوات", learn: "ذاكر من غير رفع", lectures: "المحاضرات", bank: "مكتبة المادة",
   schedule: "الجدول", checkout: "الدفع", admin: "الإدارة", need_profile: "بيكمّل التسجيل", suspended: "حساب موقوف", new: "تحليل جديد",
 };
-export const DEVICE: Record<string, string> = { mobile: "📱 موبايل (متصفح)", desktop: "💻 كمبيوتر", app: "🤖 تطبيق أندرويد", inapp_instagram: "📸 من جوه إنستجرام", inapp_facebook: "📘 من جوه فيسبوك", inapp_tiktok: "🎵 من جوه تيك توك", inapp_snapchat: "👻 من جوه سناب", inapp_webview: "🧩 متصفح جوه تطبيق" };
+export const DEVICE: Record<string, string> = { mobile: "📱 موبايل (متصفح)", desktop: "💻 كمبيوتر", app: "🤖 تطبيق أندرويد", pwa: "📲 من أيقونة الشاشة", inapp_instagram: "📸 من جوه إنستجرام", inapp_facebook: "📘 من جوه فيسبوك", inapp_tiktok: "🎵 من جوه تيك توك", inapp_snapchat: "👻 من جوه سناب", inapp_webview: "🧩 متصفح جوه تطبيق" };
 const TICKET: Record<string, string> = { bug: "🐞 مشكلة في الموقع", payment: "💰 الدفع", analysis: "🔮 التحليل", content_report: "🚩 بلاغ عن محتوى", suggestion: "💡 اقتراح", other: "💬 تاني" };
 const ago = (iso: string) => {
   const m = Math.round((Date.now() - new Date(iso).getTime()) / 60_000);

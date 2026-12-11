@@ -1709,3 +1709,42 @@ textarea.input { min-height: 96px; resize: vertical; }
 .app-bridge h1 { margin: 0; font-size: 22px; }
 .app-bridge p { margin: 0; }
 .app-bridge-back { width: 100%; text-align: center; text-decoration: none; }
+
+/* ───── «📲 نزّل التطبيق» ───── */
+.ins-pill { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 6px 12px; border-radius: 999px; border: 1px solid color-mix(in srgb, var(--brand) 35%, transparent); background: color-mix(in srgb, var(--brand) 8%, transparent); color: var(--brand); font: inherit; font-weight: 700; font-size: 13px; cursor: pointer; white-space: nowrap; }
+@media (max-width: 420px) { .ins-pill span { display: none; } .ins-pill { padding: 6px 10px; } }
+.ins-card { position: relative; display: flex; gap: 14px; align-items: center; padding: 14px; border-radius: 18px; background: linear-gradient(135deg, color-mix(in srgb, var(--brand) 12%, var(--card, #fff)), var(--card, #fff)); border: 1px solid color-mix(in srgb, var(--brand) 22%, transparent); }
+.ins-copy { display: grid; gap: 2px; flex: 1; min-width: 0; }
+.ins-phone { flex: none; width: 58px; height: 92px; border-radius: 14px; border: 3px solid var(--ink, #1d1a2e); display: grid; place-items: center; background: var(--bg, #f4f0e6); animation: ins-bob 3s ease-in-out infinite; }
+.ins-phone img { border-radius: 10px; box-shadow: 0 4px 12px rgb(106 76 226 / .35); animation: ins-pop 3s ease-in-out infinite; }
+@keyframes ins-bob { 50% { transform: translateY(-3px) rotate(-2deg); } }
+@keyframes ins-pop { 0%, 40% { transform: scale(.6); opacity: 0; } 55%, 100% { transform: scale(1); opacity: 1; } }
+.ins-guide-back { position: fixed; inset: 0; z-index: 90; background: rgb(15 12 29 / .55); display: grid; place-items: center; padding: 20px; animation: fade-in .2s ease; }
+.ins-guide { position: relative; width: 100%; max-width: 360px; display: grid; gap: 12px; justify-items: center; text-align: center; padding: 22px 18px 18px; border-radius: 22px; background: var(--card, #fff); box-shadow: 0 20px 60px rgb(0 0 0 / .3); }
+.ins-guide h3 { margin: 0; font-size: 18px; }
+.ins-logo { border-radius: 14px; }
+.ins-steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; width: 100%; text-align: start; counter-reset: s; }
+.ins-steps li { display: flex; gap: 10px; align-items: center; padding: 10px 12px; border-radius: 14px; background: color-mix(in srgb, var(--brand) 7%, transparent); }
+.ins-ico { flex: none; width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; background: var(--card, #fff); color: #0a84ff; box-shadow: 0 1px 4px rgb(0 0 0 / .12); }
+.ins-arrow { position: fixed; left: 50%; z-index: 91; font-size: 40px; color: #fff; text-shadow: 0 2px 10px rgb(0 0 0 / .4); transform: translateX(-50%); pointer-events: none; }
+.ins-arrow.down { bottom: 18px; animation: ins-down 1.2s ease-in-out infinite; }
+.ins-arrow.up { top: 6px; right: 14px; left: auto; transform: none; animation: ins-up 1.2s ease-in-out infinite; }
+@keyframes ins-down { 50% { transform: translate(-50%, 10px); } }
+@keyframes ins-up { 50% { transform: translateY(-8px); } }
+
+/* ───── «افتح في المتصفح» for students coming from a bio link ───── */
+.esc { position: relative; z-index: 60; padding: 10px 12px 4px; }
+.esc-card { display: grid; gap: 8px; padding: 16px; border-radius: 20px; background: linear-gradient(160deg, #1d1638, #3b2a85); color: #fff; box-shadow: 0 12px 34px rgb(59 42 133 / .35); text-align: start; animation: esc-in .45s cubic-bezier(.2,.9,.3,1.2); }
+@keyframes esc-in { from { transform: translateY(-16px); opacity: 0; } }
+.esc-title { font-size: 17px; }
+.esc-sub { opacity: .85; font-size: 14px; }
+.esc-why { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; font-size: 14px; }
+.esc-steps { padding: 10px 12px; border-radius: 12px; background: rgb(255 255 255 / .12); font-size: 15px; }
+.esc .btn.primary { background: #fff; color: #3b2a85; }
+.esc-go { font-size: 16px; animation: esc-pulse 1.8s ease-in-out infinite; }
+@keyframes esc-pulse { 50% { box-shadow: 0 0 0 8px rgb(255 255 255 / .18); } }
+.esc-stay { justify-self: center; background: none; border: 0; color: rgb(255 255 255 / .75); font: inherit; font-size: 13px; text-decoration: underline; padding: 4px; cursor: pointer; }
+.esc-arrow { position: fixed; top: 4px; right: 18px; z-index: 61; font-size: 34px; color: #f5b400; text-shadow: 0 2px 8px rgb(0 0 0 / .35); animation: ins-up 1s ease-in-out infinite; pointer-events: none; }
+.esc-strip { position: fixed; bottom: 0; left: 0; right: 0; z-index: 60; padding-bottom: max(8px, env(safe-area-inset-bottom)); display: flex; gap: 10px; align-items: center; justify-content: space-between; padding: 8px 14px; background: #3b2a85; color: #fff; font-size: 13px; }
+.esc-strip a, .esc-strip button { color: #fff; font-weight: 700; background: none; border: 0; font: inherit; text-decoration: underline; cursor: pointer; }
+@keyframes fade-in { from { opacity: 0; } }

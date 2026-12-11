@@ -7,8 +7,10 @@ import { ErrorBoundary } from './ui/ErrorBoundary'
 import { AppLoginBridge } from './ui/AppLoginBridge'
 import { appLoginNonce } from './lib/nativeLogin'
 import { Capacitor } from '@capacitor/core'
+import { initInstall } from './lib/install'
 
 captureRefFromUrl()
+initInstall()
 
 // A file from an older deploy failed to load. Never preventDefault here: that makes Vite resolve the
 // import with `undefined`, and React then crashes on «reading 'default'» before the reload lands.

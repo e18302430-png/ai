@@ -23,6 +23,8 @@ const device = () => {
   if ((window as { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor?.isNativePlatform?.()) return "app";
   const k = inAppBrowser();
   if (k) return `inapp_${k}`;
+  // Opened from the home-screen icon («📲 نزّل التطبيق»).
+  if (window.matchMedia?.("(display-mode: standalone)").matches || (navigator as { standalone?: boolean }).standalone === true) return "pwa";
   return /Mobi|Android|iPhone/i.test(navigator.userAgent) ? "mobile" : "desktop";
 };
 
