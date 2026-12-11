@@ -957,7 +957,7 @@ export interface AdminInsights {
   logins?: { device: string; opened: number; done: number }[];
   pages: { name: string; n: number }[];
   escape?: { banner: number; tapped: number; arrived: number; movie: number; signedIn: number };
-  problems: { code: string; ar: string; fix: string; tone: "bad" | "warn" | "info"; count: number; students: number; last: string; sample: string; fixed?: boolean; devices?: { name: string; n: number }[] }[];
+  problems: { code: string; ar: string; fix: string; tone: "bad" | "warn" | "info"; count: number; students: number; last: string; sample: string; fixed?: boolean; devices?: { name: string; n: number }[]; first?: string; since?: string; state?: "active" | "back" | "solved"; solvedAt?: string | null }[];
   tickets: { category: string; open: number }[];
 }
 

@@ -11,8 +11,11 @@ export function tutorContext(a: AnalysisResult, doctor: DoctorPoint[] = []): str
   const lines: string[] = [];
   lines.push(`Course: ${a.meta.subject} (${schoolLevel(a.meta.level, a.meta.track ?? "")}${a.meta.track ? `, ${a.meta.track}` : ""})`);
   if (a.examiner_style?.summary) lines.push(`Examiner style: ${a.examiner_style.summary}`);
-  lines.push("", "Topics (most likely first):");
-  for (const t of a.topics.slice(0, 25)) {
+  // In the ORDER OF THE LECTURES (t1, t2… are numbered in course order), so the tutor walks through the
+  // material the way the student's own file does and they can find what was explained.
+  const courseOrder = (id: string) => Number(/\d+/.exec(id)?.[0] ?? 999);
+  lines.push("", "Topics IN THE ORDER OF THE LECTURES (course order), with how likely each is in the exam and where it is in the student's file:");
+  for (const t of [...a.topics].sort((x, y) => courseOrder(x.id) - courseOrder(y.id)).slice(0, 25)) {
     lines.push(`- ${t.name} [${Math.round(t.probability * 100)}%]${t.chapter ? ` (${t.chapter})` : ""}`);
     for (const k of t.key_points.slice(0, 6)) lines.push(`    • ${k}`);
     if (t.likely_question_forms.length) lines.push(`    asked as: ${t.likely_question_forms.slice(0, 3).join(" | ")}`);

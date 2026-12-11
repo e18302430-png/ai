@@ -26,7 +26,7 @@ import { analysisRefunded, tellAdmins, tellStudentEverywhere } from "./notify.js
 import { PRICES } from "../paymob.js";
 import { investigate, type Finding } from "./supportAgent.js";
 
-export type OpsKind = "queue_answer" | "analysis_failed" | "problem" | "ticket" | "payment_wait" | "spike" | "stuck_refund" | "follow_up" | "sales";
+export type OpsKind = "queue_answer" | "analysis_failed" | "problem" | "ticket" | "payment_wait" | "spike" | "stuck_refund" | "follow_up" | "sales" | "aftercare";
 
 /* ───────────── pure: what to tell the student for each problem ───────────── */
 
@@ -199,7 +199,7 @@ export async function sweep(appUrl: string, now = new Date()) {
   if (!(await on())) return { ran: false };
   const bucket = Math.floor(now.getTime() / (5 * 60_000));
   if (!(await claim(`sweep:${bucket}`).catch(() => false))) return { ran: false };
-  const out = { ran: true, refunded: 0, payments: 0, alerts: 0, queued: 0, rush: 0, follow: 0, sales: 0, slaWarned: 0, slaExpired: 0 };
+  const out = { ran: true, refunded: 0, payments: 0, alerts: 0, queued: 0, rush: 0, follow: 0, sales: 0, slaWarned: 0, slaExpired: 0, aftercare: 0 };
   const db = cloud.admin!;
   // 1) Stuck analyses → refund within minutes (the daily cron used to catch them the next morning).
   try {
@@ -265,7 +265,47 @@ export async function sweep(appUrl: string, now = new Date()) {
     out.slaExpired = s.expired;
     if (s.expired) await log("ticket", "sla_expired", null, `⏱️ قفل ${s.expired} رسالة دعم عدّت 48 ساعة من غير حل (الطالب اتبلّغ بحق التظلم)`, true, s);
   } catch (e) { console.error("ops sla", (e as Error).message); }
+  // 9) «🔄 موظف ما بعد المشكلة»: a student whose analysis failed and who never got a result since gets one
+  //    personal follow-up — only once analyses are working again for everyone (no false «اتحلت»).
+  try {
+    out.aftercare = await aftercare(appUrl, now);
+  } catch (e) { console.error("ops aftercare", (e as Error).message); }
   return out;
+}
+
+/** Pure: who still needs a follow-up — failed (not cancelled), and no finished analysis since. */
+export function needsAftercare(jobs: { user_id: string; status: string; error: string | null; created_at: string }[], now: Date): string[] {
+  const from = now.getTime() - 30 * 3_600_000;
+  const to = now.getTime() - 2 * 3_600_000;
+  const byUser = new Map<string, { failedAt: number; doneAfter: boolean }>();
+  for (const j of [...jobs].sort((a, b) => a.created_at.localeCompare(b.created_at))) {
+    const at = new Date(j.created_at).getTime();
+    const u = byUser.get(j.user_id) ?? { failedAt: 0, doneAfter: false };
+    if ((j.status === "failed" || j.status === "refunded") && j.error !== "cancelled" && at >= from && at <= to) { u.failedAt = at; u.doneAfter = false; }
+    else if (j.status === "done" && u.failedAt && at > u.failedAt) u.doneAfter = true;
+    byUser.set(j.user_id, u);
+  }
+  return [...byUser].filter(([, u]) => u.failedAt && !u.doneAfter).map(([uid]) => uid);
+}
+
+async function aftercare(appUrl: string, now: Date): Promise<number> {
+  const db = cloud.admin!;
+  // Analyses must be working right now: at least one finished in the last 3 hours.
+  const { count: healthy } = await db.from("analysis_jobs").select("id", { count: "exact", head: true }).eq("status", "done").gte("updated_at", new Date(now.getTime() - 3 * 3_600_000).toISOString());
+  if (!healthy) return 0;
+  const { data } = await db.from("analysis_jobs").select("user_id,status,error,created_at").gte("created_at", new Date(now.getTime() - 30 * 3_600_000).toISOString()).limit(2000);
+  let sent = 0;
+  for (const uid of needsAftercare((data as { user_id: string; status: string; error: string | null; created_at: string }[]) ?? [], now).slice(0, 20)) {
+    if (!(await claim(`aftercare:${uid}:${cairoDay(now)}`))) continue;
+    const title = "🔄 متابعة من فريق توقّع";
+    const text = `التحليل بتاعك ماكملش آخر مرة، ورصيدك رجعلك كامل 👍
+التحليلات شغالة دلوقتي عادي عند الطلاب — جرّب ترفع ملفاتك تاني، ولو الملف كبير قسّمه لأجزاء أصغر.
+👉 ${appUrl}`;
+    const via = await tellStudentVia(uid, { kind: "text", body: `${title}\n\n${text}` }).catch(() => null);
+    await log("aftercare", "retry", uid, via === "telegram" ? `🔄 تابع معاه بعد تحليل فشل (تيليجرام + صندوق التطبيق)` : via === "push" ? `🔄 تابع معاه بعد تحليل فشل (🔔 إشعار + صندوق التطبيق)` : `🔄 تابع معاه بعد تحليل فشل (صندوق التطبيق)`, true, { tg: via === "telegram", push: via === "push", title, text });
+    sent++;
+  }
+  return sent;
 }
 
 /** Admin card: today's actions + the latest 30. */

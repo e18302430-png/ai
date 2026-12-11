@@ -68,6 +68,23 @@ export const PROBLEMS: Record<string, { ar: string; fix: string; tone: "bad" | "
 
 const cairoDay = (d: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Cairo", year: "numeric", month: "2-digit", day: "2-digit" }).format(d);
 
+/** active = happening now · back = was quiet ≥ 24 h and came back · solved = fixed in the live code, or quiet ≥ 48 h. */
+export type ProblemState = "active" | "back" | "solved";
+export const QUIET_MS = 48 * 3_600_000;
+const GAP_MS = 24 * 3_600_000;
+const DROP_MS = 7 * 86_400_000;
+/** Pure: where one problem stands, from its occurrence times. */
+export function problemLife(times: number[], now: number, fixedInLive: boolean): { first: number; last: number; since: number; state: ProblemState; solvedAt: number | null } {
+  const ts = [...times].sort((a, b) => a - b);
+  const first = ts[0];
+  const last = ts[ts.length - 1];
+  let since = first;
+  let back = false;
+  for (let i = 1; i < ts.length; i++) if (ts[i] - ts[i - 1] >= GAP_MS) { since = ts[i]; back = true; }
+  if (fixedInLive || now - last >= QUIET_MS) return { first, last, since, state: "solved", solvedAt: last };
+  return { first, last, since, state: back ? "back" : "active", solvedAt: null };
+}
+
 export interface Insights {
   ready: boolean;
   funnel: { since: string; visitors: number; opened: number; signups: number; analysed: number; checkout?: number; requested?: number; paid?: number; returned?: number };
@@ -81,7 +98,9 @@ export interface Insights {
   logins?: { device: string; opened: number; done: number }[];
   pages: { name: string; n: number }[];
   escape?: { banner: number; tapped: number; arrived: number; movie: number; signedIn: number };
-  problems: { code: string; ar: string; fix: string; tone: string; count: number; students: number; last: string; sample: string; fixed?: boolean; devices?: { name: string; n: number }[] }[];
+  problems: { code: string; ar: string; fix: string; tone: string; count: number; students: number; last: string; sample: string; fixed?: boolean; devices?: { name: string; n: number }[];
+    /** First time it happened in the window, when the current wave started, and where it stands. */
+    first?: string; since?: string; state?: ProblemState; solvedAt?: string | null }[];
   tickets: { category: string; open: number }[];
 }
 
@@ -136,18 +155,28 @@ export function buildInsights(input: {
       return { code: code.trim(), who: j.user_id, at: j.created_at, sample: why.join(": ") || (j.status === "refunded" ? "اتعمله استرداد تلقائي" : "تحليل فشل على السيرفر") };
     }),
   ];
-  const byCode = new Map<string, { count: number; who: Set<string>; last: string; sample: string; fresh: number; dev: Map<string, number> }>();
+  const byCode = new Map<string, { count: number; who: Set<string>; last: string; sample: string; fresh: number; dev: Map<string, number>; times: number[] }>();
   for (const p of raw) {
     const key = `${p.code}${p.old ? "\u0000old" : ""}`;
-    const g = byCode.get(key) ?? { count: 0, who: new Set<string>(), last: "", sample: "", fresh: 0, dev: new Map<string, number>() };
-    g.count++; g.who.add(p.who);
+    const g = byCode.get(key) ?? { count: 0, who: new Set<string>(), last: "", sample: "", fresh: 0, dev: new Map<string, number>(), times: [] };
+    g.count++; g.who.add(p.who); g.times.push(new Date(p.at).getTime());
     if (!p.old) g.fresh++;
     if (p.device) g.dev.set(p.device, (g.dev.get(p.device) ?? 0) + 1);
     if (p.at > g.last) { g.last = p.at; g.sample = p.sample.slice(0, 160); }
     byCode.set(key, g);
   }
   const tone = { bad: 0, warn: 1, info: 2 } as Record<string, number>;
+  const rank = { back: 0, active: 1, solved: 2 } as Record<string, number>;
+  const iso = (x: number | null) => (x === null ? null : new Date(x).toISOString());
   const problems = [...byCode].map(([key, g]) => {
+    const life = problemLife(g.times, now.getTime(), g.fresh === 0);
+    const lifeOut = { first: iso(life.first)!, since: iso(life.since)!, state: life.state, solvedAt: iso(life.solvedAt) };
+    return { ...describe(key, g), ...lifeOut };
+  })
+    // Solved more than a week ago: gone from the page (it's history, not something to act on).
+    .filter((p) => !(p.state === "solved" && now.getTime() - new Date(p.last).getTime() > DROP_MS))
+    .sort((a, b) => rank[a.state] - rank[b.state] || tone[a.tone] - tone[b.tone] || b.students - a.students || b.count - a.count);
+  function describe(key: string, g: { count: number; who: Set<string>; last: string; sample: string; fresh: number; dev: Map<string, number> }) {
     const code = key.split("\u0000")[0];
     const info = PROBLEMS[code] ?? PROBLEMS.generic;
     // An unknown code still shows itself, so «خطأ مش معروف» always comes with something to act on.
@@ -158,7 +187,7 @@ export function buildInsights(input: {
       return { code, ar: `${PROBLEMS[code] ? info.ar : `${info.ar} (${code})`} — 🟢 اتصلّح في النسخة الحالية`, fix: app ? "بيظهر بس عند اللي فاتحين نسخة قديمة. على الموقع هيختفي لوحده لما يفتحوا تاني؛ في تطبيق أندرويد محتاج ترفع النسخة الجديدة على Google Play." : "بيظهر بس عند اللي كانوا فاتحين الصفحة قبل الإصلاح — هيختفي لوحده لما يفتحوا تاني.", tone: "info", count: g.count, students: g.who.size, last: g.last, sample: g.sample, fixed: true, devices };
     }
     return { code, ar: PROBLEMS[code] ? info.ar : `${info.ar} (${code})`, fix: info.fix, tone: info.tone, count: g.count, students: g.who.size, last: g.last, sample: g.sample, devices };
-  }).sort((a, b) => tone[a.tone] - tone[b.tone] || b.students - a.students || b.count - a.count);
+  }
   // The funnel compares like with like: sign-ups and analyses only since visits started being recorded
   // (before migration 0026 there were sign-ups but no visits, which made «0%» and «21 of 0»).
   const since = visits.reduce((m, v) => (v.created_at < m ? v.created_at : m), visits[0]?.created_at ?? now.toISOString());

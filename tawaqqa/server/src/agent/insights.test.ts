@@ -87,3 +87,18 @@ describe("problems from older code are marked fixed", () => {
     expect(ins.pages.map((p) => p.name).sort()).toEqual(["home", "landing"]);
   });
 });
+
+import { problemLife } from "./insights.js";
+describe("problemLife", () => {
+  const H = 3_600_000;
+  const now = 1_000 * H;
+  it("active while it keeps happening, solved after 48 quiet hours or when fixed in live code", () => {
+    expect(problemLife([now - 2 * H, now - H], now, false).state).toBe("active");
+    expect(problemLife([now - 60 * H, now - 50 * H], now, false)).toMatchObject({ state: "solved", solvedAt: now - 50 * H });
+    expect(problemLife([now - H], now, true).state).toBe("solved");
+  });
+  it("«رجعت» when it was quiet a day and came back; the wave starts at the return", () => {
+    const r = problemLife([now - 40 * H, now - 3 * H, now - H], now, false);
+    expect(r).toMatchObject({ state: "back", since: now - 3 * H, first: now - 40 * H });
+  });
+});
