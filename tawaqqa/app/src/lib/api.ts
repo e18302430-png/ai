@@ -826,6 +826,8 @@ export interface NotifyTest {
   telegram: { status: "sent" | "not_linked" | "not_configured" | "failed"; error: string | null };
 }
 export interface AdminTgRow { user_id: string; name: string | null; email: string | null; track: string | null; paid: boolean; username: string | null; linked_at: string; last_at: string | null; stopped_at: string | null }
+/** «👥 فريق توقّع»: what the follow-up and subscriptions employees achieved (last 7 days). */
+export interface TeamReport { days: number; follow_up: { reached: number; moved: number; why: Record<string, number> }; sales: { reached: number; moved: number; why: Record<string, number> } }
 export const adminApi = {
   /** A shared exam was approved → the student is thanked on Telegram + email and gets a gift analysis. */
   bankApproved: async (id: string) => call<{ rewarded: boolean; gift?: boolean }>("/api/admin/bank-approved", { method: "POST", headers: { ...(await headers()), "content-type": "application/json" }, body: JSON.stringify({ id }) }),
@@ -850,7 +852,7 @@ export const adminApi = {
   overview: async () => call<AdminOverview>("/api/admin/overview", { headers: await headers() }),
   online: async () => call<AdminOnline>("/api/admin/online", { headers: await headers() }),
   /** «🤖 موظف توقّع»: what the bot did in the last 24 h. */
-  ops: async () => call<{ ready: boolean; today: Record<string, number>; recent: { id: string; kind: string; code: string; action: string; ok: boolean; created_at: string; user_id: string | null; name: string | null }[] }>("/api/admin/ops", { headers: await headers() }),
+  ops: async () => call<{ ready: boolean; today: Record<string, number>; recent: { id: string; kind: string; code: string; action: string; ok: boolean; created_at: string; user_id: string | null; name: string | null }[]; team?: TeamReport | null }>("/api/admin/ops", { headers: await headers() }),
   /** «📲 المربوطين بتيليجرام». */
   telegramLinks: async () => call<{ rows: AdminTgRow[] }>("/api/admin/telegram/links", { headers: await headers() }),
   /** «💬 أوضة الدفعة»: what students reported (hidden after 3 reports), with the real author. */

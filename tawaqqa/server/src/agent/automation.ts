@@ -153,7 +153,7 @@ export async function adminStats(now = new Date()) {
 }
 
 /** The report text (also answered on demand when an admin types «تقرير» to the bot). */
-export function reportText(s: Awaited<ReturnType<typeof adminStats>>, day: string): string {
+export function reportText(s: Awaited<ReturnType<typeof adminStats>>, day: string, team?: { follow_up: { reached: number; moved: number }; sales: { reached: number; moved: number } } | null): string {
   const todo = [
     s.pending ? `💰 ${s.pending} دفع مستني تأكيدك` : "",
     s.openTickets ? `🎧 ${s.openTickets} رسالة دعم مفتوحة` : "",
@@ -167,6 +167,9 @@ export function reportText(s: Awaited<ReturnType<typeof adminStats>>, day: strin
     `🔮 تحليلات النهارده: ${s.analysesToday}`,
     `💵 إيراد النهارده: ${egp(s.revenueToday)} · الشهر: ${egp(s.revenueMonth)}`,
     `✈️ مربوطين بتيليجرام: ${s.tgLinked}`,
+    ...(team && (team.follow_up.reached || team.sales.reached)
+      ? [``, `👥 الفريق (آخر 7 أيام):`, `🧲 المتابعة كلّم ${team.follow_up.reached} ← اتحرك منهم ${team.follow_up.moved}`, `💳 الاشتراكات كلّم ${team.sales.reached} ← دفع منهم ${team.sales.moved}`]
+      : []),
     ``,
     todo.length ? `👈 محتاج منك:\n${todo.map((t) => `• ${t}`).join("\n")}` : `✅ مفيش حاجة مستنياك — كل حاجة ماشية لوحدها.`,
   ].join("\n");
@@ -178,7 +181,8 @@ export async function dailyAdminReport(now = new Date(), force = false): Promise
   const day = cairoDay(now);
   const chats = await adminChats();
   if (!chats.length) return 0;
-  const body = reportText(await adminStats(now), day);
+  const { teamReport } = await import("./team.js");
+  const body = reportText(await adminStats(now), day, await teamReport(now).catch(() => null));
   let sent = 0;
   for (const c of chats) {
     if (!force && !(await claim(`adminreport:${c.uid}:${day}`, c.chat, c.uid, "admin_report"))) continue;

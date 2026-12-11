@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+<title>توقّع — مفيش نت</title>
+<style>
+  :root { color-scheme: light dark; }
+  body { margin: 0; min-height: 100vh; display: grid; place-items: center; font-family: system-ui, "Segoe UI", Tahoma, sans-serif; background: #0f0c1d; color: #f4f2ff; text-align: center; }
+  main { padding: 28px; max-width: 340px; }
+  .dot { width: 72px; height: 72px; margin: 0 auto 18px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #a58bff, #6d4aff); display: grid; place-items: center; font-size: 34px; animation: p 2s ease-in-out infinite; }
+  @keyframes p { 50% { transform: scale(1.06); box-shadow: 0 0 0 14px rgba(124, 92, 255, .12); } }
+  h1 { font-size: 22px; margin: 0 0 8px; }
+  p { margin: 0 0 22px; color: #bdb6e0; line-height: 1.7; }
+  button { font: inherit; font-weight: 700; border: 0; border-radius: 999px; padding: 14px 28px; background: #7c5cff; color: #fff; width: 100%; }
+  small { display: block; margin-top: 14px; color: #8e86b8; }
+</style>
+</head>
+<body>
+<main>
+  <div class="dot">📶</div>
+  <h1>النت فصل</h1>
+  <p>توقّع محتاج نت عشان يفتح. اتأكد من الواي فاي أو الباقة وجرب تاني.</p>
+  <button id="retry">🔄 جرّب تاني</button>
+  <small id="auto">هنحاول لوحدنا أول ما النت يرجع</small>
+</main>
+<script>
+  var SITE = "https://tawaqqa.gaddedhaeg.com/";
+  function go() { location.replace(SITE); }
+  document.getElementById("retry").onclick = go;
+  window.addEventListener("online", go);
+  setInterval(function () { if (navigator.onLine) fetch(SITE + "api/health", { cache: "no-store" }).then(function (r) { if (r.ok) go(); }).catch(function () {}); }, 5000);
+</script>
+</body>
+</html>

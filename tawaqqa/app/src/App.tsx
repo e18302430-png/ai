@@ -4,6 +4,7 @@ import { saveStudyDraft, takeStudyDraft, type StudyDraft } from "./screens/Tutor
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { App as CapApp } from "@capacitor/app";
 import { Capacitor } from "@capacitor/core";
+import { finishNativeGoogle } from "./lib/nativeLogin";
 import { goBack, installNav, pushRoute, reArm, replaceRoute, setNavHandlers, useBackLayer } from "./lib/nav";
 import { dict } from "./lib/i18n";
 import { analyze, ApiError, cancelAnalysisOnServer, fetchSaved, getQuota, health, sendWelcome, type AnalyzeInput } from "./lib/api";
@@ -21,7 +22,7 @@ import { decodePlace, placeLabel } from "./lib/studentProfile";
 import { installCopyFingerprint } from "./lib/fingerprint";
 import { exitAsked, installProblemTracking, trackVisit } from "./lib/track";
 import { ExitAsk } from "./ui/ExitAsk";
-import { PAY_INSTAPAY, PAY_VODAFONE_CASH, SUPPORT_WHATSAPP, waLink } from "./lib/config";
+import { choosePlan, PAY_INSTAPAY, PAY_VODAFONE_CASH, SUPPORT_WHATSAPP, waLink } from "./lib/config";
 import { setParentFacts } from "./lib/paywall";
 import { Watermark } from "./ui/Watermark";
 import { markStudyDay } from "./lib/streak";
@@ -94,7 +95,11 @@ export default function App() {
     const q = new URLSearchParams(location.search);
     // «🛟 محتاج مساعدة في الاشتراك؟» (Telegram/email) → ?go=checkout opens the subscribe page.
     if (q.get("go") === "checkout") {
+      // &plan=… (from «موظف الاشتراكات»): Checkout opens on the plan that fits their exam date.
+      const plan = q.get("plan");
+      if (plan === "exam_pass" || plan === "monthly" || plan === "all") choosePlan(plan);
       q.delete("go");
+      q.delete("plan");
       history.replaceState(history.state, "", location.pathname + (q.size ? `?${q}` : ""));
       return { name: "checkout" };
     }
@@ -494,6 +499,13 @@ export default function App() {
   // never cancels the analysis: it keeps running and the banner brings the student back.
   const routeRef = useRef(route);
   routeRef.current = route;
+  useEffect(() => {
+    // «ادخل بجوجل» in the Android app comes back as tawaqqa://login?cred=… (lib/nativeLogin).
+    if (!Capacitor.isNativePlatform()) return;
+    const sub = CapApp.addListener("appUrlOpen", ({ url }) => { void finishNativeGoogle(url); });
+    void CapApp.getLaunchUrl().then((l) => { if (l?.url) void finishNativeGoogle(l.url); }).catch(() => {});
+    return () => { void sub.then((h) => h.remove()); };
+  }, []);
   useEffect(() => {
     const sub = CapApp.addListener("backButton", () => goBack());
     return () => {
