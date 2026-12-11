@@ -1933,7 +1933,11 @@ app.patch("/api/admin/knowledge/sources/:id", json, async (req, res, next) => {
 app.get("/api/admin/students", async (req, res, next) => {
   try {
     if (!(await requireAdmin(req, res))) return;
-    res.json({ items: await cloud.adminStudents({ search: String(req.query.q ?? "").slice(0, 80), status: String(req.query.status ?? "") }) });
+    const [items, totals] = await Promise.all([
+      cloud.adminStudents({ search: String(req.query.q ?? "").slice(0, 80), status: String(req.query.status ?? "") }),
+      cloud.adminStudentTotals().catch((e: Error) => { console.error("studentTotals", e.message); return null; }),
+    ]);
+    res.json({ items, totals });
   } catch (e) {
     next(e);
   }
@@ -2224,9 +2228,10 @@ app.post("/api/admin/ticket-replied", json, async (req, res, next) => {
 app.get("/api/admin/overview", async (req, res, next) => {
   try {
     if (!(await requireAdmin(req, res))) return;
-    const [stats, auto, chats] = await Promise.all([adminStats().catch(() => null), automation(), adminChats().catch(() => [])]);
+    let statsError: string | null = null;
+    const [stats, auto, chats] = await Promise.all([adminStats().catch((e: Error) => { statsError = e.message; console.error("adminStats", e.message); return null; }), automation(), adminChats().catch(() => [])]);
     const { data: jobs } = await cloud.admin!.from("analysis_jobs").select("id,user_id,status,error,created_at").in("status", ["failed", "refunded", "running"]).order("created_at", { ascending: false }).limit(15);
-    res.json({ stats, automation: auto, adminTelegram: chats.length, jobs: jobs ?? [] });
+    res.json({ stats, statsError, automation: auto, adminTelegram: chats.length, jobs: jobs ?? [] });
   } catch (e) {
     next(e);
   }

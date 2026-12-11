@@ -35,22 +35,24 @@ export function AdminStudents() {
   const [q, setQ] = useState("");
   const [status, setStatus] = useState("");
   const [rows, setRows] = useState<AdminStudentRow[] | null>(null);
+  const [totals, setTotals] = useState<{ total: number; paid: number; active7: number; suspended: number } | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [open, setOpen] = useState<string | null>(null);
 
   const load = useCallback(() => {
     setErr(null);
-    adminApi.students(q, status).then(setRows).catch(() => setErr("مقدرناش نجيب الطلاب. اتأكد إنك أدمن وإن migration 0011 اتشغّل."));
+    adminApi.studentsWithTotals(q, status).then((r) => { setRows(r.items); if (r.totals) setTotals(r.totals); }).catch(() => setErr("مقدرناش نجيب الطلاب. اتأكد إنك أدمن وإن migration 0011 اتشغّل."));
   }, [q, status]);
   useEffect(() => {
     const id = setTimeout(load, 300);
     return () => clearTimeout(id);
   }, [load]);
 
-  const total = rows?.length ?? 0;
-  const paidN = rows?.filter(paid).length ?? 0;
-  const susp = rows?.filter((r) => r.status === "suspended").length ?? 0;
-  const active7 = rows?.filter((r) => r.last_seen && Date.now() - Date.parse(r.last_seen) < 7 * 86_400_000).length ?? 0;
+  // Whole-platform numbers from the server; the list below is capped and follows the search/filter.
+  const total = totals?.total ?? (rows ? rows.filter((r) => r.role !== "admin").length : "…");
+  const paidN = totals?.paid ?? rows?.filter(paid).length ?? "…";
+  const susp = totals?.suspended ?? rows?.filter((r) => r.status === "suspended").length ?? "…";
+  const active7 = totals?.active7 ?? rows?.filter((r) => r.last_seen && Date.now() - Date.parse(r.last_seen) < 7 * 86_400_000).length ?? "…";
 
   return (
     <div className="stack admin-zone">

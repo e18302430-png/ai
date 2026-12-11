@@ -37,7 +37,7 @@ export function AdminOnlineCard() {
         <>
           <div className="ai-tiles">
             <div className="ai-tile live"><b>{d.now.total}</b><small>🟢 فاتحين دلوقتي</small></div>
-            <div className="ai-tile"><b>{d.now.students}</b><small>🎓 طلاب مسجلين</small></div>
+            <div className="ai-tile"><b>{d.now.students}</b><small>🎓 منهم طلاب عندهم حساب</small></div>
             <div className="ai-tile"><b>{d.now.guests}</b><small>👀 زوار لسه ماعملوش حساب</small></div>
             <div className="ai-tile"><b>{d.last15}</b><small>⏱️ آخر 15 دقيقة · {d.today} النهارده</small></div>
           </div>
