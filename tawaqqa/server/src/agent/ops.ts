@@ -185,7 +185,7 @@ export async function onTicket(ticketId: string, appUrl: string) {
     const fresh = ((await cloud.admin!.from("tickets").select("context").eq("id", t.id).maybeSingle()).data as { context: Record<string, unknown> } | null)?.context ?? t.context ?? {};
     await cloud.admin!.from("tickets").update({ context: { ...fresh, bot: { reply: reply.slice(0, 1800), at: new Date().toISOString(), facts: found.map((f) => f.fact.split("\n")[0]), actions: found.filter((f) => f.action).map((f) => f.action) } } }).eq("id", t.id);
     const did = found.filter((f) => f.action).map((f) => (f.action === "refund_stuck" ? "رجّع رصيد تحليل واقف" : "نبّه الإدارة بالدفع"));
-    await log("ticket", t.category, t.user_id, `فتح حساب الطالب (${found.length} حاجة)${did.length ? ` · عمل: ${did.join(" + ")}` : ""} ← رد عليه`, r.tg || r.email, { reply: reply.slice(0, 400) });
+    await log("ticket", t.category, t.user_id, `فتح حساب الطالب (${found.length} حاجة)${did.length ? ` · عمل: ${did.join(" + ")}` : ""} ← رد عليه`, r.tg || !!r.push || r.email, { reply: reply.slice(0, 400) });
   } catch (e) {
     console.error("ops onTicket", (e as Error).message);
   }
