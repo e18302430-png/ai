@@ -30,7 +30,7 @@ export interface ChainProvider {
 interface Def {
   label: string;
   keyEnv: string;
-  base: string | (() => string | null);
+  base: string | ((env: NodeJS.ProcessEnv) => string | null);
   model: string;
   maxChars: number;
   json?: boolean;
@@ -60,7 +60,7 @@ export const PROVIDERS: Record<string, Def> = {
   sambanova: { label: "SambaNova", keyEnv: "SAMBANOVA_API_KEY", base: "https://api.sambanova.ai/v1", model: "Meta-Llama-3.3-70B-Instruct", maxChars: 60_000, json: false, free: true },
   cloudflare: {
     label: "Cloudflare Workers AI", keyEnv: "CLOUDFLARE_API_TOKEN",
-    base: () => (process.env.CLOUDFLARE_ACCOUNT_ID ? `https://api.cloudflare.com/client/v4/accounts/${process.env.CLOUDFLARE_ACCOUNT_ID}/ai/v1` : null),
+    base: (e) => (e.CLOUDFLARE_ACCOUNT_ID ? `https://api.cloudflare.com/client/v4/accounts/${e.CLOUDFLARE_ACCOUNT_ID}/ai/v1` : null),
     model: "@cf/meta/llama-3.3-70b-instruct-fp8-fast", maxChars: 40_000, json: false, free: true,
   },
   // OVH AI Endpoints (Europe): ~400 requests/minute with a free key. Model names use «_» for dots.
@@ -85,8 +85,9 @@ export const PROVIDERS: Record<string, Def> = {
   openai: { label: "OpenAI", keyEnv: "OPENAI_API_KEY", base: "https://api.openai.com/v1", model: "gpt-4o-mini", maxChars: 150_000, free: false },
   xai: { label: "xAI (Grok)", keyEnv: "XAI_API_KEY", base: "https://api.x.ai/v1", model: "grok-3-mini", maxChars: 150_000, free: false },
   fireworks: { label: "Fireworks", keyEnv: "FIREWORKS_API_KEY", base: "https://api.fireworks.ai/inference/v1", model: "accounts/fireworks/models/llama-v3p3-70b-instruct", maxChars: 90_000, free: false },
-  // Anything else OpenAI-compatible: CUSTOM_AI_BASE_URL + CUSTOM_AI_KEY + CUSTOM_AI_MODEL.
-  custom: { label: "Custom", keyEnv: "CUSTOM_AI_KEY", base: () => process.env.CUSTOM_AI_BASE_URL?.replace(/\/+$/, "") || null, model: "", maxChars: 60_000, free: false },
+  // Anything else OpenAI-compatible: CUSTOM_AI_BASE_URL + CUSTOM_AI_KEY + CUSTOM_AI_MODEL (+ CUSTOM_AI_MAX_CHARS),
+  // e.g. paid Gemini Flash through OpenRouter (prepaid credit, no business registration).
+  custom: { label: "Custom", keyEnv: "CUSTOM_AI_KEY", base: (e) => e.CUSTOM_AI_BASE_URL?.replace(/\/+$/, "") || null, model: "", maxChars: 60_000, free: false },
 };
 
 const DEFAULT_ORDER = Object.keys(PROVIDERS);
@@ -156,16 +157,19 @@ export function chainProviders(env: NodeJS.ProcessEnv = process.env): ChainProvi
     groups.push(out);
     const d = PROVIDERS[name];
     const key = cleanKey(env[d.keyEnv]);
-    const base = typeof d.base === "function" ? d.base() : d.base;
+    const base = typeof d.base === "function" ? d.base(env) : d.base;
     if (!key || !base) continue;
     // <NAME>_MODELS=a,b,c replaces the whole list; otherwise <NAME>_MODEL (or a discovered one) + the extras.
     const listEnv = env[`${name.toUpperCase()}_MODELS`]?.split(",").map((x) => x.trim()).filter(Boolean);
-    const models = listEnv?.length ? listEnv : [env[`${name.toUpperCase()}_MODEL`]?.trim() || d.model, ...(d.extra ?? [])];
+    // The key's own prefix works too: CUSTOM_AI_KEY → CUSTOM_AI_MODEL / CUSTOM_AI_MAX_CHARS (as documented).
+    const pre = d.keyEnv.replace(/_(API_)?KEY$/, "");
+    const models = listEnv?.length ? listEnv : [env[`${name.toUpperCase()}_MODEL`]?.trim() || env[`${pre}_MODEL`]?.trim() || d.model, ...(d.extra ?? [])];
+    const maxChars = Number(env[`${pre}_MAX_CHARS`] || env[`${name.toUpperCase()}_MAX_CHARS`]) || d.maxChars;
     models.forEach((m, i) => {
       const entry = i === 0 ? name : `${name}~${i + 1}`;
       const model = discovered.get(entry) || m;
       if (!model) return;
-      out.push({ name: entry, base_name: name, label: i === 0 ? d.label : `${d.label} · ${model.split("/").pop()}`, base, key, model, maxChars: d.maxChars, json: d.json !== false, headers: d.headers });
+      out.push({ name: entry, base_name: name, label: i === 0 ? d.label : `${d.label} · ${model.split("/").pop()}`, base, key, model, maxChars, json: d.json !== false, headers: d.headers });
     });
   }
   // Every provider's main model first, then every provider's 2nd model, and so on: a student's question
