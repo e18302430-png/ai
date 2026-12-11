@@ -138,3 +138,10 @@ describe("self-healing chain", () => {
     expect(adviceFor("groq", "network: Cannot convert argument to a ByteString")).toContain("حرف مخفي");
   });
 });
+
+describe("custom provider (paid Gemini through OpenRouter)", () => {
+  it("reads CUSTOM_AI_MODEL and CUSTOM_AI_MAX_CHARS", () => {
+    const p = chainProviders({ CUSTOM_AI_KEY: "k", CUSTOM_AI_BASE_URL: "https://openrouter.ai/api/v1", CUSTOM_AI_MODEL: "google/gemini-2.5-flash", CUSTOM_AI_MAX_CHARS: "300000", AI_ORDER: "custom" } as NodeJS.ProcessEnv);
+    expect(p[0]).toMatchObject({ base_name: "custom", model: "google/gemini-2.5-flash", maxChars: 300000 });
+  });
+});
