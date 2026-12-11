@@ -190,7 +190,15 @@ export function StudentDrawer({ id, onClose, onChanged }: { id: string; onClose:
                 <span>قاصر</span><b>{(p as Record<string, unknown>).is_minor ? "أيوه (موافقة ولي الأمر: " + ((p as Record<string, unknown>).guardian_consent ? "✓" : "✗") + ")" : "لأ"}</b>
                 <span>رقم ولي الأمر</span><b dir="ltr">{((p as Record<string, unknown>).parent_whatsapp as string) || "—"}</b>
                 <span>المواد ({d.analyses.length})</span><b>{d.analyses.map((a) => a.subject).join("، ") || "—"}</b>
-                <span>تذاكر الدعم</span><b>{d.tickets.length ? d.tickets.map((t) => `${t.category}: ${t.message.slice(0, 40)}`).join(" | ") : "—"}</b>
+                <span>رسايل الدعم</span><b>{(() => {
+                  // From the story: only what still waits on us is «مفتوح»; answered/closed ones are history.
+                  const tk = (d.story?.items ?? []).filter((i) => i.kind === "ticket");
+                  if (!tk.length) return d.tickets.length ? `${d.tickets.length} رسالة` : "—";
+                  const mine = tk.filter((i) => i.state === "waiting_you").length;
+                  const his = tk.filter((i) => i.state === "waiting_student").length;
+                  const done = tk.length - mine - his;
+                  return [mine ? `🔴 ${mine} مستنية ردك` : "", his ? `🟡 ${his} رديت ومستني رده` : "", done ? `✅ ${done} خلصت` : ""].filter(Boolean).join(" · ") || "—";
+                })()}</b>
               </div>
             )}
             {tab === "journey" && (

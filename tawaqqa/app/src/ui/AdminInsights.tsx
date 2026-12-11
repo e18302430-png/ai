@@ -14,6 +14,37 @@ export const PAGE: Record<string, string> = {
 };
 export const DEVICE: Record<string, string> = { mobile: "📱 موبايل (متصفح)", desktop: "💻 كمبيوتر", app: "🤖 تطبيق أندرويد", pwa: "📲 من أيقونة الشاشة", inapp_instagram: "📸 من جوه إنستجرام", inapp_facebook: "📘 من جوه فيسبوك", inapp_tiktok: "🎵 من جوه تيك توك", inapp_snapchat: "👻 من جوه سناب", inapp_webview: "🧩 متصفح جوه تطبيق" };
 const TICKET: Record<string, string> = { bug: "🐞 مشكلة في الموقع", payment: "💰 الدفع", analysis: "🔮 التحليل", content_report: "🚩 بلاغ عن محتوى", suggestion: "💡 اقتراح", other: "💬 تاني" };
+const when = (iso: string) => new Date(iso).toLocaleString("ar-EG", { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
+const span = (ms: number) => {
+  const m = Math.max(1, Math.round(ms / 60_000));
+  return m < 60 ? `${m} دقيقة` : m < 48 * 60 ? `${Math.round(m / 60)} ساعة` : `${Math.round(m / 1440)} يوم`;
+};
+type Problem = AdminInsights["problems"][number];
+/** One problem with its whole life: when it started, when the current wave began, when it ended and how long it lasted. */
+function ProblemRow({ p }: { p: Problem }) {
+  const solved = p.state === "solved";
+  const icon = solved ? "🟢" : p.state === "back" ? "🔁" : p.tone === "bad" ? "🔴" : p.tone === "warn" ? "🟠" : "⚪";
+  const first = p.first ?? p.last;
+  return (
+    <li data-tone={solved ? "info" : p.tone} data-state={p.state}>
+      <div className="ai-p-top">
+        <b>{icon} {p.ar}{p.state === "back" && <em className="ai-back">رجعت تاني</em>}</b>
+        <span>{p.students} {p.students === 1 ? "طالب" : "طلاب"} · {p.count} مرة</span>
+      </div>
+      <div className="ai-life">
+        <span>🕐 وقعت: <b>{when(first)}</b></span>
+        {p.state === "back" && p.since && <span>🔁 رجعت: <b>{when(p.since)}</b></span>}
+        {solved
+          ? <span>✅ آخر مرة: <b>{when(p.solvedAt ?? p.last)}</b> · استمرت <b>{span(new Date(p.solvedAt ?? p.last).getTime() - new Date(first).getTime())}</b>{p.fixed ? " · اتصلّحت في النسخة الحالية" : " · ماتكررتش من 48 ساعة"}</span>
+          : <span>⏳ شغالة بقالها <b>{span(Date.now() - new Date(p.since ?? first).getTime())}</b> · آخر مرة {ago(p.last)}</span>}
+      </div>
+      {!solved && <small className="ai-fix">👈 {p.fix}</small>}
+      {!solved && p.devices && p.devices.length > 0 && <small className="muted">{p.devices.map((x) => `${DEVICE[x.name] ?? x.name}: ${x.n}`).join(" · ")}</small>}
+      {!solved && p.sample && <code dir="ltr">{p.sample}</code>}
+    </li>
+  );
+}
+
 const ago = (iso: string) => {
   const m = Math.round((Date.now() - new Date(iso).getTime()) / 60_000);
   return m < 60 ? `من ${Math.max(1, m)} دقيقة` : m < 1440 ? `من ${Math.round(m / 60)} ساعة` : `من ${Math.round(m / 1440)} يوم`;
@@ -155,21 +186,23 @@ export function AdminInsightsCard({ go }: { go: (s: AdminSection) => void }) {
 
           {/* What goes wrong for students, worst first, each with what to do */}
           <h4 className="ai-h">🩺 مشاكل واجهت الطلاب <small>آخر {days} يوم — الأخطر الأول</small></h4>
-          {d.problems.length ? (
-            <ul className="ai-problems">
-              {d.problems.map((p) => (
-                <li key={`${p.code}${p.fixed ? ":old" : ""}`} data-tone={p.tone}>
-                  <div className="ai-p-top">
-                    <b>{p.fixed ? "🟢" : p.tone === "bad" ? "🔴" : p.tone === "warn" ? "🟠" : "⚪"} {p.ar}</b>
-                    <span>{p.students} {p.students === 1 ? "طالب" : "طلاب"} · {p.count} مرة · {ago(p.last)}</span>
-                  </div>
-                  <small className="ai-fix">👈 {p.fix}</small>
-                  {p.devices && p.devices.length > 0 && <small className="muted">{p.devices.map((x) => `${DEVICE[x.name] ?? x.name}: ${x.n}`).join(" · ")}</small>}
-                  {p.sample && <code dir="ltr">{p.sample}</code>}
-                </li>
-              ))}
-            </ul>
-          ) : <p className="ah-clear">✅ مفيش مشاكل متسجلة في الفترة دي.</p>}
+          {(() => {
+            const live = d.problems.filter((p) => p.state !== "solved");
+            const done = d.problems.filter((p) => p.state === "solved");
+            return (
+              <>
+                {live.length ? (
+                  <ul className="ai-problems">{live.map((p) => <ProblemRow key={`${p.code}${p.fixed ? ":old" : ""}`} p={p} />)}</ul>
+                ) : <p className="ah-clear">✅ مفيش مشاكل شغالة دلوقتي{done.length ? " — كل اللي حصل اتحل (تحت)" : ""}.</p>}
+                {done.length > 0 && (
+                  <details className="ai-solved">
+                    <summary>✅ اتحلّت ({done.length}) <small className="muted">بتختفي لوحدها بعد 7 أيام</small></summary>
+                    <ul className="ai-problems">{done.map((p) => <ProblemRow key={`${p.code}${p.fixed ? ":old" : ""}:s`} p={p} />)}</ul>
+                  </details>
+                )}
+              </>
+            );
+          })()}
 
           {d.tickets.length > 0 && (
             <button type="button" className="ai-tickets" onClick={() => go("support")}>

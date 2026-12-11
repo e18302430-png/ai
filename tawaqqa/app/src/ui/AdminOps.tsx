@@ -12,6 +12,7 @@ const KIND: Record<string, string> = {
   stuck_refund: "↩️ تحليل علّق ← رجّع الرصيد",
   follow_up: "🧲 موظف المتابعة",
   sales: "💳 موظف الاشتراكات",
+  aftercare: "🔄 موظف ما بعد المشكلة",
 };
 const WHY: Record<string, Record<string, string>> = {
   follow_up: { files: "📂 مش لاقي ملفات", how: "🤔 مش فاهم أبدأ إزاي", later: "⏳ الامتحان لسه بعيد", other: "💬 حاجة تانية" },

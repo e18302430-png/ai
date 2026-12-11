@@ -40,3 +40,20 @@ describe("studentStory", () => {
     expect(s.direction.text).toContain("ردك");
   });
 });
+
+describe("studentStory: nothing stays «open» that is over", () => {
+  it("a problem not seen for 3 days fades; a team message he never answered and a reply he went quiet on are done", () => {
+    const s = studentStory(
+      [{ kind: "problem", path: "processing", code: "timeout", created_at: at(100) }],
+      [
+        { id: "a", category: "other", message: "شكرًا لاشتراكك", status: "answered", created_at: at(50), updated_at: at(50), context: { from_team: true, thread: [{ by: "admin", text: "x", at: at(50) }] } },
+        { id: "b", category: "bug", message: "مش بيحمّل", status: "answered", created_at: at(40), updated_at: at(30), context: { thread: [{ by: "student", text: "x", at: at(40) }, { by: "admin", text: "y", at: at(30) }] } },
+      ] as never,
+      [],
+      now,
+    );
+    expect(s.items.every((i) => i.ended)).toBe(true);
+    expect(s.totals.open).toBe(0);
+    expect(s.direction.tone).not.toBe("bad");
+  });
+});

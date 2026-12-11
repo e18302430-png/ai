@@ -42,6 +42,10 @@ const ANALYSIS = new Set(["timeout", "upstream", "internal", "ai_error", "busy",
 const DONE_SCREENS = new Set(["ready", "result"]);
 /** Two of the same problem closer than this are one episode (the student retrying). */
 const EPISODE_GAP = 2 * 3600_000;
+/** An app problem that hasn't happened again for 3 days is over, even if the student didn't come back since. */
+const FADE_MS = 3 * 86_400_000;
+/** We answered and the student went quiet for a day: nothing is waiting on anyone (the 48 h clock closes it). */
+const QUIET_REPLY_MS = 24 * 3600_000;
 
 const SCREEN: Record<string, string> = {
   landing: "صفحة البداية", home: "الرئيسية", result: "صفحة المادة", processing: "شاشة التحليل", ready: "التحليل الجاهز", plan: "الخطة",
@@ -80,6 +84,7 @@ function appItems(journey: JourneyRow[], ops: OpsRow[], now: number): StoryItem[
       const end = t(win.created_at);
       return { ...base, ended: win.created_at, state: "solved" as const, took_ms: end - x.first, how: ANALYSIS.has(x.code) ? "✅ اتحلت: التحليل نجح بعدها" : `✅ اتحلت: رجع كمّل عادي (فتح ${screenName(win.path)})` };
     }
+    if (now - x.last > FADE_MS) return { ...base, ended: new Date(x.last).toISOString(), state: "solved" as const, took_ms: x.last - x.first, how: `💤 ماتكررتش من ${duration(now - x.last)} — اعتبرناها خلصت` };
     return { ...base, ended: null, state: "open" as const, took_ms: now - x.first, how: after.length ? `⏳ لسه: ماوصلش للنتيجة من ساعتها (آخر حاجة فتحها ${screenName(after[after.length - 1].path)})` : "⏳ لسه: دي آخر حاجة حصلت له — غالبًا ده اللي وقّفه" };
   });
 }
@@ -98,7 +103,11 @@ function ticketItem(k: TicketRow, now: number): StoryItem {
   }
   if (ctx.resolved) return { ...base, ended: ctx.resolved.at, state: "solved", took_ms: t(ctx.resolved.at) - t(k.created_at), how: `✅ اتحلت والطالب أكّد${reply}` };
   if (k.status === "closed") { const end = k.updated_at ?? k.created_at; return { ...base, ended: end, state: "solved", took_ms: t(end) - t(k.created_at), how: `✅ اتقفلت${reply}` }; }
+  // A message the team sent that the student never answered isn't an open problem: it was delivered.
+  if (ctx.from_team && !thread.some((m) => m.by === "student")) return { ...base, ended: k.created_at, state: "solved", took_ms: 0, how: "📩 رسالتك وصلته — مافيش حاجة مستنية" };
   const you = lastBy !== "admin" && !(ctx.from_team && thread.length <= 1);
+  const lastAt = thread.length ? t(thread[thread.length - 1].at) : t(k.created_at);
+  if (!you && now - lastAt > QUIET_REPLY_MS) return { ...base, ended: new Date(lastAt).toISOString(), state: "solved", took_ms: lastAt - t(k.created_at), how: `💬 رديت عليه ومارجعش من ${duration(now - lastAt)} — اعتبرناها خلصت${reply}` };
   return { ...base, ended: null, state: you ? "waiting_you" : "waiting_student", took_ms: now - t(k.created_at), how: you ? `🔴 مستنية ردك${reply || " · لسه محدش رد"}` : `🟡 رديت عليه — مستني رده${reply}` };
 }
 
@@ -107,7 +116,8 @@ export function studentStory(journey: JourneyRow[], tickets: TicketRow[], ops: O
     // Open first (they need you), then newest.
     .sort((a, b) => Number(!!a.ended) - Number(!!b.ended) || t(b.started) - t(a.started));
   const solved = items.filter((i) => i.ended && i.took_ms !== null && i.state !== "expired");
-  const open = items.filter((i) => !i.ended).length;
+  // «مفتوح» = something waits on US (his message, or a problem still happening) — not «we answered, he's reading».
+  const open = items.filter((i) => !i.ended && i.state !== "waiting_student").length;
   const lastEv = [...journey].sort((a, b) => t(b.created_at) - t(a.created_at))[0];
   const last = lastEv ? { label: lastEv.kind === "problem" ? `قابل مشكلة في ${screenName(lastEv.path)}` : `فتح ${screenName(lastEv.path)}`, at: lastEv.created_at } : null;
   const idle = last ? now - t(last.at) : Infinity;
