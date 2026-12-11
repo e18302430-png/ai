@@ -8,6 +8,7 @@ import { Paywall } from "../ui/Paywall";
 import { resetIn } from "../lib/paywall";
 import { trackProblem } from "../lib/track";
 import { useT } from "../ui/context";
+import { speakAll } from "../lib/speak";
 
 /** «اسأل توقّع» — a private tutor that answers from the student's own material. */
 export function TutorTab({ item, onUpgrade }: { item: SavedAnalysis; onUpgrade?: () => void }) {
@@ -51,7 +52,7 @@ export function TutorTab({ item, onUpgrade }: { item: SavedAnalysis; onUpgrade?:
     try {
       const v = sessionStorage.getItem("tawaqqa.tutorStart");
       sessionStorage.removeItem("tawaqqa.tutorStart");
-      return v === "explain" || v === "feynman" ? v : null;
+      return v === "explain" || v === "feynman" || v === "podcast" ? v : null;
     } catch {
       return null;
     }
@@ -68,6 +69,30 @@ export function TutorTab({ item, onUpgrade }: { item: SavedAnalysis; onUpgrade?:
   });
   const [style, setStyle] = useState<TutorStyle>(autoStart ?? "explain");
   const end = useRef<HTMLDivElement>(null);
+  const box = useRef<HTMLTextAreaElement>(null);
+  /* 🎙️ the podcast teacher's voice */
+  const [speaking, setSpeaking] = useState(false);
+  const [rate, setRate] = useState(1);
+  const stopVoice = useRef<() => void>(() => {});
+  const canSpeak = typeof window !== "undefined" && "speechSynthesis" in window;
+  function say(text: string) {
+    stopVoice.current();
+    setSpeaking(true);
+    stopVoice.current = speakAll(text, { rate, onEnd: () => setSpeaking(false) });
+  }
+  function hush() {
+    stopVoice.current();
+    stopVoice.current = () => {};
+    setSpeaking(false);
+  }
+  /** iOS only lets a page talk after a tap: a silent word inside the tap unlocks the voice for the answer that arrives later. */
+  function unlockVoice() {
+    if (!canSpeak || speaking) return;
+    try { window.speechSynthesis.speak(Object.assign(new SpeechSynthesisUtterance(" "), { volume: 0 })); } catch { /* no voice */ }
+  }
+  useEffect(() => () => stopVoice.current(), []);
+  useEffect(() => { if (style !== "podcast") hush(); }, [style]); // eslint-disable-line react-hooks/exhaustive-deps
+  const lastAnswer = [...turns].reverse().find((t) => t.role === "assistant")?.content ?? "";
   const [fromWa, setFromWa] = useState<Map<number, string>>(new Map());
 
   // Cloud: the server owns the conversation (shared with WhatsApp) — load it once.
@@ -90,6 +115,7 @@ export function TutorTab({ item, onUpgrade }: { item: SavedAnalysis; onUpgrade?:
 
   const top = item.result.topics[0]?.name ?? "";
   const STYLES: { id: TutorStyle; icon: string; t: string; d: string }[] = [
+    { id: "podcast", icon: "🎙️", t: tr("مدرّس بودكاست", "Teacher podcast"), d: tr("المدرّس بيشرحلك المادة بصوته بالترتيب زي ملفك، حتة حتة. وقّفه في أي لحظة بـ «✋ اسأل» واسأله بصوتك أو بالكتابة، وبعدها قول «كمّل» يرجع مكان ما وقف.", "The teacher explains your material aloud, in file order. Stop any time with ✋ to ask, then say «continue».") },
     { id: "explain", icon: "💡", t: tr("اشرحلي", "Explain"), d: tr("شرح مباشر بأمثلة من ملزمتك.", "Direct explanations with examples from your material.") },
     { id: "socratic", icon: "🧭", t: tr("وصّلني للإجابة", "Lead me there"), d: tr("مش هيقولك الإجابة — هيسألك أسئلة صغيرة لحد ما توصلها بنفسك. (طريقة سقراط — اللي بتثبّت المعلومة أكتر بكتير من الحفظ)", "No answers — small questions until you get there yourself (Socratic method).") },
     { id: "feynman", icon: "🎓", t: tr("اشرحها إنت", "You teach it"), d: tr("إنت تشرح الدرس بكلامك، وهو يصححلك ويديك درجة من 10 ويوريك الثغرات. (تقنية فاينمان — لو عرفت تشرحها يبقى فهمتها)", "You explain, it corrects you, scores you /10 and shows the gaps (Feynman technique).") },
@@ -97,7 +123,8 @@ export function TutorTab({ item, onUpgrade }: { item: SavedAnalysis; onUpgrade?:
   ];
   const cur = STYLES.find((x) => x.id === style)!;
   const chips =
-    style === "socratic" ? [tr(`وصّلني أفهم «${top}»`, `Lead me to understand "${top}"`), tr("وصّلني لحل مسألة صعبة من المادة", "Lead me through a hard problem")]
+    style === "podcast" ? (turns.length ? [tr("كمّل", "Continue"), tr("اشرحها تاني أبسط", "Again, simpler"), tr("هات مثال", "An example")] : [tr("ابدأ الحلقة من أول محاضرة", "Start from lecture 1"), tr(`ابدأ من «${top}»`, `Start from "${top}"`)])
+    : style === "socratic" ? [tr(`وصّلني أفهم «${top}»`, `Lead me to understand "${top}"`), tr("وصّلني لحل مسألة صعبة من المادة", "Lead me through a hard problem")]
     : style === "feynman" ? [tr(`عايز أشرحلك «${top}»`, `I'll explain "${top}"`), tr("اختارلي إنت موضوع أشرحه", "Pick a topic for me to explain")]
     : style === "drill" ? [tr("ابدأ المراجعة السريعة", "Start the rapid review"), tr("ركّز على المواضيع الأهم بس", "Only the most likely topics")]
     : [
@@ -111,6 +138,7 @@ export function TutorTab({ item, onUpgrade }: { item: SavedAnalysis; onUpgrade?:
   async function send(text: string) {
     const question = text.trim();
     if (!question || busy || walled) return;
+    if (style === "podcast") { hush(); unlockVoice(); }
     setErr(null);
     setBusy(true);
     setTurns((t) => [...t, { role: "user", content: question }]);
@@ -119,6 +147,7 @@ export function TutorTab({ item, onUpgrade }: { item: SavedAnalysis; onUpgrade?:
       const r = await askTutor(item.result, turns, question, modeOf(item.result, lang), style);
       setFresh(turns.length + 1);
       setTurns((t) => [...t, { role: "assistant", content: r.answer }]);
+      if (style === "podcast" && canSpeak) say(r.answer);
       const tutorLeft = r.quota?.tutor?.remaining;
       if (typeof tutorLeft === "number") setLeft(tutorLeft);
       if (tutorLeft === 0 && !r.quota?.paid) setErr("__paywall"); // that was the last free one: lock now, not on the next press
@@ -141,7 +170,9 @@ export function TutorTab({ item, onUpgrade }: { item: SavedAnalysis; onUpgrade?:
     if (!autoStart || started.current || (turns.length && !startTopic)) return;
     started.current = true;
     const lesson = startTopic || (item.result.topics[0]?.name ?? "");
-    void send(autoStart === "feynman"
+    void send(autoStart === "podcast"
+      ? tr(`ابدأ الحلقة: اشرحلي «${lesson}» بصوتك كإنك مدرّس في بودكاست، بالترتيب زي الملف.`, `Start the episode: teach "${lesson}" like a podcast teacher, in file order.`)
+      : autoStart === "feynman"
       ? tr(`عايز أشرحلك «${lesson}» بكلامي. ابدأ اسألني وقولّي أبدأ منين، وبعدين صحّحلي واديني درجة من 10.`, `I want to explain "${lesson}" in my own words. Tell me where to start, then correct me and score me /10.`)
       : tr(`اشرحلي «${lesson}» من الأول خطوة بخطوة بأمثلة من موادي، وفي الآخر اسألني سؤال أتأكد بيه إني فهمت.`, `Explain "${lesson}" from scratch, step by step with examples from my material, then ask me one question to check I understood.`));
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -164,6 +195,37 @@ export function TutorTab({ item, onUpgrade }: { item: SavedAnalysis; onUpgrade?:
         ))}
       </div>
       <p className="muted small" style={{ margin: 0 }}>{cur.d}</p>
+      {style === "podcast" && (
+        <div className={`card pod-teacher ${speaking ? "on" : ""}`} role="group" aria-label={tr("مدرّس بودكاست", "Teacher podcast")}>
+          <div className="pod-teacher-head">
+            <span className="pod-teacher-mic" aria-hidden>🎙️</span>
+            <b>{speaking ? tr("المدرّس بيشرح دلوقتي…", "The teacher is talking…") : busy ? tr("المدرّس بيحضّر الجزء الجاي…", "Preparing the next part…") : turns.length ? tr("واقف — تسأل ولا نكمّل؟", "Paused — ask or continue?") : tr("جاهز يبدأ الحلقة", "Ready to start")}</b>
+          </div>
+          {canSpeak ? (
+            <div className="row wrap" style={{ gap: 8 }}>
+              {speaking ? (
+                <>
+                  <button className="btn primary pod-ask" onClick={() => { hush(); box.current?.focus(); }}>✋ {tr("وقّف واسأل", "Stop & ask")}</button>
+                  <button className="btn" onClick={hush}>⏸ {tr("وقّف", "Pause")}</button>
+                </>
+              ) : (
+                <>
+                  <button className="btn primary" disabled={busy || walled} onClick={() => send(turns.length ? tr("كمّل", "Continue") : tr("ابدأ الحلقة من أول محاضرة بالترتيب.", "Start the episode from lecture 1, in order."))}>
+                    {turns.length ? `⏭ ${tr("كمّل الحلقة", "Continue")}` : `▶ ${tr("ابدأ الحلقة", "Start the episode")}`}
+                  </button>
+                  {lastAnswer && <button className="btn" disabled={busy} onClick={() => say(lastAnswer)}>🔁 {tr("اسمع آخر جزء تاني", "Replay last part")}</button>}
+                </>
+              )}
+              <div className="seg" role="group" aria-label={tr("السرعة", "Speed")}>
+                {[0.9, 1, 1.2].map((x) => <button key={x} aria-pressed={rate === x} onClick={() => setRate(x)} dir="ltr">{x}×</button>)}
+              </div>
+            </div>
+          ) : (
+            <span className="tiny muted">{tr("المتصفح ده مبيقراش بصوت — الشرح هيظهر مكتوب تحت، وجرّب Chrome علشان تسمعه.", "This browser can't read aloud — the explanation shows as text; try Chrome to hear it.")}</span>
+          )}
+          <span className="tiny muted">{tr("💡 اسأل بصوتك بزرار المايك تحت، أو اكتب. بعد ما يرد قول «كمّل» يرجع مكان ما وقف.", "💡 Ask with the mic below or type. Then say «continue» to pick up where it stopped.")}</span>
+        </div>
+      )}
 
       <div className="chat" aria-live="polite">
         {turns.length === 0 && <p className="muted small" style={{ textAlign: "center" }}>{tr("ابدأ بسؤال، أو اختار من الاقتراحات تحت 👇", "Ask anything, or pick a suggestion below 👇")}</p>}
@@ -200,7 +262,7 @@ export function TutorTab({ item, onUpgrade }: { item: SavedAnalysis; onUpgrade?:
       {left === 1 && !walled && <div className="banner small">{tr("فاضل سؤال واحد ببلاش النهارده.", "One free question left today.")}</div>}
       <VoiceQuestion disabled={!!busy || walled} onTranscript={(text) => setQ((previous) => [previous.trim(), text].filter(Boolean).join(" ").slice(0, 2000))} />
       <form className="composer" onSubmit={(e) => { e.preventDefault(); send(q); }}>
-        <textarea className="input" rows={2} readOnly={walled} maxLength={2000} value={q} onChange={(e) => setQ(e.target.value)} placeholder={style === "feynman" ? tr("اشرح بكلامك كأنك بتشرح لأخوك الصغير…", "Explain in your own words…") : style === "drill" || style === "socratic" ? tr("اكتب إجابتك…", "Type your answer…") : tr("اكتب سؤالك بالعامية عادي…", "Type your question…")} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(q); } }} />
+        <textarea ref={box} className="input" rows={2} readOnly={walled} maxLength={2000} value={q} onChange={(e) => setQ(e.target.value)} placeholder={style === "podcast" ? tr("✋ اسأل المدرّس عن أي حاجة قالها… أو اكتب «كمّل»", "✋ Ask about anything it said… or type «continue»") : style === "feynman" ? tr("اشرح بكلامك كأنك بتشرح لأخوك الصغير…", "Explain in your own words…") : style === "drill" || style === "socratic" ? tr("اكتب إجابتك…", "Type your answer…") : tr("اكتب سؤالك بالعامية عادي…", "Type your question…")} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(q); } }} />
         <button className="btn primary" disabled={!q.trim() || busy || walled}>{walled ? `🔒 ${tr("اسأل", "Ask")}` : tr("اسأل", "Ask")}</button>
       </form>
       {turns.length > 0 && <button className="link-btn muted-link tiny" style={{ justifySelf: "start" }} onClick={async () => { if (!window.confirm(tr("تمسح المحادثة دي من الموقع وواتساب؟", "Delete this conversation everywhere?"))) return; await clearConversation(item.result.id); setTurns([]); setFromWa(new Map()); }}>🗑️ {tr("امسح المحادثة", "Delete conversation")}</button>}

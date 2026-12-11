@@ -8,9 +8,9 @@ import { useT } from "./context";
 import "./exam-path.css";
 
 /** Opens the tutor already teaching this lesson. */
-function teach(topic: string) {
+function teach(topic: string, how: "explain" | "podcast" = "explain") {
   try {
-    sessionStorage.setItem("tawaqqa.tutorStart", "explain");
+    sessionStorage.setItem("tawaqqa.tutorStart", how);
     sessionStorage.setItem("tawaqqa.tutorTopic", topic);
   } catch { /* opens anyway */ }
 }
@@ -152,6 +152,9 @@ export function ExamPath({ item, onOpen, home }: { item: SavedAnalysis; onOpen: 
                 </button>
                 <div className="ep-l-sub">
                   {whereFrom(l.topic) && <span className="ep-from" dir="auto">📄 {whereFrom(l.topic)}</span>}
+                  <button type="button" className="ep-why-btn ep-pod-btn" onClick={() => { teach(l.topic.name, "podcast"); onOpen("tutor"); }}>
+                    🎙️ {tr("اسمعها بودكاست", "Listen as a podcast")}
+                  </button>
                   <button type="button" className="ep-why-btn" aria-expanded={why === l.topic.id} onClick={() => setWhy(why === l.topic.id ? null : l.topic.id)}>
                     {tr(`ليه +${l.marks} درجة؟`, `Why +${l.marks}?`)} {why === l.topic.id ? "▴" : "▾"}
                   </button>
