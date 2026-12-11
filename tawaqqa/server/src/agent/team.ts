@@ -153,10 +153,11 @@ export interface SaleStudent {
   paidUntil: string | null;
   hadApproved: boolean;
   lastCheckout: string | null; // latest visit to the subscribe page
+  lastPaywall?: { at: string; what: "tutor" | "analysis" | "other" } | null; // latest «رصيدك خلص» wall they hit
   payments: { status: "pending" | "approved" | "rejected"; at: string; note: string | null }[];
   touches: Touch[];
 }
-export type SalePlan = { stage: "abandon"; step: 1 | 2 | 3 } | { stage: "rejected"; step: 1 } | { stage: "winback"; step: 1 };
+export type SalePlan = { stage: "abandon"; step: 1 | 2 | 3 } | { stage: "rejected"; step: 1 } | { stage: "winback"; step: 1 } | { stage: "paywall"; step: 1 };
 
 /** Pure: the next subscription message for this student now, or null. */
 export function nextSale(s: SaleStudent, now: Date): SalePlan | null {
@@ -177,6 +178,9 @@ export function nextSale(s: SaleStudent, now: Date): SalePlan | null {
     const from = step === 1 ? visit : t(sent[sent.length - 1].at);
     if (step <= 3 && n - from >= wait) return { stage: "abandon", step: step as 1 | 2 | 3 };
   }
+  // Hit «رصيدك المجاني خلص» while studying and didn't subscribe: one offer per wall (they wanted more — the hottest lead).
+  const wall = t(s.lastPaywall?.at ?? null);
+  if (wall && n - wall >= H && n - wall <= 3 * D && !(lastPay && t(lastPay.at) >= wall) && !mine.some((x) => x.code.startsWith("paywall") && t(x.at) >= wall - 3 * D)) return { stage: "paywall", step: 1 };
   // A real subscriber whose plan ended 1–14 days ago: one win-back per ended plan.
   if (s.hadApproved && s.paidUntil) {
     const ended = n - t(s.paidUntil);
@@ -218,6 +222,16 @@ export function saleMessage(s: SaleStudent, p: SalePlan, ctx: { appUrl: string; 
     return {
       title: "🔎 التحويل ماتأكدش — تعمل إيه",
       text: `${lead}مالقيناش التحويل بتاعك${note ? ` (السبب: ${note})` : ""}.\nغالبًا الرقم اللي اتكتب مختلف عن الرقم اللي حوّلت منه، أو المبلغ ناقص.\n\n✅ ابعت الطلب تاني بالرقم اللي حوّلت منه بالظبط، أو ابعتلنا صورة التحويل من «الدعم» وهنراجعها بنفسنا.\n👉 ${site(ctx.appUrl)}/?go=support`,
+    };
+  }
+  if (p.stage === "paywall") {
+    const w = s.lastPaywall?.what;
+    const what = w === "tutor" ? "أسئلة المدرّس المجانية" : w === "analysis" ? "التحليلات المجانية" : "رصيدك المجاني";
+    const exam = ctx.exam && ctx.exam.days >= 0 && ctx.exam.days <= 10 ? `\nوامتحان «${ctx.exam.subject}» بعد ${ctx.exam.days} ${ctx.exam.days === 1 ? "يوم" : "أيام"} — مش وقت توقف.` : "";
+    return {
+      title: "📚 كنت شغال حلو — ماتوقفش في النص",
+      text: `${lead}${what} خلصت وإنت لسه بتذاكر 💪 ده معناه إنك ماشي صح.${exam}\n\nكمّل من غير حد بـ«${PLAN_NAME[plan]}» — ${price} ج بس:\n• 15 سؤال للمدرّس كل يوم من ملزمتك\n• كل التحليلات والامتحانات التجريبية مفتوحة\n\n${pay}\n\n👉 ${url}${w === "tutor" ? "\n\n(ولو مش هتشترك: أسئلتك المجانية بترجع كل يوم الساعة 12 بالليل)" : ""}`,
+      cta: { label: `كمّل بـ ${price} ج`, url },
     };
   }
   if (p.stage === "winback") {
@@ -305,7 +319,7 @@ export async function runTeam(appUrl: string, now = new Date(), opts: { force?: 
   if (!opts.force && !(await claimOnce(`team:${Math.floor(now.getTime() / H)}`))) return none;
   const db = cloud.admin!;
   const since30 = new Date(now.getTime() - 30 * D).toISOString();
-  const [profiles, analyses, jobs, touchesQ, starts, rescues, visits, payments, exams, week, settings] = await Promise.all([
+  const [profiles, analyses, jobs, touchesQ, starts, rescues, visits, walls, payments, exams, week, settings] = await Promise.all([
     db.from("profiles").select("id,full_name,created_at,last_seen,paid_until,role").gte("created_at", new Date(now.getTime() - 60 * D).toISOString()).limit(3000),
     db.from("analyses").select("user_id,subject,created_at,top:result->topics->0->>name").gte("created_at", new Date(now.getTime() - 60 * D).toISOString()).limit(5000),
     db.from("analysis_jobs").select("user_id,status,created_at").eq("status", "failed").gte("created_at", since30).limit(3000),
@@ -313,6 +327,7 @@ export async function runTeam(appUrl: string, now = new Date(), opts: { force?: 
     db.from("reminders_sent").select("user_id,sent_at").like("key", "start:%").gte("sent_at", since30).limit(3000),
     db.from("reminders_sent").select("user_id,sent_at").like("key", "rescue:%").gte("sent_at", since30).limit(3000),
     db.from("app_events").select("user_id,created_at").eq("kind", "visit").eq("path", "checkout").not("user_id", "is", null).gte("created_at", new Date(now.getTime() - 7 * D).toISOString()).limit(3000),
+    db.from("app_events").select("user_id,path,created_at").eq("kind", "problem").eq("code", "quota_exceeded").not("user_id", "is", null).gte("created_at", new Date(now.getTime() - 3 * D).toISOString()).limit(3000),
     db.from("payments").select("user_id,status,created_at,admin_note").gte("created_at", new Date(now.getTime() - 120 * D).toISOString()).limit(5000),
     db.from("exams").select("user_id,subject,exam_at").gte("exam_at", now.toISOString()).lte("exam_at", new Date(now.getTime() + 21 * D).toISOString()).order("exam_at").limit(5000),
     db.from("analyses").select("id", { count: "exact", head: true }).gte("created_at", new Date(now.getTime() - 7 * D).toISOString()),
@@ -334,13 +349,18 @@ export async function runTeam(appUrl: string, now = new Date(), opts: { force?: 
   for (const e of rows<Row>(exams)) if (!examOf.has(e.user_id as string)) examOf.set(e.user_id as string, { subject: String(e.subject), days: Math.max(0, Math.floor((t(String(e.exam_at)) - now.getTime()) / D)) });
   const lastVisit = new Map<string, string>();
   for (const v of rows<Row>(visits)) { const k = v.user_id as string; if (String(v.created_at) > (lastVisit.get(k) ?? "")) lastVisit.set(k, String(v.created_at)); }
+  const lastWall = new Map<string, { at: string; what: "tutor" | "analysis" | "other" }>();
+  for (const v of rows<Row>(walls)) {
+    const k = v.user_id as string, at = String(v.created_at), path = String(v.path ?? "");
+    if (at > (lastWall.get(k)?.at ?? "")) lastWall.set(k, { at, what: /tutor|ask|chat/.test(path) ? "tutor" : /analy|upload/.test(path) ? "analysis" : "other" });
+  }
   const nums = (settings.data as { value?: { vodafone_cash?: string; instapay?: string } } | null)?.value ?? {};
   const vodafone = (nums.vodafone_cash || process.env.VITE_PAY_VODAFONE_CASH || "").trim();
   const instapay = (nums.instapay || process.env.VITE_PAY_INSTAPAY || "").trim();
 
   // Students the sales employee needs may be older than 60 days: fetch the missing profiles.
   const profs = new Map(rows<Row>(profiles).map((p) => [p.id as string, p]));
-  const saleIds = [...new Set([...lastVisit.keys(), ...pays.keys()])].filter((id) => !profs.has(id));
+  const saleIds = [...new Set([...lastVisit.keys(), ...pays.keys(), ...lastWall.keys()])].filter((id) => !profs.has(id));
   if (saleIds.length) for (const p of rows<Row>(await db.from("profiles").select("id,full_name,created_at,last_seen,paid_until,role").in("id", saleIds.slice(0, 300)))) profs.set(p.id as string, p);
 
   const quota = { left: Number(process.env.TEAM_EMAILS_PER_RUN || 8) };
@@ -353,7 +373,7 @@ export async function runTeam(appUrl: string, now = new Date(), opts: { force?: 
     const mine = touches.get(uid) ?? [];
     const myPays = (pays.get(uid) ?? []).map((x) => ({ status: x.status as "pending" | "approved" | "rejected", at: String(x.created_at), note: (x.admin_note as string | null) ?? null }));
     // Sales first: someone who reached the subscribe page is the warmest lead.
-    const sale: SaleStudent = { id: uid, name: (p.full_name as string) ?? null, lastSeen: (p.last_seen as string) ?? null, paidUntil: (p.paid_until as string) ?? null, hadApproved: myPays.some((x) => x.status === "approved"), lastCheckout: lastVisit.get(uid) ?? null, payments: myPays, touches: mine };
+    const sale: SaleStudent = { id: uid, name: (p.full_name as string) ?? null, lastSeen: (p.last_seen as string) ?? null, paidUntil: (p.paid_until as string) ?? null, hadApproved: myPays.some((x) => x.status === "approved"), lastCheckout: lastVisit.get(uid) ?? null, lastPaywall: lastWall.get(uid) ?? null, payments: myPays, touches: mine };
     const sp = nextSale(sale, now);
     if (sp) {
       const code = `${sp.stage}:${sp.step}`;

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { adminApi, type AdminStudentDetail, type AdminStudentRow } from "../lib/api";
 import { decodeFingerprints } from "../lib/fingerprint";
+import { WALLS } from "../lib/track";
 import { decodePlace, placeLabel } from "../lib/studentProfile";
 import { useT } from "../ui/context";
 
@@ -189,9 +190,11 @@ export function StudentDrawer({ id, onClose, onChanged }: { id: string; onClose:
               <ol className="adm-feed">
                 <li className="muted small">كل شاشة فتحها الطالب وأي مشكلة قابلها، الأحدث فوق. لو آخر حاجة «مشكلة» يبقى غالبًا ده اللي وقّفه.</li>
                 {(d.journey ?? []).map((j, i) => (
-                  <li key={i} className={j.kind === "problem" ? "warn" : ""}>
-                    <span>{j.kind === "problem" ? `⚠️ مشكلة: ${j.code || "غير معروفة"}${j.path ? ` (في ${screenLabel(j.path)})` : ""}` : `👁️ فتح ${screenLabel(j.path)}`}</span>
-                    {j.kind === "problem" && j.message && <code className="tiny" dir="ltr" style={{ display: "block", whiteSpace: "pre-wrap", wordBreak: "break-word", opacity: 0.8 }}>{j.message}</code>}
+                  <li key={i} className={j.kind === "problem" && !WALLS.has(j.code ?? "") ? "warn" : ""}>
+                    <span>{j.kind === "problem" && j.code === "quota_exceeded" ? `💳 رصيده المجاني خلص${j.path ? ` في ${screenLabel(j.path)}` : ""} — عايز يكمّل (فرصة اشتراك، موظف الاشتراكات هيكلّمه)`
+                      : j.kind === "problem" && j.code === "exam_blackout" ? `⏸️ حاول يستخدم المدرّس وقت الامتحانات الرسمية (موقوف بقصد)`
+                      : j.kind === "problem" ? `⚠️ مشكلة: ${j.code || "غير معروفة"}${j.path ? ` (في ${screenLabel(j.path)})` : ""}` : `👁️ فتح ${screenLabel(j.path)}`}</span>
+                    {j.kind === "problem" && !WALLS.has(j.code ?? "") && j.message && <code className="tiny" dir="ltr" style={{ display: "block", whiteSpace: "pre-wrap", wordBreak: "break-word", opacity: 0.8 }}>{j.message}</code>}
                     <span className="tiny muted">{fmt(j.created_at)}</span>
                   </li>
                 ))}

@@ -1,10 +1,12 @@
 import { VoiceQuestion } from "../ui/VoiceQuestion";
 import { Typed } from "../ui/Typed";
 import { useEffect, useRef, useState } from "react";
-import { aiBusyText, askTutor, clearConversation, conversation, modeOf, report, ApiError, type ChatTurn, type TutorStyle } from "../lib/api";
+import { aiBusyText, askTutor, clearConversation, conversation, getQuota, modeOf, report, ApiError, type ChatTurn, type TutorStyle } from "../lib/api";
 import type { SavedAnalysis } from "../lib/types";
 import { Mascot } from "../ui/art";
 import { Paywall } from "../ui/Paywall";
+import { resetIn } from "../lib/paywall";
+import { trackProblem } from "../lib/track";
 import { useT } from "../ui/context";
 
 /** «اسأل توقّع» — a private tutor that answers from the student's own material. */
@@ -32,6 +34,18 @@ export function TutorTab({ item, onUpgrade }: { item: SavedAnalysis; onUpgrade?:
     return () => clearInterval(t);
   }, [busy]);
   const [left, setLeft] = useState<number | null>(null);
+  /** Out of free questions: the composer locks (no pressing «اسأل» into a wall again and again). */
+  const walled = err === "__paywall";
+  // Already out when the tab opens → show the wall right away instead of letting them type a question first.
+  useEffect(() => {
+    let live = true;
+    getQuota().then((s) => {
+      if (!live || !s || s.paid || !s.tutor) return;
+      setLeft(s.tutor.remaining);
+      if (s.tutor.remaining <= 0) { setErr((e) => e ?? "__paywall"); trackProblem("quota_exceeded", "/api/tutor"); } // the same lead signal as a refused question (once a session)
+    }).catch(() => {});
+    return () => { live = false; };
+  }, []);
   // «ابدأ بموادك» → «اشرحلي الدروس» / «أشرح أنا وتصححلي»: open already teaching the first lesson.
   const [autoStart] = useState<TutorStyle | null>(() => {
     try {
@@ -96,7 +110,7 @@ export function TutorTab({ item, onUpgrade }: { item: SavedAnalysis; onUpgrade?:
 
   async function send(text: string) {
     const question = text.trim();
-    if (!question || busy) return;
+    if (!question || busy || walled) return;
     setErr(null);
     setBusy(true);
     setTurns((t) => [...t, { role: "user", content: question }]);
@@ -107,6 +121,7 @@ export function TutorTab({ item, onUpgrade }: { item: SavedAnalysis; onUpgrade?:
       setTurns((t) => [...t, { role: "assistant", content: r.answer }]);
       const tutorLeft = r.quota?.tutor?.remaining;
       if (typeof tutorLeft === "number") setLeft(tutorLeft);
+      if (tutorLeft === 0 && !r.quota?.paid) setErr("__paywall"); // that was the last free one: lock now, not on the next press
     } catch (e) {
       const code = e instanceof ApiError ? e.code : "";
       setTurns((t) => t.slice(0, -1));
@@ -165,13 +180,13 @@ export function TutorTab({ item, onUpgrade }: { item: SavedAnalysis; onUpgrade?:
 
       <div className="chips">
         {chips.map((c) => (
-          <button key={c} className="pill" style={{ border: 0, cursor: "pointer" }} disabled={busy} onClick={() => send(c)}>{c}</button>
+          <button key={c} className="pill" style={{ border: 0, cursor: "pointer" }} disabled={busy || walled} onClick={() => send(c)}>{c}</button>
         ))}
       </div>
       {err === "__paywall" ? (
         <Paywall
-          headline={tr("سؤالك محفوظ، كمّل من مكان ما وقفت", "Your question is saved — continue where you left off")}
-          value={tr("خلصت أسئلة التجربة المجانية (وبتاخد سؤال واحد كل يوم ببلاش). المشتركين بياخدوا 15 سؤال في اليوم من ملزمتهم.", "You've used the free tutor questions (1 free question a day). Subscribers get 15 a day.")}
+          headline={q.trim() ? tr("سؤالك محفوظ، كمّل من مكان ما وقفت", "Your question is saved — continue where you left off") : tr("كنت شغال حلو — ماتوقفش في النص", "You were on a roll — don't stop halfway")}
+          value={tr(`خلصت أسئلتك المجانية النهارده. بترجعلك ببلاش ${resetIn("ar")} (12 بالليل) — أو كمّل دلوقتي: المشتركين بياخدوا 15 سؤال في اليوم من ملزمتهم.`, `You've used today's free questions. They come back ${resetIn("en")} (midnight Cairo) — or keep going now: subscribers get 15 a day.`)}
           cta={tr("كمّل المذاكرة", "Keep studying")}
           onUpgrade={onUpgrade}
           subject={item.result.meta.subject}
@@ -182,14 +197,14 @@ export function TutorTab({ item, onUpgrade }: { item: SavedAnalysis; onUpgrade?:
           {q.trim() && <button type="button" className="btn small" onClick={() => send(q)}>🔁 {tr("جرّب تاني", "Try again")}</button>}
         </div>
       ) : null}
-      {left === 1 && <div className="banner small">{tr("فاضل سؤال واحد ببلاش النهارده.", "One free question left today.")}</div>}
-      <VoiceQuestion disabled={!!busy} onTranscript={(text) => setQ((previous) => [previous.trim(), text].filter(Boolean).join(" ").slice(0, 2000))} />
+      {left === 1 && !walled && <div className="banner small">{tr("فاضل سؤال واحد ببلاش النهارده.", "One free question left today.")}</div>}
+      <VoiceQuestion disabled={!!busy || walled} onTranscript={(text) => setQ((previous) => [previous.trim(), text].filter(Boolean).join(" ").slice(0, 2000))} />
       <form className="composer" onSubmit={(e) => { e.preventDefault(); send(q); }}>
-        <textarea className="input" rows={2} maxLength={2000} value={q} onChange={(e) => setQ(e.target.value)} placeholder={style === "feynman" ? tr("اشرح بكلامك كأنك بتشرح لأخوك الصغير…", "Explain in your own words…") : style === "drill" || style === "socratic" ? tr("اكتب إجابتك…", "Type your answer…") : tr("اكتب سؤالك بالعامية عادي…", "Type your question…")} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(q); } }} />
-        <button className="btn primary" disabled={!q.trim() || busy}>{tr("اسأل", "Ask")}</button>
+        <textarea className="input" rows={2} readOnly={walled} maxLength={2000} value={q} onChange={(e) => setQ(e.target.value)} placeholder={style === "feynman" ? tr("اشرح بكلامك كأنك بتشرح لأخوك الصغير…", "Explain in your own words…") : style === "drill" || style === "socratic" ? tr("اكتب إجابتك…", "Type your answer…") : tr("اكتب سؤالك بالعامية عادي…", "Type your question…")} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(q); } }} />
+        <button className="btn primary" disabled={!q.trim() || busy || walled}>{walled ? `🔒 ${tr("اسأل", "Ask")}` : tr("اسأل", "Ask")}</button>
       </form>
       {turns.length > 0 && <button className="link-btn muted-link tiny" style={{ justifySelf: "start" }} onClick={async () => { if (!window.confirm(tr("تمسح المحادثة دي من الموقع وواتساب؟", "Delete this conversation everywhere?"))) return; await clearConversation(item.result.id); setTurns([]); setFromWa(new Map()); }}>🗑️ {tr("امسح المحادثة", "Delete conversation")}</button>}
-      {left !== null && left !== 1 && <span className="muted tiny">{tr(`فاضل ${left} سؤال`, `${left} questions left`)}</span>}
+      {left !== null && left !== 1 && !walled && <span className="muted tiny">{tr(`فاضل ${left} سؤال`, `${left} questions left`)}</span>}
     </div>
   );
 }
