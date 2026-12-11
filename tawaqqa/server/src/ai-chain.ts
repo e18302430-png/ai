@@ -150,7 +150,11 @@ async function discover(p: ChainProvider): Promise<string | null> {
 /** Providers switched on in Vercel, in order. */
 export function chainProviders(env: NodeJS.ProcessEnv = process.env): ChainProvider[] {
   const order = (env.AI_ORDER || "").split(/[,\s]+/).map((s) => s.trim().toLowerCase()).filter((s) => s in PROVIDERS);
-  const names = [...new Set([...order, ...DEFAULT_ORDER])];
+  // «المجاني الأول»: paid providers always come after every free one, even when AI_ORDER names them first,
+  // so a paid key is the safety net and not the daily engine (a $20 monthly cap ran out this way).
+  // AI_PAID_FIRST=1 brings back the old order.
+  const all = [...new Set([...order, ...DEFAULT_ORDER])];
+  const names = env.AI_PAID_FIRST === "1" ? all : [...all.filter((n) => PROVIDERS[n].free !== false), ...all.filter((n) => PROVIDERS[n].free === false)];
   const groups: ChainProvider[][] = [];
   for (const name of names) {
     const out: ChainProvider[] = [];

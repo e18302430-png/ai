@@ -8,6 +8,11 @@ describe("AI chain", () => {
   beforeEach(() => _resetBreakers());
   afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
 
+  it("puts paid providers after free ones even when AI_ORDER names them first", () => {
+    const env = { XAI_API_KEY: "x", GROQ_API_KEY: "a", MISTRAL_API_KEY: "b", AI_ORDER: "xai,mistral" } as NodeJS.ProcessEnv;
+    expect(chainProviders(env).map((p) => p.name)).toEqual(["mistral", "groq", "xai"]);
+    expect(chainProviders({ ...env, AI_PAID_FIRST: "1" }).map((p) => p.name)).toEqual(["xai", "mistral", "groq"]);
+  });
   it("only lists providers with a key, honouring AI_ORDER", () => {
     const env = { GROQ_API_KEY: "a", MISTRAL_API_KEY: "b", AI_ORDER: "mistral" } as NodeJS.ProcessEnv;
     expect(chainProviders(env).map((p) => p.name)).toEqual(["mistral", "groq"]);
