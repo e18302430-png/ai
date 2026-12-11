@@ -1,3 +1,5 @@
+import { InAppEscape } from "../ui/InAppEscape";
+import { InstallApp } from "../ui/InstallApp";
 import type { LearnQuizHistoryItem } from "../lib/api";
 import type { QuotaStatus, SavedAnalysis } from "../lib/types";
 import { countdown, nextLecture, type Exam, type Lecture } from "../lib/schedule";
@@ -116,7 +118,11 @@ export function Home(props: {
       </header>
 
       {/* 🎧 A reply from support / «أكّد إن مشكلتك اتحلت» / «بنتابع مشكلتك» — first thing they see. */}
+      <InAppEscape />
       {props.onRoom && <SupportPulse onOpen={(id) => props.onSupport(id)} />}
+
+      {/* 📲 After the first analysis (they've seen the value): keep توقّع on the home screen. */}
+      {items.length > 0 && <InstallApp />}
 
       {/* 🚨 The 48 hours before an exam: nothing matters more. */}
       <ExamRush items={items} exams={props.exams} onOpen={props.onOpen} />

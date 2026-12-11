@@ -1,3 +1,5 @@
+import { InAppEscape, escapeHref } from "../ui/InAppEscape";
+import { InstallApp } from "../ui/InstallApp";
 import { lazyRetry } from "../lib/lazy";
 import { TutorStart, type StudyDraft } from "./TutorStart";
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -174,6 +176,7 @@ export function Landing({ onLang, onLocalStart, onStudy }: { onLang: (l: Lang) =
   ];
   return (
     <div className="landing lp wx">
+      <InAppEscape />
       <header className={`wx-nav ${scrolled ? "scrolled" : ""}`} ref={navRef}>
         <div className="lp-wrap wx-nav-row">
           <a className="lp-brand wx-brand" href="#top" aria-label={tr("توقّع", "Tawaqqa")}>
@@ -190,6 +193,7 @@ export function Landing({ onLang, onLocalStart, onStudy }: { onLang: (l: Lang) =
             <a href="#faq">{tr("الأسئلة", "FAQ")}</a>
           </nav>
           <div className="wx-nav-cta">
+            <InstallApp variant="pill" />
             <button className="wx-lang" onClick={() => onLang(ar ? "en" : "ar")}>{ar ? "EN" : "ع"}</button>
             <button className="btn wx-ghost" onClick={start}>{tr("دخول", "Sign in")}</button>
             <button className="btn wx-dark wx-cta-sm" onClick={start}>{tr("ابدأ مجانًا", "Start free")}</button>
@@ -457,8 +461,8 @@ export function Landing({ onLang, onLocalStart, onStudy }: { onLang: (l: Lang) =
                   <div className="inapp-card" role="note">
                     <b>{tr(`⚠️ إنت فاتح من جوه ${INAPP_NAME[inApp] ?? "تطبيق تاني"}`, `⚠️ You're inside ${INAPP_NAME[inApp] ?? "another app"}`)}</b>
                     <span className="small">{tr("جوجل مش بيسمح بالدخول من هنا. افتح في المتصفح وادخل بجوجل في ثانية، أو ادخل بالإيميل تحت.", "Google blocks sign-in here. Open in your browser, or use email below.")}</span>
-                    {openInBrowserUrl() ? (
-                      <a className="btn primary block" href={openInBrowserUrl()!}>{tr("🌐 افتح في Chrome وادخل بجوجل", "🌐 Open in Chrome")}</a>
+                    {openInBrowserUrl(escapeHref(inApp)) ? (
+                      <a className="btn primary block" href={openInBrowserUrl(escapeHref(inApp))!}>{tr("🌐 افتح في Chrome وادخل بجوجل", "🌐 Open in Chrome")}</a>
                     ) : (
                       <span className="small"><b>{tr("اضغط ⋯ فوق ← «افتح في المتصفح»", "Tap ⋯ → «Open in browser»")}</b></span>
                     )}
