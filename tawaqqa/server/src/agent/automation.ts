@@ -9,7 +9,7 @@
  */
 import * as cloud from "../cloud.js";
 import { announcementEmail, sendEmail } from "../reminders.js";
-import { sendTelegram, tgConfigured } from "./telegram.js";
+import { sendTelegram, sendTelegramPhoto, tgConfigured } from "./telegram.js";
 import type { OutMsg } from "./whatsapp.js";
 
 export interface Automation {
@@ -71,11 +71,12 @@ export async function alertNewPayment(paymentId: string, uid: string): Promise<n
   if (!p || p.status !== "pending") return 0;
   if (!(await claim(`payalert:${p.id}`, null, uid, "admin_payment"))) return 0;
   const who = await cloud.emailProfile(uid).catch(() => null);
-  let receipt = "";
+  let photo = "";
   if (p.receipt_path) {
     const { data: signed } = await cloud.admin!.storage.from("receipts").createSignedUrl(p.receipt_path, 7 * 24 * 3600);
-    if (signed?.signedUrl) receipt = `\n🧾 الإيصال: ${signed.signedUrl}`;
+    photo = signed?.signedUrl ?? "";
   }
+  const receipt = photo ? `🧾 صورة الإيصال فوق 👆 (لو مش ظاهرة: ${photo})` : "🚫 مفيش صورة إيصال — ماتفعّلش غير لما تشوف الفلوس في محفظتك بنفسك.";
   const body = [
     `💰 دفع جديد مستني تأكيدك`,
     ``,
@@ -90,7 +91,10 @@ export async function alertNewPayment(paymentId: string, uid: string): Promise<n
   let sent = 0;
   for (const c of chats) {
     try {
-      await sendTelegram(c.chat, { kind: "buttons", body, buttons: [{ id: `pay:ok:${p.id}`, title: "✅ وصل — فعّل الطالب" }, { id: `pay:no:${p.id}`, title: "❌ موصلش — ارفض" }] });
+      const buttons = [{ id: `pay:ok:${p.id}`, title: "✅ وصل — فعّل الطالب" }, { id: `pay:no:${p.id}`, title: "❌ موصلش — ارفض" }];
+      // The screenshot itself in the chat (not a link): check it at a glance, tap ✅ under it.
+      const asPhoto = photo ? await sendTelegramPhoto(c.chat, photo, body.replace(/\(لو مش ظاهرة: [^)]*\)/, ""), buttons).then(() => true, () => false) : false;
+      if (!asPhoto) await sendTelegram(c.chat, { kind: "buttons", body, buttons });
       sent++;
     } catch (e) {
       console.error("admin payment alert failed", (e as Error).message);

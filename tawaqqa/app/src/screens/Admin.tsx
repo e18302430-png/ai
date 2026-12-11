@@ -6,7 +6,8 @@ import { planName, planUntil, waLink } from "../lib/config";
 import { useT } from "../ui/context";
 import { TicketChat, TicketTracker } from "../ui/TicketChat";
 import { firstReplyMinutes, studentSawReply, ticketStep, ticketThread } from "../lib/ticketThread";
-import { AdminHome, PaymentNumbers, type AdminSection } from "./AdminHome";
+import { AdminGrowth, AdminTeam, AdminToday, PaymentNumbers, type AdminSection } from "./AdminHome";
+import { AdminRoomCard } from "../ui/AdminRoom";
 import { AdminRoomPanel } from "./AdminRoomPanel";
 
 /**
@@ -14,52 +15,112 @@ import { AdminRoomPanel } from "./AdminRoomPanel";
  * and student feedback (approve as testimonials). Access is enforced by RLS (role = 'admin').
  */
 
-const SECTIONS: { id: AdminSection; icon: string; label: string; hint: string }[] = [
-  { id: "home", icon: "🏠", label: "نظرة عامة", hint: "الأرقام · اللي مستنيك · الأوتوماتيك" },
-  { id: "money", icon: "💰", label: "الفلوس", hint: "المدفوعات وأرقام التحويل" },
-  { id: "students", icon: "👥", label: "الطلاب", hint: "كل طالب، أجهزته ونشاطه" },
-  { id: "support", icon: "🎧", label: "الدعم والآراء", hint: "الرسائل · الاقتراحات · التقييمات" },
-  { id: "room", icon: "💬", label: "أوضة الدفعة", hint: "كل الأوض · الأسئلة · مين كتب · البلاغات" },
-  { id: "reach", icon: "📣", label: "التواصل", hint: "إعلان للطلاب · تيليجرام" },
-  { id: "content", icon: "📚", label: "المحتوى", hint: "بنك الامتحانات · مركز المعرفة" },
-  { id: "safety", icon: "🛡️", label: "الأمان والإعداد", hint: "المشرفين · تتبّع تسريب · الربط" },
+type Group = "يومي" | "النمو" | "الإعداد";
+const SECTIONS: { id: AdminSection; icon: string; label: string; hint: string; group: Group }[] = [
+  { id: "today", icon: "🏠", label: "النهارده", hint: "اللي مستنيك · الإيصالات · مين أونلاين", group: "يومي" },
+  { id: "money", icon: "💰", label: "الفلوس", hint: "كل المدفوعات وصور الإيصالات · أرقام التحويل", group: "يومي" },
+  { id: "support", icon: "🎧", label: "الدعم", hint: "رسايل الطلاب · الاقتراحات · التقييمات", group: "يومي" },
+  { id: "students", icon: "👥", label: "الطلاب", hint: "كل طالب: رحلته، أجهزته، مشاكله", group: "يومي" },
+  { id: "growth", icon: "📈", label: "النمو", hint: "الطلاب جايين منين وبيقفوا فين", group: "النمو" },
+  { id: "team", icon: "🤖", label: "الموظفين", hint: "موظف المتابعة والاشتراكات والدعم · الأوتوماتيك", group: "النمو" },
+  { id: "reach", icon: "📣", label: "التواصل", hint: "إعلان لكل الطلاب · تيليجرام", group: "النمو" },
+  { id: "room", icon: "💬", label: "أوضة الدفعة", hint: "الأوض · الأسئلة · البلاغات", group: "النمو" },
+  { id: "content", icon: "📚", label: "المحتوى", hint: "بنك الامتحانات · مركز المعرفة", group: "الإعداد" },
+  { id: "safety", icon: "🛡️", label: "الإعداد والأمان", hint: "الربط · المشرفين · تتبّع تسريب", group: "الإعداد" },
 ];
+const GROUPS: Group[] = ["يومي", "النمو", "الإعداد"];
+const GROUP_LABEL: Record<Group, string> = { يومي: "شغل كل يوم", النمو: "النمو والفريق", الإعداد: "الإعداد" };
+/** The bottom bar on phones: the 4 daily places + «المزيد». */
+const DOCK: AdminSection[] = ["today", "money", "support", "students"];
+const fromHash = (): AdminSection => {
+  const h = location.hash.replace("#", "") as AdminSection;
+  return SECTIONS.some((x) => x.id === h) ? h : "today";
+};
 
 export function Admin() {
-  const [section, setSection] = useState<AdminSection>("home");
+  const [section, setSection] = useState<AdminSection>(fromHash);
+  const [more, setMore] = useState(false);
   const [badges, setBadges] = useState<Partial<Record<AdminSection, number>>>({});
   useEffect(() => {
-    adminApi.overview().then((o) => setBadges({ money: o.stats?.pending ?? 0, support: o.stats?.openTickets ?? 0 })).catch(() => {});
+    adminApi.overview().then((o) => setBadges({ today: (o.stats?.pending ?? 0) + (o.stats?.openTickets ?? 0), money: o.stats?.pending ?? 0, support: o.stats?.openTickets ?? 0 })).catch(() => {});
   }, [section]);
-  const go = (s: AdminSection) => { setSection(s); window.scrollTo({ top: 0, behavior: "smooth" }); };
+  // The section lives in the URL (#money): refresh and shared links land in the same place.
+  useEffect(() => {
+    const on = () => setSection(fromHash());
+    window.addEventListener("hashchange", on);
+    return () => window.removeEventListener("hashchange", on);
+  }, []);
+  const go = (s: AdminSection) => {
+    setMore(false);
+    // replaceState keeping the app's own history step: refresh lands here, «رجوع» still leaves the panel.
+    history.replaceState(history.state, "", `${location.pathname}${location.search}#${s}`);
+    setSection(s);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
   const cur = SECTIONS.find((x) => x.id === section)!;
+  const item = (x: (typeof SECTIONS)[number]) => (
+    <button key={x.id} aria-current={section === x.id ? "page" : undefined} onClick={() => go(x.id)}>
+      <span aria-hidden>{x.icon}</span><b>{x.label}</b>
+      {!!badges[x.id] && <em>{badges[x.id]}</em>}
+    </button>
+  );
   return (
-    <main className="screen wide adm">
-      <header className="adm-top">
-        <div>
-          <span className="adm-kicker">🎛️ لوحة الإدارة</span>
+    <main className="screen wide adm adm2">
+      <aside className="adm-side" aria-label="أقسام الإدارة">
+        <div className="adm-brand">🎛️ <b>إدارة توقّع</b></div>
+        {GROUPS.map((g) => (
+          <nav key={g} className="adm-group">
+            <small>{GROUP_LABEL[g]}</small>
+            {SECTIONS.filter((x) => x.group === g).map(item)}
+          </nav>
+        ))}
+      </aside>
+
+      <section className="adm-main">
+        <header className="adm-head">
+          <span className="adm-crumb">{GROUP_LABEL[cur.group]}</span>
           <h2>{cur.icon} {cur.label}</h2>
           <small>{cur.hint}</small>
+        </header>
+        <div className="adm-body stack-lg">
+          {section === "today" && <AdminToday go={go} pending={<Payments inbox />} />}
+          {section === "money" && <><Payments /><PaymentNumbers /></>}
+          {section === "students" && <AdminStudents />}
+          {section === "support" && <><Tickets /><SubTitle>💡 اقتراحات الطلاب</SubTitle><SuggestionsAdmin /><SubTitle>⭐ آراء الطلاب</SubTitle><FeedbackTab /></>}
+          {section === "growth" && <AdminGrowth go={go} />}
+          {section === "team" && <AdminTeam go={go} />}
+          {section === "room" && <><AdminRoomCard /><AdminRoomPanel /></>}
+          {section === "reach" && <><Broadcast /><TelegramAdmin /><WhatsAppAdmin /></>}
+          {section === "content" && <><BankAdmin /><KnowledgeCenter /></>}
+          {section === "safety" && <><SetupStatus /><div className="row wrap" style={{ gap: 8 }}><TestEmailButton /><AiSelfTest /></div><AdminsTab /><SubTitle>🕵️ تتبّع تسريب</SubTitle><LeakTrace /></>}
         </div>
-      </header>
-      <nav className="adm-nav" aria-label="أقسام الإدارة">
-        {SECTIONS.map((x) => (
-          <button key={x.id} aria-current={section === x.id ? "page" : undefined} onClick={() => go(x.id)}>
-            <span aria-hidden>{x.icon}</span>{x.label}
-            {!!badges[x.id] && <em>{badges[x.id]}</em>}
-          </button>
-        ))}
+      </section>
+
+      <nav className="adm-dock" aria-label="الأقسام الأساسية">
+        {SECTIONS.filter((x) => DOCK.includes(x.id)).map(item)}
+        <button aria-current={!DOCK.includes(section) ? "page" : undefined} aria-expanded={more} onClick={() => setMore((m) => !m)}>
+          <span aria-hidden>☰</span><b>المزيد</b>
+        </button>
       </nav>
-      <div className="adm-body stack-lg">
-        {section === "home" && <AdminHome go={go} />}
-        {section === "money" && <><PaymentNumbers /><Payments /></>}
-        {section === "students" && <AdminStudents />}
-        {section === "support" && <><Tickets /><SubTitle>💡 اقتراحات الطلاب</SubTitle><SuggestionsAdmin /><SubTitle>⭐ آراء الطلاب</SubTitle><FeedbackTab /></>}
-        {section === "room" && <AdminRoomPanel />}
-        {section === "reach" && <><Broadcast /><TelegramAdmin /><WhatsAppAdmin /></>}
-        {section === "content" && <><BankAdmin /><KnowledgeCenter /></>}
-        {section === "safety" && <><SetupStatus /><div className="row wrap" style={{ gap: 8 }}><TestEmailButton /><AiSelfTest /></div><AdminsTab /><SubTitle>🕵️ تتبّع تسريب</SubTitle><LeakTrace /></>}
-      </div>
+      {more && (
+        <div className="adm-sheet" role="dialog" aria-label="كل الأقسام" onClick={() => setMore(false)}>
+          <div onClick={(e) => e.stopPropagation()}>
+            {GROUPS.map((g) => (
+              <nav key={g} className="adm-group">
+                <small>{GROUP_LABEL[g]}</small>
+                <div className="adm-sheet-grid">
+                  {SECTIONS.filter((x) => x.group === g).map((x) => (
+                    <button key={x.id} aria-current={section === x.id ? "page" : undefined} onClick={() => go(x.id)}>
+                      <span aria-hidden>{x.icon}</span><b>{x.label}</b><small>{x.hint}</small>
+                      {!!badges[x.id] && <em>{badges[x.id]}</em>}
+                    </button>
+                  ))}
+                </div>
+              </nav>
+            ))}
+          </div>
+        </div>
+      )}
     </main>
   );
 }
@@ -78,7 +139,8 @@ function usePeople(ids: string[]) {
 const fmt = (iso: string, lang: string) => new Date(iso).toLocaleString(lang === "ar" ? "ar-EG" : "en-GB", { dateStyle: "medium", timeStyle: "short" });
 const wa = (p?: ProfileLite) => p?.whatsapp?.replace("+", "") ?? "";
 
-function Payments() {
+/** All payments; with `inbox`, only the ones waiting for you (for «🏠 النهارده»), nothing at all when none wait. */
+function Payments({ inbox = false }: { inbox?: boolean }) {
   const { lang } = useT();
   const tr = (ar: string, en: string) => (lang === "ar" ? ar : en);
   const [filter, setFilter] = useState<"pending" | "approved" | "rejected" | "all">("pending");
@@ -91,14 +153,26 @@ function Payments() {
     try {
       setErr(null);
       setRows(await admin.payments(filter));
+      if (inbox) return;
       setMonth((await admin.payments("approved")).filter((p) => p.reviewed_at && new Date(p.reviewed_at).getMonth() === new Date().getMonth()));
     } catch (e) {
       setErr((e as Error).message);
     }
-  }, [filter]);
+  }, [filter, inbox]);
   useEffect(() => {
     load();
   }, [load]);
+
+  if (inbox) {
+    if (!rows.length) return null;
+    return (
+      <section className="ah-card">
+        <h3>💰 تحويلات مستنية تأكيدك ({rows.length})</h3>
+        <p className="muted small" style={{ marginTop: -4 }}>بُص على صورة الإيصال، واتأكد إن الفلوس وصلت محفظتك، وبعدين فعّل.</p>
+        <div className="admin-grid">{rows.map((p) => <PaymentCard key={p.id} p={p} who={people[p.user_id]} onDone={load} />)}</div>
+      </section>
+    );
+  }
 
   const revenue = month.reduce((a, p) => a + p.amount_egp, 0);
   const pendingCount = filter === "pending" ? rows.length : null;
@@ -161,10 +235,9 @@ function PaymentCard({ p, who, onDone }: { p: Payment; who?: ProfileLite; onDone
       </div>
       <div className="small" dir="ltr" style={{ textAlign: "start" }}>{tr("من: ", "From: ")}{p.sender_phone} {p.reference ? `· #${p.reference}` : ""}</div>
       <div className="muted tiny">{fmt(p.created_at, lang)}</div>
+      <ReceiptShot path={p.receipt_path} method={p.method} />
       <div className="row wrap" style={{ gap: 8 }}>
-        {p.receipt_path && (
-          <button className="btn" onClick={async () => { const u = await admin.receiptUrl(p.receipt_path!); if (u) window.open(u, "_blank", "noopener"); }}>{tr("شوف الإيصال", "View receipt")}</button>
-        )}
+
         {wa(who) && (
           <a className="btn wa-btn" target="_blank" rel="noreferrer" href={waLink(wa(who), tr(`أهلًا ${who?.full_name ?? ""}، بخصوص اشتراكك في توقّع…`, `Hi ${who?.full_name ?? ""}, about your Tawaqqa subscription…`))}>WhatsApp</a>
         )}
@@ -183,6 +256,22 @@ function PaymentCard({ p, who, onDone }: { p: Payment; who?: ProfileLite; onDone
       {p.admin_note && p.status !== "pending" && <div className="muted small">{p.admin_note}</div>}
       {err && <div className="error">{err}</div>}
     </article>
+  );
+}
+
+/** The transfer screenshot right in the card (tap → full size). No screenshot = a loud warning. */
+function ReceiptShot({ path, method }: { path: string | null; method: string }) {
+  const [url, setUrl] = useState<string | null>(null);
+  useEffect(() => {
+    if (path) void admin.receiptUrl(path).then(setUrl).catch(() => {});
+  }, [path]);
+  if (!path) return method === "paymob" ? null : <div className="receipt-none">🚫 مفيش صورة إيصال — ماتفعّلش غير لما تشوف الفلوس في محفظتك بنفسك</div>;
+  if (!url) return <div className="receipt-shot loading">🧾 بنحمّل صورة الإيصال…</div>;
+  return (
+    <a className="receipt-shot" href={url} target="_blank" rel="noreferrer" title="افتح الإيصال بالحجم الكامل">
+      <img src={url} alt="صورة إيصال التحويل" loading="lazy" />
+      <span>🔍 كبّر</span>
+    </a>
   );
 }
 

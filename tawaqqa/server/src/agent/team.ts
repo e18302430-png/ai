@@ -199,7 +199,7 @@ export function recommendPlan(examDays: number | null): PlanCode {
 
 export const SALES_WHY: Record<string, { title: string; reply: (appUrl: string) => string }> = {
   price: { title: "💸 السعر عالي عليّا", reply: (u) => `فاهمك 🙏 عشان كده فيه باقات صغيرة:\n• ${PLAN_NAME.exam_pass}: ${PRICES.exam_pass} ج بس\n• ${PLAN_NAME.monthly}: ${PRICES.monthly} ج\nوكلهم بخصم الانطلاق 50%. ولو بدأت بباقة صغيرة وحبيت تكمّل الترم، بتدفع الفرق بس.\n\n👉 ${site(u)}/?go=checkout&plan=exam_pass` },
-  how: { title: "❓ مش فاهم الدفع", reply: (u) => `خطوتين بس:\n1️⃣ حوّل المبلغ فودافون كاش أو InstaPay على الرقم اللي في صفحة الاشتراك.\n2️⃣ اكتب الرقم اللي حوّلت منه ودوس «بعت» — صورة الإيصال مش شرط.\nوكل حاجة بتتفتحلك فورًا من غير ما تستنى المراجعة.\n\n👉 ${site(u)}/?go=checkout` },
+  how: { title: "❓ مش فاهم الدفع", reply: (u) => `خطوتين بس:\n1️⃣ حوّل المبلغ فودافون كاش أو InstaPay على الرقم اللي في صفحة الاشتراك.\n2️⃣ خد سكرين شوت لرسالة التحويل 📸\n3️⃣ في صفحة الاشتراك اكتب الرقم اللي حوّلت منه وارفع السكرين شوت ودوس «أكّد الدفع».\nوكل حاجة بتتفتحلك فورًا لحد ما نراجع.\n\n👉 ${site(u)}/?go=checkout` },
   wallet: { title: "📱 معنديش محفظة", reply: (u) => `مش لازم تكون محفظتك: أي حد في البيت أو صاحبك يقدر يحوّل من محفظته، وإنت تكتب رقمه في صفحة الاشتراك.\nوInstaPay شغال من أي حساب بنك.\n\n👉 ${site(u)}/?go=checkout` },
   later: { title: "⏳ لسه بفكر", reply: () => `خد وقتك خالص 👌 كل اللي عملته محفوظ.\nولو حابب تجرّب الأول: أول تحليل مجاني — ولما امتحانك يقرّب «باقة ليلة الامتحان» بتفتحلك كل حاجة 3 أيام بـ ${PRICES.exam_pass} ج.` },
 };
@@ -215,7 +215,7 @@ export function saleMessage(s: SaleStudent, p: SalePlan, ctx: { appUrl: string; 
   const pay = [
     v ? `📲 من موبايلك اطلب: *9*7*${v}*${price}#  (فودافون كاش على ${v})` : "",
     ctx.instapay ? `🏦 أو InstaPay على ${ctx.instapay}` : "",
-    "✍️ بعدها اكتب رقمك في صفحة الاشتراك — الإيصال مش شرط، وكل حاجة بتتفتح فورًا.",
+    "📸 بعدها خد سكرين شوت للتحويل، وارفعه في صفحة الاشتراك مع رقمك — وكل حاجة بتتفتح فورًا.",
   ].filter(Boolean).join("\n");
   if (p.stage === "rejected") {
     const note = s.payments.filter((x) => x.status === "rejected").sort((a, b) => t(b.at) - t(a.at))[0]?.note;
