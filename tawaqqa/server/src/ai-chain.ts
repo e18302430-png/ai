@@ -224,7 +224,37 @@ export class ChainError extends Error {
 type Msg = { role: "system" | "user" | "assistant"; content: string };
 
 function clip(text: string, max: number) {
-  return text.length <= max ? text : `${text.slice(0, max)}\n…[اتقص جزء من النص عشان الطول]`;
+  if (text.length <= max) return text;
+  const fair = fairClip(text, max);
+  return fair ?? `${text.slice(0, max)}\n…[اتقص جزء من النص عشان الطول]`;
+}
+
+/**
+ * Several files over budget: every <document> keeps its own fair share (its start), so a past exam at the
+ * end of a long upload is never dropped whole. null = not a multi-file text (plain clip instead).
+ */
+export function fairClip(text: string, max: number): string | null {
+  const parts = text.split(/(?=<document[\s>])/);
+  if (parts.filter((p) => p.startsWith("<document")).length < 2) return null;
+  const note = "\n…[اتقص جزء عشان الطول]\n</document>";
+  const budget = Math.max(0, max - parts.length * note.length);
+  // Water-filling: short files keep everything, the long ones split what's left equally.
+  const lens = parts.map((p) => p.length);
+  const share = new Array(parts.length).fill(0);
+  let left = budget, open = parts.map((_, i) => i);
+  while (open.length && left > 0) {
+    const each = Math.floor(left / open.length);
+    if (!each) break;
+    const next: number[] = [];
+    for (const i of open) {
+      const take = Math.min(each, lens[i] - share[i]);
+      share[i] += take; left -= take;
+      if (share[i] < lens[i]) next.push(i);
+    }
+    if (next.length === open.length && next.every((i) => share[i] < lens[i]) && left < next.length) break;
+    open = next;
+  }
+  return parts.map((p, i) => (share[i] >= p.length ? p : p.slice(0, share[i]) + (p.startsWith("<document") ? note : ""))).join("");
 }
 
 /** Fit a conversation into a provider's budget: keep the question, trim the system context first. */

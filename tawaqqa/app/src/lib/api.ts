@@ -1075,6 +1075,8 @@ export async function sendReview(body: { rating: number; comment: string; public
 
 /* ───────── «👨‍👩‍👦 ولي الأمر»: private report link + paying from the parent's page ───────── */
 export interface ParentReport {
+  /** The sibling-discount link (its own signature: it never opens this report). */
+  familyToken?: string;
   name: string;
   paid: boolean;
   paidUntil: string | null;

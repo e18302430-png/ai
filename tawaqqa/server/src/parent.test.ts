@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildParentReport, parentToken, parentUid, parentWeeklyText } from "./parent.js";
+import { buildParentReport, familyToken, familyUid, parentToken, parentUid, parentWeeklyText } from "./parent.js";
 
 describe("parent link", () => {
   const uid = "3f2b8c1a-9d4e-4f6a-8b2c-1d2e3f4a5b6c";
@@ -7,6 +7,11 @@ describe("parent link", () => {
     const t = parentToken(uid);
     expect(t).toMatch(/^[A-Za-z0-9_-]{34}$/);
     expect(parentUid(t)).toBe(uid);
+  });
+  it("the sibling link never opens the report, and the report link is not a sibling link", () => {
+    expect(familyUid(familyToken(uid))).toBe(uid);
+    expect(parentUid(familyToken(uid))).toBeNull();
+    expect(familyUid(parentToken(uid))).toBeNull();
   });
   it("rejects an edited or guessed link", () => {
     const t = parentToken(uid);

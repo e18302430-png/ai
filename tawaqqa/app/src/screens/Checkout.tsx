@@ -153,7 +153,6 @@ export function Checkout({ paidUntil, notice, onDone, onPaid }: { paidUntil: str
         <button className="link-btn" onClick={onDone}>{tr("رجوع", "Back")}</button>
       </header>
       {notice && <div className="banner" role="status">ℹ️ {notice}</div>}
-      {!active && !pending && <ParentInvite where="checkout" />}
       {isUniStudent() && <InviteFriends compact />}
       {active && <div className="banner">{tr(`باقتك شغالة لحد ${new Date(paidUntil!).toLocaleDateString("ar-EG")}. لو اشتركت تاني المدة هتتزود.`, `Your plan is active until ${new Date(paidUntil!).toLocaleDateString("en-GB")}. Buying again extends it.`)}</div>}
 
@@ -170,11 +169,10 @@ export function Checkout({ paidUntil, notice, onDone, onPaid }: { paidUntil: str
         </div>
       )}
       {lang === "ar" && <ProofStrip compact />}
-      <ReviewWall variant="pay" ar={lang === "ar"} />
       {familyOn && <div className="banner upgrade-credit" role="status">👨‍👩‍👧 {tr(`خصم الإخوات: عشان ${family!.name || "أخوك/أختك"} مشترك، اشتراكك بنص التمن (${plan.egp} جنيه بدل ${base.egp}).`, `Sibling discount: half price (EGP ${plan.egp} instead of ${base.egp}).`)}</div>}
       {credit > 0 && !short && <div className="banner upgrade-credit" role="status">🎁 {tr(`الـ${credit} جنيه اللي دفعتهم في الباقة القصيرة اتخصموا: كمّل الترم كله بـ${plan.egp} جنيه بس.`, `The EGP ${credit} you paid for the short pass is deducted: the whole term is EGP ${plan.egp}.`)}</div>}
       <div className="pay-trust" role="note">
-        <b>{tr("⚡ أول ما تبعت التحويل، كل حاجة بتتفتحلك في ثانية", "⚡ Everything unlocks the second you send the transfer")}</b>
+        <b>{tr("⚡ أول ما تبعت التحويل، كل حاجة بتتفتحلك علطول لحد ما نراجع (أول مرة)", "⚡ First time: everything unlocks as soon as you send the transfer, until we verify")}</b>
         <span>{tr("ابعت سكرين شوت التحويل وكمّل مذاكرة على طول · ضمان استرجاع 7 أيام", "Send the transfer screenshot and keep studying · 7-day refund")}</span>
       </div>
 
@@ -231,11 +229,14 @@ export function Checkout({ paidUntil, notice, onDone, onPaid }: { paidUntil: str
         </label>
         {msg && <div className={msg.ok ? "banner" : "error"} role="status">{msg.text}</div>}
         <button className="btn primary block" disabled={!ready || pending} onClick={submit}>
-          {pending ? tr("عندك طلب لسه بيتراجع", "You have a request under review") : !receipt && senderOk ? tr("📸 ارفع السكرين شوت الأول", "📸 Add the screenshot first") : tr(`أكّد الدفع (${plan.egp} ج)`, `Confirm payment (EGP ${plan.egp})`)}
+          {pending ? tr("عندك طلب لسه بيتراجع", "You have a request under review") : !senderOk ? (method === "instapay" ? tr("اكتب حساب InstaPay اللي حوّلت منه", "Enter the InstaPay account you paid from") : tr("اكتب الرقم اللي حوّلت منه (01xxxxxxxxx)", "Enter the number you paid from (01xxxxxxxxx)")) : !receipt ? tr("📸 ارفع السكرين شوت الأول", "📸 Add the screenshot first") : tr(`أكّد الدفع (${plan.egp} ج)`, `Confirm payment (EGP ${plan.egp})`)}
         </button>
       </section>
 
       <TrustCard official={nums.vodafone_cash} />
+      <ReviewWall variant="pay" ar={lang === "ar"} />
+      {/* Paying steps first; asking a parent is the alternative, below them (not a competing first button). */}
+      {!active && !pending && <ParentInvite compact where="checkout" />}
 
       <PlanCard short={short} price={plan.egp} />
       <BatchProof />

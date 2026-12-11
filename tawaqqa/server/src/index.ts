@@ -22,6 +22,7 @@ import * as guard from "./guard.js";
 import * as cloud from "./cloud.js";
 import * as challenges from "./challenges.js";
 import * as parent from "./parent.js";
+import { auditReferrals } from "./agent/referralAudit.js";
 import * as proofs from "./proof.js";
 import * as suggestions from "./suggestions.js";
 import * as learning from "./learning.js";
@@ -2590,7 +2591,8 @@ app.get("/api/family/:token", async (req, res, next) => {
   try {
     const who = await identify(req, res, { needProfile: true });
     if (!who) return;
-    const uid = parent.parentUid(String(req.params.token));
+    const t = String(req.params.token);
+    const uid = parent.familyUid(t) ?? parent.parentUid(t); // links sent before the split still give the discount
     if (!uid || uid === who.id || !cloud.cloudMode) return res.json({ ok: false });
     const { data } = await cloud.admin!.from("profiles").select("full_name,paid_until").eq("id", uid).maybeSingle();
     const p = data as { full_name: string | null; paid_until: string | null } | null;
@@ -2617,7 +2619,7 @@ app.get("/api/parent/:token", async (req, res, next) => {
     if (!guard.allow(`parentview:${ipOf(req)}`, 120)) return res.status(429).json({ error: "rate_limited" });
     const uid = parent.parentUid(String(req.params.token));
     if (!uid) return res.status(404).json({ error: "not_found" });
-    res.json({ ...(await parent.parentReport(uid)), bot: await botUsername().catch(() => null) });
+    res.json({ ...(await parent.parentReport(uid)), familyToken: parent.familyToken(uid), bot: await botUsername().catch(() => null) });
   } catch (e) {
     next(e);
   }
@@ -2776,7 +2778,8 @@ app.get("/api/cron/reminders", async (req, res, next) => {
     };
     const queued = await aiQueue.drain(appUrl, 10).catch(() => ({ answered: 0, failed: 0 }));
     const broadcastRest = await continueBroadcast().catch((e: Error) => { console.error("broadcast rest", e.message); return 0; });
-    res.json({ ok: true, due: due.length, sent: sent.length, telegram, jobs, report, expiry, weekly, parentWeekly, start, room, queued, broadcastRest });
+    const referralRevoked = await auditReferrals(now).catch((e: Error) => { console.error("referral audit", e.message); return 0; });
+    res.json({ ok: true, due: due.length, sent: sent.length, telegram, jobs, report, expiry, weekly, parentWeekly, start, room, queued, broadcastRest, referralRevoked });
   } catch (e) {
     next(e);
   }

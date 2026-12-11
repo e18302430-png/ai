@@ -166,7 +166,8 @@ export function computeDue(args: {
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[ch]!);
 const first = (p: ProfileRow) => esc((p.full_name || "").split(" ")[0] || (p.lang === "ar" ? "يا بطل" : "there"));
-const fmtTime = (d: Date, lang: string) => d.toLocaleTimeString(lang === "ar" ? "ar-EG" : "en-GB", { timeZone: TZ, hour: "numeric", minute: "2-digit" });
+// Students in Saudi Arabia / the Gulf read these too: say which clock it is.
+const fmtTime = (d: Date, lang: string) => `${d.toLocaleTimeString(lang === "ar" ? "ar-EG" : "en-GB", { timeZone: TZ, hour: "numeric", minute: "2-digit" })} ${lang === "ar" ? "(بتوقيت القاهرة)" : "(Cairo time)"}`;
 const fmtDate = (d: Date, lang: string) => d.toLocaleDateString(lang === "ar" ? "ar-EG" : "en-GB", { timeZone: TZ, weekday: "long", day: "numeric", month: "long" });
 
 function subjectLine(kind: string, lang: string, subject: string) {

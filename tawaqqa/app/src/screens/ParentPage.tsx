@@ -96,7 +96,7 @@ export function ParentPage({ token }: { token: string }) {
         <PaySection token={token} who={who} pay={r.pay} onDone={() => setR({ ...r, pending: true })} />
       )}
 
-      {(r.paid || r.pending) && <FamilyCard token={token} who={who} />}
+      {(r.paid || r.pending) && r.familyToken && <FamilyCard token={r.familyToken} who={who} />}
 
       <footer className="pp-foot">
         <span>🔒 اللينك ده خاص بـ{who}. محدش يقدر يشوفه غير اللي معاه اللينك.</span>

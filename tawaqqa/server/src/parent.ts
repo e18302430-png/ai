@@ -9,19 +9,26 @@ import crypto from "node:crypto";
 import * as cloud from "./cloud.js";
 
 const KEY = () => process.env.PARENT_LINK_SECRET?.trim() || process.env.SUPABASE_SERVICE_ROLE_KEY || "tawaqqa-dev-parent";
-const sigOf = (raw: Buffer) => crypto.createHmac("sha256", KEY()).update(`parent:${raw.toString("hex")}`).digest().subarray(0, 9);
+const sigOf = (raw: Buffer, kind = "parent") => crypto.createHmac("sha256", KEY()).update(`${kind}:${raw.toString("hex")}`).digest().subarray(0, 9);
 
 /** 34 url-safe characters: 16 bytes of id + 9 bytes of signature. */
-export function parentToken(uid: string): string {
+export function parentToken(uid: string, kind = "parent"): string {
   const raw = Buffer.from(uid.replace(/-/g, ""), "hex");
-  return raw.toString("base64url") + sigOf(raw).toString("base64url");
+  return raw.toString("base64url") + sigOf(raw, kind).toString("base64url");
 }
 
-export function parentUid(token: string): string | null {
+/**
+ * The sibling-discount link has its OWN signature: forwarded in a family group it gives the discount only,
+ * never the child's report (/p/…) or the weekly Telegram report.
+ */
+export const familyToken = (uid: string) => parentToken(uid, "family");
+export const familyUid = (token: string) => parentUid(token, "family");
+
+export function parentUid(token: string, kind = "parent"): string | null {
   if (!/^[A-Za-z0-9_-]{34}$/.test(token)) return null;
   const raw = Buffer.from(token.slice(0, 22), "base64url");
   const sig = Buffer.from(token.slice(22), "base64url");
-  if (raw.length !== 16 || sig.length !== 9 || !crypto.timingSafeEqual(sig, sigOf(raw))) return null;
+  if (raw.length !== 16 || sig.length !== 9 || !crypto.timingSafeEqual(sig, sigOf(raw, kind))) return null;
   const h = raw.toString("hex");
   return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
 }
