@@ -81,6 +81,9 @@ type Route =
   | { name: "ready"; id: string; tab?: Tab; others: number };
 
 const BOTTOM_NAV: string[] = ["home", "learn", "lectures", "bank", "room", "suggestions", "schedule", "plan", "progress", "tools", "support", "settings", "admin", "checkout"];
+/** The admin chose to look at their own student account in this tab (else they land on /admin). */
+const studentView = () => { try { return sessionStorage.getItem("tawaqqa.studentView") === "1"; } catch { return false; } };
+const setStudentView = (on: boolean) => { try { if (on) sessionStorage.setItem("tawaqqa.studentView", "1"); else sessionStorage.removeItem("tawaqqa.studentView"); } catch { /* private mode */ } };
 const challengeId = location.pathname.match(/^\/c\/([A-Za-z0-9]{6,12})\/?$/)?.[1] ?? null;
 
 type AuthState = "loading" | "signed_out" | "need_profile" | "suspended" | "ready";
@@ -721,6 +724,12 @@ export default function App() {
 
   const displayName = profile?.full_name || settings.name;
   const isAdmin = profile?.role === "admin";
+  // The admin works in their own desk at /admin, apart from the student app. Their personal (student)
+  // account opens only on purpose («👤 حسابي كطالب»), for this browser tab.
+  if (isAdmin && (location.pathname.startsWith("/admin") || !studentView())) {
+    if (!location.pathname.startsWith("/admin")) history.replaceState(history.state, "", `/admin${location.hash}`);
+    return wrap(<AdminPanel name={displayName} onStudent={() => { setStudentView(true); location.href = "/"; }} onSignOut={cloud ? () => { setStudentView(false); void signOut().then(() => { location.href = "/"; }); } : undefined} />);
+  }
   const formAlive = route.name === "new" || route.name === "processing";
   const upgrade = () => go({ name: "checkout" });
 
@@ -736,7 +745,7 @@ export default function App() {
       screen = (
         <Home
           isAdmin={isAdmin}
-          onAdmin={() => go({ name: "admin" })}
+          onAdmin={() => { setStudentView(false); location.href = "/admin"; }}
           placeText={placeLabel(decodePlace(profile?.track), settings.lang)}
           name={displayName}
           items={items}
@@ -814,7 +823,7 @@ export default function App() {
       screen = <Checkout paidUntil={profile?.paid_until ?? null} notice={checkoutNote} onDone={() => { setCheckoutNote(null); go({ name: "settings" }); }} />;
       break;
     case "admin":
-      screen = isAdmin ? <AdminPanel /> : null;
+      screen = null; // the admin desk lives at /admin (above)
       break;
     case "settings":
       screen = (
@@ -822,7 +831,7 @@ export default function App() {
           settings={settings}
           onChange={changeSettings}
           account={profile ? { email: profile.email, whatsapp: profile.whatsapp, paidUntil: profile.paid_until, plan: profile.plan, isAdmin } : null}
-          onAdmin={() => go({ name: "admin" })}
+          onAdmin={() => { setStudentView(false); location.href = "/admin"; }}
           onUpgrade={upgrade}
           onSignOut={cloud ? () => signOut() : undefined}
           onDeleteAll={async () => {
@@ -880,7 +889,7 @@ export default function App() {
     && (cloud ? auth === "ready" && !!profile && profile.role !== "admin" : settings.onboarded);
   const gateVisible = needsMaterials || gateOpen || (gateHidden && route.name === "processing");
   return wrap(
-    <Shell active={isMain ? (route.name as MainTab) : null} showBottomNav={isMain} isAdmin={isAdmin} onNav={(tab) => { if (tab === "tools" && route.name === "tools") setToolsNonce((x) => x + 1); go({ name: tab }); }} onNew={() => { setGateError(null); setGatePreset(undefined); setGateOpen(true); }}>
+    <Shell active={isMain ? (route.name as MainTab) : null} showBottomNav={isMain} isAdmin={isAdmin} onNav={(tab) => { if (tab === "admin") { setStudentView(false); location.href = "/admin"; return; } if (tab === "tools" && route.name === "tools") setToolsNonce((x) => x + 1); go({ name: tab }); }} onNew={() => { setGateError(null); setGatePreset(undefined); setGateOpen(true); }}>
       {formAlive && (
         <div hidden={route.name !== "new"}>
           <NewAnalysis key={formKey} onBack={goHome} onSubmit={runAnalysis} error={error} place={decodePlace(profile?.track)} />

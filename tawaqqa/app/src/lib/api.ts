@@ -831,6 +831,10 @@ export async function ticketSubmitted(id: string) {
 export async function supportMessage(id: string, text: string) {
   return call<{ ok: boolean }>("/api/support/message", { method: "POST", headers: { ...(await headers()), "content-type": "application/json" }, body: JSON.stringify({ id, text }) });
 }
+/** «📜 قدّم تظلم رسمي» on a request the 48-hour clock closed unsolved. */
+export async function supportAppeal(id: string, text: string) {
+  return call<{ ok: boolean; id?: string }>("/api/support/appeal", { method: "POST", headers: { ...(await headers()), "content-type": "application/json" }, body: JSON.stringify({ id, text }) });
+}
 /** The student opened the conversation → the team's read receipt. */
 export async function supportRead(id: string) {
   await call("/api/support/read", { method: "POST", headers: { ...(await headers()), "content-type": "application/json" }, body: JSON.stringify({ id }) }).catch(() => {});

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Ticket } from "./cloudData";
-import { firstReplyMinutes, headlineTicket, studentSawReply, ticketStep, ticketThread, unreadForStudent, waitingOnTeam } from "./ticketThread";
+import { canAppeal, leftText, slaLeft, SLA_MS, firstReplyMinutes, headlineTicket, studentSawReply, ticketStep, ticketThread, unreadForStudent, waitingOnTeam } from "./ticketThread";
 
 const base: Ticket = { id: "t", user_id: "u", category: "bug", message: "مش شغال", context: {}, status: "open", admin_reply: null, created_at: "2026-12-10T10:00:00Z" };
 const answered: Ticket = {
@@ -53,5 +53,19 @@ describe("the team writes first («✉️ ابعتله رسالة»)", () => {
     expect(ticketThread(t)).toEqual([{ by: "admin", text: "ليه اشتركت؟", at: base.created_at }]);
     expect(ticketStep(t)).toBe(2);
     expect(unreadForStudent(t)).toBe(true);
+  });
+});
+
+describe("⏳ 48-hour clock + formal appeal", () => {
+  it("counts down from opening (or reopening) and allows one appeal after it expires unsolved", () => {
+    const now = new Date("2026-12-11T10:00:00Z").getTime();
+    expect(slaLeft(base, now)).toBe(SLA_MS - 24 * 3_600_000);
+    expect(slaLeft({ ...base, context: { clock_from: "2026-12-11T09:00:00Z" } }, now)).toBe(SLA_MS - 3_600_000);
+    expect(slaLeft({ ...base, status: "closed" }, now)).toBeNull();
+    expect(leftText(5 * 3_600_000 + 10, "ar")).toBe("فاضل ٥ ساعات");
+    const expired: Ticket = { ...base, status: "closed", context: { expired: { at: "x", reason: "no_solution" } } };
+    expect(canAppeal(expired)).toBe(true);
+    expect(canAppeal({ ...expired, context: { ...expired.context, appealed: "a" } })).toBe(false);
+    expect(canAppeal({ ...expired, context: { expired: { at: "x", reason: "no_reply" } } })).toBe(false);
   });
 });

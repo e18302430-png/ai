@@ -10,7 +10,36 @@ type Ctx = {
   resolve_asked_at?: string;
   resolved?: { at: string; rating: number | null };
   from_team?: boolean;
+  clock_from?: string;
+  expired?: { at: string; reason: "no_solution" | "not_confirmed" | "no_reply" };
+  appeal_of?: string;
+  appealed?: string;
 };
+
+/** ⏳ Every request has 48 hours to be solved (from when it opened or reopened); then it closes by itself. */
+export const SLA_MS = 48 * 3_600_000;
+export const slaDeadline = (t: Ticket) => Math.max(new Date(t.created_at).getTime(), ctxOf(t).clock_from ? new Date(ctxOf(t).clock_from!).getTime() : 0) + SLA_MS;
+/** Milliseconds left (≤ 0 = over), or null when the request is closed. */
+export const slaLeft = (t: Ticket, now = Date.now()) => (t.status === "closed" ? null : slaDeadline(t) - now);
+/** Closed by the clock (not solved): why. */
+export const expiredOf = (t: Ticket) => ctxOf(t).expired ?? null;
+/** This request IS a formal appeal. */
+export const isAppeal = (t: Ticket) => !!ctxOf(t).appeal_of;
+/** The student may file one formal appeal against a request that expired unsolved. */
+export function canAppeal(t: Ticket): boolean {
+  const c = ctxOf(t);
+  return t.status === "closed" && !!c.expired && c.expired.reason !== "no_reply" && !c.appeal_of && !c.appealed;
+}
+export const appealedAs = (t: Ticket) => ctxOf(t).appealed ?? null;
+/** «فاضل 31 ساعة» / «فاضل 40 دقيقة». */
+export function leftText(ms: number, lang: string): string {
+  const ar = lang === "ar";
+  if (ms <= 0) return ar ? "المدة خلصت" : "time's up";
+  const m = Math.ceil(ms / 60_000);
+  if (m < 60) return ar ? `فاضل ${m.toLocaleString("ar-EG")} دقيقة` : `${m} min left`;
+  const h = Math.floor(m / 60);
+  return ar ? `فاضل ${h.toLocaleString("ar-EG")} ${h === 1 ? "ساعة" : h === 2 ? "ساعتين" : h <= 10 ? "ساعات" : "ساعة"}` : `${h} h left`;
+}
 /** The team wrote first («✉️ ابعتله رسالة»): there is no student message to show before it. */
 export const fromTeam = (t: Ticket) => !!ctxOf(t).from_team;
 const ctxOf = (t: Ticket) => (t.context ?? {}) as Ctx;
