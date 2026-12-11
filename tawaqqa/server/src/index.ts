@@ -759,6 +759,27 @@ app.post("/api/telegram/webhook", express.json({ limit: "1mb" }), async (req, re
   const m = parseUpdate(req.body);
   if (!m) return res.sendStatus(200);
   if (m.callbackId) void answerCallback(m.callbackId);
+  // «📩 تقرير الجمعة»: a parent opened the bot from their child's report page (deep link «P<token>»).
+  const pStart = m.text ? parent.PARENT_START.exec(m.text.trim()) : null;
+  const pStop = !m.replyId && m.text?.trim() === "وقف التقرير";
+  if (pStart || pStop) {
+    const fresh = await cloud.admin!.from("telegram_events").insert({ id: m.id, direction: "in", chat_id: m.from, kind: "parent" });
+    if (!fresh.error) {
+      if (pStop) {
+        const n = await parent.unsubscribeParentChat(m.from).catch(() => 0);
+        await sendTelegram(m.from, { kind: "text", body: n ? "تمام، وقفنا التقرير الأسبوعي ✅" : "مفيش تقرير مشترك فيه من الشات ده." }).catch(() => {});
+      } else {
+        const uid = parent.parentUid(pStart![1]);
+        if (uid) {
+          await parent.subscribeParent(uid, m.from).catch((e) => console.error("parent subscribe", e));
+          const r = await parent.parentReport(uid).catch(() => null);
+          const body = r ? `أهلًا بيك 👋 من النهارده هيوصلك تقرير ${r.name || "ابنك/بنتك"} كل يوم جمعة الصبح.\n\nودي صورة الأسبوع ده:\n\n${parent.parentWeeklyText(r, `${siteUrlOf(req)}/p/${pStart![1]}`)}` : "اللينك ده مش شغال.";
+          await sendTelegram(m.from, { kind: "text", body }).catch(() => {});
+        }
+      }
+    }
+    return res.sendStatus(200);
+  }
   // Admin one-tap payment review (✅/❌ under «دفع جديد»).
   if (m.replyId?.startsWith("pay:")) {
     const fresh = await cloud.admin!.from("telegram_events").insert({ id: m.id, direction: "in", chat_id: m.from, kind: "admin_pay" });
@@ -1100,7 +1121,8 @@ app.post("/api/track", express.json({ limit: "8kb" }), async (req, res) => {
     const b = body.data;
     // «🟢 أونلاين دلوقتي»: a ping only refreshes presence; visits are also logged as events.
     if (b.kind !== "problem" && b.kind !== "exit") await touchPresence(b.visitor, user?.id ?? null, b.path ?? "", b.device ?? "");
-    if (b.kind !== "ping") await recordEvent({ ...b, kind: b.kind }, user?.id ?? null);
+    // The events table only allows visit/problem (0026): an exit answer is stored as a visit to «checkout_exit».
+    if (b.kind !== "ping") await recordEvent(b.kind === "exit" ? { ...b, kind: "visit", path: "checkout_exit" } : { ...b, kind: b.kind }, user?.id ?? null);
     if (b.kind === "problem" && b.code) await ops.onProblem(user?.id ?? null, b.code, appUrlOf(req));
     // The app's own pings are the bot's heartbeat (claimed: ≤ once per 5 min across all servers).
     if (Date.now() - lastSweepTry > 60_000) {
@@ -2566,7 +2588,7 @@ app.get("/api/parent/:token", async (req, res, next) => {
     if (!guard.allow(`parentview:${ipOf(req)}`, 120)) return res.status(429).json({ error: "rate_limited" });
     const uid = parent.parentUid(String(req.params.token));
     if (!uid) return res.status(404).json({ error: "not_found" });
-    res.json(await parent.parentReport(uid));
+    res.json({ ...(await parent.parentReport(uid)), bot: await botUsername().catch(() => null) });
   } catch (e) {
     next(e);
   }
@@ -2713,6 +2735,7 @@ app.get("/api/cron/reminders", async (req, res, next) => {
     const report = await dailyAdminReport(now).catch(() => 0); // once a day per admin (claimed)
     const expiry = await expiryReminders(now, appUrl).catch(() => 0);
     const weekly = auto.weekly_digest ? await sendWeeklyDigests(now).catch((e: Error) => { console.error("weekly", e.message); return 0; }) : 0;
+    const parentWeekly = tgConfigured() ? await parent.sendParentWeeklies((chat, text) => sendTelegram(chat, { kind: "text", body: text }), siteUrlOf(req), now).catch((e: Error) => { console.error("parent weekly", e.message); return 0; }) : 0;
     // «👥 فريق توقّع» (follow-up + subscriptions) replaced the one-time start nudge and checkout rescue;
     // it runs hourly from the heartbeat, and here as a fallback (it keeps its own hours and memory).
     const start = await team.runTeam(appUrl, now).catch((e: Error) => { console.error("team", e.message); return null; });
@@ -2724,7 +2747,7 @@ app.get("/api/cron/reminders", async (req, res, next) => {
     };
     const queued = await aiQueue.drain(appUrl, 10).catch(() => ({ answered: 0, failed: 0 }));
     const broadcastRest = await continueBroadcast().catch((e: Error) => { console.error("broadcast rest", e.message); return 0; });
-    res.json({ ok: true, due: due.length, sent: sent.length, telegram, jobs, report, expiry, weekly, start, room, queued, broadcastRest });
+    res.json({ ok: true, due: due.length, sent: sent.length, telegram, jobs, report, expiry, weekly, parentWeekly, start, room, queued, broadcastRest });
   } catch (e) {
     next(e);
   }

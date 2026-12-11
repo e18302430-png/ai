@@ -72,6 +72,13 @@ export function ParentPage({ token }: { token: string }) {
         </section>
       )}
 
+      {r.bot && (
+        <a className="pp-card pp-tg" href={`https://t.me/${r.bot}?start=P${token}`} target="_blank" rel="noreferrer">
+          <span aria-hidden>📩</span>
+          <div><b>عايز التقرير ده يوصلك كل جمعة؟</b><small>دوس هنا وافتح تيليجرام، وهيوصلك لوحده كل جمعة الصبح. مجانًا، وتقدر توقفه في أي وقت.</small></div>
+        </a>
+      )}
+
       {r.paid ? (
         <section className="pp-card pp-ok">
           <b>✅ {who} مشترك{r.paidUntil ? ` لحد ${new Date(r.paidUntil).toLocaleDateString("ar-EG", { day: "numeric", month: "long" })}` : ""}</b>

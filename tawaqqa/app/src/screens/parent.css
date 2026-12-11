@@ -45,3 +45,7 @@
 .pp-pay .field { margin-bottom: 10px; }
 .pp-pay .btn.primary.block { margin-top: 12px; }
 .pp-foot { display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; font-size: 13px; opacity: 0.7; margin-top: 8px; }
+.pp-tg { display: flex; align-items: center; gap: 14px; text-decoration: none; color: inherit; border-color: rgba(42, 171, 238, .5); background: rgba(42, 171, 238, .08); }
+.pp-tg > span { font-size: 32px; }
+.pp-tg b { display: block; font-size: 17px; }
+.pp-tg small { display: block; opacity: .75; line-height: 1.55; margin-top: 3px; }

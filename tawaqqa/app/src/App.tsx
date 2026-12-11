@@ -260,6 +260,20 @@ export default function App() {
     const paid = profile?.paid_until && new Date(profile.paid_until) > new Date();
     if (!paid && !exitAsked()) setExitOpen(true);
   }, [route.name]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Most students leave the subscribe page by closing the tab (no route change), so they never saw the question:
+  // remember the visit, and ask once the next time they open the app without having paid.
+  useEffect(() => {
+    if (route.name === "checkout") { try { localStorage.setItem("tawaqqa.checkoutSeen", String(Date.now())); } catch { /* private mode */ } }
+  }, [route.name]);
+  useEffect(() => {
+    if (auth !== "ready" || route.name === "checkout") return;
+    let seen = 0;
+    try { seen = Number(localStorage.getItem("tawaqqa.checkoutSeen")) || 0; } catch { return; }
+    const paid = profile?.paid_until && new Date(profile.paid_until) > new Date();
+    if (!seen || paid || exitAsked() || Date.now() - seen < 20 * 60_000) return;
+    const t = setTimeout(() => { try { localStorage.removeItem("tawaqqa.checkoutSeen"); } catch { /* private mode */ } setExitOpen(true); }, 4000);
+    return () => clearTimeout(t);
+  }, [auth]); // eslint-disable-line react-hooks/exhaustive-deps
   // One entry per subject (newest upload) for lists, plans and progress; older uploads stay openable.
   const current = useMemo(() => currentVersions(items), [items]);
 
