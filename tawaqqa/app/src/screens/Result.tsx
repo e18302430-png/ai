@@ -4,6 +4,7 @@ import { ExamEvidence } from "../ui/ExamEvidence";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { shareCard } from "../lib/shareCard";
 import { addMistakes } from "../lib/mistakes";
+import { masteryFromExam } from "../lib/examMastery";
 import { planFor } from "../lib/stats";
 import { Share } from "@capacitor/share";
 import type { AnalysisResult, DoctorSaid, Mode, MockQuestion, RankedTopic, SavedAnalysis } from "../lib/types";
@@ -572,7 +573,9 @@ function ExamTab({ item, paid, onUpgrade, onChange }: { item: SavedAnalysis; pai
           // Every wrong MCQ goes to «دفتر الأخطاء» and comes back on a spaced schedule.
           const wrong = objective.filter((q) => answers[q.n] !== undefined && answers[q.n] !== q.correct_option)
             .map((q) => ({ source: "mock" as const, topicId: q.topic_id, stem: q.prompt, options: q.options, correct: q.correct_option!, chosen: answers[q.n], explanation: q.model_answer }));
-          if (wrong.length && onChange) onChange(addMistakes(item, wrong));
+          // The answers, not the self-rating, now move each topic's mastery (and so the expected mark).
+          const graded = objective.filter((q) => answers[q.n] !== undefined).map((q) => ({ topicId: q.topic_id, right: answers[q.n] === q.correct_option }));
+          if (onChange && (wrong.length || graded.length)) onChange({ ...addMistakes(item, wrong), mastery: masteryFromExam(item.mastery, graded) });
           window.scrollTo({ top: 0, behavior: "smooth" });
         }}>
           {t.submit_exam}
