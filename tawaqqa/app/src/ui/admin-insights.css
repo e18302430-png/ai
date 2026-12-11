@@ -42,3 +42,4 @@
 .ai-notes { list-style: none; padding: 0; margin: 8px 0 0; display: grid; gap: 6px; }
 .ai-notes li { padding: 8px 10px; border-radius: 10px; border: 1px solid var(--line); font-size: 13px; line-height: 1.6; }
 @media (max-width: 560px) { .ai-funnel { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.ai-side { margin: 6px 0 0; padding: 8px 12px; border-radius: 10px; background: var(--bg-2); font-size: 13px; }

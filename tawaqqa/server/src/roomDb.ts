@@ -1,5 +1,5 @@
 /** Supabase side of «💬 أوضة الدفعة» (service role). Every row going out is stripped of user ids. */
-import { admin } from "./cloud.js";
+import { admin, allRows } from "./cloud.js";
 import { alias, heroPoints, HIDE_AT, hotSubjects } from "./room.js";
 
 type PostRow = { id: string; room: string; user_id: string; subject: string; body: string; replies: number; votes: number; solved: string | null; created_at: string; last_at: string; kind?: string; topic?: string | null };
@@ -218,7 +218,7 @@ export async function adminOverview(roomOf: (track: string | null) => string | n
   const since = new Date(Date.now() - 7 * 86_400_000).toISOString();
   const [{ data: posts }, { data: profs }, { data: reps }] = await Promise.all([
     db().from("room_posts").select("id,room,user_id,replies,solved,hidden,created_at,last_at").order("created_at", { ascending: false }).limit(5000),
-    db().from("profiles").select("id,track,role").limit(20000),
+    allRows((a, b) => db().from("profiles").select("id,track,role").order("id").range(a, b), 50000),
     db().from("room_replies").select("post_id,user_id,created_at").gte("created_at", since).limit(10000),
   ]);
   const members = new Map<string, number>();

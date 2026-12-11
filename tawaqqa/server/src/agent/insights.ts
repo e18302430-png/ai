@@ -62,6 +62,7 @@ export const PROBLEMS: Record<string, { ar: string; fix: string; tone: "bad" | "
   unconfigured: { ar: "مفيش مزود ذكاء اصطناعي شغال", fix: "شوف «فحص الخدمات» في الأدمن.", tone: "bad" },
   missing_file: { ar: "ملف مرفوع اختفى قبل التحليل", fix: "الطالب يرفع تاني.", tone: "warn" },
   upload_failed: { ar: "الرفع فشل عند الطالب", fix: "نت ضعيف غالبًا — التطبيق بيعيد المحاولة 4 مرات لوحده.", tone: "warn" },
+  killed_refunded: { ar: "التحليل اتقطع في النص (السيرفر قفله) — والرصيد رجع للطالب تلقائي", fix: "مش محتاج تعمل حاجة؛ لو اتكرر كتير يبقى التحليلات بتاخد وقت أطول من حد السيرفر — قولّي.", tone: "info" },
   generic: { ar: "خطأ مش معروف", fix: "لو بيتكرر ابعتلي التفاصيل.", tone: "warn" },
 };
 
@@ -79,6 +80,7 @@ export interface Insights {
   /** Of those who opened sign-in on each device, how many actually got in (same visitor id, signed in later). */
   logins?: { device: string; opened: number; done: number }[];
   pages: { name: string; n: number }[];
+  escape?: { banner: number; tapped: number; arrived: number; movie: number; signedIn: number };
   problems: { code: string; ar: string; fix: string; tone: string; count: number; students: number; last: string; sample: string; fixed?: boolean; devices?: { name: string; n: number }[] }[];
   tickets: { category: string; open: number }[];
 }
@@ -203,7 +205,16 @@ export function buildInsights(input: {
       }
       return [...by].map(([device, g]) => ({ device, opened: g.opened.size, done: g.done.size })).sort((a, b) => b.opened - a.opened);
     })(),
-    pages: count(visits.filter((v) => v.path !== "signin_open"), (v) => v.path || "—").slice(0, 8),
+    pages: count(visits.filter((v) => v.path !== "signin_open" && !/^(inapp_|pwa_)/.test(v.path)), (v) => v.path || "—").slice(0, 8),
+    // «🌐 جايين من جوه إنستجرام»: saw the «open in browser» card → tapped → arrived in the real browser → signed in.
+    escape: (() => {
+      const who = (f: (p: string) => boolean) => new Set(visits.filter((v) => f(v.path)).map((v) => v.visitor));
+      const banner = who((p) => p === "inapp_banner");
+      const tapped = who((p) => p.startsWith("inapp_escape") || p === "inapp_copy");
+      const arrived = who((p) => p === "inapp_arrived");
+      const signed = new Set(visits.filter((v) => v.user_id).map((v) => v.visitor));
+      return { banner: banner.size, tapped: tapped.size, arrived: arrived.size, movie: who((p) => p === "inapp_movie").size, signedIn: [...banner].filter((v) => signed.has(v)).length };
+    })(),
     problems,
     tickets: count(tickets.filter((t) => t.status === "open"), (t) => t.category).map((x) => ({ category: x.name, open: x.n })),
   };
@@ -227,14 +238,15 @@ export async function insights(days = 14, now = new Date(), appUrl = ""): Promis
   const db = cloud.admin!;
   const since = new Date(now.getTime() - days * 86_400_000).toISOString();
   const [ev, jobs, signups, analyses, tickets, admins] = await Promise.all([
-    db.from("app_events").select("kind,visitor,user_id,path,code,detail,device,created_at").gte("created_at", since).order("created_at", { ascending: false }).limit(20000),
-    db.from("analysis_jobs").select("user_id,status,error,created_at").gte("created_at", since).limit(5000),
-    db.from("profiles").select("created_at").gte("created_at", since).limit(10000),
-    db.from("analyses").select("user_id,created_at").gte("created_at", since).limit(10000),
+    // Paged: one response is capped at 1000 rows, which made the page count only the last few hours.
+    cloud.allRows((a, b) => db.from("app_events").select("kind,visitor,user_id,path,code,detail,device,created_at").gte("created_at", since).order("created_at", { ascending: false }).range(a, b), 60000),
+    cloud.allRows((a, b) => db.from("analysis_jobs").select("user_id,status,error,created_at").gte("created_at", since).order("created_at").range(a, b), 10000),
+    cloud.allRows((a, b) => db.from("profiles").select("created_at").gte("created_at", since).order("created_at").range(a, b)),
+    cloud.allRows((a, b) => db.from("analyses").select("user_id,created_at").gte("created_at", since).order("created_at").range(a, b)),
     db.from("tickets").select("category,status").eq("status", "open").limit(1000),
     db.from("profiles").select("id").eq("role", "admin").limit(50),
   ]);
-  const payments = await db.from("payments").select("user_id,status,created_at").gte("created_at", since).limit(5000);
+  const payments = await cloud.allRows((a, b) => db.from("payments").select("user_id,status,created_at").gte("created_at", since).order("created_at").range(a, b), 10000);
   // The admin's own browsing isn't a student visit: drop admin accounts and every device they used.
   const adminIds = new Set(((admins.data ?? []) as { id: string }[]).map((a) => a.id));
   const rows = (ev.data ?? []) as { visitor: string; user_id: string | null; path: string }[];

@@ -47,6 +47,7 @@ export function initInstall() {
   if (/^inapp_[a-z]+$/.test(q.get("from") ?? "")) {
     trackVisit("inapp_arrived");
     q.delete("from");
+    q.delete("vid");
     history.replaceState(history.state, "", location.pathname + (q.size ? `?${q}` : "") + location.hash);
   }
   if ("serviceWorker" in navigator && location.protocol === "https:") {

@@ -42,7 +42,7 @@ const cairoDate = (d: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: "Afr
 
 /** Rooms with at least `min` students, and who they are. */
 async function roomsWithMembers(min: number) {
-  const { data } = await cloud.admin!.from("profiles").select("id,track,role").not("track", "is", null).limit(20000);
+  const { data } = await cloud.allRows((a, b) => cloud.admin!.from("profiles").select("id,track,role").not("track", "is", null).order("id").range(a, b), 50000);
   const rooms = new Map<string, string[]>();
   for (const p of (data as { id: string; track: string | null; role: string }[]) ?? []) {
     if (p.role === "admin") continue;

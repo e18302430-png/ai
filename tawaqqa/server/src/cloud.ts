@@ -539,3 +539,18 @@ export async function sweepBookJobs(uid?: string) {
   await admin!.from("book_jobs").update({ status: "cancelled" }).in("id", rows.map((r) => r.id));
   return rows.length;
 }
+
+/**
+ * Every row a query matches, not just the first 1000: Supabase (PostgREST) caps each response at
+ * 1000 rows whatever .limit() asks for, so read page by page up to `max`. The query must be ordered.
+ */
+export async function allRows<T>(page: (from: number, to: number) => PromiseLike<{ data: unknown[] | null; error: unknown }>, max = 20000): Promise<{ data: T[]; error: unknown }> {
+  const out: T[] = [];
+  for (let from = 0; from < max; from += 1000) {
+    const { data, error } = await page(from, Math.min(from + 1000, max) - 1);
+    if (error) return { data: out, error };
+    out.push(...((data ?? []) as T[]));
+    if (!data || data.length < 1000) break;
+  }
+  return { data: out, error: null };
+}

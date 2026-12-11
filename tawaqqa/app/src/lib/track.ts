@@ -9,7 +9,15 @@ import { isChunkError, reloadOnce } from "./lazy";
 import { inAppBrowser } from "./inApp";
 
 const KEY = "tawaqqa.visitor";
-function visitor(): string {
+// Came out of Instagram/TikTok's mini-browser through «افتح في Chrome»? Keep the same visitor id, so the
+// admin sees one student who signed in (not an Instagram visitor who "failed" + a new Chrome visitor).
+try {
+  const q = new URLSearchParams(location.search);
+  const vid = q.get("vid") ?? "";
+  if (/^inapp_[a-z]+$/.test(q.get("from") ?? "") && /^[a-z0-9]{8,40}$/.test(vid) && !localStorage.getItem(KEY)) localStorage.setItem(KEY, vid);
+} catch { /* private mode */ }
+
+export function visitor(): string {
   try {
     let v = localStorage.getItem(KEY);
     if (!v) { v = crypto.randomUUID().replace(/-/g, ""); localStorage.setItem(KEY, v); }
