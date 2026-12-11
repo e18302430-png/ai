@@ -143,7 +143,8 @@ export async function telegramRoomDigest(now = new Date(), appUrl = ""): Promise
   for (const p of (profs as { id: string; track: string | null }[]) ?? []) {
     const room = roomKey(p.track, "batch");
     if (!room) continue;
-    const mine = rows.filter((r) => r.room === room && r.user_id !== p.id);
+    // Real people only: the bot's own «سؤال اليوم» is not «your batch is active».
+    const mine = rows.filter((r) => r.room === room && r.user_id !== p.id && r.kind !== "daily");
     if (!mine.length) continue;
     if (!(await claim(`room-tg:${p.id}:${day}`))) continue;
     const open = mine.filter((r) => r.kind === "question" && r.replies === 0).length;

@@ -360,7 +360,8 @@ async function runAndRespond(
       charged = false;
     }
     // «⏳ طابور التحليل»: a busy-AI failure can be saved and retried later instead of lost.
-    const alt = !timedOut && hooks.onFail ? await hooks.onFail(err).catch(() => null) : null;
+    // A slow AI that ran out of time is queued too (a retry later usually works), not a dead-end «try again».
+    const alt = hooks.onFail ? await hooks.onFail(timedOut ? new AnalysisError("upstream", "timeout") : err).catch(() => null) : null;
     // Keep the real reason next to the code («internal: …») so the admin's «مشاكل الطلاب» says what broke.
     await hooks.finish?.("failed", err instanceof AnalysisError ? `${err.code}: ${err.message}`.slice(0, 200) : timedOut ? "timeout" : `internal: ${(err as Error)?.message ?? err}`.slice(0, 200));
     if (alt && !res.writableEnded) return res.status(503).json({ error: alt });
@@ -2593,7 +2594,9 @@ app.get("/api/family/:token", async (req, res, next) => {
     if (!uid || uid === who.id || !cloud.cloudMode) return res.json({ ok: false });
     const { data } = await cloud.admin!.from("profiles").select("full_name,paid_until").eq("id", uid).maybeSingle();
     const p = data as { full_name: string | null; paid_until: string | null } | null;
-    const ok = !!p?.paid_until && new Date(p.paid_until).getTime() > Date.now();
+    // A real (approved) payment, not the 24 h provisional day: the sibling discount can't spread from nothing.
+    const { count: approved } = await cloud.admin!.from("payments").select("id", { count: "exact", head: true }).eq("user_id", uid).eq("status", "approved");
+    const ok = !!p?.paid_until && new Date(p.paid_until).getTime() > Date.now() && (approved ?? 0) > 0;
     res.json({ ok, name: ok ? (p!.full_name ?? "").trim().split(/\s+/)[0] ?? "" : "" });
   } catch (e) {
     next(e);

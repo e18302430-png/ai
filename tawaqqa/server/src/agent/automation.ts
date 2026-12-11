@@ -8,6 +8,7 @@
  * Each send is claimed in telegram_events first, so a retried cron never sends twice.
  */
 import * as cloud from "../cloud.js";
+import { planLabel, planPrice, type PlanCode } from "../paymob.js";
 import { announcementEmail, sendEmail } from "../reminders.js";
 import { sendTelegram, sendTelegramPhoto, tgConfigured } from "./telegram.js";
 import { pushStudent, pushText } from "./push.js";
@@ -73,7 +74,7 @@ export async function tellStudentVia(uid: string, m: OutMsg, url?: string): Prom
   return (await pushStudent(uid, { title, text, url }).catch(() => false)) ? "push" : null;
 }
 
-interface PaymentRow { id: string; user_id: string; amount_egp: number; method: string; sender_phone: string; reference: string | null; receipt_path: string | null; status: string; created_at: string }
+interface PaymentRow { id: string; user_id: string; plan_code?: string | null; amount_egp: number; method: string; sender_phone: string; reference: string | null; receipt_path: string | null; status: string; created_at: string }
 
 /** «فلوس جديدة» — the receipt and one-tap buttons to every admin on Telegram. */
 export async function alertNewPayment(paymentId: string, uid: string): Promise<number> {
@@ -94,6 +95,8 @@ export async function alertNewPayment(paymentId: string, uid: string): Promise<n
     ``,
     `👤 ${(who as { full_name?: string | null } | null)?.full_name || (who as { email?: string } | null)?.email || uid.slice(0, 8)}`,
     `💵 ${egp(p.amount_egp)} · ${p.method === "vodafone_cash" ? "فودافون كاش" : p.method === "instapay" ? "InstaPay" : p.method}`,
+    // The plan and its price come from the browser: show both, and warn when the money is less than the plan.
+    `📦 ${planLabel((p.plan_code ?? "all") as PlanCode)} (سعرها ${egp(planPrice((p.plan_code ?? "all") as PlanCode))})${p.amount_egp < Math.ceil(planPrice((p.plan_code ?? "all") as PlanCode) / 2) ? "\n⚠️ المبلغ أقل من سعر الباقة! ماتوافقش غير لو متأكد." : ""}`,
     `📱 من: ${p.sender_phone}${p.reference ? ` · رقم العملية ${p.reference}` : ""}`,
     receipt,
     ``,

@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 /**
  * «عقل واحد، بابين» — the ONE academic brain behind the website tutor and WhatsApp.
  * Every channel goes through academicTurn(): same guards (blackout, rate limit, quota), same course
@@ -144,7 +145,9 @@ export async function academicTurn(input: TurnInput): Promise<TurnResult> {
   }
   // «⚡ إجابات جاهزة»: a first question someone in the same batch already asked on the same subject → instant, free.
   const ck = cloud.cloudMode && course && !personal && !past.length && cacheable(input.text)
-    ? cacheKey("t", roomKey(((await cloud.profileOf(input.uid).catch(() => null)) as { track?: string } | null)?.track, "batch") ?? "", course.subject, input.style ?? "explain", input.lang ?? "ar", input.text)
+    // The material is part of the key: only students with the very same material share an answer
+    // (never one student's lecture order or doctor's words to another).
+    ? cacheKey("t", roomKey(((await cloud.profileOf(input.uid).catch(() => null)) as { track?: string } | null)?.track, "batch") ?? "", course.subject, input.style ?? "explain", input.lang ?? "ar", `${createHash("sha1").update(context).digest("hex").slice(0, 16)}|${input.text}`)
     : null;
   const hit = ck && !ck.startsWith("t||") ? await cacheGet(ck) : null;
   if (hit) {
