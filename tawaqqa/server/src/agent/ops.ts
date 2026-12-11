@@ -14,6 +14,7 @@
  * Never: approve a payment, change a plan, or message the same student twice about the same thing in a day.
  */
 import { runTeam } from "./team.js";
+import { enforceSla } from "./ticketSla.js";
 import * as cloud from "../cloud.js";
 import { cairoDay } from "../limits.js";
 import { supportAnswer } from "../engine.js";
@@ -197,7 +198,7 @@ export async function sweep(appUrl: string, now = new Date()) {
   if (!(await on())) return { ran: false };
   const bucket = Math.floor(now.getTime() / (5 * 60_000));
   if (!(await claim(`sweep:${bucket}`).catch(() => false))) return { ran: false };
-  const out = { ran: true, refunded: 0, payments: 0, alerts: 0, queued: 0, rush: 0, follow: 0, sales: 0 };
+  const out = { ran: true, refunded: 0, payments: 0, alerts: 0, queued: 0, rush: 0, follow: 0, sales: 0, slaWarned: 0, slaExpired: 0 };
   const db = cloud.admin!;
   // 1) Stuck analyses → refund within minutes (the daily cron used to catch them the next morning).
   try {
@@ -256,6 +257,13 @@ export async function sweep(appUrl: string, now = new Date()) {
     out.follow = t.follow;
     out.sales = t.sales;
   } catch (e) { console.error("ops team", (e as Error).message); }
+  // 8) ⏳ 48 hours per support request: warn the team at 36 h, close unsolved ones at 48 h (student may appeal).
+  try {
+    const s = await enforceSla(appUrl, now);
+    out.slaWarned = s.warned;
+    out.slaExpired = s.expired;
+    if (s.expired) await log("ticket", "sla_expired", null, `⏱️ قفل ${s.expired} رسالة دعم عدّت 48 ساعة من غير حل (الطالب اتبلّغ بحق التظلم)`, true, s);
+  } catch (e) { console.error("ops sla", (e as Error).message); }
   return out;
 }
 

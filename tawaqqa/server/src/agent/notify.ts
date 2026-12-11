@@ -209,10 +209,14 @@ export async function markTicketSeen(id: string): Promise<void> {
 export async function studentFollowUp(id: string, userId: string, text: string, appUrl?: string): Promise<{ ok: boolean; error?: string }> {
   const t = await ticketRow(id);
   if (!t || t.user_id !== userId) return { ok: false, error: "not_found" };
+  // Closed by the 48-hour clock: the way forward is a formal appeal, not a quiet reopen.
+  if ((t.context as { expired?: unknown } | null)?.expired) return { ok: false, error: "expired" };
   const body = text.trim().slice(0, 4000);
   const now = new Date().toISOString();
   const thread = [...threadOf(t.context), { by: "student" as const, text: body, at: now }].slice(-60);
   const ctx: Record<string, unknown> = { ...(t.context ?? {}), thread, student_read_at: now };
+  // A solved conversation that comes back gets a fresh 48 hours.
+  if (t.status === "closed") { ctx.clock_from = now; delete ctx.sla_warned; }
   delete ctx.resolve_asked_at;
   delete ctx.resolved;
   const { error } = await cloud.admin!.from("tickets").update({ status: "open", updated_at: now, context: ctx }).eq("id", id);
@@ -270,6 +274,8 @@ export async function answerTicket(ticketId: string, reply: string, opts: { appU
   const now = new Date().toISOString();
   const t = await ticketRow(ticketId);
   if (!t) return { ok: false, tg: false, email: false, error: "not_found" };
+  // Closed by the 48-hour clock: it stays closed; the student's formal appeal is the live conversation now.
+  if ((t.context as { expired?: unknown } | null)?.expired) return { ok: false, tg: false, email: false, error: "expired" };
   const ctx: Record<string, unknown> = { ...(t.context ?? {}), seen_at: (t.context as { seen_at?: string } | null)?.seen_at ?? now };
   if (opts.resolve) ctx.resolve_asked_at = now;
   const patch: Record<string, unknown> = { status, updated_at: now, context: ctx };

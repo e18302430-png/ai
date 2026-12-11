@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import { SUPPORT_WHATSAPP, waLink } from "../lib/config";
 import { supportMessage, supportRead } from "../lib/api";
-import { fromTeam, ticketStep, unreadForStudent } from "../lib/ticketThread";
+import { expiredOf, fromTeam, isAppeal, ticketStep, unreadForStudent } from "../lib/ticketThread";
 import { createTicket, myTickets, type Ticket } from "../lib/cloudData";
 import { cloud } from "../lib/supabase";
 import { Mascot } from "../ui/art";
 import { useT } from "../ui/context";
-import { ResolveGate, TicketChat, TicketLive, TicketTracker } from "../ui/TicketChat";
+import { ExpiredBox, ResolveGate, TicketChat, TicketClock, TicketLive, TicketTracker } from "../ui/TicketChat";
 
 const CATS = ["bug", "payment", "analysis", "suggestion", "other"] as const;
 
@@ -135,20 +135,24 @@ function TicketThread({ t, open, focus, label, onSent }: { t: Ticket; open: bool
       setBusy(false);
     }
   }
-  const pill = step === 4 ? tr("✅ اتحلّت", "✅ Solved") : step === 3 ? tr("🔔 مستنيين تأكيدك", "🔔 Confirm") : unread ? tr("💬 رد جديد", "💬 New reply") : tr("🛠️ شغّالين عليها", "🛠️ In progress");
+  const expired = expiredOf(t);
+  const pill = expired ? tr("⏱️ انتهت المدة", "⏱️ Timed out") : step === 4 ? tr("✅ اتحلّت", "✅ Solved") : step === 3 ? tr("🔔 مستنيين تأكيدك", "🔔 Confirm") : unread ? tr("💬 رد جديد", "💬 New reply") : tr("🛠️ شغّالين عليها", "🛠️ In progress");
   return (
     <details ref={ref} className={`card stack${focus ? " tk-focus" : ""}`} style={{ gap: 10 }} open={isOpen} onToggle={(e) => setIsOpen((e.target as HTMLDetailsElement).open)}>
       <summary className="row between wrap" style={{ cursor: "pointer", listStyle: "none", gap: 8 }}>
         <span className="row" style={{ gap: 6 }}>
-          <span className="pill">{fromTeam(t) ? tr("📩 من فريق توقّع", "📩 From the team") : label}</span>
+          <span className={`pill${isAppeal(t) ? " appeal" : ""}`}>{isAppeal(t) ? tr("📜 تظلم رسمي", "📜 Formal appeal") : fromTeam(t) ? tr("📩 من فريق توقّع", "📩 From the team") : label}</span>
           <span className="muted tiny">{t.message.slice(0, 40)}{t.message.length > 40 ? "…" : ""}</span>
         </span>
         <span className={`status ${t.status}`}>{pill}</span>
       </summary>
       <TicketTracker t={t} />
-      <TicketLive t={t} />
+      {expired ? null : <TicketLive t={t} />}
+      <TicketClock t={t} side="student" />
       <TicketChat t={t} side="student" />
-      {step === 3 ? (
+      {expired ? (
+        <ExpiredBox t={t} onDone={onSent} />
+      ) : step === 3 ? (
         <ResolveGate t={t} onDone={onSent} />
       ) : step === 4 && !reopen ? (
         <div className="row between wrap" style={{ gap: 8 }}>

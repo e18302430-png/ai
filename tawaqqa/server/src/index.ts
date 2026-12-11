@@ -39,6 +39,7 @@ import * as shared from "./agent/sharedAnalysis.js";
 if (cloud.cloudMode) memory.store = supabaseMemory;
 import { conversationFor, history as convHistory } from "./agent/store.js";
 import { sendWeeklyDigests } from "./agent/weekly.js";
+import { appealTicket } from "./agent/ticketSla.js";
 import { accountChanged, adminIntent, adminOfChat, adminReply, analysisRefunded, answerTicket, broadcastTelegram, finishTicketReply, markTicketSeen, studentFollowUp, studentRead, studentResolve, paymentReceived, pendingTicketReply, startTicketReply, tellAdmins, tellStudentEverywhere, TICKET_BUTTON, TICKET_SOLVED, askTicketSolved, ticketAnswered, ticketReceived, messageStudent } from "./agent/notify.js";
 import { adminChats, adminStats, alertNewPayment, automation, dailyAdminReport, expiryReminders, handleAdminCallback, tellPaymentResult, tellStudent } from "./agent/automation.js";
 import { hashCode, newLinkCode, parseWebhook, probeMeta, verifySignature, waConfigured, waPublicNumber } from "./agent/whatsapp.js";
@@ -2016,8 +2017,25 @@ app.post("/api/support/message", json, async (req, res, next) => {
     if (!b.success) return res.status(400).json({ error: "bad_meta" });
     if (!guard.allow(`ticketmsg:${who.id}`, 20)) return res.status(429).json({ error: "rate_limited" });
     const r = await studentFollowUp(b.data.id, who.id, b.data.text, appUrlOf(req));
-    if (!r.ok) return res.status(r.error === "not_found" ? 404 : 500).json({ error: r.error ?? "failed" });
+    if (!r.ok) return res.status(r.error === "not_found" ? 404 : r.error === "expired" ? 409 : 500).json({ error: r.error ?? "failed" });
     res.json({ ok: true });
+  } catch (e) {
+    next(e);
+  }
+});
+/** «📜 قدّم تظلم رسمي» on a request the 48-hour clock closed unsolved. */
+const AppealBody = z.object({ id: z.string().uuid(), text: z.string().trim().min(5).max(3800) });
+app.post("/api/support/appeal", json, async (req, res, next) => {
+  try {
+    const who = await identify(req, res, { needProfile: true });
+    if (!who) return;
+    if (!cloud.cloudMode) return res.status(503).json({ error: "offline" });
+    const b = AppealBody.safeParse(req.body);
+    if (!b.success) return res.status(400).json({ error: "bad_meta" });
+    if (!guard.allow(`appeal:${who.id}`, 5)) return res.status(429).json({ error: "rate_limited" });
+    const r = await appealTicket(b.data.id, who.id, b.data.text, appUrlOf(req));
+    if (!r.ok) return res.status(r.error === "not_found" ? 404 : 409).json({ error: r.error ?? "failed" });
+    res.json(r);
   } catch (e) {
     next(e);
   }

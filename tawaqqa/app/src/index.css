@@ -1778,3 +1778,17 @@ textarea.input { min-height: 96px; resize: vertical; }
 .receipt-pick input { position: absolute; width: 1px; height: 1px; opacity: 0; }
 .receipt-pick img { width: 64px; height: 64px; object-fit: cover; border-radius: 10px; flex: none; }
 .receipt-ico { font-size: 34px; width: 64px; text-align: center; flex: none; }
+/* ⏳ the 48-hour support clock */
+.tk-clock { position: relative; overflow: hidden; padding: 9px 12px 12px; border-radius: 12px; background: var(--sunk); font-size: 13px; font-weight: 700; line-height: 1.6; }
+.tk-clock i { position: absolute; inset-inline-start: 0; bottom: 0; height: 4px; border-radius: 4px; background: #2e9e6a; transition: width .6s ease; }
+.tk-clock.warm { background: color-mix(in srgb, #e0a100 14%, var(--card)); }
+.tk-clock.warm i { background: #e0a100; }
+.tk-clock.hot { background: color-mix(in srgb, var(--bad) 12%, var(--card)); color: var(--bad); }
+.tk-clock.hot i { background: var(--bad); animation: tk-pulse 1.4s ease-in-out infinite; }
+@keyframes tk-pulse { 50% { opacity: .45; } }
+.tk-expired { display: grid; gap: 6px; padding: 12px; border-radius: 14px; border: 1.5px dashed color-mix(in srgb, var(--bad) 45%, var(--line)); background: color-mix(in srgb, var(--bad) 6%, var(--card)); }
+.tk-expired > span { font-size: 13px; color: var(--muted); }
+.tk-track.expired li:last-child .dot { background: var(--bad); color: #fff; }
+.tk-appeal { border: 2px solid var(--bad) !important; }
+.tk-flag { margin: -4px -4px 2px; padding: 8px 10px; border-radius: 10px; background: var(--bad); color: #fff; font-weight: 800; font-size: 13px; }
+.pill.appeal { background: var(--bad); color: #fff; }

@@ -4,8 +4,8 @@ import { adminApi, adminTestEmail, serviceStatus, type Services } from "../lib/a
 import { admin, type Feedback, type Payment, type ProfileLite, type Ticket } from "../lib/cloudData";
 import { planName, planUntil, waLink } from "../lib/config";
 import { useT } from "../ui/context";
-import { TicketChat, TicketTracker } from "../ui/TicketChat";
-import { firstReplyMinutes, studentSawReply, ticketStep, ticketThread } from "../lib/ticketThread";
+import { TicketChat, TicketClock, TicketTracker } from "../ui/TicketChat";
+import { appealedAs, expiredOf, firstReplyMinutes, fromTeam, isAppeal, slaDeadline, studentSawReply, ticketStep, ticketThread } from "../lib/ticketThread";
 import { AdminGrowth, AdminTeam, AdminToday, PaymentNumbers, type AdminSection } from "./AdminHome";
 import { AdminRoomCard } from "../ui/AdminRoom";
 import { AdminRoomPanel } from "./AdminRoomPanel";
@@ -37,7 +37,7 @@ const fromHash = (): AdminSection => {
   return SECTIONS.some((x) => x.id === h) ? h : "today";
 };
 
-export function Admin() {
+export function Admin({ name, onStudent, onSignOut }: { name?: string; onStudent?: () => void; onSignOut?: () => void } = {}) {
   const [section, setSection] = useState<AdminSection>(fromHash);
   const [more, setMore] = useState(false);
   const [badges, setBadges] = useState<Partial<Record<AdminSection, number>>>({});
@@ -67,18 +67,19 @@ export function Admin() {
   return (
     <main className="screen wide adm adm2">
       <aside className="adm-side" aria-label="أقسام الإدارة">
-        <div className="adm-brand">🎛️ <b>إدارة توقّع</b></div>
+        <div className="adm-brand">🎛️ <b>إدارة توقّع</b>{name && <small>{name} · أدمن</small>}</div>
         {GROUPS.map((g) => (
           <nav key={g} className="adm-group">
             <small>{GROUP_LABEL[g]}</small>
             {SECTIONS.filter((x) => x.group === g).map(item)}
           </nav>
         ))}
+        <AccountSwitch onStudent={onStudent} onSignOut={onSignOut} />
       </aside>
 
       <section className="adm-main">
         <header className="adm-head">
-          <span className="adm-crumb">{GROUP_LABEL[cur.group]}</span>
+          <span className="adm-crumb">🎛️ إدارة توقّع · {GROUP_LABEL[cur.group]}</span>
           <h2>{cur.icon} {cur.label}</h2>
           <small>{cur.hint}</small>
         </header>
@@ -118,10 +119,22 @@ export function Admin() {
                 </div>
               </nav>
             ))}
+            <AccountSwitch onStudent={onStudent} onSignOut={onSignOut} />
           </div>
         </div>
       )}
     </main>
+  );
+}
+
+/** The admin desk is separate from the personal account: open it on purpose, sign out from here. */
+function AccountSwitch({ onStudent, onSignOut }: { onStudent?: () => void; onSignOut?: () => void }) {
+  if (!onStudent && !onSignOut) return null;
+  return (
+    <div className="adm-account">
+      {onStudent && <button onClick={onStudent}><span aria-hidden>👤</span><b>حسابي الشخصي (كطالب)</b></button>}
+      {onSignOut && <button onClick={onSignOut}><span aria-hidden>🚪</span><b>تسجيل الخروج</b></button>}
+    </div>
   );
 }
 
@@ -282,7 +295,9 @@ function Tickets() {
   const [filter, setFilter] = useState<"open" | "answered" | "closed" | "all">("open");
   const [rows, setRows] = useState<Ticket[]>([]);
   const people = usePeople(rows.map((r) => r.user_id));
-  const load = useCallback(() => admin.tickets(filter).then(setRows).catch(() => {}), [filter]);
+  // Most urgent first: formal appeals, then whatever's closest to its 48-hour deadline.
+  const urgent = (t: Ticket) => (t.status === "closed" ? Number.MAX_SAFE_INTEGER : slaDeadline(t) - (isAppeal(t) ? 1e12 : 0));
+  const load = useCallback(() => admin.tickets(filter).then((r) => setRows([...r].sort((a, b) => urgent(a) - urgent(b)))).catch(() => {}), [filter]);
   useEffect(() => {
     load();
   }, [load]);
@@ -330,14 +345,19 @@ function TicketCard({ t, who, onDone }: { t: Ticket; who?: ProfileLite; onDone: 
       setBusy(false);
     }
   };
+  const expired = expiredOf(t);
   return (
-    <article className="card stack" style={{ gap: 8 }}>
+    <article className={`card stack${isAppeal(t) ? " tk-appeal" : ""}`} style={{ gap: 8 }}>
+      {isAppeal(t) && <div className="tk-flag">🚨📜 {tr("تظلم رسمي — الطلب الأصلي اتقفل بعد 48 ساعة من غير حل", "Formal appeal — the original request expired unsolved")}</div>}
       <div className="row between wrap">
         <b>{who?.full_name || who?.email || t.user_id.slice(0, 8)}</b>
+        {fromTeam(t) && <span className="pill">📩 {tr("بدأناها إحنا", "Team-started")}</span>}
         <span className="pill">{{ bug: tr("مشكلة", "Bug"), payment: tr("دفع", "Payment"), analysis: tr("تحليل", "Analysis"), content_report: tr("بلاغ محتوى", "Content report"), suggestion: tr("اقتراح", "Suggestion"), other: tr("أخرى", "Other") }[t.category] ?? t.category}</span>
       </div>
       <div className="muted tiny">{fmt(t.created_at, lang)} {ctx.page ? `· ${ctx.page}` : ""}</div>
       <TicketTracker t={t} />
+      <TicketClock t={t} side="admin" />
+      {expired && <div className="tk-expired small"><b>⏱️ {tr("اتقفلت لوحدها بعد 48 ساعة من غير حل", "Closed after 48 h unsolved")}</b><span>{expired.reason === "no_reply" ? tr("الطالب مارديش على رسالتنا.", "The student never replied.") : appealedAs(t) ? tr("📜 الطالب قدّم تظلم رسمي — هتلاقيه فوق في «مفتوحة».", "📜 The student appealed — see Open.") : tr("الطالب اتبلّغ وعنده حق التظلم الرسمي.", "The student was told and may appeal.")}</span></div>}
       <div className="row wrap muted tiny" style={{ gap: 12 }}>
         {firstReplyMinutes(t) !== null && <span>⏱️ {tr(`أول رد بعد ${firstReplyMinutes(t)} دقيقة`, `First reply after ${firstReplyMinutes(t)} min`)}</span>}
         {ticketThread(t).some((m) => m.by === "admin") && <span>{studentSawReply(t) ? tr("👁️ الطالب شاف ردك", "👁️ Seen by the student") : tr("✉️ لسه ماشافش ردك", "✉️ Not seen yet")}</span>}
@@ -346,12 +366,12 @@ function TicketCard({ t, who, onDone }: { t: Ticket; who?: ProfileLite; onDone: 
       </div>
       <TicketChat t={t} side="admin" />
       {ctx.content && <div className="answer tiny" style={{ maxHeight: 140, overflow: "auto" }}>{ctx.itemRef}: {ctx.content}</div>}
-      <textarea className="input" value={reply} onChange={(e) => setReply(e.target.value)} placeholder={tr("اكتب ردك… هيوصل للطالب في المحادثة + تيليجرام + إيميل «تم الرد»", "Your reply… reaches the student here + Telegram + email")} />
+      {!expired && <><textarea className="input" value={reply} onChange={(e) => setReply(e.target.value)} placeholder={tr("اكتب ردك… هيوصل للطالب في المحادثة + تيليجرام + إيميل «تم الرد»", "Your reply… reaches the student here + Telegram + email")} />
       <div className="row wrap" style={{ gap: 8 }}>
         <button className="btn primary" disabled={busy || reply.trim().length < 2} onClick={() => save("answered")}>{tr("ابعت الرد", "Send reply")}</button>
         {t.status !== "closed" && ticketStep(t) !== 3 && <button className="btn" disabled={busy} onClick={() => save("resolve")} title={tr("الطالب هيتسأل يأكد، والمحادثة تتقفل لما يأكد هو", "Asks the student to confirm; it closes when they do")}>{tr("✅ اتحلت — اطلب تأكيد الطالب", "✅ Solved — ask the student")}</button>}
         {wa(who) && <a className="btn wa-btn" target="_blank" rel="noreferrer" href={waLink(wa(who), reply || tr("أهلًا، بخصوص التذكرة بتاعتك في توقّع…", "Hi, about your Tawaqqa ticket…"))}>WhatsApp</a>}
-      </div>
+      </div></>}
       {busy && <div className="muted small">{tr("بيتبعت…", "Sending…")}</div>}
       {note && <div className={note.ok ? "banner" : "banner warn"} role="status">{note.text}</div>}
     </article>

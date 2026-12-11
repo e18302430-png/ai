@@ -1,7 +1,7 @@
-import { useState } from "react";
-import { supportResolve } from "../lib/api";
+import { useEffect, useState } from "react";
+import { supportAppeal, supportResolve } from "../lib/api";
 import type { Ticket } from "../lib/cloudData";
-import { firstReplyMinutes, stepTimes, ticketStep, ticketThread, waitingOnTeam } from "../lib/ticketThread";
+import { appealedAs, canAppeal, expiredOf, firstReplyMinutes, fromTeam, isAppeal, leftText, SLA_MS, slaLeft, stepTimes, ticketStep, ticketThread, waitingOnTeam } from "../lib/ticketThread";
 import { useT } from "./context";
 
 const when = (iso: string, lang: string) => new Date(iso).toLocaleString(lang === "ar" ? "ar-EG" : "en-GB", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
@@ -46,8 +46,10 @@ export function TicketTracker({ t, compact }: { t: Ticket; compact?: boolean }) 
   const times = stepTimes(t);
   const names = stepNames(lang);
   if (waitingOnTeam(t)) names[1] = lang === "ar" ? "مستنية ردهم" : "Waiting";
+  const expired = expiredOf(t);
+  if (expired) names[4] = lang === "ar" ? "اتقفلت (انتهت المدة)" : "Closed (time's up)";
   return (
-    <ol className={`tk-track${compact ? " compact" : ""}`} aria-label={lang === "ar" ? "حالة الطلب" : "Request status"}>
+    <ol className={`tk-track${compact ? " compact" : ""}${expired ? " expired" : ""}`} aria-label={lang === "ar" ? "حالة الطلب" : "Request status"}>
       {names.map((s, i) => (
         <li key={i} className={i < step || step === 4 ? "done" : i === step ? "now" : ""}>
           <span className="dot">{i < step || step === 4 ? "✓" : (i + 1).toLocaleString(lang === "ar" ? "ar-EG" : "en")}</span>
@@ -56,6 +58,87 @@ export function TicketTracker({ t, compact }: { t: Ticket; compact?: boolean }) 
         </li>
       ))}
     </ol>
+  );
+}
+
+/**
+ * ⏳ The 48-hour clock, live: a bar that drains and turns red near the end. The student sees the promise
+ * («لو ماتحلتش هتتقفل ومن حقك تتظلم»), the admin sees the deadline.
+ */
+export function TicketClock({ t, side }: { t: Ticket; side: "student" | "admin" }) {
+  const { lang } = useT();
+  const ar = lang === "ar";
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const i = setInterval(() => setNow(Date.now()), 60_000);
+    return () => clearInterval(i);
+  }, []);
+  const left = slaLeft(t, now);
+  if (left === null) return null;
+  const pct = Math.max(0, Math.min(100, (left / SLA_MS) * 100));
+  const tone = left <= 6 * 3_600_000 ? "hot" : left <= 12 * 3_600_000 ? "warm" : "ok";
+  const theirMove = fromTeam(t) && !ticketThread(t).some((m) => m.by === "student");
+  const text = side === "admin"
+    ? (ar ? `⏳ ${leftText(left, lang)} على المهلة${tone === "hot" ? " — حلّها دلوقتي!" : ""}` : `⏳ ${leftText(left, lang)} on the deadline`)
+    : theirMove
+      ? (ar ? `💬 المحادثة مفتوحة — ${leftText(left, lang)}. رد علينا هنا.` : `💬 Open — ${leftText(left, lang)}. Reply here.`)
+      : (ar ? `⏳ وعدنا: نحلها في 48 ساعة — ${leftText(left, lang)}. لو ماتحلتش هتتقفل لوحدها ومن حقك تقدّم تظلم رسمي.` : `⏳ Our promise: solved within 48 h — ${leftText(left, lang)}. If not, it closes and you may file a formal appeal.`);
+  return (
+    <div className={`tk-clock ${tone}`} role="timer" aria-label={text}>
+      <span>{text}</span>
+      <i style={{ width: `${pct}%` }} />
+    </div>
+  );
+}
+
+/**
+ * Closed by the clock, unsolved: says so plainly and offers the formal appeal (once). An appeal is a new,
+ * flagged request that goes straight to the admins with a fresh 48 hours.
+ */
+export function ExpiredBox({ t, onDone }: { t: Ticket; onDone: () => void }) {
+  const { lang } = useT();
+  const tr = (ar: string, en: string) => (lang === "ar" ? ar : en);
+  const [open, setOpen] = useState(false);
+  const [text, setText] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const e = expiredOf(t);
+  if (!e) return null;
+  const why = e.reason === "not_confirmed" ? tr("الفريق قال إنها اتحلت ومأكدتش خلال المدة.", "The team marked it solved and you didn't confirm in time.") : tr("عدّت 48 ساعة ومشكلتك ماتحلتش — ودي غلطتنا مش غلطتك.", "48 hours passed without a fix — that's on us.");
+  async function send() {
+    setBusy(true);
+    setMsg(null);
+    try {
+      await supportAppeal(t.id, text.trim());
+      setMsg({ ok: true, text: tr("📜 تظلمك وصل للإدارة مباشرة ✅ هتلاقيه فوق كطلب جديد وتتابع كل خطوة فيه.", "📜 Your appeal reached the admins ✅") });
+      setTimeout(onDone, 1500);
+    } catch {
+      setMsg({ ok: false, text: tr("ما اتبعتش. جرّب تاني.", "Not sent. Try again.") });
+    } finally {
+      setBusy(false);
+    }
+  }
+  if (isAppeal(t)) return <div className="tk-expired"><b>⏱️ {tr("التظلم اتقفل لانتهاء المدة", "The appeal timed out")}</b><span>{tr("الإدارة اتبلّغت بالاسم وهتتواصل معاك بنفسها 🙏", "The admins were told by name and will contact you.")}</span></div>;
+  return (
+    <div className="tk-expired">
+      <b>⏱️ {tr("اتقفلت تلقائيًا لانتهاء مدة الـ48 ساعة", "Closed automatically after 48 hours")}</b>
+      <span>{why}</span>
+      {appealedAs(t) ? (
+        <span className="small">📜 {tr("قدّمت تظلم رسمي على الطلب ده — تابعه فوق.", "You filed a formal appeal — follow it above.")}</span>
+      ) : canAppeal(t) && !open ? (
+        <button className="btn primary" onClick={() => setOpen(true)}>📜 {tr("قدّم تظلم رسمي", "File a formal appeal")}</button>
+      ) : canAppeal(t) ? (
+        <div className="stack" style={{ gap: 8 }}>
+          <span className="small muted">{tr("اكتب إيه اللي لسه مشكلة وإيه اللي محتاجه. التظلم بيروح للإدارة مباشرة كأولوية، وليه 48 ساعة جديدة.", "Say what's still wrong and what you need. It goes straight to the admins with a fresh 48 hours.")}</span>
+          <textarea className="input" rows={3} maxLength={3800} value={text} onChange={(ev) => setText(ev.target.value)} placeholder={tr("نص التظلم…", "Your appeal…")} />
+          <div className="row wrap" style={{ gap: 8 }}>
+            <button className="btn primary grow" disabled={busy || text.trim().length < 5} onClick={send}>{busy ? tr("بيتبعت…", "Sending…") : tr("📜 ابعت التظلم", "📜 Send appeal")}</button>
+            <button className="btn" disabled={busy} onClick={() => setOpen(false)}>{tr("إلغاء", "Cancel")}</button>
+          </div>
+        </div>
+      ) : null}
+      {msg && <div className={msg.ok ? "banner small" : "error small"} role="status">{msg.text}</div>}
+    </div>
   );
 }
 
