@@ -70,7 +70,8 @@ export async function saveReview(uid: string, r: { rating: number; comment: stri
   if (!st.eligible) return { ok: false, published: false, error: "not_eligible" };
   if (st.done) return { ok: false, published: false, error: "already" };
   const comment = r.comment.trim().slice(0, 600);
-  const published = r.public_ok && r.rating >= 4 && comment.length >= 5;
+  // Auto-publish only real subscribers' words with no links/numbers; everything else waits for an admin.
+  const published = r.public_ok && r.rating >= 4 && comment.length >= 5 && st.subscriber && !/(https?:|www\.|\d{8,}|@)/i.test(comment);
   const { error } = await cloud.admin!.from("exam_feedback").insert({
     user_id: uid, analysis_id: null, subject: REVIEW_SUBJECT, rating: r.rating, topics_hit: null,
     comment: comment || null, public_ok: r.public_ok, approved: published,

@@ -32,6 +32,10 @@ describe("reminders", () => {
     const exams = [{ id: "e1", user_id: "u1", subject: "Physics", exam_at: fromCairo("2026-12-04", "09:00").toISOString(), place: null }];
     const d1 = computeDue({ ...base, now: fromCairo("2026-12-03", "09:10"), exams });
     expect(d1.map((d) => d.key)).toContain("exam:e1:d1");
+    // The single 07:10 cron catches the night-before AND the exam-morning reminders.
+    expect(computeDue({ ...base, now: fromCairo("2026-12-03", "07:10"), exams }).map((d) => d.key)).toContain("exam:e1:d1");
+    expect(computeDue({ ...base, now: fromCairo("2026-12-04", "07:10"), exams }).map((d) => d.key)).toContain("exam:e1:h3");
+    expect(computeDue({ ...base, now: fromCairo("2026-12-04", "08:30"), exams }).map((d) => d.key)).not.toContain("exam:e1:h3");
     const morning = computeDue({ ...base, now: fromCairo("2026-12-02", "07:05"), exams, focus: [{ user_id: "u1", subject: "Physics", topic: "Induction", probability: 0.9 }] });
     expect(morning.map((d) => d.key)).toContain("daily:u1:2026-12-02");
     expect(morning.find((d) => d.kind === "daily")!.html).toContain("Induction");

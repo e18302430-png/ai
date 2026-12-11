@@ -130,8 +130,12 @@ export function computeDue(args: {
     if (!p?.email_exams) continue;
     const at = new Date(e.exam_at).getTime();
     for (const s of EXAM_STAGES) {
+      // Wide windows: the daily cron (07:10 Cairo) must still catch the night-before and exam-morning
+      // reminders. Day stages: 4 h early → 12 h late. h3: from 6 h before the exam until 1 h before.
       const t = at - s.before;
-      if (now.getTime() >= t && now.getTime() < at && now.getTime() - t <= LATE_WINDOW) {
+      const from = t - (s.before >= DAY ? 4 * HOUR : 3 * HOUR);
+      const until = Math.min(at - HOUR, s.before >= DAY ? t + 12 * HOUR : at - HOUR);
+      if (now.getTime() >= from && now.getTime() < until) {
         push({ key: `exam:${e.id}:${s.id}`, user_id: p.id, kind: "exam", subject: subjectLine(s.id, p.lang, e.subject) }, examEmail(p, e, s.id, args.focus.filter((f) => f.user_id === p.id && f.subject === e.subject), args.appUrl));
       }
     }
@@ -145,7 +149,9 @@ export function computeDue(args: {
       const todays = args.lectures.filter((l) => l.user_id === p.id && l.weekday === c.weekday);
       const soon = args.exams.filter((e) => e.user_id === p.id && new Date(e.exam_at).getTime() - now.getTime() < 7 * DAY && new Date(e.exam_at) > now);
       const focus = args.focus.filter((f) => f.user_id === p.id).slice(0, 3);
-      if (todays.length || soon.length || focus.length)
+      // Only when there is something today or this week: no identical email every morning (it also
+      // spends the email quota the sign-in codes need).
+      if (todays.length || soon.length)
         push({ key: `daily:${p.id}:${c.date}`, user_id: p.id, kind: "daily", subject: subjectLine("daily", p.lang, "") }, dailyEmail(p, todays, soon, focus, now, args.appUrl));
     }
     if (p.email_weekly && c.weekday === 5 && c.hour >= 6 && c.hour <= 9) {
