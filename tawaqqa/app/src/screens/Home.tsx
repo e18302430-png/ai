@@ -24,7 +24,7 @@ import { ExamRush } from "../ui/ExamRush";
 import { AfterExam } from "../ui/AfterExam";
 import { PlanLadder } from "../ui/PlanLadder";
 import { HoursPlan } from "../ui/HoursPlan";
-import type { HoursTool } from "../lib/hoursPlan";
+import { saveExamAt, type HoursTool } from "../lib/hoursPlan";
 import { useMemo, useState } from "react";
 import { ASK_STARTS } from "./AskAnything";
 import "../ui/home-simple.css";
@@ -145,12 +145,23 @@ export function Home(props: {
       {/* 📲 After the first analysis (they've seen the value): keep توقّع on the home screen. */}
       {items.length > 0 && <InstallApp />}
 
+      {/* No analysis yet: ONE thing first — upload. Everything else waits (experts: 239 sign-ups → 56 analyses). */}
+      {!focus && (
+        <section className="hm-empty">
+          <span aria-hidden>📤</span>
+          <h1>{lang === "ar" ? `يلا يا ${display.split(/\s+/)[0]}، نبدأ بموادك` : "Let's start with your material"}</h1>
+          <p>{lang === "ar" ? "ارفع ملزمة، محاضرة أو امتحان قديم، أو صوّر صفحة من كتابك. وتوقّع يقولك تذاكر إيه بالظبط ويرسملك الطريق لحد يوم الامتحان." : "Upload a subject, lecture or exam — Tawaqqa tells you exactly what to study and maps the way to exam day."}</p>
+          <button className="btn primary" onClick={() => props.onUpload()}>{lang === "ar" ? "📤 ارفع أول ملف" : "📤 Upload"}</button>
+          <small className="hm-empty-steps">{lang === "ar" ? "① ترفع  ② نحلل في دقايق  ③ تبدأ تذاكر" : "① Upload  ② We analyse in minutes  ③ Start studying"}</small>
+        </section>
+      )}
+
       {/* ⏳ «فاضلّك كام ساعة؟» — exactly what the videos promised, first. */}
       {ar && <HoursPlan where="home" examAt={nearest?.at} subject={nearest?.subject} onDo={doHours} />}
 
       {/* 🚨 The 48 hours before an exam: nothing matters more. */}
       <AfterExam items={items} onOpen={props.onOpen} />
-      <ExamRush items={items} exams={props.exams} onOpen={props.onOpen} paid={!quota || quota.paid || props.isAdmin} onUpgrade={props.onUpgrade} />
+      {!nearest && <ExamRush items={items} exams={props.exams} onOpen={props.onOpen} paid={!quota || quota.paid || props.isAdmin} onUpgrade={props.onUpgrade} />}
 
       {/* 📬 What «موظف توقّع» sent this student (fixes, delayed answers) — reaches students without Telegram. */}
       <PushCard />
@@ -160,23 +171,15 @@ export function Home(props: {
       {props.onAsk && <HomeAsk onAsk={props.onAsk} />}
 
       {/* 0½ · «💬 أوضة الدفعة»: the batch, live — high on the page on purpose (it's why students come back). */}
-      {props.onRoom && <RoomEntry onOpen={props.onRoom} />}
+      {focus && props.onRoom && <RoomEntry onOpen={props.onRoom} />}
 
       {/* 1 · Every subject, today's priority first — everything below follows the one picked. */}
       {subjects.length > 1 && focusSubject && <SubjectBoard subjects={subjects} focus={focusSubject.key} onFocus={setFocusKey} colorOf={colorOf} />}
 
       {/* 2 · «النهارده»: the ONE next step, a one-line mark, 3 lessons — everything else folds or lives in the subject. */}
       {focus && lang === "ar" && <HowToUse />}
-      {focus ? (
+      {focus && (
         <ExamPath key={focus.result.id} home item={focus} onOpen={(tab) => props.onOpen(focus.result.id, tab)} />
-      ) : (
-        <section className="hm-empty">
-          <span aria-hidden>📤</span>
-          <h1>{lang === "ar" ? `يلا يا ${display.split(/\s+/)[0]}، نبدأ بموادك` : "Let's start with your material"}</h1>
-          <p>{lang === "ar" ? "ارفع ملزمة، محاضرة أو امتحان قديم — وتوقّع يقولك تذاكر إيه بالظبط ويرسملك الطريق لحد يوم الامتحان." : "Upload a subject, lecture or exam — Tawaqqa tells you exactly what to study and maps the way to exam day."}</p>
-          <button className="btn primary" onClick={() => props.onUpload()}>{lang === "ar" ? "📤 ارفع أول ملف" : "📤 Upload"}</button>
-          <small className="hm-empty-steps">{lang === "ar" ? "① ترفع  ② نحلل في دقايق  ③ تبدأ تذاكر" : "① Upload  ② We analyse in minutes  ③ Start studying"}</small>
-        </section>
       )}
 
       {/* 2½ · «🔥 سلسلة المذاكرة» + «سؤال اليوم»: one small reason to open the app every day. */}
@@ -185,7 +188,7 @@ export function Home(props: {
       {!props.isAdmin && <SubscriberReview />}
 
       {/* The plans, where a free student sees them every day: 39 · 49 · 250 (tap = Checkout with that plan). */}
-      {quota && !quota.paid && !props.isAdmin && <PlanLadder onPick={props.onUpgrade} />}
+      {focus && quota && !quota.paid && !props.isAdmin && <PlanLadder onPick={props.onUpgrade} />}
 
       {/* 3 · Two doors only: the whole subject, or add files to it. */}
       {focus && focusSubject && (
@@ -211,9 +214,9 @@ export function Home(props: {
       )}
       {paywall}
 
-      {!quota?.paid && <InviteFriends />}
+      {focus && !quota?.paid && <InviteFriends />}
 
-      <TelegramConnect admin={props.isAdmin} />
+      {(focus || props.isAdmin) && <TelegramConnect admin={props.isAdmin} />}
     </main>
   );
 }
@@ -225,7 +228,17 @@ function HomeAsk({ onAsk }: { onAsk: (seed?: string) => void }) {
   return (
     <section className="hm-ask" aria-label={ar ? "اسأل أي حاجة" : "Ask anything"}>
       <b>✍️ {ar ? "اسأل أي حاجة" : "Ask anything"}</b>
-      <form onSubmit={(e) => { e.preventDefault(); onAsk(q.trim() || undefined); }}>
+      <form onSubmit={(e) => {
+        e.preventDefault();
+        // The videos say «اكتبله: فاضلّي كام ساعة؟» — so typing it here opens the hours plan, not a chat.
+        if (ar && /كام\s*ساع|فاض?ل+ّ?ي/.test(q)) {
+          const n = Number((q.replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d))).match(/\d+/) ?? [])[0]);
+          if (n > 0 && n <= 72) { saveExamAt(Date.now() + n * 3_600_000); location.reload(); return; }
+          document.getElementById("hours")?.scrollIntoView({ behavior: "smooth" });
+          return;
+        }
+        onAsk(q.trim() || undefined);
+      }}>
         <input className="input" value={q} onChange={(e) => setQ(e.target.value)} maxLength={4000} dir="auto"
           placeholder={ar ? "مقال، برجراف، مسألة، ترجمة… اكتب طلبك" : "Essay, paragraph, problem, translation…"} />
         <button className="btn primary">{ar ? "اسأل" : "Ask"}</button>

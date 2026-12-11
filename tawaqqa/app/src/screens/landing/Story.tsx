@@ -79,7 +79,7 @@ export function Story({ ar }: { ar: boolean }) {
         <div className="ph-score">
           <div className="ph-ring" style={{ ["--v" as string]: 0.86 }}><b dir="ltr">43/50</b><small>{tr("امتحان تجريبي", "Mock exam")}</small></div>
           <div className="ph-stats">
-            <span><b dir="ltr">+18%</b>{tr("عن أول محاولة", "vs first try")}</span>
+            <span><b dir="ltr">3</b>{tr("دروس محتاجة مراجعة", "lessons to review")}</span>
             <span><b dir="ltr">38′</b>{tr("من 60 دقيقة", "of 60 min")}</span>
           </div>
         </div>

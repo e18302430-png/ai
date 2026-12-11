@@ -453,6 +453,10 @@ export default function App() {
 
   // The «إيه هدفك؟» picker (WelcomeParty) no longer opens by itself after sign-up: it flashed before the upload
   // gate and confused new students. It opens only when asked for (startGuide).
+  // Back onto a subject that was deleted: go home instead of a blank screen.
+  useEffect(() => {
+    if (dataLoaded && route.name === "result" && !items.some((x) => x.result.id === route.id)) swap({ name: "home" });
+  }, [dataLoaded, route, items]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /** The upload gate replaces the first-run goal picker, so it never opens on top of the result. */
   function finishGuide() {
@@ -714,8 +718,8 @@ export default function App() {
           onSave={async ({ goal, ...p }) => {
             const { error } = await updateProfile({ ...p, lang: settings.lang });
             if (error) return settings.lang === "ar" ? "مقدرناش نحفظ البيانات. جرّب تاني." : "Couldn't save. Try again.";
-            const fresh = await loadProfile();
-            setProfile(fresh);
+            const fresh = await loadProfile().catch(() => (profile ? { ...profile, ...p } as Profile : null));
+            if (fresh) setProfile(fresh);
             changeSettings({ ...settings, name: p.full_name, onboarded: true });
             // The goal is asked once, here: every later screen (upload, route, journey) reads it.
             rememberGoal(makeGoal(goal));
@@ -832,7 +836,15 @@ export default function App() {
       screen = <Support whatsapp={profile?.whatsapp ?? null} focus={route.ticket} />;
       break;
     case "checkout":
-      screen = <Checkout paidUntil={profile?.paid_until ?? null} notice={checkoutNote} onDone={() => { setCheckoutNote(null); go({ name: "settings" }); }} />;
+      screen = <Checkout paidUntil={profile?.paid_until ?? null} notice={checkoutNote} onDone={() => { setCheckoutNote(null); go({ name: "settings" }); }}
+        onPaid={async () => {
+          // After a receipt: the app must show what the server says right away (no stale «locked» screens).
+          const q = await getQuota().catch(() => null);
+          if (q) setQuota(q);
+          const p = await loadProfile().catch(() => null);
+          if (p) setProfile(p);
+          return !!q?.paid;
+        }} />;
       break;
     case "admin":
       screen = null; // the admin desk lives at /admin (above)
