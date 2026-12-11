@@ -16,6 +16,7 @@ import { trackVisit } from "../lib/track";
 import { FROM_EGP, GOOGLE_LOGIN, PLAN, SHORT_PLANS, SUPPORT_WHATSAPP, waLink } from "../lib/config";
 import { testimonials } from "../lib/cloudData";
 import { ReviewWall } from "../ui/ReviewWall";
+import { ProofStrip } from "../ui/ProofStrip";
 import { FACULTIES, UNIVERSITIES } from "../lib/catalog";
 import { subjectsFor } from "../lib/subjects";
 import { UniMarquee, useReveal } from "./LandingMotion";
@@ -249,6 +250,7 @@ export function Landing({ onLang, onLocalStart, onStudy }: { onLang: (l: Lang) =
         </div>
       </section>
 
+      {ar && <ProofStrip />}
       <ReviewWall ar={ar} />
 
       <section className="wx-numbers">

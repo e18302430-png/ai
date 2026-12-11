@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { compressImage, getParentReport, parentPay, type ParentReport } from "../lib/api";
 import { PLAN, SHORT_PLANS } from "../lib/config";
+import { ProofStrip } from "../ui/ProofStrip";
 import "./parent.css";
 
 /**
@@ -79,6 +80,8 @@ export function ParentPage({ token }: { token: string }) {
         </a>
       )}
 
+      {!r.paid && <ProofStrip compact />}
+
       {r.paid ? (
         <section className="pp-card pp-ok">
           <b>✅ {who} مشترك{r.paidUntil ? ` لحد ${new Date(r.paidUntil).toLocaleDateString("ar-EG", { day: "numeric", month: "long" })}` : ""}</b>
@@ -92,6 +95,8 @@ export function ParentPage({ token }: { token: string }) {
       ) : (
         <PaySection token={token} who={who} pay={r.pay} onDone={() => setR({ ...r, pending: true })} />
       )}
+
+      {(r.paid || r.pending) && <FamilyCard token={token} who={who} />}
 
       <footer className="pp-foot">
         <span>🔒 اللينك ده خاص بـ{who}. محدش يقدر يشوفه غير اللي معاه اللينك.</span>
@@ -191,6 +196,23 @@ function PaySection({ token, who, pay, onDone }: { token: string; who: string; p
           <button className="btn primary block" disabled={!ready} onClick={submit}>{busy ? "بنبعت…" : `أكّد الدفع لـ${who} (${plan.egp} ج)`}</button>
         </>
       )}
+    </section>
+  );
+}
+
+/** «👨‍👩‍👧 اشتراك العيلة»: once one child is subscribed, brothers and sisters pay half. */
+function FamilyCard({ token, who }: { token: string; who: string }) {
+  const [copied, setCopied] = useState(false);
+  const url = `${location.origin}/?family=${token}`;
+  const text = `💜 عشان ${who} مشترك في «توقّع»، اشتراكك إنت كمان بنص التمن. سجّل من اللينك ده:\n${url}`;
+  return (
+    <section className="pp-card pp-family">
+      <b>👨‍👩‍👧 عندك أخ أو أخت تانيين؟</b>
+      <p className="muted">عشان {who} مشترك، إخواته يشتركوا <b>بنص التمن</b> في أي باقة. ابعتلهم اللينك ده يسجّلوا منه:</p>
+      <div className="pp-family-btns">
+        <a className="btn primary" href={`https://wa.me/?text=${encodeURIComponent(text)}`} target="_blank" rel="noreferrer">ابعته على واتساب</a>
+        <button type="button" className="btn" onClick={() => { void navigator.clipboard?.writeText(text); setCopied(true); setTimeout(() => setCopied(false), 1500); }}>{copied ? "اتنسخ ✓" : "انسخ اللينك"}</button>
+      </div>
     </section>
   );
 }

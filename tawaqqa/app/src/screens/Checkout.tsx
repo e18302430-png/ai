@@ -1,5 +1,8 @@
 import { InviteFriends } from "../ui/InviteFriends";
 import { ParentInvite } from "../ui/ParentInvite";
+import { ProofStrip } from "../ui/ProofStrip";
+import { familyCheck } from "../lib/api";
+import { familyPrice, familyToken } from "../lib/family";
 import { TrustCard } from "../ui/TrustCard";
 import { useEffect, useState } from "react";
 import { PAY_INSTAPAY, PAY_VODAFONE_CASH, PLAN, SHORT_PLANS, chosenPlan, discountLabel, planName, termEnd, type PlanCode } from "../lib/config";
@@ -31,7 +34,15 @@ export function Checkout({ paidUntil, notice, onDone }: { paidUntil: string | nu
     const p = history.find((x) => x.status === "approved" && (x.plan_code === "exam_pass" || x.plan_code === "monthly") && Date.now() - new Date(x.created_at).getTime() < 14 * 86_400_000);
     return p && Number(p.amount_egp) > 0 && Number(p.amount_egp) < PLAN.egp ? Number(p.amount_egp) : 0;
   })();
-  const plan = short ? { code: short.code, egp: short.egp } : { code: PLAN.code, egp: PLAN.egp - credit };
+  // «👨‍👩‍👧 خصم الإخوات»: a brother/sister behind the family link is subscribed → half price (not with the upgrade credit).
+  const [family, setFamily] = useState<{ token: string; name: string } | null>(null);
+  useEffect(() => {
+    const t = familyToken();
+    if (t) void familyCheck(t).then((r) => r.ok && setFamily({ token: t, name: r.name ?? "" })).catch(() => {});
+  }, []);
+  const base = short ? { code: short.code, egp: short.egp } : { code: PLAN.code, egp: PLAN.egp - credit };
+  const familyOn = !!family && !(credit > 0 && !short);
+  const plan = familyOn ? { ...base, egp: familyPrice(base.egp) } : base;
   // Numbers come from the admin panel (fallback: build-time env) — change them any time without a redeploy.
   const [nums, setNums] = useState<PaySettings>({ vodafone_cash: PAY_VODAFONE_CASH, instapay: PAY_INSTAPAY });
   const [method, setMethod] = useState<PayMethod>(PAY_VODAFONE_CASH || !PAY_INSTAPAY ? "vodafone_cash" : "instapay");
@@ -94,7 +105,7 @@ export function Checkout({ paidUntil, notice, onDone }: { paidUntil: string | nu
         amount_egp: plan.egp,
         method,
         sender_phone: method === "vodafone_cash" ? normalizeEgyptPhone(sender)! : sender.trim().slice(0, 80),
-        reference: (credit && !short ? `${reference.trim()} [ترقية: خصم ${credit} ج]` : reference.trim()).trim().slice(0, 80),
+        reference: `${credit && !short ? `${reference.trim()} [ترقية: خصم ${credit} ج]` : reference.trim()}${familyOn ? ` [👨‍👩‍👧 خصم إخوات: ${family!.name || "أخ/أخت مشترك"} ${family!.token.slice(0, 6)}]` : ""}`.trim().slice(0, 80),
         receipt: await compressImage(receipt!),
       });
       markPayStarted();
@@ -146,14 +157,16 @@ export function Checkout({ paidUntil, notice, onDone }: { paidUntil: string | nu
           </button>
         </div>
       )}
+      {lang === "ar" && <ProofStrip compact />}
       <ReviewWall variant="pay" ar={lang === "ar"} />
+      {familyOn && <div className="banner upgrade-credit" role="status">👨‍👩‍👧 {tr(`خصم الإخوات: عشان ${family!.name || "أخوك/أختك"} مشترك، اشتراكك بنص التمن (${plan.egp} جنيه بدل ${base.egp}).`, `Sibling discount: half price (EGP ${plan.egp} instead of ${base.egp}).`)}</div>}
       {credit > 0 && !short && <div className="banner upgrade-credit" role="status">🎁 {tr(`الـ${credit} جنيه اللي دفعتهم في الباقة القصيرة اتخصموا: كمّل الترم كله بـ${plan.egp} جنيه بس.`, `The EGP ${credit} you paid for the short pass is deducted: the whole term is EGP ${plan.egp}.`)}</div>}
       <div className="pay-trust" role="note">
         <b>{tr("⚡ أول ما تبعت التحويل، كل حاجة بتتفتحلك في ثانية", "⚡ Everything unlocks the second you send the transfer")}</b>
         <span>{tr("ابعت سكرين شوت التحويل وكمّل مذاكرة على طول · ضمان استرجاع 7 أيام", "Send the transfer screenshot and keep studying · 7-day refund")}</span>
       </div>
 
-      {instant && !(credit > 0 && !short) && (
+      {instant && !(credit > 0 && !short) && !familyOn && (
         <section className="card stack pay-instant">
           <h3>{tr("⚡ ادفع فورًا واتفعّل في ثانية", "⚡ Pay now, unlocked in seconds")}</h3>
           <p className="muted small" style={{ margin: 0 }}>{tr("بالكارت (ميزة / فيزا / ماستركارد) أو أي محفظة موبايل: فودافون كاش، أورنج، اتصالات، WE. صفحة الدفع آمنة من Paymob، وإحنا مش بنشوف بيانات الكارت.", "Card (Meeza / Visa / Mastercard) or any mobile wallet. Secure Paymob page; we never see your card.")}</p>

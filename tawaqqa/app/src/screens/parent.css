@@ -49,3 +49,6 @@
 .pp-tg > span { font-size: 32px; }
 .pp-tg b { display: block; font-size: 17px; }
 .pp-tg small { display: block; opacity: .75; line-height: 1.55; margin-top: 3px; }
+.pp-family { border-color: rgba(58, 91, 224, .45); }
+.pp-family p { margin: 6px 0 10px; line-height: 1.6; }
+.pp-family-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
