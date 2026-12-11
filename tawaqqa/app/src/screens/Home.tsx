@@ -23,6 +23,8 @@ import { SupportPulse } from "../ui/SupportPulse";
 import { ExamRush } from "../ui/ExamRush";
 import { AfterExam } from "../ui/AfterExam";
 import { PlanLadder } from "../ui/PlanLadder";
+import { HoursPlan } from "../ui/HoursPlan";
+import type { HoursTool } from "../lib/hoursPlan";
 import { useMemo, useState } from "react";
 import { ASK_STARTS } from "./AskAnything";
 import "../ui/home-simple.css";
@@ -98,6 +100,21 @@ export function Home(props: {
     );
   })() : null;
 
+  // ⏳ The plan from the videos, on the nearest exam the app knows (≤ 72 h); the student can set their own.
+  const nearest = [...props.exams.map((e) => ({ subject: e.subject, at: new Date(e.exam_at).getTime() })), ...props.items.map((x) => ({ subject: x.result.meta.subject, at: new Date(`${x.examDate || x.result.meta.examDate}T09:00:00`).getTime() }))]
+    .filter((e) => Number.isFinite(e.at) && e.at > Date.now() && e.at - Date.now() <= 72 * 3_600_000)
+    .sort((a, b) => a.at - b.at)[0];
+  const doHours = (tool: HoursTool) => {
+    const a = (nearest && items.find((x) => x.result.meta.subject === nearest.subject)) ?? focus;
+    if (tool === "upload" || !a) return props.onUpload(nearest?.subject);
+    if (tool === "podcast") {
+      try { sessionStorage.setItem("tawaqqa.tutorStart", "podcast"); } catch { /* opens the tutor anyway */ }
+      return props.onOpen(a.result.id, "tutor");
+    }
+    const tab: Partial<Record<HoursTool, Tab>> = { papers: "papers", quiz: "exam", mock: "exam", top: "map", mistakes: "cards" };
+    props.onOpen(a.result.id, tab[tool] ?? "map");
+  };
+
   return (
     <main className="screen wide stack-lg home-simple">
       <header className="topbar" style={{ marginBottom: 0 }}>
@@ -127,6 +144,9 @@ export function Home(props: {
 
       {/* 📲 After the first analysis (they've seen the value): keep توقّع on the home screen. */}
       {items.length > 0 && <InstallApp />}
+
+      {/* ⏳ «فاضلّك كام ساعة؟» — exactly what the videos promised, first. */}
+      {ar && <HoursPlan where="home" examAt={nearest?.at} subject={nearest?.subject} onDo={doHours} />}
 
       {/* 🚨 The 48 hours before an exam: nothing matters more. */}
       <AfterExam items={items} onOpen={props.onOpen} />

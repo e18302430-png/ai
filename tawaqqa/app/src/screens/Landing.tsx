@@ -17,6 +17,8 @@ import { FROM_EGP, GOOGLE_LOGIN, PLAN, SHORT_PLANS, SUPPORT_WHATSAPP, waLink } f
 import { testimonials } from "../lib/cloudData";
 import { ReviewWall } from "../ui/ReviewWall";
 import { ProofStrip } from "../ui/ProofStrip";
+import { HoursPlan } from "../ui/HoursPlan";
+import { saveExamAt } from "../lib/hoursPlan";
 import { FACULTIES, UNIVERSITIES } from "../lib/catalog";
 import { subjectsFor } from "../lib/subjects";
 import { UniMarquee, useReveal } from "./LandingMotion";
@@ -66,6 +68,16 @@ export function Landing({ onLang, onLocalStart, onStudy }: { onLang: (l: Lang) =
   const ar = lang === "ar";
   const tr = (a: string, e: string) => (ar ? a : e);
   const [name, setName] = useState("");
+  // A video's link can carry the hours («?h=8»): the plan from that very video opens ready.
+  const [fromVideo] = useState(() => {
+    try {
+      const h = Number(new URLSearchParams(location.search).get("h"));
+      if (h > 0 && h <= 72) { saveExamAt(Date.now() + h * 3_600_000); return true; }
+    } catch { /* plain visit */ }
+    return false;
+  });
+  const toHours = () => document.getElementById("hours")?.scrollIntoView({ behavior: prefersReduced() ? "auto" : "smooth", block: "start" });
+  useEffect(() => { if (fromVideo) setTimeout(toHours, 400); }, [fromVideo]); // eslint-disable-line react-hooks/exhaustive-deps
   const [sheet, setSheet] = useState(false);
   const inApp = inAppBrowser();
   // Funnel step for the admin: «فتحوا التسجيل» (between «زاروا» and «سجّلوا»).
@@ -214,12 +226,13 @@ export function Landing({ onLang, onLocalStart, onStudy }: { onLang: (l: Lang) =
             <span className="wx-pill"><i />{tr("لكل طالب في مصر — ثانوي، أزهري، بكالوريا، وكل الجامعات", "For every student in Egypt — secondary, Azhar, Baccalaureate & every university")}</span>
           </div>
           <div className="wx-hero-intro">
-            <h1 className="wx-h1">{tr("المنهج كبير والوقت قليل.", "Huge syllabus. Little time.")} <span className="wx-grad">{tr("اعرف تبدأ منين.", "Know where to start.")}</span></h1>
+            <h1 className="wx-h1">{tr("فاضلّك كام ساعة على الامتحان؟", "Huge syllabus. Little time.")} <span className="wx-grad">{tr("توقّع يعملك الخطة بالدقيقة.", "Know where to start.")}</span></h1>
             <p className="wx-lede">
               {tr("ارفع ", "Upload the ")}<span className="wx-rotor" aria-live="polite"><b key={w}>{words[w]}</b></span>{tr(" — وتوقّع يرتّبلك المنهج من الأهم للأقل، ويبنيلك خطة لحد الامتحان.", " — Tawaqqa ranks your syllabus by what matters and builds your plan to exam day.")}
             </p>
             <div className="wx-hero-cta">
-              <button className="btn wx-dark wx-cta" data-magnet onClick={start}>{stagePicked ? tr(`ابدأ مجانًا — ${cur.title}`, `Start free — ${cur.title}`) : tr("ابدأ مجانًا — أي مرحلة", "Start free — any stage")} <Ico d={I.arrow} size={18} /></button>
+              {ar && <button className="btn wx-dark wx-cta" data-magnet onClick={toHours}>⏳ اعملّي خطتي بالساعة <Ico d={I.arrow} size={18} /></button>}
+              <button className={`btn ${ar ? "wx-ghost" : "wx-dark"} wx-cta`} data-magnet onClick={start}>{stagePicked ? tr(`ابدأ مجانًا — ${cur.title}`, `Start free — ${cur.title}`) : tr("ابدأ مجانًا — أي مرحلة", "Start free — any stage")} <Ico d={I.arrow} size={18} /></button>
               <button type="button" className="wx-link wx-demo-btn" onClick={() => setDemo(true)}>{tr("👀 شوف مثال جاهز", "👀 See a ready example")}</button>
             </div>
             <ul className="wx-trust">
@@ -250,6 +263,8 @@ export function Landing({ onLang, onLocalStart, onStudy }: { onLang: (l: Lang) =
         </div>
       </section>
 
+      {/* ⏳ What the videos promise: «ادخل على توقّع واكتبله: فاضلّي كام ساعة؟» — no account needed to see it. */}
+      {ar && <div className="wx-hours"><HoursPlan where="landing" onDo={start} /></div>}
       {ar && <ProofStrip />}
       <ReviewWall ar={ar} />
 

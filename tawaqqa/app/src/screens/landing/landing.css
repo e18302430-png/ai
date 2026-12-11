@@ -394,3 +394,5 @@
 .wx-room-msg p { margin: 4px 0 0; font-size: 14px; line-height: 1.7; opacity: .92; }
 .wx-room-msg.ai > div { background: rgb(122 77 255 / .25); border-color: rgb(122 77 255 / .5); }
 .wx-room-msg.best > div { border-color: #5BE3A8; }
+.wx-hours { padding: 28px 0 8px; scroll-margin-top: 70px; }
+.wx-hours .hp { scroll-margin-top: 80px; }
