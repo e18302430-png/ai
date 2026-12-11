@@ -137,3 +137,41 @@ export function backtest(r: AnalysisResult): Backtest | null {
   if (!out.length) return null;
   return { pct: Math.round(out.reduce((s, x) => s + x.pct, 0) / out.length), k, papers: out };
 }
+
+/**
+ * «ليه +N درجة؟» — the honest reasons behind a lesson's marks, in the student's words:
+ * which past papers asked it, its share of those papers' marks, the teacher's emphasis, and what's left to gain.
+ */
+export function whyMarks(r: AnalysisResult, l: MarkLesson, ar: boolean): string[] {
+  const t = l.topic;
+  const tr = (x: string, y: string) => (ar ? x : y);
+  const out: string[] = [];
+  const papers = r.examPapers ?? [];
+  if (papers.length) {
+    const hit = papers.filter((p) => p.questions.some((q) => q.topic_ids.includes(t.id)));
+    if (hit.length) {
+      const marks = hit.flatMap((p) => p.questions.filter((q) => q.topic_ids.includes(t.id) && q.marks != null).map((q) => q.marks as number));
+      const avg = marks.length ? Math.round(marks.reduce((a, b) => a + b, 0) / hit.length) : 0;
+      out.push(tr(`📝 جه في ${hit.length} من ${papers.length} امتحانات قديمة رفعتها: ${hit.map((p) => p.label).join("، ")}`, `📝 Asked in ${hit.length} of your ${papers.length} past papers: ${hit.map((p) => p.label).join(", ")}`));
+      if (avg > 0) out.push(tr(`💯 كان عليه حوالي ${avg} درجة في الامتحان الواحد`, `💯 About ${avg} marks per paper`));
+    } else {
+      out.push(tr(`📝 ماجاش في الـ ${papers.length} امتحانات اللي رفعتها، فقيمته من تركيز المحاضرات`, `📝 Not in your ${papers.length} past papers — its value comes from the lectures' emphasis`));
+    }
+  } else if (t.times_asked > 0 && t.exams_seen > 0) {
+    out.push(tr(`📝 جه في ${t.times_asked} من ${t.exams_seen} امتحانات${t.last_asked ? `، آخر مرة ${t.last_asked}` : ""}`, `📝 Asked in ${t.times_asked} of ${t.exams_seen} exams${t.last_asked ? `, last in ${t.last_asked}` : ""}`));
+  } else {
+    out.push(tr("📝 مفيش امتحانات قديمة مرفوعة للمادة دي، فالترتيب من المحاضرات بس. ارفع امتحانات قديمة والتوقع يبقى أدق.", "📝 No past papers uploaded, so this ranking comes from the lectures only. Upload past papers for a sharper prediction."));
+  }
+  if (l.doctor || t.signals.emphasis >= 0.6) out.push(tr(`⭐ الدكتور ركّز عليه${t.emphasis_evidence[0] ? `: «${t.emphasis_evidence[0]}»` : ""}`, `⭐ The teacher stressed it${t.emphasis_evidence[0] ? `: "${t.emphasis_evidence[0]}"` : ""}`));
+  if (t.signals.coverage >= 0.1) out.push(tr(`📚 واخد حوالي ${Math.round(t.signals.coverage * 100)}% من المحاضرات`, `📚 About ${Math.round(t.signals.coverage * 100)}% of the lectures`));
+  out.push(l.from === 0
+    ? tr(`📈 لسه ماذاكرتهوش، فلما تذاكره كويس درجتك المتوقعة تزيد +${l.marks} من 100`, `📈 Not studied yet — mastering it adds +${l.marks}/100 to your expected mark`)
+    : tr(`📈 إنت ماشي فيه نص نص، فلما تقفله درجتك المتوقعة تزيد +${l.marks} من 100`, `📈 You're halfway — finishing it adds +${l.marks}/100`));
+  return out;
+}
+
+/** «📄 من محاضرة 3» — where to find the lesson in the student's own material. */
+export function whereFrom(t: RankedTopic): string {
+  const c = (t.chapter ?? "").trim();
+  return c.length > 70 ? `${c.slice(0, 67)}…` : c;
+}

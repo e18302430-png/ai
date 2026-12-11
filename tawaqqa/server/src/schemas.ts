@@ -61,7 +61,7 @@ export const Extraction = z.object({
     z.object({
       id: z.string().describe("short stable id like t1, t2"),
       name: z.string(),
-      chapter: z.string().describe("chapter/unit/lecture the topic belongs to, or empty"),
+      chapter: z.string().describe("where the student finds it: lecture/chapter number + title as labelled in the material, e.g. «محاضرة 3: الدوائر» / «Lecture 5 — Enzymes»; empty only if nothing is labelled"),
       coverage: z
         .number()
         .describe("share of the lecture material spent on this topic, 0..1; all topics sum to ~1"),
