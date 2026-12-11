@@ -68,6 +68,8 @@ export function trackVisit(path: string) {
   void send({ kind: "visit", path });
 }
 
+/** Limits the student reached, not errors (see trackProblem). */
+export const WALLS = new Set(["quota_exceeded", "exam_blackout"]);
 const IGNORE = new Set(["running", "aborted", "AbortError", "offline"]);
 /** Browser noise that isn't a bug in the app (extensions, benign resize warnings, cross-origin scripts). */
 const NOISE = /ResizeObserver loop|^Script error\.?$|chrome-extension:|moz-extension:|safari-extension:|webkit-masked-url|Non-Error promise rejection captured/i;
@@ -79,9 +81,13 @@ const problems = new Map<string, number>();
 export function trackProblem(code: string, where: string, message = "") {
   if (IGNORE.has(code)) return;
   if ((code === "js_error" || code === "render_error") && NOISE.test(message.split(" @ ")[0].split(" | ")[0].trim())) return;
-  const n = (problems.get(code) ?? 0) + 1;
-  problems.set(code, n);
-  if (n > 3) return;
+  // «رصيدك خلص» / «وقت الامتحانات» = the product said no on purpose, not a bug: record the wall once per
+  // session per screen (it's a sales lead for «موظف الاشتراكات»), never every time they press «اسأل» again.
+  const once = WALLS.has(code);
+  const k = once ? `${code}@${where}` : code;
+  const n = (problems.get(k) ?? 0) + 1;
+  problems.set(k, n);
+  if (n > (once ? 1 : 3)) return;
   void send({ kind: "problem", code, path: where.slice(0, 120), detail: message ? { message: message.slice(0, 300), where, build: BUILD } : { where, build: BUILD } });
 }
 

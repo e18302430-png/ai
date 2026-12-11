@@ -66,12 +66,15 @@ export function needsHuman(text: string): boolean {
   return /فلوس|استرج|استرد|رجّع|رجع(?:و|لي)? (?:الفلوس|المبلغ)|دفعت|حوّلت|حولت|فودافون|انستا|instapay|refund|paid|اتخصم|اتسرق|نصب|محام|شكوى|حسابي (?:اتقفل|موقوف)|اتوقف/i.test(text);
 }
 
+/** Codes that mean «the product said no on purpose» (limit reached, exam hours), not «something broke». */
+export const NOT_A_BUG = new Set(["quota_exceeded", "exam_blackout", "unauthorized", "choose_course", "no_material"]);
+
 /** The same problem for many students at once = something broke on our side. */
 export function spikes(rows: { code: string; who: string; at: string }[], now: Date, opts = { windowMs: 15 * 60_000, minStudents: 5 }) {
   const since = now.getTime() - opts.windowMs;
   const by = new Map<string, Set<string>>();
   for (const r of rows) {
-    if (new Date(r.at).getTime() < since) continue;
+    if (new Date(r.at).getTime() < since || NOT_A_BUG.has(r.code)) continue;
     if (!by.has(r.code)) by.set(r.code, new Set());
     by.get(r.code)!.add(r.who);
   }

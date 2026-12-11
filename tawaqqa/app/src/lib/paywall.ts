@@ -63,3 +63,17 @@ export function parentPayText(lang: "ar" | "en", subject: string, link: string, 
     `🔗 ${link}`,
   ].filter(Boolean).join("\n");
 }
+
+/** Minutes until the free daily questions come back (midnight Cairo — the server's day). */
+export function minutesToCairoMidnight(now = new Date()): number {
+  const [h, m] = new Intl.DateTimeFormat("en-GB", { timeZone: "Africa/Cairo", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(now).split(":").map(Number);
+  return Math.max(1, 1440 - (h * 60 + m));
+}
+
+/** «بعد 3 ساعات» / «بعد 40 دقيقة» — when the free questions return. */
+export function resetIn(lang: "ar" | "en", now = new Date()): string {
+  const mins = minutesToCairoMidnight(now);
+  if (mins < 60) return lang === "ar" ? `بعد ${mins} دقيقة` : `in ${mins} min`;
+  const h = Math.round(mins / 60);
+  return lang === "ar" ? `بعد ${h === 1 ? "ساعة" : h === 2 ? "ساعتين" : `${h} ساعات`}` : `in ${h} h`;
+}

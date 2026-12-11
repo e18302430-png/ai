@@ -80,6 +80,18 @@ describe("💳 موظف الاشتراكات", () => {
     expect(m.cta?.url).toContain("plan=exam_pass");
   });
 
+  it("hit the free limit while studying → one offer per wall, an hour later, with the plan that fits", () => {
+    const wall = { at: ago(3 * H), what: "tutor" as const };
+    const s = buyer({ lastCheckout: null, lastPaywall: wall });
+    expect(nextSale(s, now)).toEqual({ stage: "paywall", step: 1 });
+    expect(nextSale(buyer({ lastCheckout: null, lastPaywall: { ...wall, at: ago(20 * 60_000) } }), now)).toBeNull(); // too soon
+    expect(nextSale(buyer({ lastCheckout: null, lastPaywall: wall, touches: [{ kind: "sales", code: "paywall:1", at: ago(30 * H) }] }), now)).toBeNull(); // 20 h rule + already offered
+    expect(nextSale(buyer({ lastCheckout: null, lastPaywall: wall, payments: [{ status: "approved", at: ago(H), note: null }] }), now)).toBeNull();
+    const m = saleMessage(s, { stage: "paywall", step: 1 }, { appUrl: "https://x.app", vodafone: "01012345678", instapay: "", exam: { subject: "فيزياء", days: 2 } });
+    expect(m.text).toContain("أسئلة المدرّس المجانية");
+    expect(m.text).toContain("فيزياء");
+    expect(m.cta?.url).toContain("plan=exam_pass");
+  });
   it("win-back once after a real plan ended", () => {
     const s = buyer({ lastCheckout: null, hadApproved: true, paidUntil: ago(2 * D), payments: [{ status: "approved", at: ago(10 * D), note: null }] });
     expect(nextSale(s, now)).toEqual({ stage: "winback", step: 1 });
