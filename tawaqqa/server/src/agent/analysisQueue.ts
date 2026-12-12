@@ -41,8 +41,8 @@ export async function enqueue(uid: string, jobId: string, refs: StoredFileRef[],
     const { error } = await db.from("analysis_queue").insert({ user_id: uid, job_id: jobId, refs, meta, next_at: new Date(Date.now() + nextDelayMs(0)).toISOString() });
     if (error) return false;
     const subject = subjectOf({ meta });
-    const title = "⏳ تحليلك دخل الطابور";
-    const text = `الذكاء الاصطناعي كان عليه ضغط جامد وإحنا بنحلل «${subject}» — مش منك خالص، ورصيدك ماتخصمش ✅\n\nمش محتاج تعمل حاجة: هنعيد التحليل لوحدنا أول ما يفضى، وأول ما يخلص هيوصلك على الإيميل وتيليجرام (لو مربوط) وهنا في التطبيق.\n\n${site(appUrl)}/`;
+    const title = "✅ استلمنا موادك";
+    const text = `استلمنا «${subject}» وبنجهّزه على مهلنا علشان يطلع مظبوط، ورصيدك محفوظ ✅\n\nمش محتاج تعمل حاجة: أول ما يجهز هيوصلك على الإيميل وتيليجرام (لو مربوط) وهنا في التطبيق.\n\n${site(appUrl)}/`;
     const tg = await tellStudent(uid, { kind: "text", body: `${title}\n\n${text}` }).catch(() => false);
     await inbox(uid, "queued", title, text, tg);
     return true;

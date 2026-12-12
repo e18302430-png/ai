@@ -654,8 +654,8 @@ export default function App() {
         const b = launch?.batch;
         const rest = b && b.n < b.total ? (settings.lang === "ar" ? ` وباقي المواد (${b.total - b.n}) ارفعها بعد شوية.` : ` Upload the other ${b.total - b.n} subject(s) a bit later.`) : "";
         setQueuedNote((settings.lang === "ar"
-          ? `⏳ الذكاء الاصطناعي عليه ضغط جامد دلوقتي، فتحليل «${input.subject}» دخل الطابور ✅ مش محتاج تعمل حاجة ولا تفضل فاتح الصفحة: هنعيده لوحدنا، وأول ما يخلص هيوصلك على الإيميل وتيليجرام وفي «📬 صندوق توقّع». رصيدك ماتخصمش.`
-          : `⏳ The AI is overloaded right now, so “${input.subject}” was queued ✅ You don't need to wait here: it will run automatically and you'll get it by email, Telegram and the in-app inbox. Nothing was charged.`) + rest);
+          ? `✅ استلمنا «${input.subject}» وبنجهّزه على مهلنا علشان يطلع مظبوط. مش لازم تستنى هنا: أول ما يجهز هيوصلك في «📬 صندوق توقّع» وعلى الإيميل وتيليجرام. رصيدك محفوظ.`
+          : `✅ We've got “${input.subject}” and we're preparing it carefully. No need to wait here: you'll get it in the in-app inbox, by email and Telegram as soon as it's ready. Nothing was charged.`) + rest);
         setGateOpen(false);
         setGateHidden(false);
         swap({ name: "home" });
@@ -987,7 +987,9 @@ export default function App() {
           />
         </div>
       )}
-      {screen}
+      {/* A brand-new student: Home would show for a moment and then «ارفع موادك» replaces it (the
+          «two pages flash» after onboarding). Hold Home back until the account's data has loaded. */}
+      {cloud && !dataLoaded && route.name === "home" && !!account && !account.started ? <div style={{ minHeight: "60vh" }} aria-busy="true" /> : screen}
       {exitHint && <div className="exit-hint" role="status">{settings.lang === "ar" ? "اضغط «رجوع» تاني علشان تخرج" : "Press back again to exit"}</div>}
       {intro && <BrandIntro onDone={() => setIntro(false)} />}
       {intro ? null : promise ? (

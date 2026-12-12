@@ -9,8 +9,8 @@ import { tellStudent } from "./automation.js";
 
 export const queuedText = (lang: string) =>
   lang === "en"
-    ? "📬 Every AI is overloaded this very moment — your question is saved and was NOT counted. Tawaqqa will answer it automatically within minutes and send it here (and on Telegram if linked) 🙏"
-    : "📬 الذكاء الاصطناعي عليه ضغط جامد في اللحظة دي — سؤالك اتحفظ ومش اتحسب عليك. توقّع هيجاوبه لوحده خلال دقايق ويبعتلك الإجابة هنا (وعلى تيليجرام لو مربوط) 🙏";
+    ? "📬 Got your question ✅ It's saved and was NOT counted. Tawaqqa will send you the answer here within minutes (and on Telegram if linked)."
+    : "📬 سؤالك وصل ✅ اتحفظ ومش اتحسب عليك. توقّع هيبعتلك الإجابة هنا خلال دقايق (وعلى تيليجرام لو مربوط).";
 
 export async function enqueue(uid: string, kind: "tutor" | "ask", question: string, payload: Record<string, unknown>): Promise<boolean> {
   if (!cloud.cloudMode) return false;

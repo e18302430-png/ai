@@ -13,7 +13,8 @@ export function InboxCard({ onTelegram }: { onTelegram?: () => void }) {
   const [open, setOpen] = useState<string | null>(null);
   useEffect(() => {
     let live = true;
-    const load = () => inbox().then((d) => { if (live) setData(d); }).catch(() => {});
+    // Any odd reply (an old server, an error body) must never take Home down: missing lists = empty.
+    const load = () => inbox().then((d) => { if (live) setData({ notices: Array.isArray(d?.notices) ? d.notices : [], answers: Array.isArray(d?.answers) ? d.answers : [], telegram: !!d?.telegram }); }).catch(() => {});
     void load();
     const id = setInterval(() => { if (document.visibilityState === "visible") void load(); }, 60_000);
     return () => { live = false; clearInterval(id); };
