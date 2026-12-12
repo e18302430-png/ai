@@ -53,6 +53,8 @@ export function Onboarding({ profile, onSave, initialStep = 0 }: { profile: Prof
   const [custom, setCustom] = useState(false);
   const [path, setPath] = useState<StudyPath | null>(() => lastPath());
   const [consent, setConsent] = useState(false);
+  const [nudge, setNudge] = useState(false);
+  const consentRef = useRef<HTMLLabelElement>(null);
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
@@ -165,7 +167,7 @@ export function Onboarding({ profile, onSave, initialStep = 0 }: { profile: Prof
               </div>
             </div>
             {minor && (
-              <label className="check ob-check">
+              <label className={`check ob-check ${nudge && !consent ? "ob-nudge" : ""}`} ref={consentRef}>
                 <input type="checkbox" checked={guardian} onChange={(e) => setGuardian(e.target.checked)} />
                 <span>{tr("ولي أمري عارف وموافق إني أستخدم توقّع.", "My parent/guardian knows and agrees.")}</span>
               </label>
@@ -276,16 +278,21 @@ export function Onboarding({ profile, onSave, initialStep = 0 }: { profile: Prof
             {isUni && path === "pass" && <p className="ob-goal-note">🟢 {tr("تمام: هنرتّبلك أقل دروس تذاكرها بالترتيب، والأسئلة اللي بتتكرر بإجاباتها. ومفيش حد يقدر يضمن درجة — إحنا بنرتّب المذاكرة صح.", "Got it: the fewest lessons in order, with the repeated questions answered. No one can guarantee a mark — we order your study right.")}</p>}
             {isUni && path === "understand" && goal !== null && <p className="ob-goal-note">🔵 {tr(`تمام! هنشرحلك من الصفر ونبني كل حاجة عشان توصل لـ ${goal}%.`, `Great — we'll teach from scratch and build everything toward ${goal}%.`)}</p>}
             {!isUni && goal !== null && <p className="ob-goal-note">✨ {tr(`تمام! هنبني الخطة والمراجعة عشان توصل لـ ${goal}% — ومفيش حد يقدر يضمن درجة، إحنا بنرتّب مذاكرتك صح.`, `Great — plan and revision built toward ${goal}%. No one can guarantee a mark; we order your study right.`)}</p>}
-            <label className="check ob-check">
+            <label className={`check ob-check ${nudge && !consent ? "ob-nudge" : ""}`} ref={consentRef}>
               <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
               <span>{t.wa_consent}</span>
             </label>
             {err && <div className="error">{err}</div>}
             <div className="ob-actions">
               <button className="btn" type="button" onClick={() => setStep(1)}>{tr("رجوع", "Back")}</button>
-              <button className="btn primary ob-go" type="button" disabled={!ok2 || busy} onClick={save}>{busy ? "…" : tr("🚀 يلا نبدأ", "🚀 Let's start")}</button>
+              <button className="btn primary ob-go" type="button" aria-disabled={!ok2} disabled={busy} onClick={() => {
+                // Never a dead button: tapping it shows exactly what is missing.
+                if (ok2) return save();
+                setNudge(true);
+                if (!consent && effPath !== null && goal !== null) consentRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+              }}>{busy ? "…" : tr("🚀 يلا نبدأ", "🚀 Let's start")}</button>
             </div>
-            {missing2 && <p className="ob-missing" role="status">{missing2}</p>}
+            {missing2 && <p className="ob-missing" role="status">{nudge ? "👆 " : ""}{missing2}</p>}
           </div>
         )}
       </section>

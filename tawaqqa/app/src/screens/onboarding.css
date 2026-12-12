@@ -130,3 +130,9 @@
 .ob-path.pass[aria-checked="true"] { border-color: var(--ok); box-shadow: 0 0 0 4px color-mix(in srgb, var(--ok) 15%, transparent); }
 .ob-path.understand[aria-checked="true"] { border-color: var(--brand); box-shadow: 0 0 0 4px color-mix(in srgb, var(--brand) 15%, transparent); }
 .ob-path:active { transform: scale(.99); }
+
+/* Tapped «يلا نبدأ» without the agreement: the box lights up instead of a silent grey button. */
+.ob-check.ob-nudge { outline: 2px solid var(--brand); outline-offset: 4px; border-radius: 10px; animation: obNudge .5s var(--ease-out) 2; }
+@keyframes obNudge { 50% { transform: translateX(-4px); } }
+.ob-go[aria-disabled="true"] { opacity: .6; }
+@media (prefers-reduced-motion: reduce) { .ob-check.ob-nudge { animation: none; } }

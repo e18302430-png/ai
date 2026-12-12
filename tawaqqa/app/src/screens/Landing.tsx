@@ -500,7 +500,7 @@ export function Landing({ onLang, onLocalStart, onStudy }: { onLang: (l: Lang) =
             <span className="logo lp-sheet-logo"><IconLogo /></span>
             <h2>{kept ? `💾 احفظ شرح «${kept.length > 40 ? kept.slice(0, 38) + "…" : kept}»` : tr("ابدأ مجانًا", "Start free")}</h2>
             <p className="lp-sub">{kept ? "سجّل بالإيميل في ثانية، والشرح هيفتحلك جوه مع ٦ أسئلة عليه." : tr("ادخل في ثانية — من غير باسورد ومن غير فيزا.", "Sign in in seconds — no password, no card.")}</p>
-            <FightPrivate variant="mini" />
+            {/* No prices at sign-in: one job on this screen (prices stay in «السعر» below). */}
             {cloud ? (
               <div className="lp-sheet-body" id="start">
                 {inApp && (

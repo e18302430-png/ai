@@ -342,10 +342,13 @@ export function StartGate({ name, cloud, mandatory, hidden, error, place, onAnal
               onDragLeave={() => setDrag(false)}
               onDrop={(e) => { e.preventDefault(); setDrag(false); void add(e.dataTransfer.files, { group: active, kind: null }); }}
             >
-              <div className="sg-drop-actions">
-                <button type="button" className="btn primary" onClick={() => openPick(active)}>{tr("📤 اختار ملفات (كذا ملف مرة واحدة)", "📤 Choose files (several at once)")}</button>
-              </div>
-              <span className="sg-drop-hint">{tr("أو اسحب الملفات وحطها هنا · PDF، صور، Word أو PowerPoint · لحد 20 ملف للمادة", "or drag files here · PDF, photos, Word or PowerPoint · up to 20 files per subject")}</span>
+              {/* One way in: before any file the «معاك إيه؟» cards above ARE the buttons; this one appears to add more. */}
+              {items.length > 0 && (
+                <div className="sg-drop-actions">
+                  <button type="button" className="btn" onClick={() => openPick(active)}>{tr("➕ ضيف ملفات تانية", "➕ Add more files")}</button>
+                </div>
+              )}
+              <span className="sg-drop-hint">{items.length ? tr("أو اسحب ملفات تانية وحطها هنا", "or drag more files here") : tr("دوس على الكارت اللي يناسب ملفك 👆 · PDF، صور، Word أو PowerPoint · لحد 20 ملف", "Tap the card that fits your file 👆 · PDF, photos, Word or PowerPoint · up to 20 files")}</span>
               <input ref={pick} type="file" accept="application/pdf,image/*,.heic,.heif,.docx,.pptx,.doc,.ppt,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.openxmlformats-officedocument.presentationml.presentation" multiple hidden onChange={(e) => { void add(e.target.files); e.target.value = ""; }} />
               <input ref={cam} type="file" accept="image/*" capture="environment" hidden onChange={(e) => { void add(e.target.files); e.target.value = ""; }} />
             </div>
@@ -429,9 +432,12 @@ export function StartGate({ name, cloud, mandatory, hidden, error, place, onAnal
             )}
             {fileError && <p className="error" role="alert" style={{ whiteSpace: "pre-line" }}>{fileError}</p>}
             {items.length > 0 && problem && <p className="sg-problem" role="status">{problem}</p>}
-            <div className="sg-actions">
-              <button type="button" className="btn primary sg-next" disabled={!!problem || reading > 0} onClick={() => { setIntent(book ? "book" : rush ? "rescue" : "map"); setStep(1); }}>{tr("كمّل ←", "Continue →")}</button>
-            </div>
+            {/* «كمّل» shows up only once there is something to continue with (no greyed-out button covering the page). */}
+            {(items.length > 0 || book) && (
+              <div className="sg-actions">
+                <button type="button" className="btn primary sg-next" disabled={!!problem || reading > 0} onClick={() => { setIntent(book ? "book" : rush ? "rescue" : "map"); setStep(1); }}>{tr("كمّل ←", "Continue →")}</button>
+              </div>
+            )}
           </>
         )}
 
