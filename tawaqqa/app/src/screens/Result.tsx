@@ -655,11 +655,12 @@ function PlanTab({ item, onChange, paid, onUpgrade, taskId }: { taskId?: string;
   const { t, lang } = useT();
   const topics = item.result.topics;
   const byId = useMemo(() => new Map(topics.map((x) => [x.id, x])), [topics]);
-  const examDate = item.examDate || toISODate(new Date(Date.now() + 14 * 86_400_000));
+  // No date yet: the field stays empty (it used to show today+14 as if it were set, while «الخطوة الجاية» kept asking).
+  const examDate = item.examDate;
   // Same plan as Home/«النهارده» (incl. the no-exam-date horizon), continuing from real progress.
   const plan = useMemo(() => planFor(item), [item]);
   const todayIso = toISODate(new Date());
-  const left = daysUntil(examDate);
+  const left = examDate ? daysUntil(examDate) : null;
   useEffect(() => {
     if (taskId) document.getElementById("scheduled-task-" + taskId)?.focus();
   }, [taskId]);
@@ -686,9 +687,9 @@ function PlanTab({ item, onChange, paid, onUpgrade, taskId }: { taskId?: string;
       <div className="card stack" style={{ gap: 8 }}>
         <label className="field">
           <span>{t.exam_date}</span>
-          <input className="input" type="date" value={examDate} onChange={(e) => onChange({ ...item, examDate: e.target.value })} />
+          <input className="input" type="date" value={examDate} min={todayIso} onChange={(e) => onChange({ ...item, examDate: e.target.value })} />
         </label>
-        <b>{t.days_left(left)}</b>
+        <b>{left === null ? (ar ? "📅 اختار ميعاد امتحانك فوق. لحد ما تختاره، الخطة مؤقتة على أسبوعين." : "📅 Pick your exam date above. Until then the plan covers two weeks.") : t.days_left(left)}</b>
         <span className="muted small">{t.plan_hint}</span>
       </div>
       {!available && <p role="status">{lang === "ar" ? "الخطة الحالية اتغيّرت. راجع المهام المتاحة وحدّد جلستك من الرئيسية." : "The current plan changed. Review the available tasks and update your session from Home."}</p>}

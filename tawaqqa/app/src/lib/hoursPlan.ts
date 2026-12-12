@@ -115,3 +115,14 @@ export function savedExamAt(now = Date.now()): number | null {
 export function saveExamAt(at: number | null) {
   try { if (at) localStorage.setItem(EXAM_AT_KEY, String(at)); else localStorage.removeItem(EXAM_AT_KEY); } catch { /* private mode */ }
 }
+
+/**
+ * «فاضلّك كام ساعة؟» picked on Home → the subject's own exam date, so «الخطوة الجاية» stops asking
+ * «حدد ميعاد الامتحان» and the plan, counters and reminders all follow the same day.
+ * Only fills an EMPTY date (a date the student typed on the subject always wins). Local calendar day.
+ */
+export function examDateFromHours(current: string | undefined, at: number): string | null {
+  if (current || !Number.isFinite(at) || at <= 0) return null;
+  const d = new Date(at);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}

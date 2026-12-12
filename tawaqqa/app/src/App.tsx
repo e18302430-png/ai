@@ -791,6 +791,7 @@ export default function App() {
           onTour={showTour}
           onAsk={(seed) => go({ name: "ask", seed })}
           onRoom={cloud ? () => go({ name: "room" }) : undefined}
+          onChange={updateItem}
         />
       );
       break;

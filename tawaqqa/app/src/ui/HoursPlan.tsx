@@ -24,12 +24,14 @@ const DO: Partial<Record<HoursTool, string>> = {
  * pick the hours (or the exact time), and the same plan from the video appears, timed to the minute,
  * with a live countdown and the step you're on now. Arabic only (the videos are).
  */
-export function HoursPlan({ where, examAt: given, subject, onDo }: {
+export function HoursPlan({ where, examAt: given, subject, onDo, onPicked }: {
   where: "landing" | "home";
   /** The nearest exam the app already knows (Home). The student's own pick wins. */
   examAt?: number | null;
   subject?: string;
   onDo: (tool: HoursTool) => void;
+  /** The exam time the student just picked (Home: it becomes the subject's exam date if it has none). */
+  onPicked?: (at: number) => void;
 }) {
   const [picked, setPicked] = useState<number | null>(() => savedExamAt());
   const [reset, setReset] = useState(false);
@@ -50,6 +52,7 @@ export function HoursPlan({ where, examAt: given, subject, onDo }: {
     setNow(Date.now());
     setExact(false);
     trackVisit(`hours_${where}_${how}`);
+    onPicked?.(ms);
     // Signed in: the exam goes on the schedule too, so the night-before/exam-morning reminders reach them.
     if (where === "home") void addExam({ subject: subject || "امتحان", exam_at: new Date(ms).toISOString(), place: null }).catch(() => {});
   };

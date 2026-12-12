@@ -15,6 +15,8 @@ export function PushCard({ where = "home" }: { where?: "home" | "support" }) {
   if (hidden || !state || state === "unsupported" || state === "denied" || (state === "on" && !msg)) return null;
   if (state === "on") return <div className="push-card ok" role="status">{msg}</div>;
   const later = () => { pushLater(); setHidden(true); };
+  // Home: «📲 خلّي توقّع على شاشة موبايلك» (InstallApp) already asks for exactly this — one ask, not two.
+  if (state === "ios_install" && where === "home") return null;
   if (state === "ios_install") {
     return (
       <section className="push-card">
