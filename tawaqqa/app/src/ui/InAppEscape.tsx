@@ -6,7 +6,7 @@ import { trackVisit, visitor } from "../lib/track";
 
 const NAME: Record<string, string> = { instagram: "إنستجرام", facebook: "فيسبوك", tiktok: "تيك توك", snapchat: "سناب شات", webview: "التطبيق ده" };
 /** The exact words of the «open in browser» item in each app's ⋯ menu. */
-const ITEM: Record<string, string> = {
+export const ITEM: Record<string, string> = {
   instagram: "Open in external browser",
   facebook: "Open in external browser",
   tiktok: "Open in browser",
@@ -83,9 +83,9 @@ function TapMovie({ kind }: { kind: string }) {
  * Android → one tap opens Chrome. iPhone → «Chrome» and «Safari» buttons that jump straight out; if the
  * phone doesn't move within a second and a half, a little movie shows the two taps in the app's own menu.
  */
-export function InAppEscape() {
+export function InAppEscape({ startSmall = false }: { startSmall?: boolean } = {}) {
   const [kind] = useState(() => inAppBrowser());
-  const [small, setSmall] = useState(() => { try { return sessionStorage.getItem("tw_inapp_small") === "1"; } catch { return false; } });
+  const [small, setSmall] = useState(() => { if (startSmall) return true; try { return sessionStorage.getItem("tw_inapp_small") === "1"; } catch { return false; } });
   const [movie, setMovie] = useState(false);
   const [copied, setCopied] = useState(false);
   const timer = useRef<number | undefined>(undefined);

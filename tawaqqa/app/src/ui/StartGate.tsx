@@ -327,6 +327,11 @@ export function StartGate({ name, cloud, mandatory, hidden, error, place, onAnal
                 <button type="button" className="link-btn" onClick={() => { const n = path === "pass" ? "understand" : "pass"; setPath(n); rememberPath(n); }}>{tr("غيّره", "Change")}</button>
               </p>
             )}
+            {!items.length && !reading && onSkip && (
+              <button type="button" className="btn block sg-skip-top" onClick={onSkip}>
+                {tr("مش معايا ملفات دلوقتي ← ابدأ من غير ملفات وارفع بعدين", "No files right now → start without files")}
+              </button>
+            )}
             <h2 className="sg-have">{tr("📚 معاك إيه؟", "📚 What do you have?")}</h2>
             <div className="sg-quick" aria-label={tr("معاك إيه؟", "What do you have?")}>
               {HAVE[sys].map((q, i) => (
@@ -425,11 +430,6 @@ export function StartGate({ name, cloud, mandatory, hidden, error, place, onAnal
               </button>
             )}
             {demo && <Suspense fallback={null}><DemoSample stage={place?.kind === "uni" ? "uni" : place?.kind === "school" && place.system === "azhar" ? "azhar" : "school"} onClose={() => setDemo(false)} onStart={() => setDemo(false)} /></Suspense>}
-            {!items.length && !reading && onSkip && (
-              <button type="button" className="link-btn sg-skip" onClick={onSkip}>
-                {tr("مش معايا ملفات دلوقتي ← اسأل في أي درس أو ذاكر بالاسم، وارفع بعدين", "No files right now → ask about any lesson, upload later")}
-              </button>
-            )}
             {fileError && <p className="error" role="alert" style={{ whiteSpace: "pre-line" }}>{fileError}</p>}
             {items.length > 0 && problem && <p className="sg-problem" role="status">{problem}</p>}
             {/* «كمّل» shows up only once there is something to continue with (no greyed-out button covering the page). */}

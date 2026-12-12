@@ -28,11 +28,11 @@ export function Checkout({ paidUntil, notice, onDone, onPaid }: { paidUntil: str
   const { lang } = useT();
   const tr = (ar: string, en: string) => (lang === "ar" ? ar : en);
   // Short plans appear once the database knows how long each one lasts (migration 0027).
-  const [shortOk, setShortOk] = useState(false);
+  const [shortOk, setShortOk] = useState(true);
   const [instant, setInstant] = useState(false);
   const [paying, setPaying] = useState(false);
   const [payErr, setPayErr] = useState<string | null>(null);
-  useEffect(() => { void health().then((h) => { setShortOk(Number(h?.schema) >= 27); setInstant(!!h?.services?.paymob && Number(h?.schema) >= 29); }); }, []);
+  useEffect(() => { void health().then((h) => { if (h && Number(h.schema) < 27) setShortOk(false); setInstant(!!h?.services?.paymob && Number(h?.schema) >= 29); }); }, []);
   // No plan chosen: pick by how close the exam is (a «من 20 ج» button must not land on 125).
   const [code, setCode] = useState<PlanCode>(() => chosenPlan() ?? defaultPlan());
   const short = shortOk ? SHORT_PLANS.find((p) => p.code === code) : undefined;

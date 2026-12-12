@@ -1,4 +1,4 @@
-import { InAppEscape, escapeHref } from "../ui/InAppEscape";
+import { InAppEscape, escapeHref, ITEM as INAPP_ITEM } from "../ui/InAppEscape";
 import { InstallApp } from "../ui/InstallApp";
 import { lazyRetry } from "../lib/lazy";
 import { TutorStart, arrivedWithStudy, peekStudyDraft, type StudyDraft } from "./TutorStart";
@@ -75,7 +75,7 @@ export function Landing({ onLang, onLocalStart, onStudy }: { onLang: (l: Lang) =
   const [withHours] = useState(() => {
     try {
       const h = Number(new URLSearchParams(location.search).get("h"));
-      if (h > 0 && h <= 72) { saveExamAt(Date.now() + h * 3_600_000); return true; }
+      if (h > 0 && h <= 60 * 24) { saveExamAt(Date.now() + h * 3_600_000); return true; }
     } catch { /* plain visit */ }
     return false;
   });
@@ -224,7 +224,7 @@ export function Landing({ onLang, onLocalStart, onStudy }: { onLang: (l: Lang) =
   ];
   return (
     <div className="landing lp wx">
-      <InAppEscape />
+      <InAppEscape startSmall />
       <header className={`wx-nav ${scrolled ? "scrolled" : ""}`} ref={navRef}>
         <div className="lp-wrap wx-nav-row">
           <a className="lp-brand wx-brand" href="#top" aria-label={tr("توقّع", "Tawaqqa")}>
@@ -530,7 +530,7 @@ export function Landing({ onLang, onLocalStart, onStudy }: { onLang: (l: Lang) =
                     {openInBrowserUrl(escapeHref(inApp)) ? (
                       <a className="btn primary block" href={openInBrowserUrl(escapeHref(inApp))!}>{tr("🌐 افتح في Chrome وادخل بجوجل", "🌐 Open in Chrome")}</a>
                     ) : (
-                      <span className="small"><b>{tr("اضغط ⋯ فوق ← «افتح في المتصفح»", "Tap ⋯ → «Open in browser»")}</b></span>
+                      <span className="small"><b>{tr(`اضغط ⋯ فوق ← «${INAPP_ITEM[inApp] ?? "Open in browser"}»`, `Tap ⋯ → «${INAPP_ITEM[inApp] ?? "Open in browser"}»`)}</b></span>
                     )}
                   </div>
                 )}

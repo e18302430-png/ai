@@ -44,6 +44,9 @@ function roadPath(n: number): string {
  * «🗺️ طريقك للامتحان»: the student's days drawn as a road on a notebook page. The road draws itself,
  * the stops pop in one by one, «إنت هنا» bobs on today's stop, and tapping a stop turns the page to it.
  */
+/** «٧ أيام» / «١٤ يوم»: Arabic counts 3–10 take the plural. */
+const dayWord = (n: number) => (n >= 3 && n <= 10 ? "أيام" : "يوم");
+
 export function ExamRoad({ where, examAt, now, subject, onDo, onReset }: {
   where: "landing" | "home";
   examAt: number;
@@ -82,7 +85,7 @@ export function ExamRoad({ where, examAt, now, subject, onDo, onReset }: {
       <header className="er-head">
         <div>
           <span className="er-kicker">🗺️ {road.name}{subject ? ` · ${subject}` : ""}</span>
-          <b className="er-title">فاضل <em>{arNum(whole)}</em> يوم{hrs ? ` و${arNum(hrs)} ساعة` : ""}</b>
+          <b className="er-title">{daysLeft >= 2 ? <>فاضل <em>{arNum(Math.round(daysLeft))}</em> {dayWord(Math.round(daysLeft))}</> : <>فاضل <em>{arNum(whole)}</em> يوم{hrs ? ` و${arNum(hrs)} ساعة` : ""}</>}</b>
         </div>
         <span className="er-flag" aria-hidden>🏁</span>
       </header>

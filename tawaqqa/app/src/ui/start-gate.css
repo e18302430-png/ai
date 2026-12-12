@@ -220,3 +220,4 @@
 .sg-path .link-btn { margin-inline-start: auto; font-size: 13px; }
 .sg-have { font-size: 18px; margin: 10px 0 4px; }
 .sg-honest { margin: 6px 0 0; font-size: 13px; line-height: 1.7; color: var(--ink-2, inherit); background: color-mix(in srgb, var(--hl) 14%, transparent); border-radius: 10px; padding: 8px 10px; }
+.sg-skip-top { margin: 6px 0 10px; min-height: 46px; font-weight: 800; border: 1.5px dashed var(--accent, #4B3BFF); color: var(--accent, #4B3BFF); background: transparent; }
