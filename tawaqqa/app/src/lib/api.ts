@@ -830,7 +830,12 @@ export type KnowledgeSourceReview = {
 
 export interface AutomationFlags { admin_payment_alerts: boolean; daily_admin_report: boolean; expiry_reminders: boolean; auto_refund_stuck: boolean; weekly_digest: boolean; ops_bot?: boolean; room_daily?: boolean }
 export interface AdminOverview {
-  stats: { students: number; newToday: number; paidNow: number; analysesToday: number; pending: number; openTickets: number; tgLinked: number; revenueMonth: number; revenueToday: number; refundedToday: number; errors?: string[] } | null;
+  /** A number is null when it couldn't be counted (missing migration); the new fields are optional for older servers. */
+  stats: {
+    students: number | null; newToday: number | null; paidNow: number | null; analysesToday: number | null; pending: number | null; openTickets: number | null;
+    tgLinked: number | null; revenueMonth: number | null; revenueToday: number | null; refundedToday: number | null; errors?: string[];
+    day?: string; paidToday?: number | null; visitorsToday?: number | null; problemsToday?: { kinds: number; students: number; top: string | null } | null;
+  } | null;
   statsError?: string | null;
   automation: AutomationFlags;
   adminTelegram: number;
@@ -889,6 +894,16 @@ export interface NotifyTest {
   telegram: { status: "sent" | "not_linked" | "not_configured" | "failed"; error: string | null };
 }
 export interface AdminTgRow { user_id: string; name: string | null; email: string | null; track: string | null; paid: boolean; username: string | null; linked_at: string; last_at: string | null; stopped_at: string | null }
+/** «🤖 الموظفين»: one ✅/⚠️ card per employee (server: agent/staffHealth.ts). */
+export interface StaffCard {
+  key: string; icon: string; name: string; job: string; did: string; status: "ok" | "warn" | "off" | "unknown"; fix?: string;
+  flag: keyof AutomationFlags | null; run?: "report" | "expiry" | "sweep" | "weekly" | "ops" | "room"; runLabel?: string; go?: "team" | "reach" | "safety";
+}
+export interface AdminOps {
+  ready: boolean; today: Record<string, number>;
+  recent: { id: string; kind: string; code: string; action: string; ok: boolean; created_at: string; user_id: string | null; name: string | null }[];
+  team?: TeamReport | null; staff?: StaffCard[];
+}
 /** «👥 فريق توقّع»: what the follow-up and subscriptions employees achieved (last 7 days). */
 export interface TeamReport { days: number; follow_up: { reached: number; moved: number; why: Record<string, number> }; sales: { reached: number; moved: number; why: Record<string, number> } }
 export const adminApi = {
@@ -923,7 +938,7 @@ export const adminApi = {
   overview: async () => call<AdminOverview>("/api/admin/overview", { headers: await headers() }),
   online: async () => call<AdminOnline>("/api/admin/online", { headers: await headers() }),
   /** «🤖 موظف توقّع»: what the bot did in the last 24 h. */
-  ops: async () => call<{ ready: boolean; today: Record<string, number>; recent: { id: string; kind: string; code: string; action: string; ok: boolean; created_at: string; user_id: string | null; name: string | null }[]; team?: TeamReport | null }>("/api/admin/ops", { headers: await headers() }),
+  ops: async () => call<AdminOps>("/api/admin/ops", { headers: await headers() }),
   /** «📲 المربوطين بتيليجرام». */
   telegramLinks: async () => call<{ rows: AdminTgRow[] }>("/api/admin/telegram/links", { headers: await headers() }),
   /** «💬 أوضة الدفعة»: what students reported (hidden after 3 reports), with the real author. */
@@ -964,7 +979,7 @@ export interface AiUsage {
 /** «📈 الزيارات ومشاكل الطلاب» (server: agent/insights.ts). */
 export interface AdminInsights {
   ready: boolean;
-  funnel?: { since: string; visitors: number; opened: number; signups: number; analysed: number; checkout?: number; requested?: number; paid?: number; returned?: number };
+  funnel?: { since: string; visitors: number; opened: number; signups: number; analysed: number; checkout?: number; requested?: number; paid?: number; returned?: number; cohort?: boolean };
   exits?: { code: string; ar: string; n: number }[];
   exitNotes?: { text: string; at: string }[];
   days: { day: string; visits: number; visitors: number; signups: number; analyses: number }[];

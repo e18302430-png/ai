@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { adminErrorText } from "../lib/adminText";
 import { adminApi, roomReady } from "../lib/api";
 import { StudentDrawer } from "../screens/AdminStudents";
 
@@ -11,7 +12,7 @@ export function AdminRoomCard() {
   const [open, setOpen] = useState<string | null>(null);
   const [ready, setReady] = useState<boolean | null>(null);
   useEffect(() => { void roomReady().then(setReady); }, []);
-  const load = () => adminApi.roomFlagged().then((d) => setItems([...d.posts.map((p) => ({ ...p, kind: "سؤال" as const })), ...d.replies.map((r) => ({ ...r, kind: "رد" as const }))])).catch((e: Error) => setErr(e.message));
+  const load = () => adminApi.roomFlagged().then((d) => setItems([...d.posts.map((p) => ({ ...p, kind: "سؤال" as const })), ...d.replies.map((r) => ({ ...r, kind: "رد" as const }))])).catch((e) => setErr(adminErrorText(e)));
   useEffect(() => { if (ready) void load(); }, [ready]);
   if (ready === false)
     return (

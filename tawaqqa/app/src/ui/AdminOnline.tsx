@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { adminErrorText } from "../lib/adminText";
 import { adminApi, type AdminOnline } from "../lib/api";
 import { StudentDrawer } from "../screens/AdminStudents";
 import { DEVICE, PAGE } from "./AdminInsights";
@@ -17,7 +18,7 @@ export function AdminOnlineCard() {
   const [all, setAll] = useState(false);
   useEffect(() => {
     let live = true;
-    const load = () => { if (document.visibilityState === "visible") adminApi.online().then((x) => { if (live) { setD(x); setErr(null); } }).catch((e: Error) => live && setErr(e.message)); };
+    const load = () => { if (document.visibilityState === "visible") adminApi.online().then((x) => { if (live) { setD(x); setErr(null); } }).catch((e) => live && setErr(adminErrorText(e))); };
     load();
     const t = setInterval(load, 20_000);
     return () => { live = false; clearInterval(t); };
@@ -33,7 +34,7 @@ export function AdminOnlineCard() {
       </div>
       {err && <p className="error small">{err}</p>}
       {d && !d.ready && <p className="ai-setup">⚙️ عشان تشوف مين أونلاين: شغّل ملف <b>0030_presence.sql</b> في Supabase ← SQL Editor (مرة واحدة).</p>}
-      {!d ? <p className="muted small">بنحمّل…</p> : d.ready && (
+      {!d ? (err ? null : <p className="muted small">بنحمّل…</p>) : d.ready && (
         <>
           <div className="ai-tiles">
             <div className="ai-tile live"><b>{d.now.total}</b><small>🟢 فاتحين دلوقتي</small></div>

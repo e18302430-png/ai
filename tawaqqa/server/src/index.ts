@@ -50,6 +50,7 @@ import { countAi, setAiCountSink } from "./aiCount.js";
 import { aiCapacity } from "./agent/aiUsage.js";
 import * as reviews from "./agent/reviews.js";
 import { accountChanged, adminIntent, adminOfChat, adminReply, analysisRefunded, answerTicket, broadcastTelegram, finishTicketReply, markTicketSeen, studentFollowUp, studentRead, studentResolve, paymentReceived, pendingTicketReply, startTicketReply, tellAdmins, tellStudentEverywhere, TICKET_BUTTON, TICKET_SOLVED, askTicketSolved, ticketAnswered, ticketReceived, messageStudent, askQuoteConsent, studentQuoteAnswer } from "./agent/notify.js";
+import { staff } from "./agent/staffHealth.js";
 import { adminChats, adminStats, alertNewPayment, automation, dailyAdminReport, expiryReminders, handleAdminCallback, tellPaymentResult, tellStudent } from "./agent/automation.js";
 import { hashCode, newLinkCode, parseWebhook, probeMeta, verifySignature, waConfigured, waPublicNumber } from "./agent/whatsapp.js";
 import { handleInbound, tgDeps, waDeps } from "./agent/waHandler.js";
@@ -57,7 +58,7 @@ import { sendMornings } from "./agent/tgMorning.js";
 import { answerCallback, botUsername, parseUpdate, sendTelegram, sendTyping, setupWebhook, tgConfigured, verifyTgSecret, webhookInfo } from "./agent/telegram.js";
 import { probeWahaSession, resolveWahaWebhook, sendWahaWhatsApp, verifyWahaSignature, wahaConfigured, wahaPublicNumber } from "./agent/waha.js";
 import * as team from "./agent/team.js";
-import { cairoDay, inExamBlackout, type Kind } from "./limits.js";
+import { cairoDay, cairoMidnight, inExamBlackout, type Kind } from "./limits.js";
 import { chainStatus, testChain, visionConfigured } from "./ai-chain.js";
 import { shrinkToFit } from "./shrink.js";
 import { createIntention, paymobConfigured, planPrice, readTransaction, verifyHmac, type PlanCode } from "./paymob.js";
@@ -1213,7 +1214,7 @@ app.get("/api/social", async (req, res, next) => {
       const ids = ((mates ?? []) as { id: string }[]).map((m) => m.id);
       if (!ids.length) return 0;
       const day = new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Cairo", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
-      const { data: seen, error } = await cloud.admin!.from("presence").select("user_id").in("user_id", ids).gte("last_seen", new Date(`${day}T00:00:00+02:00`).toISOString()).limit(5000);
+      const { data: seen, error } = await cloud.admin!.from("presence").select("user_id").in("user_id", ids).gte("last_seen", cairoMidnight(day).toISOString()).limit(5000);
       return error ? 0 : new Set(((seen ?? []) as { user_id: string }[]).map((r) => r.user_id)).size; // people, not devices
     };
     const [batch, faculty, today] = await Promise.all([count(keys.batch), count(keys.faculty), activeToday().catch(() => 0)]);
@@ -1257,7 +1258,7 @@ app.get("/api/admin/ai-usage", async (req, res, next) => {
     const [{ data, error }, students] = await Promise.all([
       db.from("ai_usage").select("day,provider,ok,fail").gte("day", since).order("day").limit(1000),
       // Students who used the platform today (signed in), to say «≈ N requests per student».
-      cloud.allRows<{ user_id: string }>((a, b) => db.from("app_events").select("user_id").not("user_id", "is", null).gte("created_at", `${today}T00:00:00+02:00`).order("id").range(a, b), 20000),
+      cloud.allRows<{ user_id: string }>((a, b) => db.from("app_events").select("user_id").not("user_id", "is", null).gte("created_at", cairoMidnight(today).toISOString()).order("id").range(a, b), 20000),
     ]);
     if (error) return res.json({ ready: false });
     res.json(aiCapacity(data as never, chainStatus(), { today, geminiOn: geminiConfigured(), students: new Set(students.data.map((s) => s.user_id)).size, minutesIntoDay: hm[0] * 60 + hm[1] }));
@@ -2442,7 +2443,8 @@ app.get("/api/admin/overview", async (req, res, next) => {
   try {
     if (!(await requireAdmin(req, res))) return;
     let statsError: string | null = null;
-    const [stats, auto, chats] = await Promise.all([adminStats().catch((e: Error) => { statsError = e.message; console.error("adminStats", e.message); return null; }), automation(), adminChats().catch(() => [])]);
+    // The raw database text stays in the server log; the panel gets a short code it explains in Arabic.
+    const [stats, auto, chats] = await Promise.all([adminStats().catch((e: Error) => { statsError = "stats_failed"; console.error("adminStats", e.message); return null; }), automation(), adminChats().catch(() => [])]);
     const { data: jobs } = await cloud.admin!.from("analysis_jobs").select("id,user_id,status,error,created_at").in("status", ["failed", "refunded", "running"]).order("created_at", { ascending: false }).limit(15);
     res.json({ stats, statsError, automation: auto, adminTelegram: chats.length, jobs: jobs ?? [] });
   } catch (e) {
@@ -3112,9 +3114,11 @@ app.get("/api/admin/telegram/links", async (req, res, next) => {
 app.get("/api/admin/ops", async (req, res, next) => {
   try {
     if (!(await requireAdmin(req, res))) return;
-    if (!cloud.cloudMode) return res.json({ ready: false, today: {}, recent: [] });
-    const [r, t] = await Promise.all([ops.report(), team.teamReport().catch(() => null)]);
-    res.json({ ...r, team: t });
+    if (!cloud.cloudMode) return res.json({ ready: false, today: {}, recent: [], staff: [] });
+    const [r, t, schema] = await Promise.all([ops.report(), team.teamReport().catch(() => null), schemaVersion().catch(() => null)]);
+    // «🤖 الموظفين»: one ✅/⚠️ card per employee with what it did today (never fails the whole card).
+    const cards = await staff(new Date(), { kinds: r.today as Record<string, number>, opsReady: r.ready, team: t, schema: Number(schema) || 0 }).catch((e: Error) => { console.error("staff", e.message); return []; });
+    res.json({ ...r, team: t, staff: cards });
   } catch (e) {
     next(e);
   }

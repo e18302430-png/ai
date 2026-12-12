@@ -16,3 +16,8 @@
 .ph-help summary{cursor:pointer;font-weight:600;font-size:.88rem}
 .ph-help ul{margin:6px 0 0;padding-inline-start:18px;font-size:.86rem;line-height:1.7}
 @media (max-width:480px){.ph-rows li{grid-template-columns:1fr;gap:2px}}
+.ph-fold{padding:10px 14px;gap:0}
+.ph-fold>summary{cursor:pointer;list-style:none;font-size:.92rem;overflow-wrap:anywhere}
+.ph-fold>summary::-webkit-details-marker{display:none}
+.ph-fold[open]>summary{margin-bottom:10px}
+.ph-fold .ph{border:0;padding:0;background:none}

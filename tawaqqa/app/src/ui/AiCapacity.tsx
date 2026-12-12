@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { adminErrorText } from "../lib/adminText";
 import { adminApi, type AiUsage } from "../lib/api";
 import sql from "../../../supabase/migrations/0035_ai_usage.sql?raw";
 import "./admin-insights.css";
@@ -17,7 +18,7 @@ export function AiCapacityCard({ compact = false }: { compact?: boolean }) {
   const [copied, setCopied] = useState(false);
   useEffect(() => {
     let live = true;
-    const load = () => adminApi.aiUsage().then((x) => live && (setD(x), setErr(null))).catch((e: Error) => live && setErr(e.message));
+    const load = () => adminApi.aiUsage().then((x) => live && (setD(x), setErr(null))).catch((e) => live && setErr(adminErrorText(e)));
     void load();
     const t = setInterval(load, 60_000);
     return () => { live = false; clearInterval(t); };

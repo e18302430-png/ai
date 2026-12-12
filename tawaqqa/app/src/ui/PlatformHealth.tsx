@@ -5,8 +5,11 @@ import "./platform-health.css";
 
 type Test = Awaited<ReturnType<typeof adminApi.testChain>>;
 
-/** «🩺 صحة المنصة» — one card that answers «هل المنصة شغّالة؟» in plain words, top of the admin home. */
-export function PlatformHealth() {
+/**
+ * «🩺 صحة المنصة» — one card that answers «هل المنصة شغّالة؟» in plain words. `compact` (admin home): when all is
+ * green it folds into one line (tap for the details); yellow / red always show in full.
+ */
+export function PlatformHealth({ compact = false }: { compact?: boolean } = {}) {
   const [v, setV] = useState<Verdict | null>(null);
   const [at, setAt] = useState<Date | null>(null);
   const [err, setErr] = useState(false);
@@ -37,9 +40,17 @@ export function PlatformHealth() {
   }
 
   if (err && !v) return <section className="ph ph-red"><b>🩺 صحة المنصة</b><p>مش قادرين نوصل للسيرفر دلوقتي — جرّب تحدّث الصفحة.</p></section>;
-  if (!v) return <section className="ph"><b>🩺 صحة المنصة</b><p className="muted small">بنشيّك…</p></section>;
+  if (!v) return compact ? null : <section className="ph"><b>🩺 صحة المنصة</b><p className="muted small">بنشيّك…</p></section>;
 
   const icon = v.level === "green" ? "🟢" : v.level === "yellow" ? "🟡" : "🔴";
+  if (compact && v.level === "green") {
+    return (
+      <details className="ph ph-green ph-fold">
+        <summary><span aria-hidden>🟢</span> <b>المنصة شغّالة</b> <small className="muted">· {v.servingNow} · دوس للتفاصيل</small></summary>
+        <PlatformHealth />
+      </details>
+    );
+  }
   const shown = test?.results.filter((r) => r.ok || /xai|grok|deepseek|openai|custom/i.test(r.name + r.label)).slice(0, 6) ?? [];
   const okCount = test?.results.filter((r) => r.ok).length ?? 0;
   return (

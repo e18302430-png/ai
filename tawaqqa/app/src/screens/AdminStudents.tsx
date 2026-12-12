@@ -128,7 +128,8 @@ export function StudentDrawer({ id, onClose, onChanged }: { id: string; onClose:
       <aside className="adm-drawer" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true">
         <button className="lp-sheet-x" onClick={onClose} aria-label="قفل">×</button>
         {!d ? (
-          <p className="muted">…</p>
+          // A failed load says so (with a retry) instead of «…» forever.
+          msg && !msg.ok ? <div className="stack"><div className="error small">{msg.text}</div><button className="btn ghost" onClick={() => { setMsg(null); load(); }}>جرّب تاني ↻</button></div> : <p className="muted">…</p>
         ) : (
           <div className="stack">
             <div>
