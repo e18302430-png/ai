@@ -44,3 +44,25 @@ export function goalLabel(target: number, ar: boolean): string {
   const preset = [...GOAL_PRESETS].reverse().find((p) => target >= p.target);
   return preset ? `${ar ? preset.ar : preset.en} · ${target}%` : `${target}%`;
 }
+
+/* ───────── «طريقك للامتحان»: two genuinely different paths ───────── */
+/** pass = the fewest lessons, most-repeated questions with answers; understand = from scratch, the "why". */
+export type StudyPath = "pass" | "understand";
+const PATH_KEY = "tawaqqa.path.v1";
+export const PATHS: { id: StudyPath; icon: string; ar: [string, string]; en: [string, string] }[] = [
+  { id: "pass", icon: "🟢", ar: ["عايز أعدّي وأخلص", "أقل دروس بالترتيب، والأسئلة اللي بتتكرر بإجاباتها"], en: ["I want to get through it", "The fewest lessons, in order, with the repeated questions answered"] },
+  { id: "understand", icon: "🔵", ar: ["عايز أفهم وأجيب مجموع", "شرح من الصفر بالعامية، وأسئلة بتلف الفكرة، و«ليه»"], en: ["I want to understand and score high", "From scratch, in plain words, with the why"] },
+];
+export function rememberPath(p: StudyPath) {
+  try { localStorage.setItem(PATH_KEY, p); } catch { /* private mode */ }
+}
+export function lastPath(): StudyPath | null {
+  try {
+    const v = localStorage.getItem(PATH_KEY);
+    return v === "pass" || v === "understand" ? v : null;
+  } catch {
+    return null;
+  }
+}
+/** The pass path aims at the pass mark; understanding keeps the student's own number. */
+export const PASS_TARGET = 50;

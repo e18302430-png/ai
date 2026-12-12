@@ -212,3 +212,11 @@
 .sg-skip { display: block; margin: 4px auto 0; font-size: 14px; font-weight: 700; color: var(--accent, #4B3BFF); text-align: center; text-decoration: underline; text-underline-offset: 3px; }
 
 .sg-rush { margin: 4px 0 8px; padding: 10px 12px; border-radius: 12px; background: rgba(229,38,43,.1); color: #B3181D; font-weight: 700; line-height: 1.7; }
+
+/* «طريقك» + «📚 معاك إيه؟» */
+.sg-path { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 4px 0 0; padding: 8px 12px; border-radius: 12px; font-size: 14px; background: var(--card); border: 1.5px solid var(--line); }
+.sg-path.pass { border-color: var(--ok); }
+.sg-path.understand { border-color: var(--brand); }
+.sg-path .link-btn { margin-inline-start: auto; font-size: 13px; }
+.sg-have { font-size: 18px; margin: 10px 0 4px; }
+.sg-honest { margin: 6px 0 0; font-size: 13px; line-height: 1.7; color: var(--ink-2, inherit); background: color-mix(in srgb, var(--hl) 14%, transparent); border-radius: 10px; padding: 8px 10px; }

@@ -15,7 +15,7 @@ import { AZHAR_TRACKS } from "../lib/subjects";
 import { subjectKey } from "../lib/library";
 import { bookPlan, classify, pagesLabel, fileKindOf, guessSubject, isPdf, pdfPages, selectionProblem, BOOK_LANES, type Material, type MaterialKind } from "../lib/materials";
 import type { StudyPlace } from "../lib/studentProfile";
-import { GOAL_PRESETS, clampGoal, goalLabel, lastGoal, makeGoal, rememberGoal } from "../lib/goal";
+import { GOAL_PRESETS, PATHS, clampGoal, goalLabel, lastGoal, lastPath, makeGoal, rememberGoal, rememberPath, type StudyPath } from "../lib/goal";
 import type { StudyTarget } from "../lib/types";
 import { useT } from "./context";
 import "./start-gate.css";
@@ -39,6 +39,50 @@ const QUICK: { id: "subject" | "lecture" | "exam" | "photo"; kind: MaterialKind 
   { id: "exam", kind: "exam", icon: "🧾", ar: ["امتحانات", "امتحان أو أكتر — وهنحلّها كلها"], en: ["Past exams", "One or more — we solve them all"] },
   { id: "photo", kind: null, icon: "📸", ar: ["صوّر صفحة", "من الكتاب أو الكشكول"], en: ["Snap a page", "From a book or notebook"] },
 ];
+/**
+ * «📚 معاك إيه؟» — the same four upload doors, worded for the student's own system (each still opens
+ * the picker; the AI checks what every file really is). Plus one honest line per system.
+ */
+type Sys = "thanaweya" | "bac" | "azhar" | "university";
+type QuickItem = (typeof QUICK)[number];
+function sysOf(place: StudyPlace | null | undefined): Sys {
+  if (place?.kind === "uni") return "university";
+  if (place?.kind === "school" && place.system === "azhar") return "azhar";
+  if (place?.kind === "school" && /^bac/.test(place.trackId)) return "bac";
+  return "thanaweya";
+}
+const HAVE: Record<Sys, QuickItem[]> = {
+  thanaweya: [
+    { id: "subject", kind: null, icon: "📚", ar: ["الكتاب أو الملزمة", "كتاب الوزارة، ملزمة المدرس أو مذكرة"], en: ["Book or handout", "Ministry book, teacher's handout or notes"] },
+    { id: "exam", kind: "exam", icon: "🧾", ar: ["امتحانات الوزارة القديمة", "أقوى مصدر للأسئلة اللي بتتكرر"], en: ["Past ministry exams", "The best source of repeated questions"] },
+    { id: "lecture", kind: "notes", icon: "📝", ar: ["مذكرة الدرس", "اللي المدرس شرحه في الحصة"], en: ["Lesson notes", "What the teacher covered"] },
+    { id: "photo", kind: null, icon: "📸", ar: ["صوّر صفحة", "صفحة واحدة تكفي عشان تبدأ"], en: ["Snap a page", "One page is enough to start"] },
+  ],
+  bac: [
+    { id: "subject", kind: null, icon: "📚", ar: ["الكتاب أو الملزمة", "كتاب الوزارة أو ملزمة المدرس"], en: ["Book or handout", "Ministry book or handout"] },
+    { id: "exam", kind: "exam", icon: "🧭", ar: ["النماذج الاسترشادية", "النماذج الرسمية وامتحانات المدرسة"], en: ["Official sample papers", "Ministry samples and school exams"] },
+    { id: "lecture", kind: "notes", icon: "📝", ar: ["مذكرة الدرس", "اللي المدرس شرحه"], en: ["Lesson notes", "What the teacher covered"] },
+    { id: "photo", kind: null, icon: "📸", ar: ["صوّر صفحة", "صفحة واحدة تكفي عشان تبدأ"], en: ["Snap a page", "One page is enough to start"] },
+  ],
+  azhar: [
+    { id: "subject", kind: "book", icon: "📖", ar: ["الكتاب المقرر", "المواد الشرعية بنشرحها منه هو بس"], en: ["The set book", "Religious subjects are taught from it only"] },
+    { id: "lecture", kind: "notes", icon: "📝", ar: ["الملزمة أو المذكرة", "ملزمة الشيخ أو المدرس"], en: ["Handout or notes", "The teacher's handout"] },
+    { id: "exam", kind: "exam", icon: "🧾", ar: ["امتحانات قديمة", "امتحانات الأزهر اللي فاتت"], en: ["Past exams", "Past Azhar exams"] },
+    { id: "photo", kind: null, icon: "📸", ar: ["صوّر صفحة", "صفحة واحدة تكفي عشان تبدأ"], en: ["Snap a page", "One page is enough to start"] },
+  ],
+  university: [
+    { id: "lecture", kind: "lecture", icon: "🎓", ar: ["المحاضرات والسكشن", "PDF أو صور السلايدز"], en: ["Lectures & sections", "PDF or slide photos"] },
+    { id: "exam", kind: "exam", icon: "🧾", ar: ["امتحانات الدكتور القديمة", "الميدترم والفاينال اللي فاتوا"], en: ["The professor's past exams", "Past midterms and finals"] },
+    { id: "subject", kind: null, icon: "📚", ar: ["مذكرة الدكتور أو المرجع", "الكتاب أو الملخص المعتمد"], en: ["The professor's notes or textbook", "Book or approved summary"] },
+    { id: "photo", kind: null, icon: "📸", ar: ["صوّر صفحة", "صفحة واحدة تكفي عشان تبدأ"], en: ["Snap a page", "One page is enough to start"] },
+  ],
+};
+const HONEST: Record<Sys, [string, string]> = {
+  thanaweya: ["💡 امتحانات الوزارة القديمة هي أقوى حاجة: منها بنعرف الأسئلة اللي بتتكرر كل سنة.", "💡 Past ministry exams are the strongest source of repeated questions."],
+  bac: ["💡 البكالوريا نظام جديد ولسه مفيش امتحانات قديمة ليها — فبنعتمد على الكتاب والنماذج الاسترشادية، وبنقولك ده بصراحة.", "💡 The Baccalaureate is new and has no past papers yet — we work from the book and official samples, and say so."],
+  azhar: ["💡 المواد الشرعية (فقه، تفسير، حديث، توحيد) بنشرحها من الكتاب المقرر بس، بالحرف ومن غير فتاوى.", "💡 Religious subjects are taught from the set book only, word for word."],
+  university: ["💡 ارفع امتحانات الدكتور ده نفسه: منها بنعرف هو بيركّز على إيه.", "💡 Upload this professor's own past exams: they show what he focuses on."],
+};
 const MAX_SUBJECTS = 5;
 
 type Item = Material & { group: string; /** What the student picked (before Word→text / photo compression), for spotting duplicates. */ original?: File };
@@ -129,6 +173,8 @@ export function StartGate({ name, cloud, mandatory, hidden, error, place, onAnal
   const [custom, setCustom] = useState(false);
   const [editGoal, setEditGoal] = useState(() => lastGoal() === null);
   const first = name.trim().split(/\s+/)[0];
+  const sys = sysOf(place);
+  const [path, setPath] = useState<StudyPath | null>(() => lastPath());
 
   useEffect(() => {
     const el = dialog.current;
@@ -275,14 +321,21 @@ export function StartGate({ name, cloud, mandatory, hidden, error, place, onAnal
           <>
             <h1 id="sg-title" ref={heading} tabIndex={-1}>{first ? tr(`يلا يا ${first}، ارفع موادك`, `Let's go, ${first} — upload your material`) : tr("ارفع موادك عشان نبدأ", "Upload your material to start")}</h1>
             {rush && ar && <p className="sg-rush">⏳ فاضلّك حوالي {Math.max(1, Math.round((soon! - Date.now()) / 3_600_000))} ساعة. ارفع محاضرة أو امتحان قديم أو صوّر صفحة، ونطبّق خطتك عليها علطول.</p>}
-            <p className="sg-lead">{tr("ارفع أي حاجة — مادة كاملة، محاضرات، امتحانات أو صور — لمادة واحدة أو لكذا مادة مع بعض. توقّع بيتعرّف على كل ملف لوحده، وأي امتحان بيتحل سؤال سؤال.", "Upload anything — a whole subject, lectures, exams or photos — for one subject or several. Tawaqqa recognises every file, and every exam gets solved.")}</p>
-            <div className="sg-quick" aria-label={tr("ارفع إيه؟", "Upload what?")}>
-              {QUICK.map((q, i) => (
+            {path && (
+              <p className={`sg-path ${path}`}>
+                {PATHS.find((p) => p.id === path)!.icon} {tr("طريقك:", "Your path:")} <b>{(ar ? PATHS.find((p) => p.id === path)!.ar : PATHS.find((p) => p.id === path)!.en)[0]}</b>
+                <button type="button" className="link-btn" onClick={() => { const n = path === "pass" ? "understand" : "pass"; setPath(n); rememberPath(n); }}>{tr("غيّره", "Change")}</button>
+              </p>
+            )}
+            <h2 className="sg-have">{tr("📚 معاك إيه؟", "📚 What do you have?")}</h2>
+            <div className="sg-quick" aria-label={tr("معاك إيه؟", "What do you have?")}>
+              {HAVE[sys].map((q, i) => (
                 <button key={q.id} type="button" style={{ ["--i" as string]: i }} onClick={() => (q.id === "photo" ? openCam(active) : openPick(active, q.kind))}>
                   <span aria-hidden>{q.icon}</span><b>{(ar ? q.ar : q.en)[0]}</b><small>{(ar ? q.ar : q.en)[1]}</small>
                 </button>
               ))}
             </div>
+            <p className="sg-honest">{(ar ? HONEST[sys] : HONEST[sys])[ar ? 0 : 1]}</p>
             <div
               className={`sg-drop ${drag ? "drag" : ""} ${items.length ? "has" : ""}`}
               onDragOver={(e) => { e.preventDefault(); setDrag(true); }}

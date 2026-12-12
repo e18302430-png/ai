@@ -30,7 +30,7 @@ import { markStudyDay } from "./lib/streak";
 import type { StartIntent } from "./ui/StartGate";
 import { BrandIntro } from "./ui/BrandIntro";
 import { shouldPlayIntro } from "./lib/intro";
-import { lastGoal, makeGoal, rememberGoal } from "./lib/goal";
+import { lastGoal, lastPath, makeGoal, rememberGoal, rememberPath } from "./lib/goal";
 import { carryOver, currentVersions, existingSubject, priorHints } from "./lib/library";
 import type { StudyTarget } from "./lib/types";
 import type { StudyGoal, StudyContext } from "./lib/studyFlow";
@@ -358,6 +358,7 @@ export default function App() {
       const meta = (await supabase!.auth.getUser().catch(() => null))?.data.user?.user_metadata ?? {};
       // A new device: bring back the goal the student chose at sign-up.
       if (!lastGoal() && typeof meta.tawaqqa_goal === "number") rememberGoal(makeGoal(meta.tawaqqa_goal));
+      if (!lastPath() && (meta.tawaqqa_path === "pass" || meta.tawaqqa_path === "understand")) rememberPath(meta.tawaqqa_path);
       let localStarted = false;
       try { localStarted = !!localStorage.getItem(`tawaqqa.started.v1:${p.id}`) || !!localStorage.getItem(`tawaqqa.tour.v1:${p.id}`); } catch { /* private mode */ }
       setAccount({ tour: !!meta.tawaqqa_tour || localStarted, started: !!meta.tawaqqa_started || localStarted });
@@ -715,7 +716,7 @@ export default function App() {
       return wrap(
         <Onboarding
           profile={profile}
-          onSave={async ({ goal, ...p }) => {
+          onSave={async ({ goal, path, ...p }) => {
             const { error } = await updateProfile({ ...p, lang: settings.lang });
             if (error) return settings.lang === "ar" ? "مقدرناش نحفظ البيانات. جرّب تاني." : "Couldn't save. Try again.";
             const fresh = await loadProfile().catch(() => (profile ? { ...profile, ...p } as Profile : null));
@@ -723,7 +724,9 @@ export default function App() {
             changeSettings({ ...settings, name: p.full_name, onboarded: true });
             // The goal is asked once, here: every later screen (upload, route, journey) reads it.
             rememberGoal(makeGoal(goal));
-            supabase?.auth.updateUser({ data: { tawaqqa_goal: goal } }).catch(() => {});
+            rememberPath(path);
+            // Saved with the account too (auth metadata — no schema change), so the server and other devices can read it.
+            supabase?.auth.updateUser({ data: { tawaqqa_goal: goal, tawaqqa_path: path } }).catch(() => {});
             // Activation: the first screen after signup is «ارفع موادك» alone. The welcome tour used to come
             // first and most new students left before uploading; Telegram is asked on the Ready screen instead.
             endTour();

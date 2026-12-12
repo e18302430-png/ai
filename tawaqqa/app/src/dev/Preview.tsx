@@ -1,0 +1,35 @@
+/**
+ * DEV-ONLY screenshot harness (never in production builds: main.tsx imports it behind import.meta.env.DEV).
+ * #preview=onboarding  |  #preview=gate&sys=thanaweya|bac|azhar|university&path=pass|understand
+ */
+import { Suspense } from "react";
+import { Onboarding } from "../screens/Onboarding";
+import { StartGate } from "../ui/StartGate";
+import { LangCtx } from "../ui/context";
+import { dict } from "../lib/i18n";
+import type { StudyPlace } from "../lib/studentProfile";
+
+const PLACES: Record<string, StudyPlace> = {
+  thanaweya: { kind: "school", system: "thanaweya", trackId: "g3:sci" },
+  bac: { kind: "school", system: "thanaweya", trackId: "bac:med" },
+  azhar: { kind: "school", system: "azhar", trackId: "az3:sci" },
+  university: { kind: "uni", gov: "cairo", universityId: "cairo", facultyId: "med", year: 3 },
+};
+
+export function Preview() {
+  const q = new URLSearchParams(location.hash.slice(1));
+  const what = q.get("preview");
+  if (q.get("path")) localStorage.setItem("tawaqqa.path.v1", q.get("path")!);
+  const place = PLACES[q.get("sys") ?? "thanaweya"];
+  return (
+    <LangCtx.Provider value={{ lang: "ar", t: dict.ar } as never}>
+      <Suspense fallback={null}>
+        {what === "onboarding" ? (
+          <Onboarding profile={{ id: "dev", email: "dev@example.com", full_name: "سارة أحمد" } as never} onSave={async () => null} initialStep={Number(q.get("step") ?? 0) as 0 | 1 | 2} />
+        ) : (
+          <StartGate name="سارة" cloud={false} mandatory place={place} onAnalyze={() => {}} onBook={() => {}} />
+        )}
+      </Suspense>
+    </LangCtx.Provider>
+  );
+}

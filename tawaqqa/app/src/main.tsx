@@ -20,6 +20,10 @@ window.addEventListener('vite:preloadError', () => {})
 // Chrome tab opened by the Android app for «ادخل بجوجل»: only Google's button, then back to the app.
 const appLogin = Capacitor.isNativePlatform() ? null : appLoginNonce()
 
+// DEV-only screenshot harness (#preview=…): tree-shaken out of production builds.
+if (import.meta.env.DEV && location.hash.startsWith('#preview=')) {
+  void import('./dev/Preview').then(({ Preview }) => createRoot(document.getElementById('root')!).render(<Preview />))
+} else
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <ErrorBoundary>

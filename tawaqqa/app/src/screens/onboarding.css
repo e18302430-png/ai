@@ -119,3 +119,14 @@
 @media (prefers-reduced-motion: reduce) {
   .ob-panel, .ob-goals button, .ob-card-shine, .ob-phone i { animation: none; }
 }
+
+/* «طريقك»: two big path cards */
+.ob-paths { display: grid; gap: 10px; }
+@media (min-width: 640px) { .ob-paths { grid-template-columns: 1fr 1fr; } }
+.ob-path { display: grid; gap: 4px; justify-items: start; text-align: start; padding: 16px; border-radius: 18px; border: 2px solid var(--line); background: var(--card); font: inherit; color: inherit; cursor: pointer; min-height: 104px; transition: border-color .15s, box-shadow .15s, transform .15s; }
+.ob-path b { font-size: 17px; }
+.ob-path small { color: var(--muted); font-size: 13px; line-height: 1.6; }
+.ob-path-icon { font-size: 22px; }
+.ob-path.pass[aria-checked="true"] { border-color: var(--ok); box-shadow: 0 0 0 4px color-mix(in srgb, var(--ok) 15%, transparent); }
+.ob-path.understand[aria-checked="true"] { border-color: var(--brand); box-shadow: 0 0 0 4px color-mix(in srgb, var(--brand) 15%, transparent); }
+.ob-path:active { transform: scale(.99); }
