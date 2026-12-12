@@ -78,19 +78,22 @@ export function collectExams(src: {
 /** Which mode the platform is in right now, and for which exam. */
 export function examClock(exams: ClockExam[], now = Date.now()): ExamClock {
   const sorted = [...exams].sort((a, b) => a.at - b.at);
-  const upcoming = sorted.filter((e) => e.at > now);
-  const during = sorted.find((e) => e.at <= now && now < e.at + EXAM_LENGTH);
+  // «في الامتحان» / «بعد الامتحان» only for a real start time (the timetable). A date-only exam is a 9 AM
+  // guess: an exam at 1 PM must not tell the student «phone away, you're in the exam» at 9.
+  const exact = (e: ClockExam) => e.source === "schedule";
+  const upcoming = sorted.filter((e) => e.at > now || (!exact(e) && sameLocalDay(now, e.at)));
+  const during = sorted.find((e) => exact(e) && e.at <= now && now < e.at + EXAM_LENGTH);
   if (during) return { mode: "during", exam: during, next: upcoming[0] ?? null, msLeft: during.at - now, upcoming };
 
   const nextExam = upcoming[0] ?? null;
-  const justEnded = [...sorted].reverse().find((e) => e.at + EXAM_LENGTH <= now && now < e.at + EXAM_LENGTH + AFTER_WINDOW);
+  const justEnded = [...sorted].reverse().find((e) => exact(e) && e.at + EXAM_LENGTH <= now && now < e.at + EXAM_LENGTH + AFTER_WINDOW);
   // Just came out of an exam, and the next one isn't tonight: «كان إزاي؟» first.
   if (justEnded && (!nextExam || nextExam.at - now > DAY)) {
     return { mode: "after", exam: justEnded, next: nextExam, msLeft: justEnded.at - now, upcoming };
   }
   if (!nextExam) return { mode: "none", exam: null, next: null, msLeft: Infinity, upcoming };
 
-  const left = nextExam.at - now;
+  const left = Math.max(0, nextExam.at - now);
   const morningStart = new Date(nextExam.at);
   morningStart.setHours(MORNING_FROM_HOUR, 0, 0, 0);
   const mode: ClockMode =

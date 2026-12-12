@@ -54,4 +54,11 @@ describe("leftText", () => {
     expect(leftText(40 * 60_000)).toBe("فاضل ٤٠ دقيقة");
     expect(leftText(-5)).toBe("دلوقتي");
   });
+
+  it("a date-only exam (analysis) never says «in the exam» or «after»: it stays on exam morning all day", () => {
+    const guess = [{ subject: "فيزياء", at: at("2027-01-10T09:00:00"), source: "analysis" as const }];
+    expect(examClock(guess, at("2027-01-10T10:00:00")).mode).toBe("morning");
+    expect(examClock(guess, at("2027-01-10T15:00:00")).mode).toBe("morning");
+    expect(examClock(guess, at("2027-01-11T08:00:00")).mode).toBe("none");
+  });
 });

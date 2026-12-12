@@ -574,14 +574,15 @@ export default function App() {
     const pages = files.reduce((n, f) => n + (f.pages ?? 0), 0);
     const subject = input.subject || launch?.batch?.subject || "";
     const exam = input.examDate ? Math.ceil((new Date(`${input.examDate}T09:00:00`).getTime() - Date.now()) / 86_400_000) : NaN;
+    // Nothing was uploaded: say what the student picked, not «we received».
     const got = files.length
-      ? (ar ? `استلمنا ${files.length} ملف${pages ? ` (${pages} صفحة)` : ""}${subject ? ` لـ«${subject}»` : ""}. ` : `We received ${files.length} file(s)${subject ? ` for "${subject}"` : ""}. `)
+      ? (ar ? `اخترت ${files.length} ملف${pages ? ` (${pages} صفحة)` : ""}${subject ? ` لـ«${subject}»` : ""}. ` : `You picked ${files.length} file(s)${subject ? ` for "${subject}"` : ""}. `)
       : "";
     const when = Number.isFinite(exam) && exam > 0 ? (ar ? ` لحد امتحانك (فاضل ${exam} يوم)` : ` to your exam (${exam} days)`) : "";
     setGateOpen(false); setGateHidden(false);
     setCheckoutNote(ar
-      ? `${got}التحليل + الأسئلة المتوقعة + خطتك بالساعة${when} جاهزين يتعملوا: كل موادك للترم كله بـ${PLAN.egp} جنيه بس، مرة واحدة.`
-      : `${got}The analysis, likely questions and your hour plan${when} are one step away: every subject for the term, EGP ${PLAN.egp}.`);
+      ? `${got}التحليل + الأسئلة المتوقعة + خطتك بالساعة${when} مستنيينك: كل موادك للترم كله بـ${PLAN.egp} جنيه بس، مرة واحدة. بعد الدفع ارفع نفس الملفات تاني وهتتحلل على طول.`
+      : `${got}The analysis, likely questions and your hour plan${when} are one step away: every subject for the term, EGP ${PLAN.egp}. After paying, upload the same files again and they're analysed right away.`);
     swap({ name: "checkout" });
   }
 
@@ -589,8 +590,13 @@ export default function App() {
     setError(null);
     // Known to be out of free analyses: don't even upload (no storage, no tokens), go straight to the offer.
     if (cloud && quota && !quota.paid && profile?.role !== "admin" && quota.analysis && quota.analysis.remaining <= 0) {
-      payFirst(input, launch);
-      return false;
+      // Ask the server first: the student may have just been activated (Paymob, or by hand) with the app open.
+      const fresh = await getQuota().catch(() => null);
+      if (fresh) setQuota(fresh);
+      if (!fresh || (!fresh.paid && (fresh.analysis?.remaining ?? 1) <= 0)) {
+        payFirst(input, launch);
+        return false;
+      }
     }
     go({ name: "processing", launch });
     const ctl = new AbortController();

@@ -30,9 +30,13 @@ export function ExamClockBar({ clock, onSchedule }: { clock: ExamClock; onSchedu
     );
   }
   const subject = clock.exam?.subject;
+  const guessDay = clock.exam && clock.exam.source !== "schedule" && (clock.mode === "night" || clock.mode === "morning")
+    ? (new Date(clock.exam.at).toDateString() === new Date().toDateString() ? "today" : "tomorrow") : null;
   const sub =
     clock.mode === "during" ? (ar ? "قفل الموبايل وركّز 💪 إحنا مستنيينك بعده" : "Phone away, focus. We'll be here after.")
     : clock.mode === "after" ? (clock.next ? (ar ? `اللي بعده: ${clock.next.subject} · ${leftText(clock.next.at - Date.now())}` : `Next: ${clock.next.subject}`) : (ar ? "مفيش امتحانات تانية متسجلة" : "No more exams saved"))
+    // A date-only exam (9 AM is a guess): no fake countdown on the last day, just the day.
+    : guessDay ? (ar ? (guessDay === "today" ? "امتحانك النهارده — بالتوفيق" : "امتحانك بكرة") : guessDay === "today" ? "Your exam is today" : "Your exam is tomorrow")
     : (ar ? leftText(clock.msLeft) : leftText(clock.msLeft, "en"));
   return (
     <section className={`ecb ecb-${clock.mode}`} role="status" aria-live="polite">

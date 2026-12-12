@@ -232,7 +232,7 @@ export function Home(props: {
       {!crunch && subjects.length > 1 && focusSubject && <SubjectBoard subjects={subjects} focus={focusSubject.key} onFocus={setFocusKey} colorOf={colorOf} />}
 
       {/* 2 · «النهارده»: the ONE next step, high on the screen. On exam night the hours plan above is the step. */}
-      {!crunch && focus && (
+      {(!crunch || !ar) && !during && focus && (
         <ExamPath key={focus.result.id} home item={pathItem ?? focus} onOpen={(tab) => props.onOpen(focus.result.id, tab)} />
       )}
       {/* v2: the hours card stays where it isn't a second «road» (no date yet, or just after an exam). */}

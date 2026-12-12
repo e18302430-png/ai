@@ -32,12 +32,12 @@ export function PromiseIntro({ name, onDone }: { name: string; onDone: () => voi
   useEffect(() => { const d = dialog.current; d?.showModal(); return () => d?.close(); }, []);
   useEffect(() => { heading.current?.focus({ preventScroll: true }); }, [i]);
 
-  const rows: [string, string, string][] = [
-    [tr("مبني على ملفاتك ومنهجك إنت", "Built on your own files"), "✓", "✗"],
-    [tr("يعرف امتحاناتك القديمة وبيكرر إيه", "Knows your past papers"), "✓", "✗"],
-    [tr("خطة بالساعة لحد آخر امتحان", "Hour-by-hour plan to the last exam"), "✓", "✗"],
-    [tr("فاكر إنت وقفت فين وضعيف في إيه", "Remembers where you're weak"), "✓", "✗"],
-    [tr("بالمصري وبمصطلحات المنهج", "Egyptian Arabic, syllabus terms"), "✓", "≈"],
+  // Honest comparison: ChatGPT can read files and write plans too. The difference is who does the work.
+  const rows: [string, string][] = [
+    [tr("يرتّب الأهم من امتحاناتك القديمة لوحده", "Ranks topics from your past papers by itself"), tr("لازم تعرف تسأله وتلزق كل حاجة", "You have to prompt it and paste everything")],
+    [tr("خطة بالساعة بتتظبط مع ميعاد امتحانك", "Hour plan that follows your exam date"), tr("خطة مرة، وإنت اللي تفتكر تعدّلها", "A plan once; updating it is on you")],
+    [tr("فاكر قفلت إيه وفاضلك إيه", "Tracks what you've closed and what's left"), tr("بيعرف اللي إنت تحكيهوله بس", "Knows only what you tell it")],
+    [tr("بالمصري وبمصطلحات منهجك", "Egyptian Arabic, your syllabus' terms"), tr("لازم تطلب منه كده كل مرة", "Only if you ask every time")],
   ];
 
   const slides = [
@@ -68,11 +68,11 @@ export function PromiseIntro({ name, onDone }: { name: string; onDone: () => voi
     {
       key: "vs",
       kicker: tr("طب ما أستخدم ChatGPT؟", "Why not just ChatGPT?"),
-      title: tr("ChatGPT بيعرف كل حاجة… إلا امتحانك إنت", "ChatGPT knows everything but your exam"),
+      title: tr("ChatGPT شاطر… بس إنت اللي لازم تشغّله", "ChatGPT is smart, but you have to drive it"),
       body: (
         <table className="pi-vs">
-          <thead><tr><th /><th>{tr("توقّع", "Tawaqqa")}</th><th>ChatGPT</th></tr></thead>
-          <tbody>{rows.map(([t, a, b]) => <tr key={t}><td>{t}</td><td className="ok">{a}</td><td className="no">{b}</td></tr>)}</tbody>
+          <thead><tr><th>{tr("توقّع بيعملها لوحده", "Tawaqqa does it for you")}</th><th>ChatGPT</th></tr></thead>
+          <tbody>{rows.map(([a, b]) => <tr key={a}><td className="ok">✓ {a}</td><td className="no">{b}</td></tr>)}</tbody>
         </table>
       ),
     },

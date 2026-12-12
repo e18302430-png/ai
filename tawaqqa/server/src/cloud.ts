@@ -398,7 +398,8 @@ export async function rateHit(key: string, windowS: number, max: number): Promis
 }
 
 /** «جرّب درس» shared cache (migration 0038). Best effort: any error = a miss, never a failure. */
-export const TRY_CACHE_DAYS = 30;
+// Short until worked examples get a math check: a wrong answer must not stick for a month.
+export const TRY_CACHE_DAYS = 3;
 export async function tryCacheGet(key: string): Promise<string | null> {
   try {
     const since = new Date(Date.now() - TRY_CACHE_DAYS * 86_400_000).toISOString();

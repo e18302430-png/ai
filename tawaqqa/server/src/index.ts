@@ -1618,7 +1618,7 @@ app.post("/api/try", express.json({ limit: "4kb" }), async (req, res, next) => {
       const text = await withBudget(trialLesson({ stage, subject: d.subject, lesson: d.lesson }), 65_000);
       const out = `${generalLabel("ar")}\n\n${text}`;
       trial.remember(key, out);
-      if (cloud.cloudMode) void cloud.tryCachePut(key, out);
+      if (cloud.cloudMode) await cloud.tryCachePut(key, out);
       await recordEvent({ kind: "visit", visitor, path: "try_served", device: "server" } as never, null).catch(() => false);
       res.json({ text: out });
     } catch (err) {
