@@ -36,12 +36,15 @@ export function remember(key: string, text: string, now = Date.now()) {
   cache.set(key, { text, at: now });
 }
 
+export const budget = (env = process.env) => num(env.TRY_PER_DAY, 400);
+export const perVisitor = (env = process.env) => num(env.TRY_PER_VISITOR, 2);
+
 /** Takes one slot, or says why not: "off" (feature closed / budget spent) or "limit" (this visitor/IP). */
 export function take(visitor: string, ip: string, now = Date.now(), env = process.env): "ok" | "off" | "limit" {
   rollover(now);
-  const budget = num(env.TRY_PER_DAY, 400);
-  if (budget <= 0 || total >= budget) return "off";
-  if ((visitors.get(visitor) ?? 0) >= num(env.TRY_PER_VISITOR, 2)) return "limit";
+  const cap = budget(env);
+  if (cap <= 0 || total >= cap) return "off";
+  if ((visitors.get(visitor) ?? 0) >= perVisitor(env)) return "limit";
   if ((ips.get(ip) ?? 0) >= num(env.TRY_PER_IP, 30)) return "limit";
   visitors.set(visitor, (visitors.get(visitor) ?? 0) + 1);
   ips.set(ip, (ips.get(ip) ?? 0) + 1);

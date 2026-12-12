@@ -29,6 +29,17 @@ export async function recordEvent(e: TrackIn, userId: string | null): Promise<bo
   return !error;
 }
 
+/** Rows written today (Cairo day) for a server-side counter such as «try_served»; null without the cloud or on error. */
+export async function countToday(path: string, visitor?: string): Promise<number | null> {
+  if (!cloud.cloudMode) return null;
+  const cairo = new Date(Date.now() + 2 * 3_600_000);
+  const start = new Date(Date.UTC(cairo.getUTCFullYear(), cairo.getUTCMonth(), cairo.getUTCDate()) - 2 * 3_600_000).toISOString();
+  let q = cloud.admin!.from("app_events").select("id", { count: "exact", head: true }).eq("path", path).gte("created_at", start);
+  if (visitor) q = q.eq("visitor", visitor.slice(0, 64));
+  const { count, error } = await q;
+  return error ? null : count ?? 0;
+}
+
 /** What each problem means and what to do — shown to the admin. */
 export const PROBLEMS: Record<string, { ar: string; fix: string; tone: "bad" | "warn" | "info" }> = {
   timeout: { ar: "التحليل أخد وقت أطول من اللازم واتلغى (والرصيد رجع)", fix: "غالبًا ملفات كتير أو كتاب كبير مرة واحدة — الطالب يرفع على دفعتين.", tone: "bad" },
@@ -124,7 +135,7 @@ export function buildInsights(input: {
   const dayKeys = Array.from({ length: days }, (_, i) => cairoDay(new Date(now.getTime() - (days - 1 - i) * 86_400_000)));
   const series = new Map(dayKeys.map((d) => [d, { day: d, visits: 0, visitors: new Set<string>(), signups: 0, analyses: 0 }]));
   const isExit = (e: { kind: string; path?: string | null }) => e.kind === "exit" || (e.kind === "visit" && e.path === "checkout_exit");
-  const visits = events.filter((e) => e.kind === "visit" && !isExit(e));
+  const visits = events.filter((e) => e.kind === "visit" && !isExit(e) && e.path !== "try_served"); // try_served: a server-side counter, not a visit
   for (const v of visits) {
     const s = series.get(cairoDay(new Date(v.created_at)));
     if (s) { s.visits++; s.visitors.add(v.visitor); }

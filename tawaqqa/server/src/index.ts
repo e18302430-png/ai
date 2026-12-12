@@ -6,7 +6,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { z } from "zod";
 import { AnalyzeMeta, Generation, type BookMerge, type BookSummary } from "./schemas.js";
-import { aiProvider, analyze, checkRecall, generalLabel, generalLearn, generalQuiz, freeAnswer, mergeBook, SHARIA_RE, gradeAnswer, generateQBank, lectureNotes, scanNotes, summarizeBook, tutorAnswer, solveQuestions, AnalysisError, isMockMode, memory, type UploadedFile } from "./engine.js";
+import { aiProvider, analyze, checkRecall, generalLabel, generalLearn, trialLesson, generalQuiz, freeAnswer, mergeBook, SHARIA_RE, gradeAnswer, generateQBank, lectureNotes, scanNotes, summarizeBook, tutorAnswer, solveQuestions, AnalysisError, isMockMode, memory, type UploadedFile } from "./engine.js";
 import { supabaseMemory } from "./agent/memory.js";
 import { chapterRecall, editionParts, fingerprintPages, relocatedChapters, extractPages, pdfPageCount, planParts } from "./books.js";
 import { geminiAudioMime, geminiConfigured, geminiModel, geminiPing, lastAi, setAiListener, spentModels } from "./ai-gemini.js";
@@ -14,7 +14,7 @@ import { mockTranscript, sttConfigured, transcribe, SttError, type Transcript } 
 import type { Mode } from "./langmode.js";
 import { podcastChars, podcastKey, synthesize, synthesizeTeacher, ttsConfigured, ttsProvider } from "./tts.js";
 import * as bank from "./bank.js";
-import { insights, recordEvent } from "./agent/insights.js";
+import { countToday, insights, recordEvent } from "./agent/insights.js";
 import { online, touchPresence } from "./agent/presence.js";
 import { placeKeys } from "./social.js";
 import * as quota from "./quota.js";
@@ -1436,10 +1436,11 @@ app.post("/api/learn", json, async (req, res, next) => {
 });
 
 /* ───────── «✨ جرّب من غير تسجيل»: one real explanation before sign-up ───────── */
+const oneLine = (s: string) => s.replace(/[\r\n\t]+/g, " ").replace(/\s{2,}/g, " ").trim();
 const TryBody = z.object({
   system: z.enum(["thanaweya", "azhar", "bac", "university"]),
-  subject: z.string().trim().min(2).max(120),
-  lesson: z.string().trim().min(2).max(160),
+  subject: z.string().transform(oneLine).pipe(z.string().min(2).max(120)),
+  lesson: z.string().transform(oneLine).pipe(z.string().min(2).max(160)),
 });
 app.post("/api/try", express.json({ limit: "4kb" }), async (req, res, next) => {
   try {
@@ -1454,11 +1455,19 @@ app.post("/api/try", express.json({ limit: "4kb" }), async (req, res, next) => {
     const visitor = String(req.header("x-visitor-id") || "").slice(0, 64) || `ip:${ipOf(req)}`;
     const slot = trial.take(visitor, ipOf(req));
     if (slot !== "ok") return res.status(429).json({ error: slot === "off" ? "try_closed" : "try_used" });
+    // Durable limits across server instances (the in-memory ones above are per instance): the whole site's
+    // daily budget and this visitor's tries, counted from rows the server itself writes.
+    const [siteToday, mineToday] = await Promise.all([countToday("try_served"), countToday("try_served", visitor)]);
+    if ((siteToday ?? 0) >= trial.budget() || (mineToday ?? 0) >= trial.perVisitor()) {
+      trial.giveBack(visitor, ipOf(req));
+      return res.status(429).json({ error: (siteToday ?? 0) >= trial.budget() ? "try_closed" : "try_used" });
+    }
     const stage = { thanaweya: "Egyptian Thanaweya Amma", azhar: "Al-Azhar secondary", bac: "Egyptian Baccalaureate", university: "Egyptian university" }[d.system];
     try {
-      const text = await withBudget(generalLearn({ action: "explain", stage, subject: d.subject, lesson: d.lesson, question: "", history: [], lang: "ar" }), 55_000);
+      const text = await withBudget(trialLesson({ stage, subject: d.subject, lesson: d.lesson }), 55_000);
       const out = `${generalLabel("ar")}\n\n${text}`;
       trial.remember(key, out);
+      await recordEvent({ kind: "visit", visitor, path: "try_served", device: "server" } as never, null).catch(() => false);
       res.json({ text: out });
     } catch (err) {
       trial.giveBack(visitor, ipOf(req));

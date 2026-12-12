@@ -63,6 +63,8 @@ export function Learn({ place, onUpload, onLeave, draft, attemptId }: { place: S
   useEffect(() => {
     if (!draft || attemptId || autoRan.current) return;
     autoRan.current = true;
+    // Already explained before sign-up: show that same explanation now (no second wait, no credit).
+    if (draft.text) { setText(draft.text); setExplained({ subject: draft.subject, lesson: draft.lesson }); return; }
     void run("explain", undefined, draft);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const reviewAttempt = history.find((item) => item.id === attemptId && item.result);

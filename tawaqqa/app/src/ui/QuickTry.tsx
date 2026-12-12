@@ -87,7 +87,7 @@ export function QuickTry({ initial, onSave }: { initial: "school" | "azhar" | "u
       setBusy(false);
     }
   }
-  const save = () => { trackVisit("try_save"); onSave({ subject: subject.trim(), lesson: lesson.trim() }); };
+  const save = () => { trackVisit("try_save"); onSave({ subject: subject.trim(), lesson: lesson.trim(), ...(text ? { text } : {}) }); };
   const capped = !!err && (err === ERR.try_used || err === ERR.try_closed || err === ERR.sharia_needs_book);
 
   return (
@@ -116,7 +116,7 @@ export function QuickTry({ initial, onSave }: { initial: "school" | "azhar" | "u
         <button className="btn primary block qt-go" disabled={!ready || busy}>
           {busy ? `بيكتبلك الشرح… ${sec} ث` : "✨ اشرحهولي"}
         </button>
-        {busy && <p className="qt-wait" aria-live="polite">الشرح بياخد من ١٥ لـ ٤٠ ثانية. خليك هنا 👀</p>}
+        {busy && <p className="qt-wait" aria-live="polite">توقّع بيكتبلك الشرح دلوقتي. خليك هنا 👀</p>}
         {busy && <div className="qt-skel" aria-hidden><i /><i /><i /><i /></div>}
         {err && <p className="qt-err" role="alert">{err}</p>}
         {capped && <button type="button" className="btn primary block" onClick={save}>سجّل في ثانية وكمّل ←</button>}
@@ -129,7 +129,7 @@ export function QuickTry({ initial, onSave }: { initial: "school" | "azhar" | "u
           <div className="qt-save">
             <b>عجبك؟ ده أول درس بس.</b>
             <ul>
-              <li>💾 الشرح ده يتحفظلك</li>
+              <li>💾 الشرح ده يتحفظلك ويفتحلك جوه</li>
               <li>📝 ٦ أسئلة عليه وتعرف إنت فاهم ولا لأ</li>
               <li>🗺️ ولو رفعت امتحاناتك القديمة: نرتّبلك المنهج من الأهم</li>
             </ul>

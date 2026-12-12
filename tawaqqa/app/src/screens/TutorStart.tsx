@@ -2,20 +2,23 @@ import { useId, useState } from "react";
 import { useT } from "../ui/context";
 import { IconLogo } from "../ui/icons";
 
-export type StudyDraft = { subject: string; lesson: string };
+/** `text`: the explanation already shown before sign-up (kept so it opens at once, without a second AI call). */
+export type StudyDraft = { subject: string; lesson: string; text?: string };
 const draftKey = "tawaqqa.studyDraft";
 
 // localStorage (not just this tab): a lesson tried before sign-up must survive the email-code round trip
 // and the jump out of Instagram/TikTok. Expires after 6 hours.
 const DRAFT_TTL = 6 * 3_600_000;
 
+/** True when this page was opened from Instagram/TikTok carrying a tried lesson: the sign-in opens by itself. */
+export let arrivedWithStudy = false;
 // Came out of Instagram/TikTok with a lesson in the link («?study=subject|lesson»): keep it for after sign-in.
 try {
   const q = new URLSearchParams(location.search);
   const raw = q.get("study");
   if (raw && raw.includes("|")) {
     const [subject, lesson] = raw.split("|");
-    if (subject && lesson) localStorage.setItem(draftKey, JSON.stringify({ subject, lesson, at: Date.now() }));
+    if (subject && lesson) { localStorage.setItem(draftKey, JSON.stringify({ subject, lesson, at: Date.now() })); arrivedWithStudy = true; }
     q.delete("study");
     history.replaceState(history.state, "", location.pathname + (q.toString() ? `?${q}` : "") + location.hash);
   }
@@ -48,7 +51,8 @@ function read(consume: boolean): StudyDraft | null {
     if (typeof draft.at === "number" && Date.now() - draft.at > DRAFT_TTL) return null;
     const subject = draft.subject.trim().slice(0, 160);
     const lesson = draft.lesson.trim().slice(0, 200);
-    return subject && lesson ? { subject, lesson } : null;
+    const text = typeof draft.text === "string" && draft.text.length <= 12_000 ? draft.text : undefined;
+    return subject && lesson ? { subject, lesson, ...(text ? { text } : {}) } : null;
   } catch {
     return null;
   }

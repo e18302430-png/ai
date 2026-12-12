@@ -1,7 +1,7 @@
 import { InAppEscape, escapeHref } from "../ui/InAppEscape";
 import { InstallApp } from "../ui/InstallApp";
 import { lazyRetry } from "../lib/lazy";
-import { TutorStart, type StudyDraft } from "./TutorStart";
+import { TutorStart, arrivedWithStudy, peekStudyDraft, type StudyDraft } from "./TutorStart";
 import { QuickTry } from "../ui/QuickTry";
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 const TelegramDemo = lazyRetry(() => import("./landing/TelegramDemo").then((m) => ({ default: m.TelegramDemo })));
@@ -80,7 +80,9 @@ export function Landing({ onLang, onLocalStart, onStudy }: { onLang: (l: Lang) =
   const toHours = () => document.getElementById("hours")?.scrollIntoView({ behavior: prefersReduced() ? "auto" : "smooth", block: "start" });
   useEffect(() => { if (fromVideo) setTimeout(toHours, 400); }, [fromVideo]); // eslint-disable-line react-hooks/exhaustive-deps
   const [sheet, setSheet] = useState(false);
-  const [kept, setKept] = useState<string | null>(null);
+  const [kept, setKept] = useState<string | null>(() => (arrivedWithStudy ? peekStudyDraft()?.lesson ?? null : null));
+  // Arrived from Instagram/TikTok with the tried lesson in the link: open the sign-in straight away.
+  useEffect(() => { if (arrivedWithStudy && peekStudyDraft()) { const d = peekStudyDraft()!; onStudy(d); setSheet(true); } }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const inApp = inAppBrowser();
   // Funnel step for the admin: «فتحوا التسجيل» (between «زاروا» and «سجّلوا»).
   useEffect(() => { if (sheet) trackVisit("signin_open"); }, [sheet]);
@@ -108,10 +110,11 @@ export function Landing({ onLang, onLocalStart, onStudy }: { onLang: (l: Lang) =
       /* private mode */
     }
   }, [stage, stagePicked]);
-  const closeSheet = () => { onStudy(null); setKept(null); setSheet(false); };
+  // Closing keeps a tried lesson (it expires by itself): «ابدأ» later still saves it.
+  const closeSheet = () => { if (!kept) onStudy(null); setSheet(false); };
   useEffect(() => {
     if (!sheet) return;
-    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") { onStudy(null); setSheet(false); } };
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") closeSheet(); };
     window.addEventListener("keydown", esc);
     return () => window.removeEventListener("keydown", esc);
   }, [sheet, onStudy]);
@@ -149,8 +152,9 @@ export function Landing({ onLang, onLocalStart, onStudy }: { onLang: (l: Lang) =
   // Inside Instagram/TikTok on Android, Google sign-in is blocked (28% got in vs 88% in a real browser):
   // «ابدأ» jumps straight to Chrome. The sheet (with email) still opens in case the jump is refused.
   const start = () => {
-    onStudy(null);
-    setKept(null);
+    // A lesson tried before (this tab, a reload inside Instagram, or the jump to Chrome) stays kept.
+    const pending = peekStudyDraft();
+    if (pending) { onStudy(pending); setKept(pending.lesson); } else { onStudy(null); setKept(null); }
     setSheet(true);
     const out = inApp ? openInBrowserUrl(escapeHref(inApp)) : null;
     if (out) { trackVisit("inapp_escape_auto"); location.href = out; }
