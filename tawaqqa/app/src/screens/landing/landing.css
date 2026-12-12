@@ -360,6 +360,8 @@
 /* Opening: the hero text appears only once «توقّع» has locked in. */
 .wx-hero .wx-hero-top, .wx-hero .wx-hero-intro > * { transition: opacity .9s var(--ease-out, ease), transform .9s var(--ease-out, ease), filter .9s; }
 .wx-hero:not(.intro-done) .wx-hero-top, .wx-hero:not(.intro-done) .wx-hero-intro > * { opacity: 0; transform: translateY(22px); filter: blur(6px); }
+.wx-hero.no-enter .wx-hero-top, .wx-hero.no-enter .wx-hero-intro > * { opacity: 1; transform: none; filter: none; transition: none; }
+.wx-hero.no-enter .wx-hero-intro { animation: none; }
 .wx-hero.intro-done .wx-hero-top { transition-delay: .05s; }
 .wx-hero.intro-done .wx-hero-intro > :nth-child(1) { transition-delay: .25s; }
 .wx-hero.intro-done .wx-hero-intro > :nth-child(2) { transition-delay: .45s; }

@@ -1,3 +1,4 @@
+import { bootShown, hideBoot, takeBootTap } from "../lib/boot";
 import { InAppEscape, escapeHref, ITEM as INAPP_ITEM } from "../ui/InAppEscape";
 import { InstallApp } from "../ui/InstallApp";
 import { lazyRetry } from "../lib/lazy";
@@ -82,6 +83,9 @@ export function Landing({ onLang, onLocalStart, onStudy }: { onLang: (l: Lang) =
   const fromVideo = true;
   const toHours = () => document.getElementById("hours")?.scrollIntoView({ behavior: prefersReduced() ? "auto" : "smooth", block: "start" });
   useEffect(() => { if (withHours) setTimeout(toHours, 400); }, [withHours]); // eslint-disable-line react-hooks/exhaustive-deps
+  // The fast boot shell (index.html) already showed the hero words: no second entrance, then hand over.
+  const [booted] = useState(bootShown);
+  useEffect(() => { hideBoot(); if (takeBootTap()) setTimeout(toHours, 350); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const [sheet, setSheet] = useState(false);
   // A short page for students (one promise, one button). «?all=1» still shows every old section (nothing deleted).
   const [showAll] = useState(() => { try { return new URLSearchParams(location.search).has("all"); } catch { return false; } });
@@ -248,7 +252,7 @@ export function Landing({ onLang, onLocalStart, onStudy }: { onLang: (l: Lang) =
       </header>
 
       {/* ── HERO: the word becomes the ranking ── */}
-      <section className={`wx-hero ${introDone ? "intro-done" : ""}`} id="top" ref={hero.ref}>
+      <section className={`wx-hero ${introDone ? "intro-done" : ""}${booted ? " no-enter" : ""}`} id="top" ref={hero.ref}>
         <div className="wx-hero-pin">
           <div className="wx-hero-bg" aria-hidden />
           <Particles word={tr("توقّع", "Tawaqqa")} bars={bars} progress={hero.progress} dir={ar ? "rtl" : "ltr"} onLock={revealHero} hold={hold} />

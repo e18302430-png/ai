@@ -14,6 +14,35 @@
     <title>توقّع</title>
   </head>
   <body>
+    <!-- Boot shell: the landing's first words, painted before the 500 KB app arrives (Instagram's in-app
+         browser is slow). Only for signed-out Arabic visitors on «/». React's Landing removes it on mount. -->
+    <style>
+      #boot{position:fixed;inset:0;z-index:9999;background:#fff;color:#0A0C12;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:16px;padding:24px 18px calc(max(5svh,28px) + 52px);text-align:center;font-family:"Readex Pro","IBM Plex Sans Arabic",system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;transition:opacity .25s}
+      #boot[hidden]{display:none}
+      #boot.out{opacity:0;pointer-events:none}
+      #boot .bp{position:absolute;top:80px;inset-inline:18px;margin:auto;width:fit-content;font-size:13px;font-weight:600;color:#3A3F4E;border:1px solid #E9E9EE;border-radius:999px;padding:7px 16px}
+      #boot h1{margin:0;font-size:clamp(28px,7.6vw,54px);line-height:1.25;font-weight:700;max-width:22ch}
+      #boot h1 span{background:linear-gradient(95deg,#3B5BFF,#7A4DFF 30%,#E0459B 62%,#FF6A3D 85%,#FFB020);-webkit-background-clip:text;background-clip:text;color:transparent}
+      #boot p{margin:0;font-size:16px;line-height:1.8;color:#3A3F4E;max-width:34ch}
+      #boot button{font:inherit;font-weight:700;font-size:17px;min-height:56px;padding:14px 30px;border:0;border-radius:999px;background:#0A0C12;color:#fff;box-shadow:0 18px 40px -16px rgba(10,12,18,.6)}
+    </style>
+    <div id="boot" hidden>
+      <span class="bp">لكل طالب في مصر — ثانوي، أزهري، بكالوريا، وكل الجامعات</span>
+      <h1>فاضلّك كام ساعة على الامتحان؟ <span>توقّع يعملك الخطة بالدقيقة.</span></h1>
+      <p>ارفع ملازمك وامتحاناتك — وتوقّع يرتّبلك المنهج من الأهم للأقل، ويبنيلك خطة لحد الامتحان.</p>
+      <button type="button" onclick="window.__bootCta=1;this.textContent='⏳ لحظة…'">⏳ اعملّي خطتي بالساعة</button>
+    </div>
+    <script>
+      (function () {
+        try {
+          if (location.pathname !== "/" || location.hash.indexOf("#preview=") === 0 || /[?&](app_login|code)=/.test(location.search)) return;
+          for (var i = 0; i < localStorage.length; i++) { var k = localStorage.key(i) || ""; if (k.indexOf("sb-") === 0 && k.slice(-11) === "-auth-token") return; }
+          var st = JSON.parse(localStorage.getItem("CapacitorStorage.settings") || "{}");
+          if (st && st.lang === "en") return;
+        } catch (e) { return; }
+        document.getElementById("boot").hidden = false;
+      })();
+    </script>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

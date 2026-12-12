@@ -1,3 +1,4 @@
+import { hideBoot } from "../lib/boot";
 import { Component, type ErrorInfo, type ReactNode } from "react";
 import { isChunkError, reloadOnce } from "../lib/lazy";
 import { trackProblem } from "../lib/track";
@@ -15,6 +16,7 @@ export class ErrorBoundary extends Component<{ children: ReactNode; resetKey?: s
 
   componentDidCatch(error: Error, info: ErrorInfo) {
     if (isChunkError(error) && reloadOnce()) return;
+    hideBoot();
     const where = (info.componentStack || "").split("\n").map((s) => s.trim()).filter(Boolean).slice(0, 3).join(" < ");
     trackProblem("render_error", location.pathname, `${error.message} | ${where}`);
   }
