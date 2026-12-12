@@ -80,6 +80,8 @@ export function Landing({ onLang, onLocalStart, onStudy }: { onLang: (l: Lang) =
   const toHours = () => document.getElementById("hours")?.scrollIntoView({ behavior: prefersReduced() ? "auto" : "smooth", block: "start" });
   useEffect(() => { if (fromVideo) setTimeout(toHours, 400); }, [fromVideo]); // eslint-disable-line react-hooks/exhaustive-deps
   const [sheet, setSheet] = useState(false);
+  // A short page for students (one promise, one button). «?all=1» still shows every old section (nothing deleted).
+  const [showAll] = useState(() => { try { return new URLSearchParams(location.search).has("all"); } catch { return false; } });
   const [kept, setKept] = useState<string | null>(() => (arrivedWithStudy ? peekStudyDraft()?.lesson ?? null : null));
   // Arrived from Instagram/TikTok with the tried lesson in the link: open the sign-in straight away.
   useEffect(() => { if (arrivedWithStudy && peekStudyDraft()) { const d = peekStudyDraft()!; onStudy(d); setSheet(true); } }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -227,11 +229,8 @@ export function Landing({ onLang, onLocalStart, onStudy }: { onLang: (l: Lang) =
             <b>{tr("توقّع", "Tawaqqa")}</b>
           </a>
           <nav className="wx-links" aria-label={tr("أقسام الصفحة", "Page sections")}>
-            <a href="#story">{tr("الرحلة", "Journey")}</a>
-            <a href="#telegram">{tr("تيليجرام", "Telegram")}</a>
-            <a href="#services">{tr("الأدوات", "Tools")}</a>
-            <a href="#room">{tr("أوضة الدفعة 💬", "Batch room 💬")}</a>
-            <a href="#try">{tr("جرّب دلوقتي", "Try it")}</a>
+            <a href={ar ? "#quick" : "#try"}>{tr("جرّب دلوقتي", "Try it")}</a>
+            <a href="#story">{tr("إزاي بيشتغل", "How it works")}</a>
             <a href="#pricing">{tr("السعر", "Pricing")}</a>
             <a href="#faq">{tr("الأسئلة", "FAQ")}</a>
           </nav>
@@ -255,13 +254,14 @@ export function Landing({ onLang, onLocalStart, onStudy }: { onLang: (l: Lang) =
             <span className="wx-pill"><i />{tr("لكل طالب في مصر — ثانوي، أزهري، بكالوريا، وكل الجامعات", "For every student in Egypt — secondary, Azhar, Baccalaureate & every university")}</span>
           </div>
           <div className="wx-hero-intro">
-            <h1 className="wx-h1">{tr("فاضلّك كام ساعة على الامتحان؟", "Huge syllabus. Little time.")} <span className="wx-grad">{tr("توقّع يعملك الخطة بالدقيقة.", "Know where to start.")}</span></h1>
+            {/* One promise: from a «فاضلّك كام ساعة» video → the hours plan; otherwise → explain a lesson now. */}
+            <h1 className="wx-h1">{ar && !fromVideo ? "مش فاهم درس؟" : tr("فاضلّك كام ساعة على الامتحان؟", "Huge syllabus. Little time.")} <span className="wx-grad">{ar && !fromVideo ? "توقّع يشرحهولك بالمصري في ثواني." : tr("توقّع يعملك الخطة بالدقيقة.", "Know where to start.")}</span></h1>
             <p className="wx-lede">
               {tr("ارفع ", "Upload the ")}<span className="wx-rotor" aria-live="polite"><b key={w}>{words[w]}</b></span>{tr(" — وتوقّع يرتّبلك المنهج من الأهم للأقل، ويبنيلك خطة لحد الامتحان.", " — Tawaqqa ranks your syllabus by what matters and builds your plan to exam day.")}
             </p>
             <div className="wx-hero-cta">
-              {ar && <button className="btn wx-dark wx-cta" data-magnet onClick={toTry}>✨ جرّبه دلوقتي — من غير تسجيل <Ico d={I.arrow} size={18} /></button>}
-              {ar && <button className="btn wx-ghost wx-cta" data-magnet onClick={toHours}>⏳ اعملّي خطتي بالساعة</button>}
+              {ar && !fromVideo && <button className="btn wx-dark wx-cta" data-magnet onClick={toTry}>✨ جرّبه دلوقتي — من غير تسجيل <Ico d={I.arrow} size={18} /></button>}
+              {ar && fromVideo && <button className="btn wx-dark wx-cta" data-magnet onClick={toHours}>⏳ اعملّي خطتي بالساعة <Ico d={I.arrow} size={18} /></button>}
               {!ar && <button className="btn wx-dark wx-cta" data-magnet onClick={start}>{stagePicked ? `Start free — ${cur.title}` : "Start free — any stage"} <Ico d={I.arrow} size={18} /></button>}
               <button type="button" className="wx-link wx-demo-btn" onClick={start}>{tr("عندك حساب؟ ادخل", "Have an account? Sign in")}</button>
             </div>
@@ -294,13 +294,15 @@ export function Landing({ onLang, onLocalStart, onStudy }: { onLang: (l: Lang) =
       </section>
 
       {/* ✨ Value before the wall: a real explanation first, sign-up after (to keep it). */}
+      {ar && fromVideo && <div className="wx-hours"><HoursPlan where="landing" onDo={start} /></div>}
       {ar && <section className="wx-quick" id="quick"><QuickTry initial={stage} onSave={saveAndSignIn} /></section>}
 
       {/* ⏳ What the videos promise: «ادخل على توقّع واكتبله: فاضلّي كام ساعة؟» — no account needed to see it. */}
-      {ar && <div className="wx-hours"><HoursPlan where="landing" onDo={start} /></div>}
+      {ar && !fromVideo && <div className="wx-hours"><HoursPlan where="landing" onDo={start} /></div>}
       {ar && <ProofStrip />}
       <ReviewWall ar={ar} />
 
+      {showAll && <>
       <section className="wx-numbers">
         <div className="lp-wrap wx-num-grid lp-reveal">
           <div><b data-count="880" data-prefix="+" data-suffix={tr(" ألف", "k")}>{tr("+880 ألف", "+880k")}</b><span>{tr("عدد طلاب الثانوية العامة في مصر 2026", "Thanaweya students in Egypt, 2026")}</span></div>
@@ -311,9 +313,22 @@ export function Landing({ onLang, onLocalStart, onStudy }: { onLang: (l: Lang) =
         </div>
       </section>
       <UniMarquee ar={ar} />
+      </>}
+
+      {/* «إزاي بيشتغل» in 3 lines on phones; the long scrolling story stays on wide screens. */}
+      <section className="wx-how" aria-label={tr("إزاي بيشتغل", "How it works")}>
+        <h2>{tr("إزاي توقّع بيشتغل؟", "How does it work?")}</h2>
+        <ol>
+          <li><b>1</b><span><strong>{tr("ارفع اللي معاك", "Upload what you have")}</strong>{tr("الملزمة، أو المحاضرة، أو امتحانات السنين اللي فاتت — حتى صورة صفحة.", "Notes, a lecture or past papers — even one photo.")}</span></li>
+          <li><b>2</b><span><strong>{tr("توقّع يرتّب المنهج", "Tawaqqa ranks the syllabus")}</strong>{tr("كل درس ومعاه احتمال إنه ييجي والسبب، من امتحانات مدرّسك أنت.", "Every topic with its chance and the reason, from your own teacher's exams.")}</span></li>
+          <li><b>3</b><span><strong>{tr("تذاكر بخطة لحد الامتحان", "Study with a plan to exam day")}</strong>{tr("شرح بالمصري، وأسئلة، وامتحان تجريبي بأسلوب الممتحن.", "Explanations, questions and a mock in the examiner's style.")}</span></li>
+        </ol>
+        <button className="btn wx-dark wx-cta" onClick={start}>{tr("ابدأ ببلاش", "Start free")} <Ico d={I.arrow} size={18} /></button>
+      </section>
 
       <Story ar={ar} />
 
+      {showAll && <>
       {/* ── Telegram ── */}
       <section className="wx-wa" id="telegram">
         <div className="lp-wrap wx-wa-grid">
@@ -417,6 +432,7 @@ export function Landing({ onLang, onLocalStart, onStudy }: { onLang: (l: Lang) =
 
 
       <FightPrivate onStart={start} />
+      </>}
 
       <section className="wx-section" id="pricing">
         <div className="lp-wrap">
