@@ -353,7 +353,14 @@ async function callOne(p: ChainProvider, msgs: Msg[], o: { json: boolean; maxTok
     if (!r.ok) { rest(p.name, 30_000, `${r.status} error`); throw new ChainError("upstream", `${p.name} ${r.status}`); }
     type Reply = { model?: string; choices?: { message?: { content?: string | null } }[]; usage?: { prompt_tokens?: number; completion_tokens?: number } };
     const textOf = (d: Reply) => (d.choices?.[0]?.message?.content ?? "").replace(/<think>[\s\S]*?<\/think>/g, "").trim();
-    let data = (await r.json()) as Reply;
+    // A 200 that isn't JSON (seen live: GitHub Models answering a bare «OK») is not a network blip: the key or
+    // the endpoint is wrong. Rest it an hour with a message the admin can act on, instead of retrying every 30 s.
+    const body = await r.text();
+    let data: Reply;
+    try { data = JSON.parse(body) as Reply; } catch {
+      rest(p.name, 3_600_000, `not an AI reply (${JSON.stringify(body.trim().slice(0, 20))}): check the key`);
+      throw new ChainError("upstream", `${p.name} non-JSON 200`);
+    }
     let text = textOf(data);
     if (!text) {
       // An empty answer is the model's fault, not the key's (a thinking model that spent the whole budget
