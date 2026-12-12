@@ -29,6 +29,7 @@ import * as suggestions from "./suggestions.js";
 import * as learning from "./learning.js";
 import { tutorContext } from "./tutor.js";
 import { academicTurn, stageFromPlace } from "./agent/orchestrator.js";
+import { polishArabic } from "./arabicGuard.js";
 import { alias, moderate, roomKey } from "./room.js";
 import * as roomDb from "./roomDb.js";
 import * as ops from "./agent/ops.js";
@@ -1447,7 +1448,7 @@ app.post("/api/ask", json, async (req, res, next) => {
     // «⚡ إجابات جاهزة»: the same opening question at the same stage → instant and free.
     const ck = cloud.cloudMode && !b.data.history.length && cacheable(b.data.question) ? cacheKey("a", stage, b.data.lang, b.data.question) : null;
     const hit = ck ? await cacheGet(ck) : null;
-    if (hit) return res.json({ text: hit, cached: true, quota: await cloud.quotaStatus(who.id) });
+    if (hit) return res.json({ text: polishArabic(hit), cached: true, quota: await cloud.quotaStatus(who.id) });
     let kind: Kind = "tutor";
     if (!(await charge(who, "tutor"))) {
       kind = "tutor_daily";
@@ -1584,7 +1585,7 @@ app.post("/api/try", express.json({ limit: "4kb" }), async (req, res, next) => {
     if (inExamBlackout()) return res.status(423).json({ error: "exam_blackout" });
     const key = trial.tryKey(d.system, d.subject, d.lesson);
     const hit = trial.cached(key);
-    if (hit) return res.json({ text: hit });
+    if (hit) return res.json({ text: polishArabic(hit) }); // answers cached before the clean-up pass existed are cleaned too
     const visitor = String(req.header("x-visitor-id") || "").slice(0, 64) || `ip:${ipOf(req)}`;
     const slot = trial.take(visitor, ipOf(req));
     if (slot !== "ok") return res.status(429).json({ error: slot === "off" ? "try_closed" : "try_used" });

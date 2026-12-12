@@ -3,10 +3,12 @@
  *  - «ai_rest»: providers another instance found dead (bad key / quota / retired model) → skipped at once,
  *    instead of each cold instance re-discovering them while a student waits.
  *  - «ai_probe»: the latest per-tier latency probe → a slow chat model is swapped for the fastest one.
+ *  - «gemini_spent»: Gemini models whose free DAILY quota is gone → a cold instance knows at once that the strong
+ *    ones are used up, and sends students to the free chain first instead of to «flash-lite».
  */
 import * as cloud from "./cloud.js";
 import { importRests, setRestListener } from "./ai-chain.js";
-import { geminiConfigured, geminiDiscover, geminiPing, pickChatModel, setChatPick } from "./ai-gemini.js";
+import { geminiConfigured, geminiDiscover, geminiPing, importSpent, pickChatModel, setChatPick, setSpentListener } from "./ai-gemini.js";
 
 let restAt = 0;
 let probeAt = 0;
@@ -32,7 +34,25 @@ async function flushRests() {
   await writeMeta("ai_rest", merged).catch(() => {});
 }
 
+const spentPending = new Map<string, number>();
+let spentTimer: NodeJS.Timeout | null = null;
+async function flushSpent() {
+  spentTimer = null;
+  if (!spentPending.size) return;
+  const now = Date.now();
+  const merged = { ...((await readMeta("gemini_spent").catch(() => null)) as Record<string, number> | null ?? {}) };
+  for (const [m, until] of spentPending) if (!(merged[m] >= until)) merged[m] = until;
+  spentPending.clear();
+  for (const m of Object.keys(merged)) if (typeof merged[m] !== "number" || merged[m] <= now) delete merged[m];
+  await writeMeta("gemini_spent", merged).catch(() => {});
+}
+
 export function installAiShared() {
+  setSpentListener((model, until) => {
+    if (!cloud.cloudMode) return;
+    spentPending.set(model, until);
+    spentTimer ??= setTimeout(() => void flushSpent(), 1500);
+  });
   setRestListener((name, until, why) => {
     if (!cloud.cloudMode) return;
     pending.set(name, { until, why });
@@ -47,6 +67,8 @@ export async function refreshAiShared(now = Date.now()) {
     restAt = now;
     const rows = await readMeta("ai_rest").catch(() => null);
     if (rows && typeof rows === "object") importRests(rows as Record<string, { until: number; why: string }>, now);
+    const spent = await readMeta("gemini_spent").catch(() => null);
+    if (spent && typeof spent === "object") importSpent(spent as Record<string, number>, now);
   }
   if (now - probeAt > 10 * 60_000) {
     probeAt = now;

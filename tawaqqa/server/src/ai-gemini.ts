@@ -245,7 +245,14 @@ export function nextReset(now = Date.now()): number {
   const r = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), 8, 0, 0);
   return r > now ? r : r + 86_400_000;
 }
-export const markSpent = (model: string, now = Date.now()) => void spent.set(model, nextReset(now));
+let onSpent: ((model: string, until: number) => void) | null = null;
+/** Lets the server share spent models between serverless instances (a cold instance then skips them at once). */
+export const setSpentListener = (fn: typeof onSpent) => void (onSpent = fn);
+export const markSpent = (model: string, now = Date.now()) => { const until = nextReset(now); spent.set(model, until); onSpent?.(model, until); };
+/** Spent models another instance recorded (kept when they end later than what this instance knows). */
+export function importSpent(rows: Record<string, number>, now = Date.now()) {
+  for (const [m, until] of Object.entries(rows ?? {})) if (typeof until === "number" && until > now && (spent.get(m) ?? 0) < until) spent.set(m, until);
+}
 export const isSpent = (model: string, now = Date.now()) => (spent.get(model) ?? 0) > now;
 /** Models whose daily quota is used up right now (admin/health). */
 export const spentModels = (now = Date.now()) => [...spent].filter(([, t]) => t > now).map(([m]) => m);
@@ -279,12 +286,24 @@ async function geminiPool(): Promise<string[]> {
   } catch { poolAt = Date.now() - 5 * 3_600_000; /* retry in an hour */ }
   return pool;
 }
-/** True while at least one Gemini model still has quota today (callers skip straight to the free chain otherwise). */
-export function geminiHasQuota(now = Date.now()): boolean {
+/**
+ * «الـ lite آخر حاجة»: the «flash-lite» models answer fast but write weaker Arabic (production, Dec 2026: «يححصل»,
+ * «بنفس العكس», English terms in an Arabic-track chemistry answer). They keep their own quota, so once the strong
+ * models are used up for the day they used to answer EVERY student. Now they are only a late fallback: when the
+ * strong ones are gone, the free chain (gpt-oss-120b, GPT-4.1 mini …) answers first.
+ */
+export const isLiteModel = (m: string) => /lite/i.test(m);
+/**
+ * True while at least one Gemini model still has quota today (callers skip straight to the free chain otherwise).
+ * strong: only count the non-lite models.
+ */
+export function geminiHasQuota(now = Date.now(), opts: { strong?: boolean } = {}): boolean {
   if (!geminiConfigured()) return false;
-  const known = [...new Set([...overloadChain(), ...pool])];
+  const known = [...new Set([...overloadChain(), ...pool])].filter((m) => !opts.strong || !isLiteModel(m));
   return known.some((m) => !isSpent(m, now));
 }
+/** A strong (non-lite) Gemini model still has quota today. */
+export const geminiStrongLeft = (now = Date.now()) => geminiHasQuota(now, { strong: true });
 
 /** Busy/overloaded (429/5xx) → back off and retry twice (free tier hits per-minute caps often). */
 /** Overload fallback chain: chat → fast → FALLBACK, each tried once per call. Env: GEMINI_OVERLOAD_CHAIN (comma list). */
@@ -293,14 +312,23 @@ export function overloadChain(): string[] {
   return env ? env.split(",").map((x) => x.trim()).filter(Boolean) : [geminiModel("chat"), geminiModel("fast"), FALLBACK()];
 }
 /** deadline (epoch ms): a student is waiting — never retry past it (each try gets only the time left). */
-async function generate(model: string, contents: Content[], config: GenerateContentConfig, deadline?: number) {
+/**
+ * Which models a call may use: "strong" never slides to a «lite» model (the caller has better ones next; a lite
+ * model the owner set as the main one is kept), "lite" uses only the lite ones (the late fallback, after the
+ * strong ones and the free chain failed), "any" both.
+ */
+export type GTier = "strong" | "lite" | "any";
+async function generate(model: string, contents: Content[], config: GenerateContentConfig, deadline?: number, tier: GTier = "any") {
   const used = new Set<string>();
   const extra = await geminiPool().catch(() => [] as string[]);
-  const ladder = () => [...new Set([...overloadChain(), ...extra])];
-  // Today's quota for this model is already gone: start on the next one that still has some.
-  if (isSpent(model)) {
+  const main = model;
+  const fits = (m: string) => tier === "any" || (tier === "strong" ? !isLiteModel(m) || m === main : isLiteModel(m));
+  const ladder = () => [...new Set([...overloadChain(), ...extra])].filter(fits);
+  const allowLite = tier !== "strong";
+  // Today's quota for this model is already gone (or it is not of the asked tier): start on the next one that has some.
+  if (isSpent(model) || !fits(model)) {
     const alt = ladder().find((m) => !isSpent(m));
-    if (!alt) throw new GeminiError("rate_limited", "Gemini daily quota used up");
+    if (!alt) throw new GeminiError("rate_limited", allowLite ? "Gemini daily quota used up" : "Gemini strong models used up today");
     model = alt;
   }
   const waits = [3000, 9000];
@@ -331,7 +359,7 @@ async function generate(model: string, contents: Content[], config: GenerateCont
         continue;
       }
       // Every model's daily quota is gone: waiting won't help today — let the caller move to the free chain now.
-      if (isSpent(model)) throw new GeminiError("rate_limited", "Gemini daily quota used up");
+      if (isSpent(model)) throw new GeminiError("rate_limited", allowLite ? "Gemini daily quota used up" : "Gemini strong models used up today");
       if (i >= waits.length) throw e;
       if (deadline && Date.now() + waits[i] + 5000 > deadline) throw e;
       console.error(`Gemini ${(e as ApiError).status}; retry in ${waits[i]}ms`);
@@ -350,6 +378,8 @@ export async function geminiStructured<T>(a: {
   effort: GEffort;
   maxTokens: number;
   signal?: AbortSignal;
+  /** Which Gemini models may answer (default "strong": no «flash-lite»; "lite" = the late fallback after the free chain). */
+  tier?: GTier;
 }): Promise<{ data: T; usage: GUsage }> {
   let uploaded: string[] = [];
   try {
@@ -365,11 +395,11 @@ export async function geminiStructured<T>(a: {
     const contents: Content[] = [{ role: "user", parts: built.parts }];
     let res: GenerateContentResponse;
     try {
-      res = await generate(geminiModel(a.task), contents, { ...base, responseMimeType: "application/json", responseJsonSchema: schema });
+      res = await generate(geminiModel(a.task), contents, { ...base, responseMimeType: "application/json", responseJsonSchema: schema }, undefined, a.tier ?? "strong");
     } catch (err) {
       // Very large schemas can be rejected as too complex → retry once in plain JSON mode.
       if (!(err instanceof ApiError && err.status === 400 && /schema/i.test(err.message))) throw err;
-      res = await generate(geminiModel(a.task), contents, { ...base, responseMimeType: "application/json", systemInstruction: `${a.system}\n\nReturn ONLY JSON matching this JSON Schema:\n${JSON.stringify(schema)}` });
+      res = await generate(geminiModel(a.task), contents, { ...base, responseMimeType: "application/json", systemInstruction: `${a.system}\n\nReturn ONLY JSON matching this JSON Schema:\n${JSON.stringify(schema)}` }, undefined, a.tier ?? "strong");
     }
     const text = textOf(res);
     try {
@@ -386,14 +416,14 @@ export async function geminiStructured<T>(a: {
 }
 
 /* ---------- tutor chat ---------- */
-export async function geminiChat(a: { system: string; history: { role: "user" | "assistant"; content: string }[]; question: string }): Promise<{ text: string; usage: GUsage; model: string | null }> {
+export async function geminiChat(a: { system: string; history: { role: "user" | "assistant"; content: string }[]; question: string; tier?: GTier; budgetMs?: number }): Promise<{ text: string; usage: GUsage; model: string | null }> {
   const contents = chatContents(a.history, a.question);
   const config = (timeout: number): GenerateContentConfig => ({ systemInstruction: a.system, thinkingConfig: { thinkingLevel: ThinkingLevel.LOW }, maxOutputTokens: 8000, httpOptions: { timeout } });
   // A student is staring at «بيفكّر…»: the whole answer (every model, every retry) must land in ~50s.
   // Before this, an overloaded Gemini walked 3 models × 30s + a 20s retry ≈ 2 minutes, then failed anyway.
-  const deadline = Date.now() + 50_000;
+  const deadline = Date.now() + (a.budgetMs ?? 50_000);
   try {
-    const res = await generate(geminiModel("chat"), contents, config(25_000), deadline - 12_000);
+    const res = await generate(geminiModel("chat"), contents, config(25_000), deadline - 12_000, a.tier ?? "strong");
     const text = textOf(res, true).trim();
     if (text) return { text, usage: usageOf(res), model: res.modelVersion ?? null };
     throw new GeminiError("bad_output", "empty answer");
@@ -404,7 +434,10 @@ export async function geminiChat(a: { system: string; history: { role: "user" | 
     try {
       const left = deadline - Date.now();
       if (left < 5000) throw new GeminiError("rate_limited", "AI is busy, retry shortly");
-      const res = await once(FALLBACK(), chatContents([], a.question), config(Math.min(20_000, left)));
+      const fb = FALLBACK();
+      // Strong-only call: a lite or used-up fallback is not a second chance (the free chain is next).
+      if (isSpent(fb) || ((a.tier ?? "strong") === "strong" && isLiteModel(fb))) throw err;
+      const res = await once(fb, chatContents([], a.question), config(Math.min(20_000, left)));
       const text = textOf(res, true).trim();
       if (!text) throw new GeminiError("bad_output", "empty answer");
       return { text, usage: usageOf(res), model: res.modelVersion ?? null };
