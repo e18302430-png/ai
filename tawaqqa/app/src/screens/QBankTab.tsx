@@ -1,3 +1,4 @@
+import { arCount } from "../lib/arCount";
 import { addMistakes } from "../lib/mistakes";
 import { useState } from "react";
 import { makeQBank, modeOf, ApiError } from "../lib/api";
@@ -10,12 +11,13 @@ import { tierColor, useT } from "../ui/context";
  * clinical cases for medicine & nursing, problems for engineering, case law for law,
  * calculations for commerce, ministry MCQs for Thanaweya. Built from their material only.
  */
-export function QBankTab({ item, onChange, onUpgrade }: { item: SavedAnalysis; onChange: (a: SavedAnalysis) => void; onUpgrade?: () => void }) {
+export function QBankTab({ item, onChange, onUpgrade, paid = true }: { item: SavedAnalysis; onChange: (a: SavedAnalysis) => void; onUpgrade?: () => void; /** Free = one set (server FREE.qbank): confirm before spending it. */ paid?: boolean }) {
   const { lang } = useT();
   const tr = (a: string, e: string) => (lang === "ar" ? a : e);
   const sets = item.extras?.qbank ?? [];
   const [active, setActive] = useState<string | null>(sets[0]?.id ?? null);
   const [count, setCount] = useState(15);
+  const ar = lang === "ar";
   const [weakOnly, setWeakOnly] = useState(false);
   const [reviewSetup, setReviewSetup] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -26,7 +28,7 @@ export function QBankTab({ item, onChange, onUpgrade }: { item: SavedAnalysis; o
   const save = (next: QSet[]) => onChange({ ...item, extras: { ...(item.extras ?? {}), qbank: next } });
 
   async function generate() {
-    if (!reviewSetup || busy) return;
+    if ((!reviewSetup && !paid) || busy) return;
     setBusy(true);
     setErr(null);
     try {
@@ -65,12 +67,14 @@ export function QBankTab({ item, onChange, onUpgrade }: { item: SavedAnalysis; o
         </div>
         <div className="row wrap" style={{ gap: 8 }}>
           <div className="seg" role="group">
-            {[10, 15, 25].map((n) => <button key={n} aria-pressed={count === n} disabled={busy} onClick={() => { setCount(n); setReviewSetup(false); }}>{n} {tr("سؤال", "Qs")}</button>)}
+            {[10, 15, 25].map((n) => <button key={n} aria-pressed={count === n} disabled={busy} onClick={() => { setCount(n); setReviewSetup(false); }}>{ar ? arCount(n, "question") : `${n} Qs`}</button>)}
           </div>
           <label className="check" style={{ color: "var(--ink)" }}><input type="checkbox" checked={weakOnly} disabled={busy} onChange={(e) => { setWeakOnly(e.target.checked); setReviewSetup(false); }} /><span>{tr("ركّز على المواضيع اللي لسه مش قوي فيها", "Focus on my weak topics")}</span></label>
         </div>
-        {reviewSetup && <p role="status">{tr(`هتبدأ مجموعة من ${count} سؤال عن ${item.result.meta.subject}. اختار إجابتك أو اكتب خطوات الحل قبل ما تفتح التصحيح.`, `Start a set of ${count} questions in ${item.result.meta.subject}. Answer or work through each question before checking it.`)}</p>}
-        <button className="btn primary" disabled={busy} onClick={() => reviewSetup ? void generate() : setReviewSetup(true)}>{busy ? tr("بنكتب الأسئلة…", "Writing questions…") : reviewSetup ? tr("أكّد وابدأ التدريب", "Confirm and start") : tr("راجع إعداد التدريب", "Review practice setup")}</button>
+        {!paid && !sets.length && !reviewSetup && <p className="muted small" style={{ margin: 0 }}>{tr("🎁 عندك مجموعة تدريب واحدة ببلاش — اختار عدد الأسئلة وابدأ.", "🎁 You have one free practice set — pick the size and start.")}</p>}
+        {reviewSetup && <p role="status">{tr(`هتبدأ مجموعة من ${arCount(count, "question")} عن ${item.result.meta.subject}${paid ? "" : " (دي مجموعتك المجانية)"}. اختار إجابتك أو اكتب خطوات الحل قبل ما تفتح التصحيح.`, `Start a set of ${count} questions in ${item.result.meta.subject}${paid ? "" : " (your free set)"}. Answer or work through each question before checking it.`)}</p>}
+        {/* Subscribers start in one tap; a free student confirms first, because it's their only set. */}
+        <button className="btn primary" disabled={busy} onClick={() => paid || reviewSetup ? void generate() : setReviewSetup(true)}>{busy ? tr("بنكتب الأسئلة…", "Writing questions…") : reviewSetup ? tr("أكّد وابدأ التدريب", "Confirm and start") : tr("✍️ ابدأ التدريب", "✍️ Start practice")}</button>
         {err === "__paywall" ? (
           <Paywall compact headline={tr("استخدمت مجموعة الأسئلة المجانية", "You've used the free question set")} value={tr("المشتركين بيعملوا 40 مجموعة في الترم بأسلوب كليتهم.", "Subscribers get 40 sets per term.")} cta={tr("افتح بنك الأسئلة", "Unlock the question bank")} onUpgrade={onUpgrade} />
         ) : err ? <div className="error">{err}</div> : null}

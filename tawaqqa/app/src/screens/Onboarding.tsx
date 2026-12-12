@@ -127,7 +127,8 @@ export function Onboarding({ profile, onSave, initialStep = 0 }: { profile: Prof
             <span className="ob-avatar" aria-hidden>{first ? first[0] : "؟"}</span>
             <div>
               <b dir="auto">{name.trim() || tr("اسمك هنا", "Your name")}</b>
-              <small dir="ltr">{normalized ? normalized.replace(/^\+20(\d{2})\d{5}(\d{3})$/, "0$1•••••$2") : "01•••••••••"}</small>
+              {/* No number typed: don't show a masked one as if it were saved (the phone is optional). */}
+              <small dir={normalized ? "ltr" : undefined}>{normalized ? normalized.replace(/^\+20(\d{2})\d{5}(\d{3})$/, "0$1•••••$2") : tr("📱 الرقم اختياري", "📱 Phone optional")}</small>
             </div>
           </div>
           <dl>
@@ -142,7 +143,7 @@ export function Onboarding({ profile, onSave, initialStep = 0 }: { profile: Prof
 
       <section className="ob-panel" key={step}>
         {step === 0 && (
-          <form className="ob-form" onSubmit={(e) => { e.preventDefault(); if (ok0) next(); }}>
+          <form className="ob-form" onSubmit={(e) => { e.preventDefault(); if (ok0) { setNudge(false); next(); } else setNudge(true); }}>
             <span className="ob-kicker">{tr("الخطوة 1 من 3", "Step 1 of 3")}</span>
             <h1 ref={heading} tabIndex={-1}>{first ? tr(`أهلًا يا ${first} 👋`, `Hi ${first} 👋`) : tr("أهلًا بيك في توقّع 👋", "Welcome to Tawaqqa 👋")}</h1>
             <p className="ob-lead">{tr("دقيقة واحدة ونظبط المنصة على مقاسك إنت.", "One minute to tailor Tawaqqa to you.")}</p>
@@ -167,15 +168,15 @@ export function Onboarding({ profile, onSave, initialStep = 0 }: { profile: Prof
               </div>
             </div>
             {minor && (
-              <label className={`check ob-check ${nudge && !consent ? "ob-nudge" : ""}`} ref={consentRef}>
+              <label className={`check ob-check ${nudge && !guardian ? "ob-nudge" : ""}`}>
                 <input type="checkbox" checked={guardian} onChange={(e) => setGuardian(e.target.checked)} />
                 <span>{tr("ولي أمري عارف وموافق إني أستخدم توقّع.", "My parent/guardian knows and agrees.")}</span>
               </label>
             )}
             <div className="ob-actions">
-              <button className="btn primary ob-next" type="submit" disabled={!ok0}>{tr("كمّل ←", "Continue →")}</button>
+              <button className="btn primary ob-next ob-go" type="submit" aria-disabled={!ok0}>{tr("كمّل ←", "Continue →")}</button>
             </div>
-            {missing0 && <p className="ob-missing" role="status">{missing0}</p>}
+            {missing0 && <p className="ob-missing" role="status">{nudge ? "👆 " : ""}{missing0}</p>}
           </form>
         )}
 
@@ -237,9 +238,9 @@ export function Onboarding({ profile, onSave, initialStep = 0 }: { profile: Prof
             )}
             <div className="ob-actions">
               <button className="btn" type="button" onClick={() => setStep(0)}>{tr("رجوع", "Back")}</button>
-              <button className="btn primary ob-next" type="button" disabled={!ok1} onClick={next}>{tr("كمّل ←", "Continue →")}</button>
+              <button className="btn primary ob-next ob-go" type="button" aria-disabled={!ok1} onClick={() => { if (ok1) { setNudge(false); next(); } else setNudge(true); }}>{tr("كمّل ←", "Continue →")}</button>
             </div>
-            {missing1 && <p className="ob-missing" role="status">{missing1}</p>}
+            {missing1 && <p className="ob-missing" role="status">{nudge ? "👆 " : ""}{missing1}</p>}
           </div>
         )}
 

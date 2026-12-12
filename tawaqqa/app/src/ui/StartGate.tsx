@@ -327,11 +327,6 @@ export function StartGate({ name, cloud, mandatory, hidden, error, place, onAnal
                 <button type="button" className="link-btn" onClick={() => { const n = path === "pass" ? "understand" : "pass"; setPath(n); rememberPath(n); }}>{tr("غيّره", "Change")}</button>
               </p>
             )}
-            {!items.length && !reading && onSkip && (
-              <button type="button" className="btn block sg-skip-top" onClick={onSkip}>
-                {tr("مش معايا ملفات دلوقتي ← ابدأ من غير ملفات وارفع بعدين", "No files right now → start without files")}
-              </button>
-            )}
             <h2 className="sg-have">{tr("📚 معاك إيه؟", "📚 What do you have?")}</h2>
             <div className="sg-quick" aria-label={tr("معاك إيه؟", "What do you have?")}>
               {HAVE[sys].map((q, i) => (
@@ -340,6 +335,12 @@ export function StartGate({ name, cloud, mandatory, hidden, error, place, onAnal
                 </button>
               ))}
             </div>
+            {/* Right under the upload choices (it used to come first, above them): still one tap away, never the main step. */}
+            {!items.length && !reading && onSkip && (
+              <button type="button" className="btn block sg-skip-top" onClick={onSkip}>
+                {tr("مش معايا ملفات دلوقتي ← ابدأ من غير ملفات وارفع بعدين", "No files right now → start without files")}
+              </button>
+            )}
             <p className="sg-honest">{(ar ? HONEST[sys] : HONEST[sys])[ar ? 0 : 1]}</p>
             <div
               className={`sg-drop ${drag ? "drag" : ""} ${items.length ? "has" : ""}`}

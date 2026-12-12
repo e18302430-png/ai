@@ -5,14 +5,16 @@ import { addMistakes } from "../lib/mistakes";
 import { visibleTopicIds } from "../lib/paywall";
 import { Paywall } from "./Paywall";
 import { useT } from "./context";
+import { bestAfterNewSet, passMark, stageLevel, stagePassed } from "../lib/stagePass";
 import "./stages.css";
 
 /**
  * «🎯 مراحل المهم»: the few topics that matter most become stages. Each stage = a one-minute lesson,
- * one picture (the right kind for the topic), and 5 checked questions. The score feeds the plan
+ * one picture (the right kind for the topic), and 3–5 checked questions (passMark: ~80%). The score feeds the plan
  * (mastery) and every wrong answer goes to the mistake notebook.
  */
 export const STAGE_COUNT = 4;
+/** @deprecated the pass mark depends on how many questions the stage has: lib/stagePass.ts */
 export const PASS = 4;
 
 export function stageTopics(item: SavedAnalysis, paid: boolean): RankedTopic[] {
@@ -21,7 +23,8 @@ export function stageTopics(item: SavedAnalysis, paid: boolean): RankedTopic[] {
   return [...r.topics].sort((a, b) => b.score - a.score).filter((t) => !open || open.has(t.id)).slice(0, STAGE_COUNT);
 }
 
-const arNum = (n: number) => n.toLocaleString("ar-EG");
+/** Western digits, like the rest of the app (this screen used to mix ١٢٣ with 123). */
+const arNum = (n: number) => String(n);
 
 /** The stages as a row of steps (for «ابدأ هنا»): what's done, what's next. */
 export function StagesStrip({ item, paid, onOpen }: { item: SavedAnalysis; paid: boolean; onOpen: (topicId: string) => void }) {
@@ -30,8 +33,8 @@ export function StagesStrip({ item, paid, onOpen }: { item: SavedAnalysis; paid:
   const tops = stageTopics(item, paid);
   if (!tops.length) return null;
   const saved = item.extras?.stages ?? {};
-  const done = tops.filter((t) => (saved[t.id]?.best ?? 0) >= PASS).length;
-  const next = tops.find((t) => (saved[t.id]?.best ?? 0) < PASS) ?? tops[0];
+  const done = tops.filter((t) => stagePassed(saved[t.id])).length;
+  const next = tops.find((t) => !stagePassed(saved[t.id])) ?? tops[0];
   return (
     <section className="stg-strip" aria-label={ar ? "مراحل المهم" : "Key stages"}>
       <div className="stg-strip-head">
@@ -41,13 +44,13 @@ export function StagesStrip({ item, paid, onOpen }: { item: SavedAnalysis; paid:
       <ol className="stg-dots">
         {tops.map((t, i) => {
           const s = saved[t.id];
-          const st = (s?.best ?? 0) >= PASS ? "done" : s ? "tried" : t.id === next.id ? "next" : "";
+          const st = stagePassed(s) ? "done" : s ? "tried" : t.id === next.id ? "next" : "";
           return (
             <li key={t.id}>
               <button type="button" className={`stg-dot ${st}`} onClick={() => onOpen(t.id)} aria-label={t.name}>
                 <span className="stg-n">{st === "done" ? "✓" : ar ? arNum(i + 1) : i + 1}</span>
                 <span className="stg-name" dir="auto">{t.name}</span>
-                {s?.best != null && <span className="stg-score">{ar ? `${arNum(s.best)}/٥` : `${s.best}/5`}</span>}
+                {s?.best != null && <span className="stg-score">{`${s.best}/${s.stage.questions.length || 5}`}</span>}
               </button>
             </li>
           );
@@ -66,7 +69,7 @@ export function StagesTab({ item, onChange, paid, onUpgrade, startId }: { item: 
   const ar = lang === "ar";
   const tr = (a: string, e: string) => (ar ? a : e);
   const tops = stageTopics(item, paid);
-  const [id, setId] = useState<string | null>(startId && tops.some((t) => t.id === startId) ? startId : tops.find((t) => (item.extras?.stages?.[t.id]?.best ?? 0) < PASS)?.id ?? tops[0]?.id ?? null);
+  const [id, setId] = useState<string | null>(startId && tops.some((t) => t.id === startId) ? startId : tops.find((t) => !stagePassed(item.extras?.stages?.[t.id]))?.id ?? tops[0]?.id ?? null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [answers, setAnswers] = useState<Record<number, number>>({});
@@ -89,7 +92,7 @@ export function StagesTab({ item, onChange, paid, onUpgrade, startId }: { item: 
     try {
       const stage = await makeStage(item.result, topic, modeOf(item.result, lang));
       setAnswers({});
-      onChange(save({ stage, last: null, ...(fresh ? {} : { best: null }) }));
+      onChange(save({ stage, last: null, best: bestAfterNewSet(saved?.best, saved?.stage.questions.length, stage.questions.length, fresh) }));
     } catch (e) {
       const code = e instanceof ApiError ? e.code : "";
       setErr(code === "quota_exceeded" ? "__paywall" : code === "rate_limited" ? tr("استنى دقيقة وجرّب تاني.", "Please wait a minute.") : tr("مقدرناش نجهّز المرحلة دلوقتي. جرّب تاني بعد شوية.", "Couldn't prepare this stage. Try again shortly."));
@@ -106,8 +109,8 @@ export function StagesTab({ item, onChange, paid, onUpgrade, startId }: { item: 
       const wrong = qs.flatMap((q, i) => (a[i] !== q.correct_option ? [{ source: "qbank" as const, topicId: topic.id, stem: q.stem, options: q.options, correct: q.correct_option, chosen: a[i], explanation: q.why }] : []));
       let next = save({ last: score, best: Math.max(score, saved.best ?? 0) });
       next = addMistakes(next, wrong);
-      // Five out of five: strong; four: ok; less: weak — the plan brings weak topics back sooner.
-      const level: 0 | 1 | 2 = score >= 5 ? 2 : score >= PASS ? 1 : 0;
+      // All right: strong; passed: ok; less: weak — the plan brings weak topics back sooner.
+      const level = stageLevel(score, qs.length);
       next = { ...next, mastery: { ...next.mastery, [topic.id]: level } };
       onChange(next);
     }
@@ -122,10 +125,10 @@ export function StagesTab({ item, onChange, paid, onUpgrade, startId }: { item: 
     <div className="stg">
       <nav className="stg-tabs" aria-label={tr("المراحل", "Stages")}>
         {tops.map((t, i) => {
-          const b = item.extras?.stages?.[t.id]?.best;
+          const passed = stagePassed(item.extras?.stages?.[t.id]);
           return (
-            <button key={t.id} type="button" className={`${t.id === id ? "on" : ""} ${(b ?? 0) >= PASS ? "done" : ""}`} onClick={() => { setId(t.id); setAnswers({}); setErr(null); }}>
-              <span>{(b ?? 0) >= PASS ? "✓" : ar ? arNum(i + 1) : i + 1}</span>{t.name}
+            <button key={t.id} type="button" className={`${t.id === id ? "on" : ""} ${passed ? "done" : ""}`} onClick={() => { setId(t.id); setAnswers({}); setErr(null); }}>
+              <span>{passed ? "✓" : ar ? arNum(i + 1) : i + 1}</span>{t.name}
             </button>
           );
         })}
@@ -134,20 +137,20 @@ export function StagesTab({ item, onChange, paid, onUpgrade, startId }: { item: 
       {topic && (
         <article className="stg-page" key={topic.id}>
           <header>
-            <span className="stg-kicker">{tr(`المرحلة ${arNum(idx + 1)} من ${arNum(tops.length)}`, `Stage ${idx + 1} of ${tops.length}`)} · {tr(`احتمال ييجي ${arNum(Math.round(topic.probability * 100))}٪`, `${Math.round(topic.probability * 100)}% likely`)}</span>
+            <span className="stg-kicker">{tr(`المرحلة ${arNum(idx + 1)} من ${arNum(tops.length)}`, `Stage ${idx + 1} of ${tops.length}`)} · {tr(`احتمال ييجي ${arNum(Math.round(topic.probability * 100))}%`, `${Math.round(topic.probability * 100)}% likely`)}</span>
             <h3 dir="auto">{topic.name}</h3>
             {topic.chapter && <small className="muted" dir="auto">📍 {topic.chapter}</small>}
           </header>
 
           {!saved && (
             <div className="stg-start">
-              <p>{tr("دقيقة شرح + صورة تفهّمك + ٥ أسئلة تعرف منها إنك فهمت.", "A one-minute lesson, one picture, and 5 questions to check you got it.")}</p>
+              <p>{tr("دقيقة شرح + صورة تفهّمك + أسئلة قصيرة تعرف منها إنك فهمت.", "A one-minute lesson, one picture, and a few questions to check you got it.")}</p>
               <button type="button" className="btn primary block" disabled={busy} onClick={() => build(false)}>{busy ? tr("⏳ بنجهّز المرحلة من ملفاتك…", "⏳ Preparing from your files…") : tr("▶️ ابدأ المرحلة", "▶️ Start the stage")}</button>
             </div>
           )}
 
           {err === "__paywall" ? (
-            <Paywall compact headline={tr("خلصت أسئلة النهارده المجانية", "Today's free questions are used")} value={tr("كل مرحلة بتتحسب زي سؤال للمدرّس. المشتركين عندهم ١٥ في اليوم.", "Each stage counts as one tutor question. Subscribers get 15 a day.")} cta={tr("كمّل المراحل", "Keep going")} onUpgrade={onUpgrade} />
+            <Paywall compact headline={tr("خلصت أسئلة النهارده المجانية", "Today's free questions are used")} value={tr("كل مرحلة بتتحسب زي سؤال للمدرّس. المشتركين عندهم 15 في اليوم.", "Each stage counts as one tutor question. Subscribers get 15 a day.")} cta={tr("كمّل المراحل", "Keep going")} onUpgrade={onUpgrade} />
           ) : err ? <p className="error" role="alert">{err}</p> : null}
 
           {saved && (
@@ -178,12 +181,12 @@ export function StagesTab({ item, onChange, paid, onUpgrade, startId }: { item: 
                 })}
               </section>
               {finished && score !== null && (
-                <section className={`stg-result ${score >= PASS ? "pass" : "again"}`} aria-live="polite">
+                <section className={`stg-result ${score >= passMark(qs.length) ? "pass" : "again"}`} aria-live="polite">
                   <b className="stg-big">{ar ? `${arNum(score)} من ${arNum(qs.length)}` : `${score} of ${qs.length}`}</b>
-                  <span>{score >= PASS ? tr("⭐ عدّيت المرحلة. الموضوع ده بقى في جيبك.", "⭐ Stage passed.") : tr("لسه محتاج تثبّته. غلطاتك اتحفظت في دفتر الأخطاء، وهنرجّعلك الموضوع ده في المراجعة.", "Not yet: your mistakes went to the notebook and this topic comes back in review.")}</span>
+                  <span>{score >= passMark(qs.length) ? tr("⭐ عدّيت المرحلة. الموضوع ده بقى في جيبك.", "⭐ Stage passed.") : tr("لسه محتاج تثبّته. غلطاتك اتحفظت في دفتر الأخطاء، وهنرجّعلك الموضوع ده في المراجعة.", "Not yet: your mistakes went to the notebook and this topic comes back in review.")}</span>
                   <div className="stg-actions">
                     <button type="button" className="btn" onClick={() => setAnswers({})}>{tr("🔁 حل نفس الأسئلة تاني", "🔁 Same questions again")}</button>
-                    {score < PASS && <button type="button" className="btn" disabled={busy} onClick={() => build(true)}>{busy ? "⏳" : tr("✨ أسئلة جديدة", "✨ New questions")}</button>}
+                    {score < passMark(qs.length) && <button type="button" className="btn" disabled={busy} onClick={() => build(true)}>{busy ? "⏳" : tr("✨ أسئلة جديدة", "✨ New questions")}</button>}
                     {nextTopic && <button type="button" className="btn primary" onClick={() => { setId(nextTopic.id); setAnswers({}); window.scrollTo({ top: 0, behavior: "smooth" }); }}>{tr("المرحلة اللي بعدها ←", "Next stage →")}</button>}
                   </div>
                 </section>

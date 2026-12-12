@@ -24,7 +24,7 @@ import { ExamRush } from "../ui/ExamRush";
 import { AfterExam } from "../ui/AfterExam";
 import { PlanLadder } from "../ui/PlanLadder";
 import { HoursPlan } from "../ui/HoursPlan";
-import { saveExamAt, type HoursTool } from "../lib/hoursPlan";
+import { examDateFromHours, hoursFilledDate, rememberHoursFilledDate, saveExamAt, savedExamAt, type HoursTool } from "../lib/hoursPlan";
 import { useMemo, useState } from "react";
 import { ASK_STARTS } from "./AskAnything";
 import "../ui/home-simple.css";
@@ -60,6 +60,8 @@ export function Home(props: {
   placeText?: string;
   /** «💬 أوضة الدفعة» (cloud only). */
   onRoom?: () => void;
+  /** Saves a subject (the exam date picked in «فاضلّك كام ساعة؟»). */
+  onChange?: (a: SavedAnalysis) => void;
 }) {
   const { t, lang } = useT();
   const { quota } = props;
@@ -117,6 +119,20 @@ export function Home(props: {
     props.onOpen(a.result.id, tab[tool] ?? "map");
   };
 
+  // «فاضلّك كام ساعة؟» answered → that subject's exam date (only if it has none), so the next step,
+  // the plan and every «فاضل N يوم» agree with what the student just said.
+  const [pickedAt, setPickedAt] = useState(() => savedExamAt());
+  const onHoursPicked = (at: number) => {
+    setPickedAt(at);
+    const a = (upcoming && items.find((x) => x.result.meta.subject === upcoming.subject)) ?? focus;
+    const date = a ? examDateFromHours(a.examDate, at, hoursFilledDate(a.result.id)) : null;
+    if (a && date) { rememberHoursFilledDate(a.result.id, date); props.onChange?.({ ...a, examDate: date }); }
+  };
+
+  // The hours picked here (or on the landing / from a Reel) count too: ≤ 72 h away, the countdown leads.
+  const hoursFirst = !focus || !!nearest || (pickedAt !== null && pickedAt > Date.now() && pickedAt - Date.now() <= 72 * 3_600_000);
+  const hours = <HoursPlan where="home" examAt={upcoming?.at} subject={upcoming?.subject ?? focus?.result.meta.subject} onDo={doHours} onPicked={onHoursPicked} />;
+
   return (
     <main className="screen wide stack-lg home-simple">
       <header className="topbar" style={{ marginBottom: 0 }}>
@@ -144,9 +160,6 @@ export function Home(props: {
       <InAppEscape />
       {props.onRoom && <SupportPulse onOpen={(id) => props.onSupport(id)} />}
 
-      {/* 📲 After the first analysis (they've seen the value): keep توقّع on the home screen. */}
-      {items.length > 0 && <InstallApp />}
-
       {/* No analysis yet: ONE thing first — upload. Everything else waits (experts: 239 sign-ups → 56 analyses). */}
       {!focus && (
         <section className="hm-empty">
@@ -158,31 +171,38 @@ export function Home(props: {
         </section>
       )}
 
-      {/* ⏳ «فاضلّك كام ساعة؟» — exactly what the videos promised, first. */}
-      {ar && <HoursPlan where="home" examAt={upcoming?.at} subject={upcoming?.subject} onDo={doHours} />}
+      {/* ⏳ «فاضلّك كام ساعة؟» — exactly what the videos promised, first: before any subject, and whenever the
+          exam is ≤ 72 h away (the minute-by-minute plan beats everything). Otherwise it comes right after the next step. */}
+      {ar && hoursFirst && hours}
 
       {/* 🚨 The 48 hours before an exam: nothing matters more. */}
       <AfterExam items={items} onOpen={props.onOpen} />
       {!nearest && <ExamRush items={items} exams={props.exams} onOpen={props.onOpen} paid={!quota || quota.paid || props.isAdmin} onUpgrade={props.onUpgrade} />}
 
       {/* 📬 What «موظف توقّع» sent this student (fixes, delayed answers) — reaches students without Telegram. */}
-      <PushCard />
       {props.onRoom && <InboxCard onTelegram={props.onProfile} />}
-
-      {/* 0 · The open box: any question at all, no tabs — before anything else. */}
-      {props.onAsk && <HomeAsk onAsk={props.onAsk} />}
-
-      {/* 0½ · «💬 أوضة الدفعة»: the batch, live — high on the page on purpose (it's why students come back). */}
-      {focus && props.onRoom && <RoomEntry onOpen={props.onRoom} />}
 
       {/* 1 · Every subject, today's priority first — everything below follows the one picked. */}
       {subjects.length > 1 && focusSubject && <SubjectBoard subjects={subjects} focus={focusSubject.key} onFocus={setFocusKey} colorOf={colorOf} />}
 
-      {/* 2 · «النهارده»: the ONE next step, a one-line mark, 3 lessons — everything else folds or lives in the subject. */}
-      {focus && lang === "ar" && <HowToUse />}
+      {/* 2 · «النهارده»: the ONE next step, high on the screen — before tips, asks and the open box
+          (it used to sit three screens down, under the install/notifications/ask/how-to cards). */}
       {focus && (
         <ExamPath key={focus.result.id} home item={focus} onOpen={(tab) => props.onOpen(focus.result.id, tab)} />
       )}
+      {ar && !hoursFirst && hours}
+
+      {/* «💬 أوضة الدفعة»: the batch, live (it's why students come back). */}
+      {focus && props.onRoom && <RoomEntry onOpen={props.onRoom} />}
+
+      {/* The open box: any question at all, no tabs. */}
+      {props.onAsk && <HomeAsk onAsk={props.onAsk} />}
+
+      {focus && lang === "ar" && <HowToUse />}
+
+      {/* 📲 After the first analysis (they've seen the value): keep توقّع on the home screen; then notifications. */}
+      {items.length > 0 && <InstallApp />}
+      <PushCard />
 
       {/* 2½ · «🔥 سلسلة المذاكرة» + «سؤال اليوم»: one small reason to open the app every day. */}
       {focus && <DailyBoost key={`dy-${focus.result.id}`} item={focus} onOpen={() => props.onOpen(focus.result.id, "exam")} />}

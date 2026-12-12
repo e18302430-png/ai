@@ -1,3 +1,4 @@
+import { arCount } from "../lib/arCount";
 import { readBookmark } from "../lib/readingBookmark";
 import { useEffect, useState } from "react";
 import { fetchLearnQuizHistory, type LearnQuizHistoryItem } from "../lib/api";
@@ -53,7 +54,7 @@ export function StudyJourney({ items, onOpen, onBook, onQuiz }: {
         key: `course:${item.result.id}`, title: item.result.meta.subject || item.result.course_title,
         type: tr("مادة محلّلة", "Analysed course"), at: item.result.created_at, pending: false,
         summary: step.id === "date"
-          ? tr(`اتجهّزت خريطة فيها ${item.result.topics.length} موضوع. افتحها واختار تبدأ منين.`, `Your map has ${item.result.topics.length} topics. Open it to choose where to start.`)
+          ? tr(`اتجهّزت خريطة فيها ${arCount(item.result.topics.length, "topic")}. افتحها واختار تبدأ منين.`, `Your map has ${item.result.topics.length} topics. Open it to choose where to start.`)
           : step.title,
         action: step.id === "date" ? tr("افتح الخريطة", "Open map") : step.cta,
         open: () => onOpen(item.result.id, tab),

@@ -1,3 +1,4 @@
+import { arCount } from "../lib/arCount";
 import { useState } from "react";
 import type { AnalysisResult } from "../lib/types";
 import { backtest } from "../lib/marks";
@@ -85,7 +86,7 @@ export function SolvedPapers({ result, onAsk, onSolve }: { result: AnalysisResul
       )}
 
       <div className="sp-bar">
-        <span>{tr(`${p.questions.length} سؤال`, `${p.questions.length} questions`)}{total ? tr(` · ${total} درجة`, ` · ${total} marks`) : ""}{proof ? tr(` · 🎯 توقّعنا كان هيغطي ${proof.pct}% منه من غير ما يشوفه`, ` · 🎯 we'd have predicted ${proof.pct}% of it blind`) : ""}</span>
+        <span>{tr(arCount(p.questions.length, "question"), `${p.questions.length} questions`)}{total ? tr(` · ${total} درجة`, ` · ${total} marks`) : ""}{proof ? tr(` · 🎯 توقّعنا كان هيغطي ${proof.pct}% منه من غير ما يشوفه`, ` · 🎯 we'd have predicted ${proof.pct}% of it blind`) : ""}</span>
         <button type="button" className="link-btn" onClick={() => setOpen(allOpen ? new Set() : new Set(p.questions.map((_, i) => i)))}>{allOpen ? tr("اخفي كل الحلول", "Hide all") : tr("اعرض كل الحلول", "Show all answers")}</button>
       </div>
 

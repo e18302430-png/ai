@@ -1,3 +1,4 @@
+import { arCount } from "./arCount";
 import type { Lang, Tier } from "./types";
 import { FROM_EGP } from "./config";
 
@@ -132,7 +133,7 @@ const ar = {
   your_score: (s: number, t: number) => `نتيجتك في الاختيارات: ${s} من ${t}`,
   self_grade: "الأسئلة المقالية: قارن إجابتك بالنموذجية",
   minutes: (m: number) => `${m} دقيقة`,
-  days_left: (d: number) => (d <= 0 ? "الامتحان النهارده أو عدى" : d === 1 ? "الامتحان بكرة" : `فاضل ${d} يوم`),
+  days_left: (d: number) => (d <= 0 ? "الامتحان النهارده أو عدى" : d === 1 ? "الامتحان بكرة" : `فاضل ${arCount(d, "day")}`),
   plan_hint: "الخطة بتتعدل لوحدها لما تغير ميعاد الامتحان أو مستواك في أي موضوع.",
   task_learn: "ذاكر",
   task_review: "راجع",

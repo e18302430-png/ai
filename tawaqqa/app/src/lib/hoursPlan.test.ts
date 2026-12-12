@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { clock, currentStep, planForHours } from "./hoursPlan";
+import { clock, currentStep, examDateFromHours, planForHours } from "./hoursPlan";
 
 describe("«فاضلّك كام ساعة؟» plans match the videos", () => {
   it("8 hours = «معاك ٨ ساعات» hour by hour", () => {
@@ -30,5 +30,25 @@ describe("«فاضلّك كام ساعة؟» plans match the videos", () => {
     expect(currentStep(p, 4.5)).toBe(2);
     expect(currentStep(p, 0.5)).toBe(5);
     expect(clock(3_725_000)).toBe("1:02:05");
+  });
+});
+
+describe("hours picked on Home → the subject's exam date", () => {
+  const at = new Date(2026, 11, 19, 9, 0).getTime(); // 19 Dec 2026, 09:00 local
+  it("fills an empty date with the exam's local day", () => {
+    expect(examDateFromHours("", at)).toBe("2026-12-19");
+    expect(examDateFromHours(undefined, new Date(2026, 0, 5, 23, 30).getTime())).toBe("2026-01-05");
+  });
+  it("never overwrites a date the student set", () => {
+    expect(examDateFromHours("2027-01-10", at)).toBeNull();
+    expect(examDateFromHours("2027-01-10", at, "2026-12-25")).toBeNull();
+  });
+  it("a second pick replaces the date this card filled («أسبوع» → «يومين»)", () => {
+    expect(examDateFromHours("2026-12-25", at, "2026-12-25")).toBe("2026-12-19");
+    expect(examDateFromHours("2026-12-19", at, "2026-12-19")).toBeNull(); // same day: nothing to change
+  });
+  it("ignores a missing time", () => {
+    expect(examDateFromHours("", NaN)).toBeNull();
+    expect(examDateFromHours("", 0)).toBeNull();
   });
 });

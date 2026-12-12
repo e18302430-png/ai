@@ -1,3 +1,4 @@
+import { arCount } from "../lib/arCount";
 import { useState } from "react";
 import { trackMark } from "../lib/markHistory";
 import { backtest, examPath, marksBank, whereFrom, whyMarks, type MarkLesson } from "../lib/marks";
@@ -69,7 +70,7 @@ export function ExamPath({ item, onOpen, home }: { item: SavedAnalysis; onOpen: 
       {/* 1 · 💰 بنك الدرجات */}
       <section className="ep-bank" aria-label={tr("بنك الدرجات", "Marks bank")}>
         <div className="ep-bank-top">
-          <span className="ep-kicker">💰 {tr("بنك الدرجات", "Marks bank")}{bank.days !== null && bank.days >= 0 ? ` · ⏳ ${tr(`فاضل ${bank.days} يوم`, `${bank.days} days left`)}` : ""}</span>
+          <span className="ep-kicker">💰 {tr("بنك الدرجات", "Marks bank")}{bank.days !== null && bank.days >= 0 ? ` · ⏳ ${tr(`فاضل ${arCount(bank.days, "day")}`, `${bank.days} days left`)}` : ""}</span>
           <div className="ep-score">
             <b>{bank.now}</b><span>/100</span>
             <small>{tr("درجتك المتوقعة دلوقتي", "your expected mark now")}</small>
@@ -182,7 +183,7 @@ export function ExamPath({ item, onOpen, home }: { item: SavedAnalysis; onOpen: 
           <div className="ep-mini-top">
             <span>{tr("درجتك المتوقعة", "Expected mark")} <b>{bank.now}</b><small>/100</small>{move && move.delta !== 0 && <em className={move.delta > 0 ? "ep-up" : "ep-down"} title={tr(`من ${move.since} يوم`, `in ${move.since} days`)}><bdi dir="ltr">{move.delta > 0 ? `↑ +${move.delta}` : `↓ ${move.delta}`}</bdi> {tr(move.since >= 7 ? "الأسبوع ده" : `في ${move.since} ${move.since === 1 ? "يوم" : "أيام"}`, move.since >= 7 ? "this week" : `in ${move.since}d`)}</em>}</span>
             {goal !== null && <span>🎯 {tr("هدفك", "Goal")} <b>{goal}</b></span>}
-            {bank.days !== null && bank.days >= 0 && <span>⏳ {tr(`${bank.days} يوم`, `${bank.days} days`)}</span>}
+            {bank.days !== null && bank.days >= 0 && <span>⏳ {tr(arCount(bank.days, "day"), `${bank.days} days`)}</span>}
           </div>
           <div className="ep-meter slim"><i className="ep-fill" style={{ width: `${bank.now}%` }} />{goal !== null && <em className={met ? "ep-goal met" : "ep-goal"} style={{ insetInlineStart: `${goal}%` }} />}</div>
           <small className="ep-mini-line">{tr(`🗺️ محطة ${path.current + 1} من ${path.stations.length}: ${here.title}`, `🗺️ Station ${path.current + 1} of ${path.stations.length}: ${here.title}`)}</small>

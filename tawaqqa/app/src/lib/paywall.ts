@@ -1,3 +1,4 @@
+import { arCount } from "./arCount";
 import type { AnalysisResult } from "./types";
 import { PLAN, termEnd } from "./config";
 
@@ -57,7 +58,7 @@ export function parentPayText(lang: "ar" | "en", subject: string, link: string, 
     `أنا بذاكر على منصة «توقّع»: بترتّبلي دروس ${subject} حسب احتمال إنها تيجي في الامتحان من امتحانات ${facts.level === "university" ? "الدكتور" : "المدرس"} القديمة، وفيها مدرّس ذكي وخطة يوم بيوم لحد الامتحان.`,
     subs.length ? `📚 حللت لحد دلوقتي: ${subs.join("، ")}${subs.length > 1 ? ` (${subs.length} مواد)` : ""}` : "",
     f.topTopics.length ? `🎯 أهم دروس ${f.topSubject} عندي: ${f.topTopics.join(" · ")}` : "",
-    f.exam ? `⏳ امتحان ${f.exam.subject} ${f.exam.days <= 1 ? "بكرة" : `بعد ${f.exam.days} أيام`}` : "",
+    f.exam ? `⏳ امتحان ${f.exam.subject} ${f.exam.days <= 1 ? "بكرة" : `بعد ${arCount(f.exam.days, "day")}`}` : "",
     termPlan ? `الاشتراك ${plan.egp} جنيه للترم كله (أقل من تمن حصة درس واحدة)، وفيه ضمان استرجاع كامل خلال 7 أيام.` : `${plan.name ?? "الباقة"} بـ${plan.egp} جنيه بس، وفيها ضمان استرجاع خلال 7 أيام.`,
     f.vodafone ? `💳 لو هتحوّل: فودافون كاش على ${f.vodafone} بمبلغ ${plan.egp} جنيه، وابعتلي صورة التحويل وأنا أرفعها.` : "",
     `🔗 ${link}`,

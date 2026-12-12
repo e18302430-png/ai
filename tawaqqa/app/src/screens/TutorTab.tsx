@@ -1,3 +1,4 @@
+import { arCount } from "../lib/arCount";
 import { VoiceQuestion } from "../ui/VoiceQuestion";
 import { Typed } from "../ui/Typed";
 import { useEffect, useRef, useState } from "react";
@@ -286,7 +287,7 @@ export function TutorTab({ item, onUpgrade }: { item: SavedAnalysis; onUpgrade?:
         <button className="btn primary" disabled={!q.trim() || busy || walled}>{walled ? `🔒 ${tr("اسأل", "Ask")}` : tr("اسأل", "Ask")}</button>
       </form>
       {turns.length > 0 && <button className="link-btn muted-link tiny" style={{ justifySelf: "start" }} onClick={async () => { if (!window.confirm(tr("تمسح المحادثة دي من الموقع وواتساب؟", "Delete this conversation everywhere?"))) return; await clearConversation(item.result.id); setTurns([]); setFromWa(new Map()); }}>🗑️ {tr("امسح المحادثة", "Delete conversation")}</button>}
-      {left !== null && left !== 1 && !walled && <span className="muted tiny">{tr(`فاضل ${left} سؤال`, `${left} questions left`)}</span>}
+      {left !== null && left !== 1 && !walled && <span className="muted tiny">{tr(`فاضل ${arCount(left, "question")}`, `${left} questions left`)}</span>}
     </div>
   );
 }

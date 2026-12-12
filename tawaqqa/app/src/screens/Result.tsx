@@ -1,3 +1,5 @@
+import { rememberTab } from "../lib/lastRoute";
+import { arCount } from "../lib/arCount";
 import { LectureReview } from "../ui/LectureReview";
 import { ExamDebrief } from "../ui/ExamDebrief";
 import { ExamEvidence } from "../ui/ExamEvidence";
@@ -74,6 +76,8 @@ export function Result(props: {
   };
   const { item } = props;
   const r = item.result;
+  // A reload reopens this same tab (lib/lastRoute.ts).
+  useEffect(() => { rememberTab(r.id, tab === "files" && fileSub ? fileSub : tab); }, [r.id, tab, fileSub]);
   const openStage = (topicId: string) => { setView(`stages|${topicId}`); window.scrollTo({ top: 0, behavior: "smooth" }); };
   // Lectures saved before «⭐ الدكتور قال مهم» existed: build the index once and save it, so Telegram sees it too.
   const needsIndex = !!item.extras?.lectures?.length && !item.extras?.doctorSaid;
@@ -119,7 +123,7 @@ export function Result(props: {
     { id: "qbank", icon: "❓", t: ar ? "أسئلة تدريب" : "Practice questions", d: ar ? "سؤال سؤال بالحل" : "One by one, with answers" },
     { id: "cards", icon: "🃏", t: ar ? "بطاقات مراجعة" : "Review cards", d: ar ? "راجع قبل ما تنسى" : "Before you forget" },
     { id: "summary", icon: "🌙", t: ar ? "ورقة ليلة الامتحان" : "Night-before sheet", d: ar ? "كل المهم في صفحة" : "Essentials on one page" },
-    { id: "papers", icon: "🧾", t: ar ? "امتحاناتي محلولة" : "Solved papers", d: r.examPapers?.length ? (ar ? `${r.examPapers.length} امتحان بالحل` : `${r.examPapers.length} solved`) : (ar ? "ارفع امتحان ونحلّه" : "Upload one") },
+    { id: "papers", icon: "🧾", t: ar ? "امتحاناتي محلولة" : "Solved papers", d: r.examPapers?.length ? (ar ? `${arCount(r.examPapers.length, "exam")} بالحل` : `${r.examPapers.length} solved`) : (ar ? "ارفع امتحان ونحلّه" : "Upload one") },
   ];
 
   return (
@@ -212,7 +216,7 @@ export function Result(props: {
       {tab === "exam" && <ExamTab item={item} paid={props.paid ?? true} onUpgrade={props.onUpgrade} onChange={props.onChange} />}
       {tab === "plan" && <PlanTab taskId={props.taskId} item={item} onChange={props.onChange} paid={props.paid ?? true} onUpgrade={props.onUpgrade} />}
       {tab === "tutor" && <TutorTab item={item} onUpgrade={props.onUpgrade} />}
-      {tab === "qbank" && <QBankTab item={item} onChange={props.onChange} onUpgrade={props.onUpgrade} />}
+      {tab === "qbank" && <QBankTab item={item} onChange={props.onChange} onUpgrade={props.onUpgrade} paid={props.paid ?? true} />}
       {tab === "cards" && <CardsTab item={item} onChange={props.onChange} visibleOnly={props.paid === false ? visibleTopicIds(item.result) : undefined} onUpgrade={props.onUpgrade} />}
       {tab === "summary" && <SummaryTab item={item} paid={props.paid ?? true} onUpgrade={props.onUpgrade} />}
 
@@ -317,7 +321,7 @@ function MapTab({ item, onChange, paid, onUpgrade, onAskBatch }: { item: SavedAn
 
       {L && L.count > 0 && (
         <Paywall
-          headline={ar ? `فاضل ${L.count} موضوع، منهم ${L.high} احتمالهم عالي ولسه ما شفتهمش` : `${L.count} more topics — ${L.high} of them high-probability`}
+          headline={ar ? `فاضل ${arCount(L.count, "topic")}، منهم ${L.high} احتمالهم عالي ولسه ما شفتهمش` : `${L.count} more topics — ${L.high} of them high-probability`}
           value={ar ? `المواضيع المقفولة فيها حوالي ${L.mass}% من وزن الامتحان المتوقع. افتحها وذاكر بالترتيب الصح.` : `Locked topics hold about ${L.mass}% of the expected exam weight.`}
           cta={ar ? `افتح الخريطة كاملة — من ${FROM_EGP} ج بس` : `Unlock the full map — from EGP ${FROM_EGP}`}
           onUpgrade={onUpgrade}
@@ -518,7 +522,7 @@ function ExamTab({ item, paid, onUpgrade, onChange }: { item: SavedAnalysis; pai
       <ChallengeCard item={item} />
       <div className="card stack" style={{ gap: 6 }}>
         <h3>{exam.title}</h3>
-        <span className="muted small">{t.minutes(exam.duration_minutes)} · {exam.questions.length} {lang === "ar" ? "سؤال" : "questions"}</span>
+        <span className="muted small">{t.minutes(exam.duration_minutes)} · {lang === "ar" ? arCount(exam.questions.length, "question") : `${exam.questions.length} questions`}</span>
         <p className="small">{exam.instructions}</p>
       </div>
 
@@ -655,11 +659,12 @@ function PlanTab({ item, onChange, paid, onUpgrade, taskId }: { taskId?: string;
   const { t, lang } = useT();
   const topics = item.result.topics;
   const byId = useMemo(() => new Map(topics.map((x) => [x.id, x])), [topics]);
-  const examDate = item.examDate || toISODate(new Date(Date.now() + 14 * 86_400_000));
+  // No date yet: the field stays empty (it used to show today+14 as if it were set, while «الخطوة الجاية» kept asking).
+  const examDate = item.examDate;
   // Same plan as Home/«النهارده» (incl. the no-exam-date horizon), continuing from real progress.
   const plan = useMemo(() => planFor(item), [item]);
   const todayIso = toISODate(new Date());
-  const left = daysUntil(examDate);
+  const left = examDate ? daysUntil(examDate) : null;
   useEffect(() => {
     if (taskId) document.getElementById("scheduled-task-" + taskId)?.focus();
   }, [taskId]);
@@ -686,9 +691,9 @@ function PlanTab({ item, onChange, paid, onUpgrade, taskId }: { taskId?: string;
       <div className="card stack" style={{ gap: 8 }}>
         <label className="field">
           <span>{t.exam_date}</span>
-          <input className="input" type="date" value={examDate} onChange={(e) => onChange({ ...item, examDate: e.target.value })} />
+          <input className="input" type="date" value={examDate} min={todayIso} onChange={(e) => onChange({ ...item, examDate: e.target.value })} />
         </label>
-        <b>{t.days_left(left)}</b>
+        <b>{left === null ? (ar ? "📅 اختار ميعاد امتحانك فوق. لحد ما تختاره، الخطة مؤقتة على أسبوعين." : "📅 Pick your exam date above. Until then the plan covers two weeks.") : t.days_left(left)}</b>
         <span className="muted small">{t.plan_hint}</span>
       </div>
       {!available && <p role="status">{lang === "ar" ? "الخطة الحالية اتغيّرت. راجع المهام المتاحة وحدّد جلستك من الرئيسية." : "The current plan changed. Review the available tasks and update your session from Home."}</p>}
@@ -699,7 +704,7 @@ function PlanTab({ item, onChange, paid, onUpgrade, taskId }: { taskId?: string;
           <div key={d.date} style={{ display: "contents" }}>
           {!mine && !paid && di === 3 && (
             <Paywall
-              headline={lang === "ar" ? `خطتك لحد يوم الامتحان جاهزة — فاضل ${plan.length - 3} يوم` : `Your plan to exam day is ready — ${plan.length - 3} more days`}
+              headline={lang === "ar" ? `خطتك لحد يوم الامتحان جاهزة — فاضل ${arCount(plan.length - 3, "day")}` : `Your plan to exam day is ready — ${plan.length - 3} more days`}
               value={lang === "ar" ? "الأيام الجاية فيها المواضيع المقفولة والمراجعات المتباعدة وامتحان ليلة الامتحان." : "The coming days cover the locked topics, spaced reviews and the final mock."}
               cta={lang === "ar" ? "افتح الخطة كاملة" : "Unlock the full plan"}
               onUpgrade={onUpgrade}

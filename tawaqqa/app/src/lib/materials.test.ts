@@ -25,6 +25,15 @@ describe("recognising uploaded materials", () => {
     expect(guessSubject("Physics_ch3-final.pdf")).toBe("Physics ch3");
     expect(guessSubject("ملزمة_الأحياء.pdf")).toBe("الأحياء");
     expect(guessSubject("Physics_notes.pdf")).toBe("Physics");
+    // Phone, WhatsApp and scanner names are not subjects (they used to become «WA», «Screenshot», «12 03 at 10 22 11»).
+    for (const n of ["IMG-20261212-WA0003.jpg", "Screenshot_20261203-101010_WhatsApp.jpg", "Screenshot 2026-12-03 at 10.22.11.png", "CamScanner 12-03-2026 10.22.pdf", "Document 3.pdf", "Untitled.pdf", "download (1).pdf", "WhatsApp Image 2026-12-03 at 10.22.11.jpeg", "صورة واتساب بتاريخ 2026-12-03.jpg", "New Doc 2026-12-03 10.22.pdf"]) {
+      expect(guessSubject(n), n).toBe("");
+    }
+    expect(guessSubject("lec 3 anatomy.pdf")).toBe("anatomy");
+    expect(guessSubject("CamScanner فيزياء.pdf")).toBe("فيزياء");
+    // Course numbers stay: «Calculus 2» is not «Calculus».
+    expect(guessSubject("Calculus 2.pdf")).toBe("Calculus 2");
+    expect(guessSubject("محاسبة 2.pdf")).toBe("محاسبة 2");
     expect(guessSubject("IMG_20241102.jpg")).toBe("");
   });
 
