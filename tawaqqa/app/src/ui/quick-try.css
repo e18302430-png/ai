@@ -7,6 +7,7 @@
 }
 .qt-kicker { justify-self: start; font-size: var(--fs-xs); font-weight: 700; color: var(--brand); background: var(--brand-soft); padding: 4px 10px; border-radius: var(--r-pill); }
 .qt-h { margin: 0; font-family: var(--f-display); font-size: var(--fs-xl); line-height: var(--lh-tight); }
+.qt-q { font-size: var(--fs-sm); font-weight: 600; margin-bottom: -4px; }
 .qt-sys { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
 .qt-sys button { min-height: 44px; padding: 6px 4px; border-radius: 12px; border: 1.5px solid var(--line-strong); background: var(--card-2); color: var(--ink); font: inherit; font-size: var(--fs-sm); font-weight: 600; }
 .qt-sys button[aria-checked="true"] { background: var(--brand); border-color: var(--brand); color: var(--brand-ink); }

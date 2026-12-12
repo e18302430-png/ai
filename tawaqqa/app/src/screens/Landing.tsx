@@ -255,7 +255,7 @@ export function Landing({ onLang, onLocalStart, onStudy }: { onLang: (l: Lang) =
           </div>
           <div className="wx-hero-intro">
             {/* One promise: from a «فاضلّك كام ساعة» video → the hours plan; otherwise → explain a lesson now. */}
-            <h1 className="wx-h1">{ar && !fromVideo ? "مش فاهم درس؟" : tr("فاضلّك كام ساعة على الامتحان؟", "Huge syllabus. Little time.")} <span className="wx-grad">{ar && !fromVideo ? "توقّع يشرحهولك بالمصري في ثواني." : tr("توقّع يعملك الخطة بالدقيقة.", "Know where to start.")}</span></h1>
+            <h1 className="wx-h1">{ar && !fromVideo ? "مش فاهم درس أو محاضرة؟" : tr("فاضلّك كام ساعة على الامتحان؟", "Huge syllabus. Little time.")} <span className="wx-grad">{ar && !fromVideo ? "توقّع يشرحهولك بالمصري في ثواني." : tr("توقّع يعملك الخطة بالدقيقة.", "Know where to start.")}</span></h1>
             <p className="wx-lede">
               {tr("ارفع ", "Upload the ")}<span className="wx-rotor" aria-live="polite"><b key={w}>{words[w]}</b></span>{tr(" — وتوقّع يرتّبلك المنهج من الأهم للأقل، ويبنيلك خطة لحد الامتحان.", " — Tawaqqa ranks your syllabus by what matters and builds your plan to exam day.")}
             </p>

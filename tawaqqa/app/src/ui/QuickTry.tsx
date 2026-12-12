@@ -12,15 +12,15 @@ import "./quick-try.css";
 type System = "thanaweya" | "bac" | "azhar" | "university";
 const SYSTEMS: { id: System; ar: string }[] = [
   { id: "thanaweya", ar: "ثانوي عام" },
-  { id: "bac", ar: "بكالوريا" },
-  { id: "azhar", ar: "أزهري" },
   { id: "university", ar: "جامعة" },
+  { id: "azhar", ar: "أزهري" },
+  { id: "bac", ar: "بكالوريا" },
 ];
 const SUBJECTS: Record<System, string[]> = {
   thanaweya: ["فيزياء", "كيمياء", "أحياء", "رياضيات"],
   bac: ["فيزياء", "كيمياء", "أحياء", "رياضيات"],
   azhar: ["كيمياء", "فيزياء", "أحياء", "نحو"],
-  university: [],
+  university: ["محاسبة", "اقتصاد", "تشريح", "برمجة", "قانون", "إحصاء"],
 };
 const EXAMPLE: Record<System, [string, string]> = {
   thanaweya: ["فيزياء", "قانون أوم"],
@@ -94,14 +94,15 @@ export function QuickTry({ initial, onSave }: { initial: "school" | "azhar" | "u
     <div className="qt">
       <form ref={boxRef} className="qt-box" onSubmit={(e) => { e.preventDefault(); void ask(); }}>
         <span className="qt-kicker">✨ جرّبه دلوقتي — من غير تسجيل</span>
-        <h2 className="qt-h">اكتب أي درس مش فاهمه.. وتوقّع يشرحهولك بالمصري.</h2>
-        <div className="qt-sys" role="radiogroup" aria-label="إنت في أنهي مرحلة؟">
+        <h2 className="qt-h">اكتب أي درس أو محاضرة مش فاهمها.. وتوقّع يشرحهالك بالمصري.</h2>
+        <span className="qt-q">إنت ثانوي ولا جامعة؟</span>
+        <div className="qt-sys" role="radiogroup" aria-label="إنت ثانوي ولا جامعة؟">
           {SYSTEMS.map((s) => (
             <button key={s.id} type="button" role="radio" aria-checked={system === s.id} onClick={() => { setSystem(s.id); setSubject(""); }}>{s.ar}</button>
           ))}
         </div>
         <label className="qt-f">
-          <span>المادة</span>
+          <span>{system === "university" ? "المادة (أي كلية)" : "المادة"}</span>
           <input className="input" dir="auto" maxLength={120} value={subject} onChange={(e) => setSubject(e.target.value)} placeholder={`مثلًا: ${exS}`} />
         </label>
         {SUBJECTS[system].length > 0 && (
@@ -110,7 +111,7 @@ export function QuickTry({ initial, onSave }: { initial: "school" | "azhar" | "u
           </div>
         )}
         <label className="qt-f">
-          <span>الدرس أو الحاجة اللي مش فاهمها</span>
+          <span>{system === "university" ? "المحاضرة أو الجزء اللي مش فاهمه" : "الدرس أو الحاجة اللي مش فاهمها"}</span>
           <input className="input" dir="auto" maxLength={160} value={lesson} onChange={(e) => setLesson(e.target.value)} placeholder={`مثلًا: ${exL}`} />
         </label>
         <button className="btn primary block qt-go" disabled={!ready || busy}>
