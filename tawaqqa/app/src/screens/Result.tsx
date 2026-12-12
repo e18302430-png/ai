@@ -216,7 +216,7 @@ export function Result(props: {
       {tab === "exam" && <ExamTab item={item} paid={props.paid ?? true} onUpgrade={props.onUpgrade} onChange={props.onChange} />}
       {tab === "plan" && <PlanTab taskId={props.taskId} item={item} onChange={props.onChange} paid={props.paid ?? true} onUpgrade={props.onUpgrade} />}
       {tab === "tutor" && <TutorTab item={item} onUpgrade={props.onUpgrade} />}
-      {tab === "qbank" && <QBankTab item={item} onChange={props.onChange} onUpgrade={props.onUpgrade} />}
+      {tab === "qbank" && <QBankTab item={item} onChange={props.onChange} onUpgrade={props.onUpgrade} paid={props.paid ?? true} />}
       {tab === "cards" && <CardsTab item={item} onChange={props.onChange} visibleOnly={props.paid === false ? visibleTopicIds(item.result) : undefined} onUpgrade={props.onUpgrade} />}
       {tab === "summary" && <SummaryTab item={item} paid={props.paid ?? true} onUpgrade={props.onUpgrade} />}
 

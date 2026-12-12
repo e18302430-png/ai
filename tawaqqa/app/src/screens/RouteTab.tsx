@@ -104,7 +104,7 @@ export function RouteTab({ item, onChange, paid, onUpgrade }: { item: SavedAnaly
               <div className="rt-summary">
                 <div><b dir="ltr">{route.steps.length}</b><span>{tr("مواضيع بس", "topics only")}</span></div>
                 <div><b>{hm(route.minutes, ar)}</b><span>{tr("مذاكرة مركّزة", "focused study")}</span></div>
-                <div><b>{hm(daily, ar)}</b><span>{tr(`في اليوم · فاضل ${arCount(days, "day")}`, `a day · ${days} days left`)}</span></div>
+                <div><b>{hm(daily, ar)}</b><span>{(item.examDate ? tr(`في اليوم · فاضل ${arCount(days, "day")}`, `a day · ${days} days left`) : tr("في اليوم · لو امتحانك بعد أسبوعين (حدد ميعاده من «خطة كل يوم»)", "a day · if your exam is in two weeks (set the date in the daily plan)"))}</span></div>
               </div>
             )}
             {!route.reachable && <p className="rt-warn">{tr(`الهدف ده أعلى من اللي التقدير يقدر يوصله من المواضيع دي (أعلى حاجة حوالي ${pct(route.steps.at(-1)?.after ?? now)}%). ذاكر الكل وحل امتحانات تجريبية.`, `This target is above what these topics can reach (about ${pct(route.steps.at(-1)?.after ?? now)}%). Cover everything and sit mocks.`)}</p>}
