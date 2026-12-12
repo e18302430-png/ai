@@ -212,3 +212,9 @@
 .sg-skip { display: block; margin: 4px auto 0; font-size: 14px; font-weight: 700; color: var(--accent, #4B3BFF); text-align: center; text-decoration: underline; text-underline-offset: 3px; }
 
 .sg-rush { margin: 4px 0 8px; padding: 10px 12px; border-radius: 12px; background: rgba(229,38,43,.1); color: #B3181D; font-weight: 700; line-height: 1.7; }
+/* «⚡ تحدّي ٦٠ ثانية»: the no-upload way in, right where students used to leave. */
+.sg-duel { display: flex; gap: 12px; align-items: center; width: 100%; margin: 12px 0 4px; padding: 13px 14px; border-radius: 16px; border: 0; cursor: pointer; text-align: start; font: inherit; color: #fff; background: linear-gradient(135deg, #4B3BFF, #8A3BFF); box-shadow: 0 8px 22px rgba(75,59,255,.28); }
+.sg-duel > span:first-child { font-size: 26px; }
+.sg-duel b { display: block; font-size: 15px; line-height: 1.6; }
+.sg-duel small { display: block; opacity: .88; font-size: 12.5px; line-height: 1.6; }
+.sg-duel:active { transform: scale(.99); }

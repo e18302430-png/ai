@@ -7,6 +7,7 @@ import { lazyRetry } from "../lib/lazy";
  */
 import { Suspense, useEffect, useRef, useState } from "react";
 const DemoSample = lazyRetry(() => import("./DemoSample").then((m) => ({ default: m.DemoSample })));
+const QuickDuel = lazyRetry(() => import("./QuickDuel").then((m) => ({ default: m.QuickDuel })));
 import { goBack, useNavState } from "../lib/nav";
 import { prepareDocument, type AnalyzeInput, type PendingFile } from "../lib/api";
 import { officeKind, officeToTextFile } from "../lib/office";
@@ -108,6 +109,7 @@ export function StartGate({ name, cloud, mandatory, hidden, error, place, onAnal
   const [step, setStep] = useNavState<0 | 1 | 2>(0, !hidden);
   const [items, setItems] = useState<Item[]>([]);
   const [demo, setDemo] = useState(false);
+  const [duel, setDuel] = useState(false);
   const [groups, setGroups] = useState<Group[]>(() => [{ id: "g1", name: preset ?? "" }]);
   /** «فيزيا» typed while «الفيزياء» exists → the existing subject (its name exactly). */
   const known = (n: string) => { const k = subjectKey(n); return k ? subjects.find((x) => subjectKey(x) === k) ?? null : null; };
@@ -363,6 +365,13 @@ export function StartGate({ name, cloud, mandatory, hidden, error, place, onAnal
                 <small>{tr("🤖 وأول ما تبدأ، الذكاء الاصطناعي بيتأكد من نوع كل ملف من محتواه — حتى لو اسمه مش واضح.", "🤖 The AI double-checks every file's type from its content.")}</small>
               </div>
             )}
+            {!items.length && !reading && ar && (
+              <button type="button" className="sg-duel" onClick={() => setDuel(true)}>
+                <span aria-hidden>⚡</span>
+                <span><b>مش معاك ملفات دلوقتي؟ العب تحدّي ٦٠ ثانية في مادتك</b><small>٦ أسئلة، نقط وسرعة، وتعرف نقط ضعفك. من غير ما ترفع حاجة</small></span>
+              </button>
+            )}
+            {duel && <Suspense fallback={null}><QuickDuel place={place} onClose={() => setDuel(false)} onUpload={() => setDuel(false)} /></Suspense>}
             {!items.length && !reading && (
               <button type="button" className="link-btn sg-skip sg-demo" onClick={() => setDemo(true)}>
                 {tr("👀 مش متأكد؟ شوف مثال جاهز للنتيجة الأول (30 ثانية)", "👀 Not sure? See a ready example first (30s)")}
