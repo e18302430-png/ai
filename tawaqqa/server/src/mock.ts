@@ -1,6 +1,6 @@
 // Demo data used when no API key is configured (MOCK_AI=1), so the app can be
 // tried end-to-end. Clearly labelled as a demo in the result title.
-import type { AnalyzeMeta, BookSummary, Extraction, Generation, Grade, LectureNotes, QBank, RankedTopic, ScanResult } from "./schemas.js";
+import type { AnalyzeMeta, BookSummary, Extraction, Generation, Grade, LectureNotes, QBank, Stage, RankedTopic, ScanResult } from "./schemas.js";
 import type { Transcript } from "./stt.js";
 
 const AR = [
@@ -267,5 +267,27 @@ export function mockLecture(lang: "ar" | "en", t?: Transcript): LectureNotes {
     ],
     connections: [ar ? "ده أساس الفصل الرابع (الوراثة): العبور هو سبب اختلاف الأبناء عن الآباء." : "Foundation for chapter four (genetics)."],
     unclear: [],
+  };
+}
+
+export function mockStage(lang: "ar" | "en", topic: string): Stage {
+  const ar = lang === "ar";
+  const q = (stem: string, options: string[], why: string) => ({ stem, options, answer: options[0], correct_option: 0, why });
+  return {
+    explain: ar ? `(عرض تجريبي) ${topic}: المقاومة بتقول الموصّل بيعطّل التيار قد إيه. كل ما المقاومة تزيد، التيار يقل لو الجهد ثابت. ده قانون أوم: V = IR.` : `(demo) ${topic}: resistance says how much a conductor holds back current. More resistance, less current at the same voltage: Ohm's law V = IR.`,
+    example: ar ? "بطارية 12 فولت ومقاومة 4 أوم: التيار = 12 ÷ 4 = 3 أمبير." : "A 12 V battery across 4 Ω: I = 12 / 4 = 3 A.",
+    visual: {
+      kind: "analogy", title: ar ? "الكهربا زي المية في ماسورة" : "Electricity is like water in a pipe",
+      left: "", right: "", rows: [], steps: [], cards: [],
+      everyday: ar ? "ماسورة مية" : "a water pipe",
+      pairs: ar
+        ? [{ idea: "الجهد V", like: "ضغط المية" }, { idea: "التيار I", like: "كمية المية اللي بتعدّي" }, { idea: "المقاومة R", like: "ضيق الماسورة" }]
+        : [{ idea: "Voltage V", like: "water pressure" }, { idea: "Current I", like: "how much water flows" }, { idea: "Resistance R", like: "how narrow the pipe is" }],
+    },
+    questions: [
+      q(ar ? "وحدة قياس المقاومة:" : "Unit of resistance:", ar ? ["الأوم", "الفولت", "الأمبير", "الوات"] : ["Ohm", "Volt", "Ampere", "Watt"], ar ? "R = V/I يعني فولت/أمبير = أوم." : "R = V/I, volt/ampere = ohm."),
+      q(ar ? "لو الجهد ثابت والمقاومة زادت، التيار:" : "Same voltage, more resistance, the current:", ar ? ["يقل", "يزيد", "ثابت", "يبقى صفر"] : ["drops", "rises", "stays", "becomes zero"], ar ? "I = V/R: المقام كبر فالناتج صغر." : "I = V/R."),
+      q(ar ? "12 فولت على 4 أوم، التيار:" : "12 V across 4 Ω gives:", ["3 A", "48 A", "8 A", "0.33 A"], ar ? "12 ÷ 4 = 3. الغلطة المشهورة إنك تضرب." : "12 / 4 = 3."),
+    ],
   };
 }

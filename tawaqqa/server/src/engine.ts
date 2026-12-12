@@ -1,6 +1,6 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { createHash, randomUUID } from "node:crypto";
-import { FREE_SYSTEM, BLIND_SYSTEM, BOOK_SYSTEM, CHECK_SYSTEM, SOLVE_SYSTEM, GENERAL_SYSTEM, EXTRACT_SYSTEM, GENERATE_SYSTEM, GRADE_SYSTEM, LECTURE_SYSTEM, QBANK_SYSTEM, SCAN_SYSTEM, TUTOR_STYLES, TUTOR_SYSTEM, type TutorStyle, extractUserText, generateUserText } from "./prompts.js";
+import { FREE_SYSTEM, BLIND_SYSTEM, BOOK_SYSTEM, CHECK_SYSTEM, SOLVE_SYSTEM, GENERAL_SYSTEM, EXTRACT_SYSTEM, GENERATE_SYSTEM, GRADE_SYSTEM, LECTURE_SYSTEM, LEVEL_SYSTEM, QBANK_SYSTEM, SCAN_SYSTEM, TUTOR_STYLES, TUTOR_SYSTEM, type TutorStyle, extractUserText, generateUserText } from "./prompts.js";
 import { baseLang, langDirective, resolveMode, type Mode } from "./langmode.js";
 import { timestamped, type Transcript } from "./stt.js";
 import { geminiChat, geminiConfigured, geminiHasQuota, geminiStructured, GeminiError, type GPart, type GTask } from "./ai-gemini.js";
@@ -26,12 +26,13 @@ import {
   Grade,
   LectureNotes,
   QBank,
+  Stage,
   ScanResult,
   toOutputSchema,
   type AnalysisResult,
   type AnalyzeMeta,
 } from "./schemas.js";
-import { mockBook, mockExtraction, mockGeneration, mockGrade, mockLecture, mockQBank, mockScan } from "./mock.js";
+import { mockBook, mockExtraction, mockGeneration, mockGrade, mockLecture, mockStage, mockQBank, mockScan } from "./mock.js";
 
 /**
  * «🧠 ذاكرة توقّع»: what the platform already read or solved once is never paid for again.
@@ -840,6 +841,34 @@ export async function generateQBank(args: { context: string; level: string; trac
   // Checker unavailable (every key dropped): keep the questions as written practice instead of returning nothing.
   if (kept.length === 0 && qs.length) return { questions: qs.map((q) => ({ ...q, correct_option: null })).slice(0, 40) };
   return { questions: kept.slice(0, 40) };
+}
+
+/** «مراحل المهم»: one important topic of the student's material → a stage (lesson, picture, 5 checked MCQs). */
+export async function generateLevel(args: { context: string; topic: string; keyPoints: string[]; level: string; track: string; lang: Mode }): Promise<Stage> {
+  if (isMockMode()) return mockStage(baseLang(args.lang), args.topic);
+  const style = facultyStyle(args.level, args.track);
+  const res = await callStructured({
+    model: MODEL_GENERATE,
+    task: "fast",
+    system: LEVEL_SYSTEM,
+    content: [{
+      type: "text",
+      text: `Faculty style (${style.family}): ${style.instructions}\n${langDirective(args.lang, "notes")}\nThe topic for this stage: ${args.topic}${args.keyPoints.length ? `\nIts key points: ${args.keyPoints.join(" | ")}` : ""}\n\n<course_material>\n${args.context}\n</course_material>`,
+    }],
+    schema: Stage,
+    jsonSchema: toOutputSchema(Stage),
+    effort: "medium",
+    maxTokens: 12000,
+  });
+  log("level", res.usage);
+  const qs = res.data.questions
+    .filter((q) => q.options.length >= 2 && q.correct_option >= 0 && q.correct_option < q.options.length)
+    .slice(0, 5);
+  // Every key is checked against the material; if the checker is down, keep the questions as written.
+  const keep = await verifyMcqKeys(qs.map((q) => ({ stem: q.stem, options: q.options, correct: q.correct_option })), args.context);
+  const kept = keep.size ? qs.filter((_, i) => keep.has(i)) : qs;
+  if (kept.length < 3) throw new AnalysisError("bad_output", "too few verified stage questions");
+  return { ...res.data, questions: kept };
 }
 
 /** Textbook / long PDF / chapter photos → chapter map, summaries, likely questions (linked to the map). */

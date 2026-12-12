@@ -194,6 +194,8 @@ export interface Extras {
   qbank?: QSet[];
   books?: (BookGuide & { id: string; created_at: string })[];
   grades?: { id: string; created_at: string; question: string; result: GradeResult }[];
+  /** «🎯 مراحل المهم»: per important topic, its stage (lesson, picture, 5 questions) and the best score. */
+  stages?: Record<string, StageSaved>;
   /** «دفتر الأخطاء»: every MCQ the student got wrong, brought back on a spaced schedule until mastered. */
   mistakes?: Mistake[];
   /** The student's goal, set (mandatory) in «ابدأ بموادك»: the score they're aiming for. */
@@ -223,3 +225,16 @@ export interface Mistake {
   due: string; // ISO date
   wrongCount: number;
 }
+
+/** «🎯 مراحل المهم»: one important topic as a stage. */
+export interface StageVisual {
+  kind: "compare" | "steps" | "analogy" | "poster";
+  title: string;
+  left: string; right: string; rows: { aspect: string; left: string; right: string }[];
+  steps: string[];
+  everyday: string; pairs: { idea: string; like: string }[];
+  cards: { name: string; note: string; example: string }[];
+}
+export interface StageQ { stem: string; options: string[]; answer: string; correct_option: number; why: string }
+export interface Stage { explain: string; example: string; visual: StageVisual; questions: StageQ[] }
+export interface StageSaved { stage: Stage; best: number | null; last: number | null; at: string }

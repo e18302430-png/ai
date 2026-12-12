@@ -22,6 +22,7 @@ import { BookTool } from "./BookTool";
 import { GradeBox } from "./GradeBox";
 import { NextStepCard } from "../ui/NextStepCard";
 import { Workflows } from "../ui/Workflows";
+import { StagesStrip, StagesTab } from "../ui/Stages";
 import { SolvedPapers } from "../ui/SolvedPapers";
 import "../ui/home-simple.css";
 import { LectureRecorder, LectureView } from "./LectureTool";
@@ -35,7 +36,7 @@ import { qTypeLabel } from "../lib/i18n";
 import { IconExam, IconFlag, IconMap, IconMoon, IconPlan, IconShare } from "../ui/icons";
 import { fmtDate, tierColor, useT } from "../ui/context";
 
-export type Tab = "route" | "map" | "files" | "papers" | "exam" | "plan" | "lectures" | "tutor" | "qbank" | "cards" | "book" | "summary";
+export type Tab = "stages" | "route" | "map" | "files" | "papers" | "exam" | "plan" | "lectures" | "tutor" | "qbank" | "cards" | "book" | "summary";
 
 /** Four doors, plain words: start here · explain · test me · my files. Everything else opens from «ابدأ هنا». */
 const MAIN_TABS: Tab[] = ["map", "tutor", "exam", "files"];
@@ -73,6 +74,7 @@ export function Result(props: {
   };
   const { item } = props;
   const r = item.result;
+  const openStage = (topicId: string) => { setView(`stages|${topicId}`); window.scrollTo({ top: 0, behavior: "smooth" }); };
   // Lectures saved before «⭐ الدكتور قال مهم» existed: build the index once and save it, so Telegram sees it too.
   const needsIndex = !!item.extras?.lectures?.length && !item.extras?.doctorSaid;
   useEffect(() => {
@@ -89,6 +91,7 @@ export function Result(props: {
 
   const tabs: { id: Tab; label: string; icon: React.ReactNode }[] = [
     { id: "map", label: t.tab_map, icon: <IconMap /> },
+    { id: "stages", label: lang === "ar" ? "🎯 ذاكر المهم بس" : "🎯 Key stages", icon: <IconFlag /> },
     { id: "files", label: lang === "ar" ? "📂 ملفات المادة" : "📂 Files", icon: <IconExam /> },
     { id: "papers", label: lang === "ar" ? `🧾 امتحاناتك${r.examPapers?.length ? ` (${r.examPapers.length})` : ""}` : "Solved papers", icon: <IconExam /> },
     { id: "route", label: lang === "ar" ? "🏁 أقصر طريق لهدفك" : "Route", icon: <IconFlag /> },
@@ -185,6 +188,7 @@ export function Result(props: {
       {/* Guidance lives on the overview tab only, so every other tab opens straight on its content. */}
       {tab === "map" && (
         <>
+          <StagesStrip item={item} paid={props.paid ?? true} onOpen={openStage} />
           <div style={{ marginBottom: 14 }}>
             <NextStepCard item={item} onGo={(x) => { setTab(x); window.scrollTo({ top: 0, behavior: "smooth" }); }} />
           </div>
@@ -203,6 +207,7 @@ export function Result(props: {
       )}
       {tab === "map" && <MapTab item={item} onChange={props.onChange} paid={props.paid ?? true} onUpgrade={props.onUpgrade} onAskBatch={props.onAskBatch} />}
       {tab === "files" && <FilesTab item={item} sub={fileSub} setSub={setFileSub} onChange={props.onChange} onUpgrade={props.onUpgrade} onAttempt={props.onAttempt} onAsk={() => { try { sessionStorage.setItem("tawaqqa.tutorStart", "explain"); } catch { /* opens anyway */ } setTab("tutor"); window.scrollTo({ top: 0, behavior: "smooth" }); }} />}
+      {tab === "stages" && <StagesTab key={fileSub ?? ""} item={item} onChange={props.onChange} paid={props.paid ?? true} onUpgrade={props.onUpgrade} startId={fileSub} />}
       {tab === "route" && <RouteTab item={item} onChange={props.onChange} paid={props.paid ?? true} onUpgrade={props.onUpgrade} />}
       {tab === "exam" && <ExamTab item={item} paid={props.paid ?? true} onUpgrade={props.onUpgrade} onChange={props.onChange} />}
       {tab === "plan" && <PlanTab taskId={props.taskId} item={item} onChange={props.onChange} paid={props.paid ?? true} onUpgrade={props.onUpgrade} />}

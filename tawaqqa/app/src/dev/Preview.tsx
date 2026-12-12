@@ -8,6 +8,7 @@ import { StartGate } from "../ui/StartGate";
 import { Landing } from "../screens/Landing";
 import { Learn } from "../screens/Learn";
 import { Processing } from "../screens/Processing";
+import { StagesPreview } from "./StagesPreview";
 import { LangCtx } from "../ui/context";
 import { dict } from "../lib/i18n";
 import { encodePlace, type StudyPlace } from "../lib/studentProfile";
@@ -27,7 +28,7 @@ export function Preview() {
   return (
     <LangCtx.Provider value={{ lang: "ar", t: dict.ar } as never}>
       <Suspense fallback={null}>
-        {what === "processing" ? <Processing onCancel={() => {}} launch={{ intent: "map", files: [{ name: "امتحان 2024.pdf", kind: "past_exam", pages: 4 }, { name: "الفصل الأول.pdf", kind: "lecture", pages: 20 }] } as never} /> : what === "learn" ? <Learn place={place} onUpload={() => {}} onLeave={() => {}} draft={{ subject: "فيزياء", lesson: "قانون أوم", text: "📚 شرح عام — (نص تجريبي للمعاينة)\n\nالفكرة: التيار = الجهد ÷ المقاومة." }} /> : what === "landing" ? <Landing onLang={() => {}} onLocalStart={() => {}} onStudy={() => {}} /> : what === "onboarding" ? (
+        {what === "stages" ? <StagesPreview /> : what === "processing" ? <Processing onCancel={() => {}} launch={{ intent: "map", files: [{ name: "امتحان 2024.pdf", kind: "past_exam", pages: 4 }, { name: "الفصل الأول.pdf", kind: "lecture", pages: 20 }] } as never} /> : what === "learn" ? <Learn place={place} onUpload={() => {}} onLeave={() => {}} draft={{ subject: "فيزياء", lesson: "قانون أوم", text: "📚 شرح عام — (نص تجريبي للمعاينة)\n\nالفكرة: التيار = الجهد ÷ المقاومة." }} /> : what === "landing" ? <Landing onLang={() => {}} onLocalStart={() => {}} onStudy={() => {}} /> : what === "onboarding" ? (
           <Onboarding profile={{ id: "dev", email: "dev@example.com", full_name: "سارة أحمد", track: encodePlace(place) } as never} onSave={async () => null} initialStep={Number(q.get("step") ?? 0) as 0 | 1 | 2} />
         ) : (
           <StartGate name="سارة" cloud={false} mandatory place={place} onAnalyze={() => {}} onBook={() => {}} />

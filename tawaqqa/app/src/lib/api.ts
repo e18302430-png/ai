@@ -1,5 +1,5 @@
 import { trackProblem } from "./track";
-import type { AnalysisResult, BookGuide, GradeResult, Lang, LectureResult, Mode, OutMode, QItem, QuotaStatus } from "./types";
+import type { AnalysisResult, BookGuide, GradeResult, Lang, LectureResult, Mode, OutMode, QItem, QuotaStatus, RankedTopic, Stage } from "./types";
 import { getDeviceId } from "./store";
 import { accessToken, cloud, getSession, supabase } from "./supabase";
 
@@ -522,6 +522,12 @@ async function postFiles<T>(path: string, files: File[], meta: Record<string, un
 export async function makeQBank(r: AnalysisResult, count: number, lang: Mode, topicIds?: string[]): Promise<QItem[]> {
   const body = { analysisId: r.id, count, lang, topicIds, level: r.meta.level, track: r.meta.track, context: cloud ? undefined : tutorContext(r) };
   return (await call<{ questions: QItem[] }>("/api/qbank", { method: "POST", headers: { ...(await headers()), "content-type": "application/json" }, body: JSON.stringify(body) })).questions;
+}
+
+/* ---------- «🎯 مراحل المهم» ---------- */
+export async function makeStage(r: AnalysisResult, t: RankedTopic, lang: Mode): Promise<Stage> {
+  const body = { analysisId: r.id, topicId: t.id, lang, level: r.meta.level, track: r.meta.track, ...(cloud ? {} : { context: tutorContext(r), topic: t.name, keyPoints: t.key_points.slice(0, 6) }) };
+  return (await call<{ level: Stage }>("/api/level", { method: "POST", headers: { ...(await headers()), "content-type": "application/json" }, body: JSON.stringify(body) })).level;
 }
 
 /* ---------- «لخّص كتابك» ---------- */

@@ -6,7 +6,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { z } from "zod";
 import { AnalyzeMeta, Generation, type BookMerge, type BookSummary } from "./schemas.js";
-import { aiProvider, analyze, checkRecall, generalLabel, generalLearn, trialLesson, generalQuiz, freeAnswer, mergeBook, SHARIA_RE, gradeAnswer, generateQBank, lectureNotes, scanNotes, summarizeBook, tutorAnswer, solveQuestions, AnalysisError, isMockMode, memory, type UploadedFile } from "./engine.js";
+import { aiProvider, analyze, checkRecall, generalLabel, generalLearn, trialLesson, generalQuiz, freeAnswer, mergeBook, SHARIA_RE, gradeAnswer, generateQBank, generateLevel, lectureNotes, scanNotes, summarizeBook, tutorAnswer, solveQuestions, AnalysisError, isMockMode, memory, type UploadedFile } from "./engine.js";
 import { supabaseMemory } from "./agent/memory.js";
 import { chapterRecall, editionParts, fingerprintPages, relocatedChapters, extractPages, pdfPageCount, planParts } from "./books.js";
 import { geminiAudioMime, geminiConfigured, geminiHasQuota, geminiModel, geminiPing, lastAi, setAiListener, spentModels } from "./ai-gemini.js";
@@ -1098,6 +1098,53 @@ app.post("/api/qbank", json, async (req, res, next) => {
     }
     if (!context) return res.status(400).json({ error: "no_material" });
     await runCharged(res, who, "qbank", async () => generateQBank({ context, level, track, count: body.data.count, topicIds: body.data.topicIds, lang: body.data.lang }));
+  } catch (e) {
+    next(e);
+  }
+});
+
+/* ───────── «🎯 مراحل المهم»: one important topic → lesson, picture, 5 checked questions ───────── */
+const LevelBody = z.object({
+  analysisId: z.string().max(64),
+  topicId: z.string().max(40),
+  // local mode only (no database): the client sends what it has
+  context: z.string().max(20_000).optional(),
+  topic: z.string().max(200).optional(),
+  keyPoints: z.array(z.string().max(300)).max(8).optional(),
+  level: z.enum(["thanaweya", "university"]).optional(),
+  track: z.string().max(200).optional(),
+  lang: z.enum(["ar", "en", "mixed"]).default("ar"),
+});
+app.post("/api/level", json, async (req, res, next) => {
+  try {
+    const who = await identify(req, res, { needProfile: true });
+    if (!who) return;
+    if (!guard.allow(`level:${who.id}`, 30)) return res.status(429).json({ error: "rate_limited" });
+    const body = LevelBody.safeParse(req.body);
+    if (!body.success) return res.status(400).json({ error: "bad_meta" });
+    let { context = "", topic = "", keyPoints = [], level = "university", track = "" } = body.data;
+    if (cloud.cloudMode) {
+      const a = await cloud.loadAnalysis(who.id, body.data.analysisId);
+      if (!a) return res.status(404).json({ error: "not_found" });
+      const t = a.topics.find((x) => x.id === body.data.topicId);
+      if (!t) return res.status(404).json({ error: "not_found" });
+      context = tutorContext(a, await cloud.doctorSaidFor(who.id, body.data.analysisId).catch(() => []));
+      topic = t.name;
+      keyPoints = t.key_points.slice(0, 6);
+      level = a.meta.level;
+      track = a.meta.track;
+    }
+    if (!context || !topic) return res.status(400).json({ error: "no_material" });
+    // Counted like a tutor question (a stage is one short lesson), never like a full analysis.
+    let kind: Kind = "tutor";
+    if (!(await charge(who, "tutor"))) {
+      kind = "tutor_daily";
+      if (!(await charge(who, "tutor_daily"))) return res.status(402).json({ error: "quota_exceeded" });
+    }
+    await runChargedAlready(res, who, kind, async () => {
+      const stage = await withBudget(generateLevel({ context, topic, keyPoints, level, track, lang: body.data.lang }), 120_000);
+      return { level: stage, quota: cloud.cloudMode ? await cloud.quotaStatus(who.id) : quota.status(who.id) };
+    });
   } catch (e) {
     next(e);
   }

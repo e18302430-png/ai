@@ -181,6 +181,18 @@ describe("api", () => {
     expect(file.headers.get("content-type")).toContain("application/pdf");
   });
 
+  it("«مراحل المهم»: one stage = lesson + picture + checked questions (demo), counted like a tutor question", async () => {
+    const st = (body: object) => fetch(`${base}/api/level`, { method: "POST", headers: { "content-type": "application/json", "x-device-id": "device-lv-001" }, body: JSON.stringify(body) });
+    const r = await st({ analysisId: "a", topicId: "t1", context: "Course: Physics\n- Ohm's law", topic: "قانون أوم", keyPoints: ["V = IR"], level: "thanaweya", lang: "ar" });
+    expect(r.status).toBe(200);
+    const j = await r.json();
+    expect(j.level.explain.length).toBeGreaterThan(10);
+    expect(["compare", "steps", "analogy", "poster"]).toContain(j.level.visual.kind);
+    expect(j.level.questions.length).toBeGreaterThanOrEqual(3);
+    expect(j.quota).toBeTruthy();
+    expect((await st({ analysisId: "a", topicId: "t1", lang: "ar" })).status).toBe(400); // no material
+  });
+
   it("question bank, book summary and handwritten grading (demo) + free limits", async () => {
     const qb = (dev: string) =>
       fetch(`${base}/api/qbank`, { method: "POST", headers: { "content-type": "application/json", "x-device-id": dev }, body: JSON.stringify({ analysisId: "a", context: "Course: Nursing\n- shock", level: "university", track: "تمريض", count: 10, lang: "ar" }) });

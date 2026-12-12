@@ -400,3 +400,28 @@ export const SolvedUpload = z.object({
   tip: z.string().describe("one short exam tip about this paper, or empty"),
 });
 export type SolvedUploadT = z.infer<typeof SolvedUpload>;
+
+/* ---------- «مراحل المهم»: one important topic → a one-minute lesson, one picture, 5 checked questions ---------- */
+export const Stage = z.object({
+  explain: z.string().describe("the topic explained in about one minute (70-110 words), simple, from THE STUDENT'S material only"),
+  example: z.string().describe("one concrete example from the material (or a worked mini-example built only from its facts), 1-3 sentences"),
+  visual: z.object({
+    kind: z.enum(["compare", "steps", "analogy", "poster"]).describe("compare = two things side by side; steps = an ordered process or solution method; analogy = an abstract idea through an everyday thing; poster = types/parts/categories with examples"),
+    title: z.string().describe("short heading for the picture"),
+    left: z.string().describe("compare only: name of the first thing; empty otherwise"),
+    right: z.string().describe("compare only: name of the second thing; empty otherwise"),
+    rows: z.array(z.object({ aspect: z.string(), left: z.string(), right: z.string() })).describe("compare only: 3-5 rows (aspect, first, second); empty otherwise"),
+    steps: z.array(z.string()).describe("steps only: 3-6 short ordered steps; empty otherwise"),
+    everyday: z.string().describe("analogy only: the everyday thing, e.g. «بيتزا» or «ماسورة مية»; empty otherwise"),
+    pairs: z.array(z.object({ idea: z.string(), like: z.string() })).describe("analogy only: 2-4 pairs mapping a part of the idea to a part of the everyday thing; empty otherwise"),
+    cards: z.array(z.object({ name: z.string(), note: z.string(), example: z.string() })).describe("poster only: 3-6 cards; empty otherwise"),
+  }),
+  questions: z.array(z.object({
+    stem: z.string(),
+    options: z.array(z.string()).describe("exactly 4 options"),
+    answer: z.string().describe("the correct option's text, written BEFORE choosing correct_option"),
+    correct_option: z.number().describe("0-based index of the option that matches `answer`"),
+    why: z.string().describe("why it's right (and the common mistake), 1-2 sentences"),
+  })).describe("exactly 5 MCQs on this topic only, easy → hard, answerable from the material"),
+});
+export type Stage = z.infer<typeof Stage>;
