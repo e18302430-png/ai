@@ -686,7 +686,7 @@ export default function App() {
         const b = launch?.batch;
         const rest = b && b.n < b.total ? (settings.lang === "ar" ? ` وباقي المواد (${b.total - b.n}) ارفعها بعد شوية.` : ` Upload the other ${b.total - b.n} subject(s) a bit later.`) : "";
         setQueuedNote((settings.lang === "ar"
-          ? `✅ استلمنا «${input.subject}» ورصيدك محفوظ. التحليل بياخد وقت أطول من المعتاد شوية، ومش لازم تستنى هنا: أول ما يخلص هيوصلك في «📬 صندوق توقّع» وعلى الإيميل وتيليجرام.`
+          ? `✅ استلمنا «${input.subject}» ورصيدك محفوظ. التحليل بياخد وقت أطول من المعتاد شوية، ومش لازم تستنى هنا: أول ما يخلص هيوصلك في «📬 صندوق توقّع» وعلى الإيميل (وتيليجرام لو مربوط).`
           : `✅ We've got “${input.subject}” and nothing was charged. The analysis is taking a bit longer than usual; no need to wait here: you'll get it in the in-app inbox, by email and Telegram as soon as it's done.`) + rest);
         setGateOpen(false);
         setGateHidden(false);

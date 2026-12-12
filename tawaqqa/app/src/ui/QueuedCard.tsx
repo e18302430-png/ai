@@ -35,7 +35,7 @@ export function QueuedCard({ jobs, now, onAsk, onSchedule, onUpload }: {
         </div>
         <ul className="hmq-facts">
           <li>✅ {ar ? "ملفاتك وصلتنا ومحفوظة، ورصيدك ماتخصمش." : "Your files arrived and are saved; nothing was charged."}</li>
-          <li>📬 {ar ? "التحليل بياخد وقت أطول من المعتاد. هنكمّله لوحدنا ويوصلك هنا وعلى الإيميل وتيليجرام، فمش لازم تفضل فاتح الصفحة." : "It's taking longer than usual. We'll finish it ourselves and send it here, by email and Telegram."}</li>
+          <li>📬 {ar ? "التحليل بياخد وقت أطول من المعتاد. هنكمّله لوحدنا ويوصلك هنا وعلى الإيميل (وتيليجرام لو مربوط)، فمش لازم تفضل فاتح الصفحة." : "It's taking longer than usual. We'll finish it ourselves and send it here, by email and Telegram."}</li>
         </ul>
       </>}
       {failed.length > 0 && (
