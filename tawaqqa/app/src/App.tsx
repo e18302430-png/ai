@@ -31,6 +31,7 @@ import { markStudyDay } from "./lib/streak";
 import type { StartIntent } from "./ui/StartGate";
 import { BrandIntro } from "./ui/BrandIntro";
 import { shouldPlayIntro } from "./lib/intro";
+import { PROMISE_INTRO, PromiseIntro, markPromiseSeen, promiseSeen } from "./ui/PromiseIntro";
 import { forgetRoute, rememberRoute, savedRoute } from "./lib/lastRoute";
 import { lastGoal, lastPath, makeGoal, rememberGoal, rememberPath } from "./lib/goal";
 import { carryOver, currentVersions, existingSubject, priorHints } from "./lib/library";
@@ -193,6 +194,8 @@ export default function App() {
   const [gatePreset, setGatePreset] = useState<string | undefined>();
   /** The one-time tour right after the account is created. */
   const [tour, setTour] = useState(false);
+  /** «اتعرّف على توقّع»: once, right after signup, before the first upload. */
+  const [promise, setPromise] = useState(false);
   const showTour = () => setTour(true);
   const tourKey = `tawaqqa.tour.v1:${profile?.id ?? "local"}`;
   /**
@@ -736,6 +739,7 @@ export default function App() {
             // Activation: the first screen after signup is «ارفع موادك» alone. The welcome tour used to come
             // first and most new students left before uploading; Telegram is asked on the Ready screen instead.
             endTour();
+            if (PROMISE_INTRO && !promiseSeen(fresh?.id ?? profile.id)) setPromise(true);
             sendWelcome();
             setAuth("ready");
             refreshData();
@@ -956,7 +960,9 @@ export default function App() {
       {screen}
       {exitHint && <div className="exit-hint" role="status">{settings.lang === "ar" ? "اضغط «رجوع» تاني علشان تخرج" : "Press back again to exit"}</div>}
       {intro && <BrandIntro onDone={() => setIntro(false)} />}
-      {intro ? null : tourOpen ? (
+      {intro ? null : promise ? (
+        <PromiseIntro name={displayName} onDone={() => { markPromiseSeen(profile?.id); setPromise(false); }} />
+      ) : tourOpen ? (
         <WelcomeTour name={displayName} goal={lastGoal()?.target ?? null} onDone={endTour} />
       ) : gateVisible ? (
         <StartGate

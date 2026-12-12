@@ -130,3 +130,14 @@
 }
 .wt-skip { margin-inline-end: auto; order: -1; border: 0; background: none; color: var(--muted); font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; padding: 6px 4px; }
 .wt-goal { margin: 10px 0 0; text-align: center; font-weight: 800; color: var(--brand); }
+
+/* «اتعرّف على توقّع» (PromiseIntro) */
+.pi-vs { width: 100%; border-collapse: collapse; font-size: 0.95rem; margin-top: 8px; }
+.pi-vs th, .pi-vs td { padding: 8px 6px; border-bottom: 1px solid var(--line, rgba(127,127,127,.2)); text-align: center; }
+.pi-vs td:first-child { text-align: start; font-weight: 600; }
+.pi-vs th { font-size: 0.85rem; opacity: 0.8; }
+.pi-vs .ok { color: #16a34a; font-weight: 800; font-size: 1.1rem; }
+.pi-vs .no { color: #dc2626; font-weight: 800; font-size: 1.1rem; }
+.pi-promise p { margin: 10px 0; line-height: 1.7; }
+.pi-price { font-size: 1.15rem; font-weight: 800; }
+.pi-refund { padding: 10px 12px; border-radius: 12px; background: rgba(22,163,74,.1); font-weight: 600; }
