@@ -1,3 +1,4 @@
+import { arCount } from "../lib/arCount";
 import type { SavedAnalysis } from "../lib/types";
 import type { Tab } from "./Result";
 import { useT } from "../ui/context";
@@ -40,10 +41,10 @@ export function Ready({ item, preferred, others, onOpen, onHome }: {
   // One clear next step: what they asked for, else what they uploaded.
   const main: Tab = preferred ?? (papers.length ? "papers" : lectures ? "tutor" : "map");
   const ACTIONS: Record<string, { icon: string; t: string; d: string }> = {
-    papers: { icon: "🧾", t: tr("شوف امتحانك محلول", "See your exam solved"), d: tr(`${solved || questions} سؤال بحل نموذجي — حاول الأول وبعدين اعرض الحل`, `${solved || questions} questions with model answers`) },
+    papers: { icon: "🧾", t: tr("شوف امتحانك محلول", "See your exam solved"), d: tr(`${arCount(solved || questions, "question")} بحل نموذجي — حاول الأول وبعدين اعرض الحل`, `${solved || questions} questions with model answers`) },
     tutor: { icon: "🧑‍🏫", t: tr("اشرحلي الدرس", "Explain the lesson"), d: tr("المدرّس يشرحلك من موادك ويسألك لحد ما تفهم", "The tutor explains from your files") },
     map: { icon: "🎯", t: tr("شوف إيه اللي هييجي", "See what will come up"), d: top ? tr(`أعلى موضوع: «${top.name}» (${Math.round(top.probability * 100)}%)`, `Top: “${top.name}”`) : "" },
-    exam: { icon: "📝", t: tr("امتحن نفسك", "Test yourself"), d: tr(`امتحان تجريبي ${r.mock_exam.questions.length} سؤال بأسلوب الممتحن`, `${r.mock_exam.questions.length}-question mock exam`) },
+    exam: { icon: "📝", t: tr("امتحن نفسك", "Test yourself"), d: tr(`امتحان تجريبي ${arCount(r.mock_exam.questions.length, "question")} بأسلوب الممتحن`, `${r.mock_exam.questions.length}-question mock exam`) },
     plan: { icon: "📅", t: tr("خطتي يوم بيوم", "My day-by-day plan"), d: tr("جدول لحد يوم الامتحان", "A schedule to exam day") },
     route: { icon: "🛣️", t: tr("طريقي لهدفي", "Route to my goal"), d: tr("أقل مواضيع توصلك لهدفك", "Fewest topics to your goal") },
     qbank: { icon: "✍️", t: tr("اتدرّب بأسئلة", "Practise"), d: tr("أسئلة على كل موضوع وتصحيح فوري", "Questions per topic") },
@@ -54,9 +55,9 @@ export function Ready({ item, preferred, others, onOpen, onHome }: {
   const alts = (["map", "tutor", "exam", "papers"] as Tab[]).filter((x) => x !== main && (x !== "papers" || papers.length)).slice(0, 3);
 
   const made: [string, string][] = [
-    ...(papers.length ? [["🧾", tr(`حلّينا ${solved || questions} سؤال من ${papers.length === 1 ? "امتحانك" : `${papers.length} امتحانات`}`, `Solved ${solved || questions} questions from ${papers.length} paper(s)`)] as [string, string]] : []),
-    ["🔮", tr(`توقّعنا احتمال ${r.topics.length} موضوع`, `Ranked ${r.topics.length} topics`)],
-    ["📝", tr(`امتحان تجريبي ${r.mock_exam.questions.length} سؤال`, `A ${r.mock_exam.questions.length}-question mock`)],
+    ...(papers.length ? [["🧾", tr(`حلّينا ${arCount(solved || questions, "question")} من ${papers.length === 1 ? "امتحانك" : arCount(papers.length, "exam")}`, `Solved ${solved || questions} questions from ${papers.length} paper(s)`)] as [string, string]] : []),
+    ["🔮", tr(`توقّعنا احتمال ${arCount(r.topics.length, "topic")}`, `Ranked ${r.topics.length} topics`)],
+    ["📝", tr(`امتحان تجريبي ${arCount(r.mock_exam.questions.length, "question")}`, `A ${r.mock_exam.questions.length}-question mock`)],
     ...(r.flashcards?.length ? [["🃏", tr(`${r.flashcards.length} بطاقة مراجعة`, `${r.flashcards.length} flashcards`)] as [string, string]] : []),
   ];
 

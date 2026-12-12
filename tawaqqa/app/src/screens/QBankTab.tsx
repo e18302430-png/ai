@@ -1,3 +1,4 @@
+import { arCount } from "../lib/arCount";
 import { addMistakes } from "../lib/mistakes";
 import { useState } from "react";
 import { makeQBank, modeOf, ApiError } from "../lib/api";
@@ -69,7 +70,7 @@ export function QBankTab({ item, onChange, onUpgrade }: { item: SavedAnalysis; o
           </div>
           <label className="check" style={{ color: "var(--ink)" }}><input type="checkbox" checked={weakOnly} disabled={busy} onChange={(e) => { setWeakOnly(e.target.checked); setReviewSetup(false); }} /><span>{tr("ركّز على المواضيع اللي لسه مش قوي فيها", "Focus on my weak topics")}</span></label>
         </div>
-        {reviewSetup && <p role="status">{tr(`هتبدأ مجموعة من ${count} سؤال عن ${item.result.meta.subject}. اختار إجابتك أو اكتب خطوات الحل قبل ما تفتح التصحيح.`, `Start a set of ${count} questions in ${item.result.meta.subject}. Answer or work through each question before checking it.`)}</p>}
+        {reviewSetup && <p role="status">{tr(`هتبدأ مجموعة من ${arCount(count, "question")} عن ${item.result.meta.subject}. اختار إجابتك أو اكتب خطوات الحل قبل ما تفتح التصحيح.`, `Start a set of ${count} questions in ${item.result.meta.subject}. Answer or work through each question before checking it.`)}</p>}
         <button className="btn primary" disabled={busy} onClick={() => reviewSetup ? void generate() : setReviewSetup(true)}>{busy ? tr("بنكتب الأسئلة…", "Writing questions…") : reviewSetup ? tr("أكّد وابدأ التدريب", "Confirm and start") : tr("راجع إعداد التدريب", "Review practice setup")}</button>
         {err === "__paywall" ? (
           <Paywall compact headline={tr("استخدمت مجموعة الأسئلة المجانية", "You've used the free question set")} value={tr("المشتركين بيعملوا 40 مجموعة في الترم بأسلوب كليتهم.", "Subscribers get 40 sets per term.")} cta={tr("افتح بنك الأسئلة", "Unlock the question bank")} onUpgrade={onUpgrade} />

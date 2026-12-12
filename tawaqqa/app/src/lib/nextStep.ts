@@ -2,6 +2,7 @@
 // "what now?". The platform walks them through a proven loop:
 //   understand the map → learn today's plan → practise (Q-bank) → review cards (SRS)
 //   → write & get graded → timed mock → last-night sheet
+import { arCount } from "./arCount";
 import { daysUntil, toISODate } from "./plan";
 import { dueCards } from "./srs";
 import { planFor } from "./stats";
@@ -51,7 +52,7 @@ export function nextStep(a: SavedAnalysis, lang: "ar" | "en", today = new Date()
   if (days !== null && days <= 1 && days >= 0)
     return step({ id: "lastnight", emoji: "🌙", tab: "summary", title: tr("ليلة الامتحان: راجع ورقة الصفحة الواحدة", "Exam eve: the one-page sheet"), why: tr("مفيش جديد النهارده — أهم النقط بالترتيب، وبعدها نوم كويس.", "Nothing new today — top points in order, then sleep."), cta: tr("افتح الورقة", "Open sheet") });
   if (days !== null && days <= 4 && days >= 0 && !mockDone)
-    return step({ id: "mock", emoji: "⏱️", tab: "exam", title: tr(`امتحان تجريبي بالوقت — فاضل ${days} أيام`, `Timed mock — ${days} days left`), why: tr("جرّب الامتحان كامل بالوقت والبابل شيت عشان تعرف وقتك بيروح فين.", "Sit the full mock with a timer to see where your time goes."), cta: tr("ابدأ", "Start") });
+    return step({ id: "mock", emoji: "⏱️", tab: "exam", title: tr(`امتحان تجريبي بالوقت — فاضل ${arCount(days, "day")}`, `Timed mock — ${days} days left`), why: tr("جرّب الامتحان كامل بالوقت والبابل شيت عشان تعرف وقتك بيروح فين.", "Sit the full mock with a timer to see where your time goes."), cta: tr("ابدأ", "Start") });
   if (!a.examDate)
     return step({ id: "date", emoji: "📅", tab: "plan", title: tr("حدد ميعاد الامتحان", "Set your exam date"), why: tr("الخطة اليومية والتذكيرات والعدّاد بيتظبطوا على الميعاد.", "Your daily plan and reminders depend on it."), cta: tr("حدد", "Set") });
   if (Object.keys(a.mastery).length === 0 && top)
@@ -59,7 +60,7 @@ export function nextStep(a: SavedAnalysis, lang: "ar" | "en", today = new Date()
   if (due >= 5)
     return step({ id: "cards", emoji: "🃏", tab: "cards", title: tr(`${due} بطاقة مستنياك`, `${due} cards due`), why: tr("المراجعة المتباعدة بتثبّت المعلومة قبل ما تنساها — 5 دقايق بس.", "Spaced review locks it in before you forget — 5 minutes."), cta: tr("راجع", "Review") });
   if (left.length > 0)
-    return step({ id: "plan", emoji: "📚", tab: "plan", title: tr(`خطة النهارده: ${left.length} مهام`, `Today: ${left.length} tasks`), why: tr(`حوالي ${left.reduce((s, t) => s + t.minutes, 0)} دقيقة، بالترتيب الأعلى احتمالًا.`, `About ${left.reduce((s, t) => s + t.minutes, 0)} minutes, most likely first.`), cta: tr("كمّل", "Continue") });
+    return step({ id: "plan", emoji: "📚", tab: "plan", title: tr(`خطة النهارده: ${arCount(left.length, "task")}`, `Today: ${left.length} tasks`), why: tr(`حوالي ${left.reduce((s, t) => s + t.minutes, 0)} دقيقة، بالترتيب الأعلى احتمالًا.`, `About ${left.reduce((s, t) => s + t.minutes, 0)} minutes, most likely first.`), cta: tr("كمّل", "Continue") });
   if (!practised)
     return step({ id: "qbank", emoji: "🎯", tab: "qbank", title: tr("اختبر نفسك بأسئلة بأسلوب كليتك", "Practise in your faculty's style"), why: tr("بعد ما ذاكرت، التدريب على أسئلة شبه الامتحان هو اللي بيفرق في الدرجة.", "Exam-style practice is what moves your grade."), cta: tr("ولّد أسئلة", "Generate") });
   if (weak.length > 0)

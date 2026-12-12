@@ -1,3 +1,4 @@
+import { arCount } from "../lib/arCount";
 import { useState } from "react";
 import type { Subject } from "../lib/library";
 import type { Tab } from "../screens/Result";
@@ -28,7 +29,7 @@ export function SubjectBoard({ subjects, focus, onFocus, colorOf }: { subjects: 
               <span className="sb-mark"><bdi dir="ltr"><strong>{s.now}</strong>/100</bdi>{s.goal !== null && <small>{met ? tr(" · 🎯 وصلت", " · 🎯 met") : tr(` · فاضل ${s.goal - s.now}`, ` · ${s.goal - s.now} to go`)}</small>}</span>
               <span className="sb-meter" aria-hidden><i style={{ width: `${s.now}%` }} />{s.goal !== null && <em style={{ insetInlineStart: `${s.goal}%` }} />}</span>
               <span className="sb-meta">
-                <span>{s.days !== null ? (s.days === 0 ? tr("⏳ النهارده!", "⏳ today!") : tr(`⏳ ${s.days} يوم`, `⏳ ${s.days}d`)) : s.priority < 0 ? tr("✅ خلص", "✅ done") : tr("📅 من غير ميعاد", "📅 no date")}</span>
+                <span>{s.days !== null ? (s.days === 0 ? tr("⏳ النهارده!", "⏳ today!") : tr(`⏳ ${arCount(s.days, "day")}`, `⏳ ${s.days}d`)) : s.priority < 0 ? tr("✅ خلص", "✅ done") : tr("📅 من غير ميعاد", "📅 no date")}</span>
                 <span>🎙️ {s.lectures.length}</span>
                 <span>📝 {s.papers.length}</span>
               </span>
