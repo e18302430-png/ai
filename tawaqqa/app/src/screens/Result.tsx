@@ -1,4 +1,5 @@
 import { rememberTab } from "../lib/lastRoute";
+import { MAP_ART, TopicMapArt } from "../ui/TopicMapArt";
 import { arCount } from "../lib/arCount";
 import { LectureReview } from "../ui/LectureReview";
 import { ExamDebrief } from "../ui/ExamDebrief";
@@ -274,6 +275,15 @@ function MapTab({ item, onChange, paid, onUpgrade, onAskBatch }: { item: SavedAn
         <div className="ok"><b>{strong}<small>/{r.topics.length}</small></b><span>{ar ? "قفلتهم ✅" : "mastered"}</span></div>
         <div><b>{hotLeft}</b><span>{ar ? "فاضلين من المهم" : "key ones left"}</span></div>
       </div>
+      {MAP_ART && (
+        <TopicMapArt
+          subject={r.meta.subject}
+          topics={r.topics}
+          mastery={item.mastery}
+          locked={(id) => !paid && (rank.get(id) ?? 0) >= FREE_TOPICS}
+          onPick={(id) => { if (!paid && (rank.get(id) ?? 0) >= FREE_TOPICS) { onUpgrade?.(); return; } reveal(id); }}
+        />
+      )}
       <DoctorSaidStrip item={item} max={3} onTopic={reveal} />
       <p className="map-how">{ar ? "👇 المواضيع مترتبة من الأهم للأقل. دوس على أي موضوع تشوف أهم نقطه وتقيّم نفسك فيه." : "👇 Topics are ordered from most to least likely. Tap one to see its key points and rate yourself."}</p>
 

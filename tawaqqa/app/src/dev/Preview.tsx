@@ -11,10 +11,33 @@ import { Processing } from "../screens/Processing";
 import { StagesPreview } from "./StagesPreview";
 import { PromiseIntro } from "../ui/PromiseIntro";
 import { HomePreview } from "./HomePreview";
+import { MapPreview } from "./MapPreview";
 import { AdminPreview } from "./AdminPreview";
 import { LangCtx } from "../ui/context";
 import { dict } from "../lib/i18n";
 import { encodePlace, type StudyPlace } from "../lib/studentProfile";
+
+const SAMPLE = `📚 شرح عام — (نص تجريبي للمعاينة)
+
+## يعني إيه قانون أوم؟
+التيار الكهربي اللي بيعدّي في موصل بيزيد كل ما فرق الجهد يزيد، طول ما درجة الحرارة ثابتة.
+
+**القانون:**
+V = I × R
+
+### إزاي تحل أي مسألة عليه؟
+1. اكتب المعطيات: الـ Voltage والـ Current والـ Resistance
+2. حدد المطلوب
+3. عوّض في القانون وخلي بالك من **الوحدات**
+
+- الجهد (V) بالفولت
+- التيار (I) بالأمبير
+- المقاومة (R) بالأوم
+
+مثال: سلك مقاومته 10 أوم ويمر فيه تيار 2 أمبير، يبقى الجهد بين طرفيه 20 فولت.
+مهم: لو الحرارة اتغيرت القانون مش بيتطبق بنفس الشكل.
+
+سؤال سريع: لو المقاومة اتضاعفت والجهد ثابت، التيار يحصله إيه؟`;
 
 const PLACES: Record<string, StudyPlace> = {
   thanaweya: { kind: "school", system: "thanaweya", trackId: "g3:sci" },
@@ -31,7 +54,7 @@ export function Preview() {
   return (
     <LangCtx.Provider value={{ lang: "ar", t: dict.ar } as never}>
       <Suspense fallback={null}>
-        {what === "home" ? <HomePreview hours={q.get("h") === null ? NaN : Number(q.get("h"))} paid={q.get("paid") === "1"} /> : what === "promise" ? <PromiseIntro name="إبراهيم أحمد" onDone={() => {}} /> : what === "admin" ? <AdminPreview tab={q.get("tab")} state={q.get("state")} /> : what === "stages" ? <StagesPreview /> : what === "processing" ? <Processing onCancel={() => {}} launch={{ intent: "map", files: [{ name: "امتحان 2024.pdf", kind: "past_exam", pages: 4 }, { name: "الفصل الأول.pdf", kind: "lecture", pages: 20 }] } as never} /> : what === "learn" ? <Learn place={place} onUpload={() => {}} onLeave={() => {}} draft={{ subject: "فيزياء", lesson: "قانون أوم", text: "📚 شرح عام — (نص تجريبي للمعاينة)\n\nالفكرة: التيار = الجهد ÷ المقاومة." }} /> : what === "landing" ? <Landing onLang={() => {}} onLocalStart={() => {}} onStudy={() => {}} /> : what === "onboarding" ? (
+        {what === "map" ? <MapPreview n={Number(q.get("n") ?? 40)} paid={q.get("paid") !== "0"} /> : what === "home" ? <HomePreview hours={q.get("h") === null ? NaN : Number(q.get("h"))} paid={q.get("paid") === "1"} /> : what === "promise" ? <PromiseIntro name="إبراهيم أحمد" onDone={() => {}} /> : what === "admin" ? <AdminPreview tab={q.get("tab")} state={q.get("state")} /> : what === "stages" ? <StagesPreview /> : what === "processing" ? <Processing onCancel={() => {}} launch={{ intent: "map", files: [{ name: "امتحان 2024.pdf", kind: "past_exam", pages: 4 }, { name: "الفصل الأول.pdf", kind: "lecture", pages: 20 }] } as never} /> : what === "learn" ? <Learn place={place} onUpload={() => {}} onLeave={() => {}} draft={{ subject: "فيزياء", lesson: "قانون أوم", text: SAMPLE }} /> : what === "landing" ? <Landing onLang={() => {}} onLocalStart={() => {}} onStudy={() => {}} /> : what === "onboarding" ? (
           <Onboarding profile={{ id: "dev", email: "dev@example.com", full_name: "سارة أحمد", track: encodePlace(place) } as never} onSave={async () => null} initialStep={Number(q.get("step") ?? 0) as 0 | 1 | 2} />
         ) : (
           <StartGate name="سارة" cloud={false} mandatory place={place} onAnalyze={() => {}} onBook={() => {}} />

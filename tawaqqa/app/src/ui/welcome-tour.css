@@ -141,3 +141,11 @@
 .pi-promise p { margin: 10px 0; line-height: 1.7; }
 .pi-price { font-size: 1.15rem; font-weight: 800; }
 .pi-refund { padding: 10px 12px; border-radius: 12px; background: rgba(22,163,74,.1); font-weight: 600; }
+/* Intro motion: once, gently (the loops stop after a few rounds so the text can be read). */
+.pi-pipe .wt-pipe-arrow i, .pi-pipe .wt-pipe-ai { animation-iteration-count: 3; }
+.pi-pipe .wt-pipe-files span, .pi-pipe .wt-pipe-out span { font-size: 12px; padding: 4px 6px; }
+.pi-vs tbody tr { animation: wt-pop .45s var(--ease-out) both; animation-delay: calc(.15s + var(--n, 0) * 140ms); }
+.pi-price { animation: pi-price .6s cubic-bezier(.2,1.4,.4,1) .25s both; }
+.pi-refund { animation: wt-pop .45s var(--ease-out) .6s both; }
+@keyframes pi-price { from { opacity: 0; transform: scale(.7); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .pi-vs tbody tr, .pi-price, .pi-refund, .pi-pipe * { animation: none !important; } }

@@ -1,4 +1,5 @@
 import { Typed } from "../ui/Typed";
+import { VisualText } from "../ui/VisualText";
 import { useEffect, useRef, useState } from "react";
 import { aiBusyText, askAnything, ApiError, type ChatTurn } from "../lib/api";
 import { Paywall } from "../ui/Paywall";
@@ -102,7 +103,7 @@ export function AskAnything({ seed, onUpgrade, onBack }: { seed?: string; onUpgr
       <div className="chat">
         {turns.map((m, i) => (
           <div key={i} className={`bubble ${m.role}`}>
-            <div className="bubble-text" dir="auto">{m.role === "assistant" ? <Typed text={m.content} live={i === fresh} /> : m.content}</div>
+            <div className="bubble-text" dir="auto">{m.role === "assistant" ? <Typed text={m.content} live={i === fresh} render={(t) => <VisualText text={t} still={i !== fresh} />} /> : m.content}</div>
             {m.role === "assistant" && (
               <button type="button" className="link-btn small ask-copy" onClick={() => copy(i, m.content)}>{copied === i ? tr("✅ اتنسخ", "✅ Copied") : tr("📋 انسخ", "📋 Copy")}</button>
             )}

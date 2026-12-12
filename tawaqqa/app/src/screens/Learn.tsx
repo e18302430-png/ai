@@ -1,4 +1,5 @@
 import { QuizFocus, type Confidence } from "../ui/QuizFocus";
+import { VisualText } from "../ui/VisualText";
 import { VoiceQuestion } from "../ui/VoiceQuestion";
 import type { StudyDraft } from "./TutorStart";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -317,7 +318,7 @@ export function Learn({ place, onUpload, onLeave, draft, attemptId }: { place: S
       {text && (
         <section ref={outRef} className="card stack" aria-live="polite" style={{ scrollMarginTop: 12 }}>
           {explained && <h3 dir="auto">{explained.lesson}</h3>}
-          <div className="learn-text" dir="auto">{text}</div>
+          <div className="learn-text" dir="auto"><VisualText text={text} /></div>
           {explained && (
             <button className="btn primary" disabled={!!busy} onClick={() => run("quiz", undefined, explained, "")}>
               {tr("اختبر فهمي في نفس الدرس", "Test my understanding of this lesson")}
@@ -458,7 +459,7 @@ export function Learn({ place, onUpload, onLeave, draft, attemptId }: { place: S
       <section className="card stack">
         <b>💬 {tr("اسأل المدرّس في المادة دي", "Ask the tutor")}</b>
         <div className="chat">
-          {chat.map((m, i) => <div key={i} className={`bubble ${m.role}`}><div className="bubble-text" dir="auto">{m.content}</div></div>)}
+          {chat.map((m, i) => <div key={i} className={`bubble ${m.role}`}><div className="bubble-text" dir="auto">{m.role === "assistant" ? <VisualText text={m.content} still /> : m.content}</div></div>)}
           {busy === "ask" && <div className="bubble assistant typing"><span /><span /><span /></div>}
         </div>
         <VoiceQuestion disabled={!!busy} onTranscript={(text) => setQ((previous) => [previous.trim(), text].filter(Boolean).join(" ").slice(0, 2000))} />

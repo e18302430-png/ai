@@ -46,11 +46,21 @@ export function PromiseIntro({ name, onDone }: { name: string; onDone: () => voi
       kicker: tr(first ? `أهلًا يا ${first} 👋` : "أهلًا بيك 👋", "Welcome 👋"),
       title: tr("توقّع بيعمل حاجة واحدة: يقولك تذاكر إيه بالظبط", "Tawaqqa tells you exactly what to study"),
       body: (
+        <>
+        {/* Files go in, the AI reads them, the plan comes out (plays a few times, then rests). */}
+        <div className="wt-pipe pi-pipe" aria-hidden>
+          <div className="wt-pipe-files"><span>📄 {tr("امتحانات", "Papers")}</span><span>📘 {tr("ملزمة", "Notes")}</span><span>🎙️ {tr("محاضرة", "Lecture")}</span></div>
+          <div className="wt-pipe-arrow"><i /><i /><i /></div>
+          <div className="wt-pipe-ai">🧠<small>{tr("توقّع", "AI")}</small></div>
+          <div className="wt-pipe-arrow"><i /><i /><i /></div>
+          <div className="wt-pipe-out"><span>🔥 {tr("الأهم", "Top")}</span><span>⏳ {tr("خطة", "Plan")}</span><span>🎯 {tr("أسئلة", "Quiz")}</span></div>
+        </div>
         <ol className="wt-flow">
           {[["📤", tr("ترفع موادك وامتحاناتك القديمة", "Upload your material and past papers")], ["🔮", tr("نطلعلك الأهم والمتكرر بالترتيب", "We rank what matters and repeats")], ["⏳", tr("نعملك خطة بالساعة لحد يوم الامتحان", "We plan your hours to exam day")]].map(([icon, t], n) => (
             <li key={icon} style={{ ["--n" as string]: n }}><span aria-hidden>{icon}</span><b>{t}</b></li>
           ))}
         </ol>
+        </>
       ),
     },
     {
@@ -72,7 +82,7 @@ export function PromiseIntro({ name, onDone }: { name: string; onDone: () => voi
       body: (
         <table className="pi-vs">
           <thead><tr><th>{tr("توقّع بيعملها لوحده", "Tawaqqa does it for you")}</th><th>ChatGPT</th></tr></thead>
-          <tbody>{rows.map(([a, b]) => <tr key={a}><td className="ok">✓ {a}</td><td className="no">{b}</td></tr>)}</tbody>
+          <tbody>{rows.map(([a, b], n) => <tr key={a} style={{ ["--n" as string]: n }}><td className="ok">✓ {a}</td><td className="no">{b}</td></tr>)}</tbody>
         </table>
       ),
     },

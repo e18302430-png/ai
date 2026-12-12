@@ -37,6 +37,16 @@ describe("AI chain", () => {
     expect(String(fetchMock.mock.calls[2][0])).toContain("cerebras");
   });
 
+  it("a 200 that isn't an AI reply (a bare «OK») rests that provider an hour and moves on", async () => {
+    vi.stubEnv("GROQ_API_KEY", "a");
+    vi.stubEnv("CEREBRAS_API_KEY", "b");
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce(new Response("OK\n", { status: 200 })).mockResolvedValueOnce(ok("تمام")));
+    const r = await chainChat({ system: "s", history: [], question: "q" });
+    expect(r).toMatchObject({ text: "تمام", provider: "cerebras" });
+    expect(resting("groq")).toBe(true);
+    expect(resting("groq", Date.now() + 50 * 60_000)).toBe(true);
+  });
+
   it("skips a provider whose JSON doesn't fit the schema", async () => {
     vi.stubEnv("GROQ_API_KEY", "a");
     vi.stubEnv("MISTRAL_API_KEY", "b");

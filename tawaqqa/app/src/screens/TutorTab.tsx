@@ -1,4 +1,5 @@
 import { arCount } from "../lib/arCount";
+import { VisualText } from "../ui/VisualText";
 import { VoiceQuestion } from "../ui/VoiceQuestion";
 import { Typed } from "../ui/Typed";
 import { useEffect, useRef, useState } from "react";
@@ -253,7 +254,7 @@ export function TutorTab({ item, onUpgrade }: { item: SavedAnalysis; onUpgrade?:
         {turns.map((m, i) => (
           <div key={i} className={`bubble ${m.role}`}>
             {fromWa.has(i) && <span className="ch">{fromWa.get(i) === "telegram" ? `✈️ ${tr("من تيليجرام", "via Telegram")}` : `💬 ${tr("من واتساب", "via WhatsApp")}`}</span>}
-            <div className="bubble-text">{m.role === "assistant" ? <Typed text={m.content} live={i === fresh} /> : m.content}</div>
+            <div className="bubble-text">{m.role === "assistant" ? <Typed text={m.content} live={i === fresh} render={(t) => <VisualText text={t} still={i !== fresh} />} /> : m.content}</div>
             {m.role === "assistant" && <WrongButton analysisId={item.result.id} content={`Q: ${turns[i - 1]?.content ?? ""}\nA: ${m.content}`} />}
           </div>
         ))}
