@@ -321,7 +321,7 @@ export function StartGate({ name, cloud, mandatory, hidden, error, place, onAnal
           <>
             <h1 id="sg-title" ref={heading} tabIndex={-1}>{first ? tr(`يلا يا ${first}، ارفع موادك`, `Let's go, ${first} — upload your material`) : tr("ارفع موادك عشان نبدأ", "Upload your material to start")}</h1>
             {rush && ar && <p className="sg-rush">⏳ فاضلّك حوالي {Math.max(1, Math.round((soon! - Date.now()) / 3_600_000))} ساعة. ارفع محاضرة أو امتحان قديم أو صوّر صفحة، ونطبّق خطتك عليها علطول.</p>}
-            {path && (
+            {path && sys === "university" && (
               <p className={`sg-path ${path}`}>
                 {PATHS.find((p) => p.id === path)!.icon} {tr("طريقك:", "Your path:")} <b>{(ar ? PATHS.find((p) => p.id === path)!.ar : PATHS.find((p) => p.id === path)!.en)[0]}</b>
                 <button type="button" className="link-btn" onClick={() => { const n = path === "pass" ? "understand" : "pass"; setPath(n); rememberPath(n); }}>{tr("غيّره", "Change")}</button>

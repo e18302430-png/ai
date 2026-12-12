@@ -78,10 +78,14 @@ export function Onboarding({ profile, onSave, initialStep = 0 }: { profile: Prof
   const phoneOk = !phone.trim() || !!normalized;
   const ok0 = name.trim().length > 1 && phoneOk && minor !== null && (!minor || guardian);
   const ok1 = !!place;
-  const ok2 = path !== null && goal !== null && consent;
+  // The pass/understand choice is a UNIVERSITY decision. Secondary students (عام، بكالوريا، أزهري) all study
+  // for the مجموع: they pick a score, and the path follows from it (no «أعدّي وأخلص» wording for them).
+  const isUni = stage === "uni";
+  const effPath: StudyPath | null = isUni ? path : goal === null ? null : goal >= 75 ? "understand" : "pass";
+  const ok2 = effPath !== null && goal !== null && consent;
   const missing0 = name.trim().length < 2 ? tr("اكتب اسمك.", "Type your name.") : !phoneOk ? tr("الرقم مش مظبوط. اكتب رقم مصري صحيح (01…) أو سيبه فاضي.", "Enter a valid Egyptian mobile (01…) or leave it empty.") : minor === null ? tr("اختار سنّك.", "Choose your age.") : minor && !guardian ? tr("لازم موافقة ولي الأمر.", "Guardian consent is needed.") : null;
   const missing1 = !gov ? tr("اختار محافظتك.", "Choose your governorate.") : stage === "uni" ? (!uniId ? tr("اختار جامعتك.", "Choose your university.") : !facultyId ? tr("اختار كليتك.", "Choose your faculty.") : null) : !(stage === "azhar" ? azTrackId : trackId) ? tr("اختار صفّك وشعبتك.", "Choose your grade and track.") : null;
-  const missing2 = path === null ? tr("اختار طريقك.", "Pick your path.") : goal === null ? tr("اختار هدفك.", "Pick your goal.") : !consent ? tr("وافق على التواصل بخصوص حسابك.", "Agree to account contact.") : null;
+  const missing2 = isUni && path === null ? tr("اختار طريقك.", "Pick your path.") : goal === null ? tr("اختار هدفك.", "Pick your goal.") : !consent ? tr("وافق على التواصل بخصوص حسابك.", "Agree to account contact.") : null;
 
   const stageLabel = stage === "uni" ? tr("جامعة", "University") : stage === "azhar" ? tr("ثانوي أزهري", "Azhar secondary") : tr("ثانوي عام", "Secondary");
   const where = stage === "uni"
@@ -96,7 +100,7 @@ export function Onboarding({ profile, onSave, initialStep = 0 }: { profile: Prof
     if (!ok0 || !ok1 || !ok2 || busy) return;
     setBusy(true);
     let e: string | null = null;
-    try { e = await onSave({ full_name: name.trim(), whatsapp: normalized ?? null, whatsapp_consent: consent, level: stage === "uni" ? "university" : "thanaweya", track: encodePlace(place!), is_minor: !!minor, guardian_consent: guardian, goal: goal!, path: path! });
+    try { e = await onSave({ full_name: name.trim(), whatsapp: normalized ?? null, whatsapp_consent: consent, level: stage === "uni" ? "university" : "thanaweya", track: encodePlace(place!), is_minor: !!minor, guardian_consent: guardian, goal: goal!, path: effPath! });
     } catch {
       e = tr("النت ضعيف شوية. دوس تاني.", "Weak connection. Tap again.");
     }
@@ -240,9 +244,9 @@ export function Onboarding({ profile, onSave, initialStep = 0 }: { profile: Prof
         {step === 2 && (
           <div className="ob-form">
             <span className="ob-kicker">{tr("الخطوة 3 من 3", "Step 3 of 3")}</span>
-            <h1 ref={heading} tabIndex={-1}>{tr(`عايز إيه من المادة${first ? ` يا ${first}` : ""}؟ 🎯`, `What do you want from your subjects${first ? `, ${first}` : ""}? 🎯`)}</h1>
-            <p className="ob-lead">{tr("اختار طريقك: كل حاجة بعد كده (الترتيب، الشرح، الأسئلة والخطة) هتمشي عليه. تقدر تغيّره في أي وقت.", "Pick your path: ordering, explanations, questions and the plan all follow it. Change it any time.")}</p>
-            <div className="ob-paths" role="radiogroup" aria-label={tr("طريقك", "Your path")}>
+            <h1 ref={heading} tabIndex={-1}>{isUni ? tr(`عايز إيه من موادك${first ? ` يا ${first}` : ""}؟ 🎯`, `What do you want from your courses${first ? `, ${first}` : ""}? 🎯`) : tr(`عايز تجيب كام في المجموع${first ? ` يا ${first}` : ""}؟ 🎯`, `What total are you aiming for${first ? `, ${first}` : ""}? 🎯`)}</h1>
+            <p className="ob-lead">{isUni ? tr("اختار طريقك: كل حاجة بعد كده (الترتيب، الشرح، الأسئلة والخطة) هتمشي عليه. تقدر تغيّره في أي وقت.", "Pick your path: ordering, explanations, questions and the plan all follow it. Change it any time.") : tr("هدفك هو البوصلة: توقّع بيرتّب الدروس والخطة والمراجعة عشان توصله. تقدر تغيّره بعدين.", "Your target is the compass: lessons, plan and revision are built around it. Change it later.")}</p>
+            {isUni && <div className="ob-paths" role="radiogroup" aria-label={tr("طريقك", "Your path")}>
               {PATHS.map((p) => (
                 <button key={p.id} type="button" role="radio" className={`ob-path ${p.id}`} aria-checked={path === p.id} onClick={() => { setPath(p.id); if (p.id === "pass") { setCustom(false); setGoal(PASS_TARGET); } else if (goal === null || goal <= PASS_TARGET) setGoal(null); }}>
                   <span className="ob-path-icon" aria-hidden>{p.icon}</span>
@@ -250,10 +254,10 @@ export function Onboarding({ profile, onSave, initialStep = 0 }: { profile: Prof
                   <small>{ar ? p.ar[1] : p.en[1]}</small>
                 </button>
               ))}
-            </div>
-            {path === "understand" && <p className="ob-lead" style={{ marginTop: 6 }}>{tr("وعايز تجيب كام؟", "And what score are you aiming for?")}</p>}
-            {path === "understand" && <div className="ob-goals" role="radiogroup">
-              {GOAL_PRESETS.filter((g) => g.target > PASS_TARGET).map((g, i) => (
+            </div>}
+            {isUni && path === "understand" && <p className="ob-lead" style={{ marginTop: 6 }}>{tr("وعايز تجيب كام؟", "And what score are you aiming for?")}</p>}
+            {(!isUni || path === "understand") && <div className="ob-goals" role="radiogroup">
+              {GOAL_PRESETS.filter((g) => !isUni || g.target > PASS_TARGET).map((g, i) => (
                 <button key={g.target} type="button" role="radio" style={{ ["--i" as string]: i }} aria-checked={!custom && goal === g.target} onClick={() => { setCustom(false); setGoal(g.target); }}>
                   <span aria-hidden>{g.icon}</span><b>{ar ? g.ar : g.en}</b><small dir="ltr">{g.target === 95 ? "95%+" : `${g.target}%`}</small>
                 </button>
@@ -262,15 +266,16 @@ export function Onboarding({ profile, onSave, initialStep = 0 }: { profile: Prof
                 <span aria-hidden>✏️</span><b>{tr("رقم تاني", "Other")}</b><small>{tr("حدده إنت", "Your number")}</small>
               </button>
             </div>}
-            {path === "understand" && custom && (
+            {(!isUni || path === "understand") && custom && (
               <label className="ob-custom">
                 <span>{tr("عايز تجيب كام في المية؟", "What percent?")}</span>
                 <input type="range" min={50} max={100} step={1} value={goal ?? 80} onChange={(e) => setGoal(clampGoal(Number(e.target.value)))} />
                 <b dir="ltr">{goal ?? 80}%</b>
               </label>
             )}
-            {path === "pass" && <p className="ob-goal-note">🟢 {tr("تمام: هنرتّبلك أقل دروس تذاكرها بالترتيب، والأسئلة اللي بتتكرر بإجاباتها. ومفيش حد يقدر يضمن درجة — إحنا بنرتّب المذاكرة صح.", "Got it: the fewest lessons in order, with the repeated questions answered. No one can guarantee a mark — we order your study right.")}</p>}
-            {path === "understand" && goal !== null && <p className="ob-goal-note">🔵 {tr(`تمام! هنشرحلك من الصفر ونبني كل حاجة عشان توصل لـ ${goal}%.`, `Great — we'll teach from scratch and build everything toward ${goal}%.`)}</p>}
+            {isUni && path === "pass" && <p className="ob-goal-note">🟢 {tr("تمام: هنرتّبلك أقل دروس تذاكرها بالترتيب، والأسئلة اللي بتتكرر بإجاباتها. ومفيش حد يقدر يضمن درجة — إحنا بنرتّب المذاكرة صح.", "Got it: the fewest lessons in order, with the repeated questions answered. No one can guarantee a mark — we order your study right.")}</p>}
+            {isUni && path === "understand" && goal !== null && <p className="ob-goal-note">🔵 {tr(`تمام! هنشرحلك من الصفر ونبني كل حاجة عشان توصل لـ ${goal}%.`, `Great — we'll teach from scratch and build everything toward ${goal}%.`)}</p>}
+            {!isUni && goal !== null && <p className="ob-goal-note">✨ {tr(`تمام! هنبني الخطة والمراجعة عشان توصل لـ ${goal}% — ومفيش حد يقدر يضمن درجة، إحنا بنرتّب مذاكرتك صح.`, `Great — plan and revision built toward ${goal}%. No one can guarantee a mark; we order your study right.`)}</p>}
             <label className="check ob-check">
               <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
               <span>{t.wa_consent}</span>
