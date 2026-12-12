@@ -31,6 +31,7 @@ import { markStudyDay } from "./lib/streak";
 import type { StartIntent } from "./ui/StartGate";
 import { BrandIntro } from "./ui/BrandIntro";
 import { shouldPlayIntro } from "./lib/intro";
+import { rememberRoute, savedRoute } from "./lib/lastRoute";
 import { lastGoal, lastPath, makeGoal, rememberGoal, rememberPath } from "./lib/goal";
 import { carryOver, currentVersions, existingSubject, priorHints } from "./lib/library";
 import type { StudyTarget } from "./lib/types";
@@ -134,7 +135,8 @@ export default function App() {
       /* ignore */
     }
     const post = q.get("room");
-    if (!post || !/^[0-9a-f-]{36}$/i.test(post)) return { name: "home" };
+    // A reload reopens the subject/page the student was on (this tab only; lib/lastRoute.ts), else «الرئيسية».
+    if (!post || !/^[0-9a-f-]{36}$/i.test(post)) return (savedRoute() as Route | null) ?? { name: "home" };
     q.delete("room");
     history.replaceState(history.state, "", location.pathname + (q.size ? `?${q}` : ""));
     return { name: "room", post };
@@ -427,7 +429,8 @@ export default function App() {
     },
   };
   setNavHandlers(navHandlers);
-  useEffect(() => { installNav(keyFor({ name: "home" }), navHandlers); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { installNav(keyFor(route), navHandlers); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { rememberRoute(route); }, [route]);
   // Popups close with back instead of taking the screen under them away.
   useBackLayer(gateOpen && !gateHidden, () => { setGateOpen(false); setGateError(null); });
   useBackLayer(welcome && !gateOpen, () => { setWelcome(false); setGuideGoal(undefined); });

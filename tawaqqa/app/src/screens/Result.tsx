@@ -1,3 +1,4 @@
+import { rememberTab } from "../lib/lastRoute";
 import { arCount } from "../lib/arCount";
 import { LectureReview } from "../ui/LectureReview";
 import { ExamDebrief } from "../ui/ExamDebrief";
@@ -75,6 +76,8 @@ export function Result(props: {
   };
   const { item } = props;
   const r = item.result;
+  // A reload reopens this same tab (lib/lastRoute.ts).
+  useEffect(() => { rememberTab(r.id, tab === "files" && fileSub ? fileSub : tab); }, [r.id, tab, fileSub]);
   const openStage = (topicId: string) => { setView(`stages|${topicId}`); window.scrollTo({ top: 0, behavior: "smooth" }); };
   // Lectures saved before «⭐ الدكتور قال مهم» existed: build the index once and save it, so Telegram sees it too.
   const needsIndex = !!item.extras?.lectures?.length && !item.extras?.doctorSaid;
