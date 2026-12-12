@@ -142,7 +142,8 @@ export default function App() {
   // Once the app knows who this is and is idle: fetch every screen ahead of time (instant pages, deploy-proof).
   useEffect(() => {
     if (auth === "loading") return;
-    const t = setTimeout(() => warmScreens({ admin: profile?.role === "admin" }), 1200);
+    // A visitor from a Reel (signed out) on a slow phone: the landing gets the network first.
+    const t = setTimeout(() => warmScreens({ admin: profile?.role === "admin" }), auth === "signed_out" ? 8000 : 1200);
     return () => clearTimeout(t);
   }, [auth, profile?.role]);
   const [quota, setQuota] = useState<QuotaStatus | null>(null);
