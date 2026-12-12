@@ -54,11 +54,13 @@ export function guessSubject(name: string): string {
   const base = name.replace(/\.[a-z0-9]{2,5}$/i, "").replace(/[_\-.]+/g, " ");
   const cleaned = base
     .replace(EXAM_RE, " ").replace(LECTURE_RE, " ").replace(BOOK_RE, " ")
-    .replace(/\b(img|image|scan|photo|whatsapp|wa|dsc|pxl|notes?|summary|handout)\b/gi, " ")
-    .replace(/(^|\s)(ملزمة|ملزمه|مذكرة|مذكره|ملخص|كشكول)(?=\s|$)/g, " ")
-    .replace(/\d{4,}/g, " ")
+    // Phone / scanner / WhatsApp names carry no subject («IMG-…-WA0003», «Screenshot …», «CamScanner …», «Document 3»).
+    .replace(/\b(img|image|images|scan|scanned|scanner|camscanner|photo|picture|pic|whatsapp|wa\d*|dsc|pxl|screenshot|screen|shot|document|doc|docs|new|untitled|download|downloads|file|copy|at|notes?|summary|handout)\b/gi, " ")
+    .replace(/(^|\s)(ملزمة|ملزمه|مذكرة|مذكره|ملخص|كشكول|صورة|صوره|واتساب|واتس|بتاريخ|لقطة|شاشة|الشاشة|ملف|مستند|جديد|نسخة)(?=\s|$)/g, " ")
+    .replace(/\(\d+\)/g, " ")
+    .replace(/(^|\s)\d+(?=\s|$)/g, " ")
     .replace(/\s+/g, " ").trim();
-  return cleaned.length >= 2 && /\p{L}/u.test(cleaned) ? cleaned.slice(0, 60) : "";
+  return cleaned.length >= 2 && /\p{L}{2,}/u.test(cleaned) ? cleaned.slice(0, 60) : "";
 }
 
 /** How a whole book will be read: number of ranges, rounds when BOOK_LANES run at once. */
