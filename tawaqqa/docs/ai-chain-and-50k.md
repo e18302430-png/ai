@@ -17,7 +17,9 @@
 | Hugging Face | `HF_TOKEN` | huggingface.co/settings/tokens | ✅ رصيد شهري صغير |
 | Z.ai (GLM) | `ZAI_API_KEY` | z.ai | ✅ (glm-4.5-flash) |
 | OpenTyphoon | `TYPHOON_API_KEY` | playground.opentyphoon.ai ← API Key | ✅ ~200 طلب/دقيقة |
-| Cohere | `COHERE_API_KEY` | dashboard.cohere.com | ✅ مفتاح تجريبي |
+| Cohere | `COHERE_API_KEY` | dashboard.cohere.com | ✅ مفتاح تجريبي + موديل عربي (command-r7b-arabic) |
+| LLM7 | `LLM7_API_KEY` | token.llm7.io | ✅ من غير كارت |
+| Ollama Cloud | `OLLAMA_API_KEY` | ollama.com/settings/keys | ✅ حدود أسبوعية |
 | Together | `TOGETHER_API_KEY` | api.together.ai | ✅ موديلات Free |
 | GitHub Models | `GITHUB_MODELS_TOKEN` | github.com/settings/tokens | ⚠️ ممكن يكون اتقفل |
 | DeepSeek | `DEEPSEEK_API_KEY` | platform.deepseek.com | 💲 رخيص جدًا |

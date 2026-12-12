@@ -73,7 +73,11 @@ export const PROVIDERS: Record<string, Def> = {
   zai: { label: "Z.ai (GLM)", keyEnv: "ZAI_API_KEY", base: "https://api.z.ai/api/paas/v4", model: "glm-4.5-flash", maxChars: 90_000, free: true },
   // OpenTyphoon: ~200 requests/minute, no daily cap. Arabic is weaker than the others, so it sits late.
   typhoon: { label: "OpenTyphoon", keyEnv: "TYPHOON_API_KEY", base: "https://api.opentyphoon.ai/v1", model: "typhoon-v2.5-30b-a3b-instruct", maxChars: 40_000, json: false, free: true },
-  cohere: { label: "Cohere", keyEnv: "COHERE_API_KEY", base: "https://api.cohere.ai/compatibility/v1", model: "command-a-03-2025", maxChars: 90_000, json: false, free: true },
+  // Cohere also has a free model trained for Arabic: tried right after the main one on the same key.
+  cohere: { label: "Cohere", keyEnv: "COHERE_API_KEY", base: "https://api.cohere.ai/compatibility/v1", model: "command-a-03-2025", maxChars: 90_000, json: false, free: true, extra: ["command-r7b-arabic-02-2025"] },
+  // From the GitHub lists of free AI APIs (awesome-free-llm-apis): free keys, no card. Off until the key is set.
+  llm7: { label: "LLM7", keyEnv: "LLM7_API_KEY", base: "https://api.llm7.io/v1", model: "glm-5.3-flash", maxChars: 90_000, json: false, free: true, extra: ["DeepSeek-V4-Flash-0731", "deepseek-v4-pro"] },
+  ollama: { label: "Ollama Cloud", keyEnv: "OLLAMA_API_KEY", base: "https://ollama.com/v1", model: "deepseek-v4-pro:0813", maxChars: 150_000, json: false, free: true, extra: ["minimax-m3"] },
   together: { label: "Together", keyEnv: "TOGETHER_API_KEY", base: "https://api.together.xyz/v1", model: "meta-llama/Llama-3.3-70B-Instruct-Turbo-Free", maxChars: 24_000, free: true },
   github: {
     label: "GitHub Models", keyEnv: "GITHUB_MODELS_TOKEN", base: "https://models.github.ai/inference", model: "openai/gpt-4.1-mini", maxChars: 24_000, free: true,
