@@ -10,14 +10,14 @@ const n = (v: string | undefined, d: number) => (Number.isFinite(Number(v)) && N
 /** Free trial (lifetime): enough for the "aha" moment — one real analysis. */
 export const FREE: Record<Kind, number> = {
   analysis: n(process.env.FREE_ANALYSES, 1),
-  tutor: n(process.env.FREE_TUTOR_QUESTIONS, 5),
-  scan: n(process.env.FREE_SCANS, 3),
-  tutor_daily: n(process.env.FREE_TUTOR_PER_DAY, 3), // after the 5 welcome questions: a reason to come back every day
+  tutor: n(process.env.FREE_TUTOR_QUESTIONS, 3),
+  scan: n(process.env.FREE_SCANS, 2),
+  tutor_daily: n(process.env.FREE_TUTOR_PER_DAY, 1), // after the 3 welcome questions: a reason to come back every day
   qbank: n(process.env.FREE_QBANK, 1),
   book: n(process.env.FREE_BOOK, 1),
-  grade: n(process.env.FREE_GRADE, 2),
+  grade: n(process.env.FREE_GRADE, 1),
   audio: n(process.env.FREE_AUDIO, 1),
-  voice: n(process.env.FREE_VOICE, 2), // human-voice podcasts
+  voice: n(process.env.FREE_VOICE, 1), // human-voice podcasts
 };
 
 /** Subscriber fair use: analyses & scans per term, tutor questions per day. */

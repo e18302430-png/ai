@@ -24,7 +24,7 @@ import { installCopyFingerprint } from "./lib/fingerprint";
 import { exitAsked, installProblemTracking, trackVisit } from "./lib/track";
 import { ExitAsk } from "./ui/ExitAsk";
 import { captureFamily } from "./lib/family";
-import { choosePlan, PAY_INSTAPAY, PAY_VODAFONE_CASH, SUPPORT_WHATSAPP, waLink } from "./lib/config";
+import { choosePlan, PLAN, PAY_INSTAPAY, PAY_VODAFONE_CASH, SUPPORT_WHATSAPP, waLink } from "./lib/config";
 import { setParentFacts } from "./lib/paywall";
 import { Watermark } from "./ui/Watermark";
 import { markStudyDay } from "./lib/streak";
@@ -564,8 +564,34 @@ export default function App() {
   }, []);
 
   /** Returns whether it worked. final=false: one subject of several — save it and stay on «processing». */
+  /**
+   * Out of free analyses: zero AI tokens spent. The files never go to the AI; the student sees what we
+   * received and what it turns into, and pays once for the term. (FREE_ANALYSES on the server sets the count.)
+   */
+  function payFirst(input: AnalyzeInput, launch?: Launch) {
+    const ar = settings.lang === "ar";
+    const files = launch?.files ?? [];
+    const pages = files.reduce((n, f) => n + (f.pages ?? 0), 0);
+    const subject = input.subject || launch?.batch?.subject || "";
+    const exam = input.examDate ? Math.ceil((new Date(`${input.examDate}T09:00:00`).getTime() - Date.now()) / 86_400_000) : NaN;
+    const got = files.length
+      ? (ar ? `استلمنا ${files.length} ملف${pages ? ` (${pages} صفحة)` : ""}${subject ? ` لـ«${subject}»` : ""}. ` : `We received ${files.length} file(s)${subject ? ` for "${subject}"` : ""}. `)
+      : "";
+    const when = Number.isFinite(exam) && exam > 0 ? (ar ? ` لحد امتحانك (فاضل ${exam} يوم)` : ` to your exam (${exam} days)`) : "";
+    setGateOpen(false); setGateHidden(false);
+    setCheckoutNote(ar
+      ? `${got}التحليل + الأسئلة المتوقعة + خطتك بالساعة${when} جاهزين يتعملوا: كل موادك للترم كله بـ${PLAN.egp} جنيه بس، مرة واحدة.`
+      : `${got}The analysis, likely questions and your hour plan${when} are one step away: every subject for the term, EGP ${PLAN.egp}.`);
+    swap({ name: "checkout" });
+  }
+
   async function runAnalysis(input: AnalyzeInput, intent?: StartIntent, launch?: Launch, goal?: StudyTarget, final = true): Promise<boolean> {
     setError(null);
+    // Known to be out of free analyses: don't even upload (no storage, no tokens), go straight to the offer.
+    if (cloud && quota && !quota.paid && profile?.role !== "admin" && quota.analysis && quota.analysis.remaining <= 0) {
+      payFirst(input, launch);
+      return false;
+    }
     go({ name: "processing", launch });
     const ctl = new AbortController();
     abortRef.current = ctl;
@@ -615,9 +641,7 @@ export default function App() {
       const code = e instanceof ApiError ? e.code : "generic";
       // Out of free analyses: straight to the subscription page, not an error box with no way forward.
       if (code === "quota_exceeded") {
-        setGateOpen(false); setGateHidden(false);
-        setCheckoutNote(t.err_quota);
-        swap({ name: "checkout" });
+        payFirst(input, launch);
         return false;
       }
       if (code === "queued") {

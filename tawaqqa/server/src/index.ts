@@ -1586,6 +1586,9 @@ app.post("/api/try", express.json({ limit: "4kb" }), async (req, res, next) => {
     const key = trial.tryKey(d.system, d.subject, d.lesson);
     const hit = trial.cached(key);
     if (hit) return res.json({ text: polishArabic(hit) }); // answers cached before the clean-up pass existed are cleaned too
+    // Another server instance may have answered it already (zero tokens): the shared cache.
+    const shared = cloud.cloudMode ? await cloud.tryCacheGet(key) : null;
+    if (shared) { trial.remember(key, shared); return res.json({ text: polishArabic(shared) }); }
     const visitor = String(req.header("x-visitor-id") || "").slice(0, 64) || `ip:${ipOf(req)}`;
     const slot = trial.take(visitor, ipOf(req));
     if (slot !== "ok") return res.status(429).json({ error: slot === "off" ? "try_closed" : "try_used" });
@@ -1615,6 +1618,7 @@ app.post("/api/try", express.json({ limit: "4kb" }), async (req, res, next) => {
       const text = await withBudget(trialLesson({ stage, subject: d.subject, lesson: d.lesson }), 65_000);
       const out = `${generalLabel("ar")}\n\n${text}`;
       trial.remember(key, out);
+      if (cloud.cloudMode) void cloud.tryCachePut(key, out);
       await recordEvent({ kind: "visit", visitor, path: "try_served", device: "server" } as never, null).catch(() => false);
       res.json({ text: out });
     } catch (err) {

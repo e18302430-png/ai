@@ -397,6 +397,20 @@ export async function rateHit(key: string, windowS: number, max: number): Promis
   return data !== false;
 }
 
+/** «جرّب درس» shared cache (migration 0038). Best effort: any error = a miss, never a failure. */
+export const TRY_CACHE_DAYS = 30;
+export async function tryCacheGet(key: string): Promise<string | null> {
+  try {
+    const since = new Date(Date.now() - TRY_CACHE_DAYS * 86_400_000).toISOString();
+    const { data, error } = await admin!.from("try_cache").select("text").eq("key", key).gte("created_at", since).maybeSingle();
+    if (error || !data) return null;
+    return (data as { text: string }).text;
+  } catch { return null; }
+}
+export async function tryCachePut(key: string, text: string): Promise<void> {
+  try { await admin!.from("try_cache").upsert({ key, text, created_at: new Date().toISOString() }); } catch { /* the in-memory cache still has it */ }
+}
+
 /** Admin-edited settings (migration 0025); null when missing. */
 export async function setting<T>(key: string): Promise<T | null> {
   const { data, error } = await admin!.from("app_settings").select("value").eq("key", key).maybeSingle();

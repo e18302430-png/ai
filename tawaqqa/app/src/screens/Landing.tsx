@@ -475,7 +475,7 @@ export function Landing({ onLang, onLocalStart, onStudy }: { onLang: (l: Lang) =
                 <li><Ico d={I.check} size={16} /> {tr("تحليل مادة كاملة بامتحاناتها القديمة", "One full subject analysis")}</li>
                 <li><Ico d={I.check} size={16} /> {tr("أعلى 3 مواضيع متوقعة + أول 3 أيام من الخطة", "Top 3 topics + first 3 days of the plan")}</li>
                 <li><Ico d={I.check} size={16} /> {tr("امتحان تجريبي بأسلوب الممتحن", "A mock exam in the examiner's style")}</li>
-                <li><Ico d={I.check} size={16} /> {tr("5 أسئلة للمدرّس الذكي", "5 tutor questions")}</li>
+                <li><Ico d={I.check} size={16} /> {tr("3 أسئلة للمدرّس الذكي", "3 tutor questions")}</li>
                 <li><Ico d={I.check} size={16} /> {tr("الجدول والتذكيرات ببلاش دايمًا", "Schedule & reminders — always free")}</li>
               </ul>
               <button className="btn block wx-ghost" onClick={start}>{tr("ابدأ مجانًا", "Start free")}</button>
