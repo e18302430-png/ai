@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { compressImage, getParentReport, parentPay, type ParentReport } from "../lib/api";
-import { PLAN, SHORT_PLANS } from "../lib/config";
+import { OFFER_SHORT_PLANS, PLAN, SHORT_PLANS } from "../lib/config";
 import { ProofStrip } from "../ui/ProofStrip";
 import "./parent.css";
 
@@ -9,11 +9,11 @@ import "./parent.css";
  * The parent sees what their child really did this week (platform records only), then can pay for them here.
  */
 type Code = "exam_pass" | "monthly" | "all";
-const PLANS: { code: Code; egp: number; was: number; name: string; note: string }[] = [
+const PLANS: { code: Code; egp: number; was: number; name: string; note: string }[] = OFFER_SHORT_PLANS ? [
   { code: SHORT_PLANS[0].code, egp: SHORT_PLANS[0].egp, was: SHORT_PLANS[0].was, name: "ليلة الامتحان", note: "٣ أيام" },
   { code: SHORT_PLANS[1].code, egp: SHORT_PLANS[1].egp, was: SHORT_PLANS[1].was, name: "امتحان المادة", note: "أسبوع" },
   { code: PLAN.code, egp: PLAN.egp, was: PLAN.was, name: "الترم كله", note: "لحد آخر امتحان" },
-];
+] : [{ code: PLAN.code, egp: PLAN.egp, was: PLAN.was, name: "الترم كله · كل المواد", note: "لحد آخر امتحان" }];
 const n = (x: number) => x.toLocaleString("ar-EG");
 const hm = (m: number) => (m < 60 ? `${n(m)} دقيقة` : `${n(Math.floor(m / 60))} س${m % 60 ? ` و${n(m % 60)} د` : ""}`);
 const readAsDataUrl = (f: File) => new Promise<string>((ok, bad) => { const r = new FileReader(); r.onload = () => ok(String(r.result)); r.onerror = bad; r.readAsDataURL(f); });
@@ -107,7 +107,7 @@ export function ParentPage({ token }: { token: string }) {
 }
 
 function PaySection({ token, who, pay, onDone }: { token: string; who: string; pay?: ParentReport["pay"]; onDone: () => void }) {
-  const [code, setCode] = useState<Code>("monthly");
+  const [code, setCode] = useState<Code>(OFFER_SHORT_PLANS ? "monthly" : "all");
   const plan = PLANS.find((p) => p.code === code)!;
   const vf = (pay?.vodafone_cash ?? "").replace(/\D/g, "");
   const insta = pay?.instapay ?? "";

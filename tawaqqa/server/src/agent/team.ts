@@ -192,17 +192,20 @@ export function nextSale(s: SaleStudent, now: Date): SalePlan | null {
 
 export const PLAN_NAME: Record<PlanCode, string> = { exam_pass: "باقة ليلة الامتحان (3 أيام)", monthly: "باقة امتحان المادة (أسبوع)", all: "الترم كله" };
 /** Pure: the plan that fits how close their exam is. */
+/** Short passes are no longer offered (the term is 20 EGP); flip to bring back the old ladder. */
+export const OFFER_SHORT_PLANS = false;
 export function recommendPlan(examDays: number | null): PlanCode {
+  if (!OFFER_SHORT_PLANS) return "all";
   if (examDays !== null && examDays <= 3) return "exam_pass";
   if (examDays !== null && examDays <= 10) return "monthly";
   return "all";
 }
 
 export const SALES_WHY: Record<string, { title: string; reply: (appUrl: string) => string }> = {
-  price: { title: "💸 السعر عالي عليّا", reply: (u) => `فاهمك 🙏 عشان كده فيه باقات صغيرة:\n• ${PLAN_NAME.exam_pass}: ${PRICES.exam_pass} ج بس\n• ${PLAN_NAME.monthly}: ${PRICES.monthly} ج\nوكلهم بخصم الانطلاق 50%. ولو بدأت بباقة صغيرة وحبيت تكمّل الترم، بتدفع الفرق بس.\n\n👉 ${site(u)}/?go=checkout&plan=exam_pass` },
+  price: { title: "💸 السعر عالي عليّا", reply: (u) => `فاهمك 🙏 عشان كده خلّيناه ${PRICES.all} جنيه بس، مرة واحدة، للترم كله وكل المواد — أقل من تمن ساندوتش.\n\n👉 ${site(u)}/?go=checkout` },
   how: { title: "❓ مش فاهم الدفع", reply: (u) => `خطوتين بس:\n1️⃣ حوّل المبلغ فودافون كاش أو InstaPay على الرقم اللي في صفحة الاشتراك.\n2️⃣ خد سكرين شوت لرسالة التحويل 📸\n3️⃣ في صفحة الاشتراك اكتب الرقم اللي حوّلت منه وارفع السكرين شوت ودوس «أكّد الدفع».\nوكل حاجة بتتفتحلك فورًا لحد ما نراجع.\n\n👉 ${site(u)}/?go=checkout` },
   wallet: { title: "📱 معنديش محفظة", reply: (u) => `مش لازم تكون محفظتك: أي حد في البيت أو صاحبك يقدر يحوّل من محفظته، وإنت تكتب رقمه في صفحة الاشتراك.\nوInstaPay شغال من أي حساب بنك.\n\n👉 ${site(u)}/?go=checkout` },
-  later: { title: "⏳ لسه بفكر", reply: () => `خد وقتك خالص 👌 كل اللي عملته محفوظ.\nولو حابب تجرّب الأول: أول تحليل مجاني — ولما امتحانك يقرّب «باقة ليلة الامتحان» بتفتحلك كل حاجة 3 أيام بـ ${PRICES.exam_pass} ج.` },
+  later: { title: "⏳ لسه بفكر", reply: () => `خد وقتك خالص 👌 كل اللي عملته محفوظ.\nولو حابب تجرّب الأول: أول تحليل مجاني — ولما تحب تكمّل: الترم كله وكل المواد بـ ${PRICES.all} ج بس.` },
 };
 
 /** Pure: the subscription message. */
@@ -238,14 +241,14 @@ export function saleMessage(s: SaleStudent, p: SalePlan, ctx: { appUrl: string; 
   if (p.stage === "winback") {
     return {
       title: "👋 اشتراكك خلص — خطتك لسه محفوظة",
-      text: `${lead}اشتراكك خلص بس كل تحليلاتك وتقدّمك محفوظين زي ما هم.\nلو عندك امتحان جاي، رجّع كل حاجة بـ«${PLAN_NAME[plan]}» — ${price} ج بس بخصم الانطلاق.\n\n${pay}\n\n👉 ${url}`,
+      text: `${lead}اشتراكك خلص بس كل تحليلاتك وتقدّمك محفوظين زي ما هم.\nلو عندك امتحان جاي، رجّع كل حاجة بـ«${PLAN_NAME[plan]}» — ${price} ج بس للترم كله.\n\n${pay}\n\n👉 ${url}`,
       cta: { label: "رجّع اشتراكك", url },
     };
   }
   if (p.step === 1) {
     return {
       title: "🛟 محتاج مساعدة في الاشتراك؟",
-      text: `${lead}شُفتك في صفحة الاشتراك 👀 لو حاجة وقفتك، إحنا معاك خطوة بخطوة.\n\n🎁 خصم الانطلاق 50% شغال: ليلة الامتحان ${PRICES.exam_pass} ج · امتحان المادة ${PRICES.monthly} ج · الترم كله ${PRICES.all} ج.\n\n${pay.replace(`*${price}#`, `*${PRICES.all}#`).replace("اطلب:", "اطلب (غيّر المبلغ حسب الباقة):")}\n\n👉 ${site(ctx.appUrl)}/?go=checkout`,
+      text: `${lead}شُفتك في صفحة الاشتراك 👀 لو حاجة وقفتك، إحنا معاك خطوة بخطوة.\n\n🎁 الترم كله وكل المواد بـ${PRICES.all} جنيه بس، مرة واحدة.\n\n${pay.replace(`*${price}#`, `*${PRICES.all}#`)}\n\n👉 ${site(ctx.appUrl)}/?go=checkout`,
       cta: { label: "كمّل الاشتراك", url: `${site(ctx.appUrl)}/?go=checkout` },
     };
   }

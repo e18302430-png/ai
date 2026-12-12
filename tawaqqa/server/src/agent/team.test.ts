@@ -70,14 +70,14 @@ describe("💳 موظف الاشتراكات", () => {
     expect(nextSale({ ...s, touches: [{ kind: "sales", code: "rejected", at: ago(2 * H) }] }, new Date(now.getTime() + D))).toBeNull();
   });
 
-  it("recommends the plan that fits the exam date, with a one-tap code for that exact amount", () => {
-    expect(recommendPlan(2)).toBe("exam_pass");
-    expect(recommendPlan(7)).toBe("monthly");
+  it("recommends the term plan (20 EGP, short passes not offered), with a one-tap code for that exact amount", () => {
+    expect(recommendPlan(2)).toBe("all");
+    expect(recommendPlan(7)).toBe("all");
     expect(recommendPlan(null)).toBe("all");
     const m = saleMessage(buyer(), { stage: "abandon", step: 2 }, { appUrl: "https://x.app", vodafone: "01012345678", instapay: "", exam: { subject: "تشريح", days: 2 } });
     expect(m.text).toContain("تشريح");
     expect(m.text).toMatch(/\*9\*7\*01012345678\*20#/);
-    expect(m.cta?.url).toContain("plan=exam_pass");
+    expect(m.cta?.url).toContain("plan=all");
   });
 
   it("hit the free limit while studying → one offer per wall, an hour later, with the plan that fits", () => {
@@ -90,7 +90,7 @@ describe("💳 موظف الاشتراكات", () => {
     const m = saleMessage(s, { stage: "paywall", step: 1 }, { appUrl: "https://x.app", vodafone: "01012345678", instapay: "", exam: { subject: "فيزياء", days: 2 } });
     expect(m.text).toContain("أسئلة المدرّس المجانية");
     expect(m.text).toContain("فيزياء");
-    expect(m.cta?.url).toContain("plan=exam_pass");
+    expect(m.cta?.url).toContain("plan=all");
   });
   it("win-back once after a real plan ended", () => {
     const s = buyer({ lastCheckout: null, hadApproved: true, paidUntil: ago(2 * D), payments: [{ status: "approved", at: ago(10 * D), note: null }] });

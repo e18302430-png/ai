@@ -417,3 +417,4 @@
   .wx-how li strong { color: var(--ink); font-size: var(--fs-md); }
   .wx-how .btn { justify-self: center; }
 }
+.wx-price .wx-was { font-size: .45em; color: var(--wx-muted); text-decoration: line-through; margin-inline-end: 8px; align-self: center; }

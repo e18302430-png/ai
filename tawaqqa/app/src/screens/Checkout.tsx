@@ -5,7 +5,7 @@ import { familyCheck } from "../lib/api";
 import { familyPrice, familyToken } from "../lib/family";
 import { TrustCard } from "../ui/TrustCard";
 import { useEffect, useState } from "react";
-import { PAY_INSTAPAY, PAY_VODAFONE_CASH, PLAN, SHORT_PLANS, chosenPlan, discountLabel, planName, termEnd, type PlanCode } from "../lib/config";
+import { OFFER_SHORT_PLANS, PAY_INSTAPAY, PAY_VODAFONE_CASH, PLAN, SHORT_PLANS, chosenPlan, discountLabel, planName, termEnd, type PlanCode } from "../lib/config";
 import { isUniStudent, perDay, perSubject } from "../lib/paywall";
 import { myPayments, paySettings, submitPayment, type PayMethod, type PaySettings, type Payment } from "../lib/cloudData";
 import { health, paymentSubmitted, payWithPaymob } from "../lib/api";
@@ -20,6 +20,7 @@ import { savedExamAt } from "../lib/hoursPlan";
 /** Instant payment (Paymob: card or any mobile wallet) when it is switched on, plus manual transfer + receipt approved by an admin. */
 /** No plan picked yet: the exam's closeness decides (≤ 3 days → the exam pass, else the month). */
 function defaultPlan(): PlanCode {
+  if (!OFFER_SHORT_PLANS) return "all";
   const at = savedExamAt();
   return at && at - Date.now() <= 3 * 86_400_000 ? "exam_pass" : "monthly";
 }
@@ -28,13 +29,13 @@ export function Checkout({ paidUntil, notice, onDone, onPaid }: { paidUntil: str
   const { lang } = useT();
   const tr = (ar: string, en: string) => (lang === "ar" ? ar : en);
   // Short plans appear once the database knows how long each one lasts (migration 0027).
-  const [shortOk, setShortOk] = useState(true);
+  const [shortOk, setShortOk] = useState(OFFER_SHORT_PLANS);
   const [instant, setInstant] = useState(false);
   const [paying, setPaying] = useState(false);
   const [payErr, setPayErr] = useState<string | null>(null);
-  useEffect(() => { void health().then((h) => { if (h && Number(h.schema) < 27) setShortOk(false); setInstant(!!h?.services?.paymob && Number(h?.schema) >= 29); }); }, []);
+  useEffect(() => { void health().then((h) => { if (!OFFER_SHORT_PLANS || (h && Number(h.schema) < 27)) setShortOk(false); setInstant(!!h?.services?.paymob && Number(h?.schema) >= 29); }); }, []);
   // No plan chosen: pick by how close the exam is (a «من 20 ج» button must not land on 125).
-  const [code, setCode] = useState<PlanCode>(() => chosenPlan() ?? defaultPlan());
+  const [code, setCode] = useState<PlanCode>(() => (OFFER_SHORT_PLANS ? chosenPlan() ?? defaultPlan() : "all"));
   const short = shortOk ? SHORT_PLANS.find((p) => p.code === code) : undefined;
   const [history, setHistory] = useState<Payment[]>([]);
   // «ادفع الفرق بس»: a short pass bought in the last 14 days counts toward the term plan.
@@ -266,7 +267,7 @@ function PlanCard({ short, price }: { short?: (typeof SHORT_PLANS)[number]; pric
       <div className="plan-hero-top">
         <span className="pill brand">{tr("كل حاجة مفتوحة", "Everything unlocked")}</span>
         <b className="plan-name">{short ? short[lang] : PLAN[lang]}</b>
-        {discountLabel(lang) && <i className="plan-launch">🎉 {discountLabel(lang)}</i>}
+        {OFFER_SHORT_PLANS && discountLabel(lang) && <i className="plan-launch">🎉 {discountLabel(lang)}</i>}
         <div className="plan-price">{(short ? short.was > short.egp : (price ?? PLAN.egp) < PLAN.was) && <s className="muted">{short ? short.was : PLAN.was}</s>}<span>{short ? short.egp : price ?? PLAN.egp}</span><small>{tr("جنيه", "EGP")}</small></div>
         <span className="muted">{short ? (lang === "ar" ? short.noteAr : short.noteEn) : <>{lang === "ar" ? PLAN.periodAr : PLAN.periodEn} · {tr(`شغال لحد ${until}`, `active until ${until}`)}</>}</span>
         {!short && <span className="tiny muted">{isUniStudent()

@@ -45,9 +45,9 @@ export function rescueText(nums: { vodafone_cash: string; instapay: string }, ap
   return [
     "شفناك في صفحة الاشتراك 👀 لو حاجة وقفتك في الدفع، إحنا معاك خطوة بخطوة.",
     "",
-    `🎁 خصم الانطلاق 50% لسه شغال: ليلة الامتحان ${PRICES.exam_pass} ج · أسبوع المادة ${PRICES.monthly} ج · الترم كله ${PRICES.all} ج.`,
+    `🎁 الترم كله وكل المواد بـ${PRICES.all} جنيه بس، مرة واحدة.`,
     "",
-    v ? `1️⃣ حوّل فودافون كاش على ${v}\n   أو من موبايلك اطلب: *9*7*${v}*${PRICES.all}#  (غيّر المبلغ حسب الباقة)` : nums.instapay ? `1️⃣ حوّل InstaPay على ${nums.instapay}` : "1️⃣ حوّل من صفحة الاشتراك",
+    v ? `1️⃣ حوّل فودافون كاش على ${v}\n   أو من موبايلك اطلب: *9*7*${v}*${PRICES.all}#` : nums.instapay ? `1️⃣ حوّل InstaPay على ${nums.instapay}` : "1️⃣ حوّل من صفحة الاشتراك",
     v && nums.instapay ? `   أو InstaPay على ${nums.instapay}` : "",
     "2️⃣ خد سكرين شوت للتحويل 📸 وارفعه في صفحة الاشتراك مع الرقم اللي حوّلت منه.",
     "3️⃣ أول ما تبعت، كل حاجة بتتفتحلك فورًا — من غير ما تستنى المراجعة.",
@@ -84,7 +84,7 @@ export async function checkoutRescue(now: Date, appUrl: string): Promise<number>
   const text = rescueText({ vodafone_cash: (v.vodafone_cash || process.env.VITE_PAY_VODAFONE_CASH || "").trim(), instapay: (v.instapay || process.env.VITE_PAY_INSTAPAY || "").trim() }, appUrl);
   const done: { key: string; user_id: string }[] = [];
   for (const uid of targets) {
-    const r = await tellStudentEverywhere(uid, { subject: "🛟 محتاج مساعدة في الاشتراك؟ (خصم 50% لسه شغال)", text, appUrl }).catch(() => ({ tg: false, email: false }));
+    const r = await tellStudentEverywhere(uid, { subject: "🛟 محتاج مساعدة في الاشتراك؟ (الترم كله بـ20 جنيه)", text, appUrl }).catch(() => ({ tg: false, email: false }));
     done.push({ key: rescueKey(uid), user_id: uid }); // once, even if nothing could be delivered
     void r;
   }

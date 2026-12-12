@@ -26,8 +26,10 @@ export const LIST_PRICES: Record<PlanCode, number> = { exam_pass: 39, monthly: 4
 /** Launch discount on every plan (0.5 = 50% off). Set to 0 to end it — keep it equal to app/src/lib/config.ts. */
 export const LAUNCH_DISCOUNT = 0.5;
 export const discounted = (egp: number) => Math.max(1, Math.round(egp * (1 - LAUNCH_DISCOUNT)));
+/** «الترم كله بـ٢٠ جنيه» (12 Dec 2026). The short passes keep their old prices for anyone mid-purchase. Same in app/src/lib/config.ts. */
+export const TERM_EGP = 20;
 export const PRICES: Record<PlanCode, number> = {
-  exam_pass: discounted(LIST_PRICES.exam_pass), monthly: discounted(LIST_PRICES.monthly), all: discounted(LIST_PRICES.all),
+  exam_pass: discounted(LIST_PRICES.exam_pass), monthly: discounted(LIST_PRICES.monthly), all: TERM_EGP,
 };
 export function planPrice(code: PlanCode): number {
   return PRICES[code] ?? PRICES.all;

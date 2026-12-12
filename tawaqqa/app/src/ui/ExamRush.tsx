@@ -3,7 +3,7 @@ import { useT } from "./context";
 import type { SavedAnalysis } from "../lib/types";
 import type { Exam } from "../lib/schedule";
 import type { Tab } from "../screens/Result";
-import { choosePlan, SHORT_PLANS } from "../lib/config";
+import { choosePlan, OFFER_SHORT_PLANS, PLAN, SHORT_PLANS } from "../lib/config";
 import { ParentInvite } from "./ParentInvite";
 
 /**
@@ -40,8 +40,8 @@ export function ExamRush({ items, exams, onOpen, paid = true, onUpgrade }: { ite
         <div className="rush-pass">
           <b>🚨 {ar ? "افتح وضع الطوارئ لامتحانك" : "Unlock emergency mode for this exam"}</b>
           <small>{ar ? "كل المواضيع المتوقعة، والامتحان التجريبي بالإجابات، والمدرّس من غير حد… لحد ما تخلّص الامتحان." : "Every likely topic, the mock exam with answers and the tutor without limits, until your exam."}</small>
-          <button className="btn primary block" onClick={() => { choosePlan(SHORT_PLANS[0].code); onUpgrade(); }}>
-            {ar ? `افتحه بـ${SHORT_PLANS[0].egp} جنيه بس` : `Unlock for EGP ${SHORT_PLANS[0].egp}`}
+          <button className="btn primary block" onClick={() => { choosePlan(OFFER_SHORT_PLANS ? SHORT_PLANS[0].code : PLAN.code); onUpgrade(); }}>
+            {OFFER_SHORT_PLANS ? (ar ? `افتحه بـ${SHORT_PLANS[0].egp} جنيه بس` : `Unlock for EGP ${SHORT_PLANS[0].egp}`) : (ar ? `افتح كل موادك للترم كله بـ${PLAN.egp} جنيه` : `Unlock every subject for the term — EGP ${PLAN.egp}`)}
           </button>
           {ar && <ParentInvite compact where="rush" />}
         </div>

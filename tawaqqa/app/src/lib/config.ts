@@ -22,10 +22,16 @@ export const discounted = (egp: number) => Math.max(1, Math.round(egp * (1 - LAU
 /** «خصم الانطلاق ٥٠٪» — the badge text, or "" when there is no discount. */
 export const discountLabel = (lang: "ar" | "en") => (LAUNCH_DISCOUNT > 0 ? (lang === "ar" ? `خصم الانطلاق ${Math.round(LAUNCH_DISCOUNT * 100)}%` : `Launch ${Math.round(LAUNCH_DISCOUNT * 100)}% off`) : "");
 
+/** «الترم كله بـ٢٠ جنيه» (Ibrahim, 12 Dec 2026): one cheap price for every subject, the whole term. Same in server/src/paymob.ts. */
+export const TERM_EGP = 20;
+/** The short passes (3 days / a week) stay in the code for students who already bought them, but aren't offered:
+ *  at 20 EGP for the whole term they no longer make sense. */
+export const OFFER_SHORT_PLANS = false;
+
 export const PLAN = {
   code: "all" as const,
-  was: 250, // list price before the launch discount
-  egp: discounted(250), // fixed in code (server: paymob.ts PRICES) — no Vercel variable can override it
+  was: 250, // the old list price, shown struck through
+  egp: TERM_EGP, // fixed in code (server: paymob.ts PRICES) — no Vercel variable can override it
   ar: "اشتراك توقّع الشامل",
   en: "Tawaqqa All-in",
   periodAr: "للترم كله — لحد آخر امتحان",
@@ -63,7 +69,9 @@ export const SHORT_PLANS = [
   { code: "monthly" as const, was: 49, egp: discounted(49), days: 7, ar: "باقة امتحان المادة", en: "Subject exam pass", noteAr: "أسبوع تراجع فيه مادتك لحد الامتحان · كل حاجة مفتوحة", noteEn: "A week to revise your subject up to the exam · everything unlocked" },
 ];
 /** The cheapest way in («من 20 ج» during the launch discount), for every place that used to show only the term price. */
-export const FROM_EGP = Math.min(PLAN.egp, ...SHORT_PLANS.map((p) => p.egp));
+export const FROM_EGP = OFFER_SHORT_PLANS ? Math.min(PLAN.egp, ...SHORT_PLANS.map((p) => p.egp)) : PLAN.egp;
+/** The plans a student can buy right now (the term plan first). */
+export const OFFERED = OFFER_SHORT_PLANS ? SHORT_PLANS : [];
 /** A plan tapped anywhere (home ladder, paywall…) is the one Checkout opens with. */
 export function choosePlan(code: PlanCode) { try { sessionStorage.setItem("tawaqqa.plan", code); } catch { /* private mode */ } }
 export function chosenPlan(): PlanCode | null {

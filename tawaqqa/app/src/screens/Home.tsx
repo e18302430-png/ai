@@ -4,7 +4,7 @@ import type { LearnQuizHistoryItem } from "../lib/api";
 import type { QuotaStatus, SavedAnalysis } from "../lib/types";
 import { countdown, nextLecture, type Exam, type Lecture } from "../lib/schedule";
 import { Paywall } from "../ui/Paywall";
-import { SHORT_PLANS } from "../lib/config";
+import { OFFER_SHORT_PLANS, PLAN, SHORT_PLANS } from "../lib/config";
 import { lockedSummary } from "../lib/paywall";
 import { ExamPath } from "../ui/ExamPath";
 import { buildLibrary } from "../lib/library";
@@ -93,7 +93,7 @@ export function Home(props: {
         headline={ar ? `امتحان ${soon.subject} ${countdown(new Date(soon.exam_at), lang)}` : `${soon.subject} exam ${countdown(new Date(soon.exam_at), lang)}`}
         value={[
           L && L.mass > 0 ? (ar ? `حوالي ${L.mass}% من الأسئلة المتوقعة في مواضيع لسه مقفولة عندك.` : `About ${L.mass}% of the expected questions are in topics still locked.`) : "",
-          close ? (ar ? `محتاج الأيام دي بس؟ باقة ليلة الامتحان ${SHORT_PLANS[0].egp} جنيه (3 أيام).` : `Only need these days? Exam-night pass EGP ${SHORT_PLANS[0].egp} (3 days).`) : "",
+          close ? (OFFER_SHORT_PLANS ? (ar ? `محتاج الأيام دي بس؟ باقة ليلة الامتحان ${SHORT_PLANS[0].egp} جنيه (3 أيام).` : `Only need these days? Exam-night pass EGP ${SHORT_PLANS[0].egp} (3 days).`) : (ar ? `كل موادك للترم كله بـ${PLAN.egp} جنيه بس.` : `Every subject for the whole term, EGP ${PLAN.egp}.`)) : "",
         ].filter(Boolean).join(" ")}
         cta={ar ? "افتح كل حاجة قبل الامتحان" : "Unlock everything before the exam"}
         onUpgrade={props.onUpgrade}

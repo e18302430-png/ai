@@ -15,7 +15,7 @@ import { GoogleButton } from "../ui/GoogleButton";
 import { inAppBrowser, openInBrowserUrl } from "../lib/inApp";
 import { EmailLogin } from "../ui/EmailLogin";
 import { trackVisit } from "../lib/track";
-import { FROM_EGP, GOOGLE_LOGIN, PLAN, SHORT_PLANS, SUPPORT_WHATSAPP, waLink } from "../lib/config";
+import { FROM_EGP, GOOGLE_LOGIN, OFFER_SHORT_PLANS, PLAN, SHORT_PLANS, SUPPORT_WHATSAPP, waLink } from "../lib/config";
 import { testimonials } from "../lib/cloudData";
 import { ReviewWall } from "../ui/ReviewWall";
 import { ProofStrip } from "../ui/ProofStrip";
@@ -223,7 +223,7 @@ export function Landing({ onLang, onLocalStart, onStudy }: { onLang: (l: Lang) =
     [tr("ينفع يغني عن الدرس أو المدرس؟", "Does it replace my teacher?"), tr("لأ. توقّع بيخليك تستفيد من درسك أكتر وتذاكر بترتيب. المدرس هو الأساس، وإحنا بنرتبلك مذاكرتك.", "No. It helps you get more out of your lessons and study in order.")],
     [tr("لو الذكاء الاصطناعي غلط؟", "What if the AI is wrong?"), tr("كل إجابة بتقولك جاية من أنهي موضوع في مادتك عشان تراجعها، وفي زرار «الإجابة دي غلط» على كل رد بنراجعه بنفسنا.", "Every answer names the topic it came from, and every reply has a \"this is wrong\" button we review.")],
     [tr("ابني/بنتي تحت 18 سنة، ده آمن؟", "My child is under 18 — is it safe?"), tr("التسجيل لأقل من 18 بيتطلب موافقة ولي الأمر، ومفيش إعلانات، ورقم الموبايل للدعم بس. وتقدر تطلب مسح البيانات في أي وقت.", "Under-18 sign-up requires guardian consent, there are no ads, the phone number is for support only, and data can be deleted anytime.")],
-    [tr("الدفع إزاي؟ وآمن؟", "How do I pay? Is it safe?"), tr(`من ${FROM_EGP} جنيه لليلة الامتحان، ${SHORT_PLANS[1].egp} لأسبوع مادة، أو ${PLAN.egp} مرة واحدة للترم كله — فودافون كاش أو InstaPay على الرقم الرسمي الظاهر جوه المنصة بس، وترفع صورة الإيصال. إحنا عمرنا ما هنكلمك على الخاص نطلب فلوس.`, `From EGP ${FROM_EGP} for exam night, ${SHORT_PLANS[1].egp} for a subject week, or ${PLAN.egp} once for the term, via Vodafone Cash or InstaPay to the official number inside the platform only.`)],
+    [tr("الدفع إزاي؟ وآمن؟", "How do I pay? Is it safe?"), tr(`${OFFER_SHORT_PLANS ? `من ${FROM_EGP} جنيه لليلة الامتحان، ${SHORT_PLANS[1].egp} لأسبوع مادة، أو ${PLAN.egp} مرة واحدة للترم كله` : `${PLAN.egp} جنيه بس مرة واحدة، للترم كله وكل المواد`} — فودافون كاش أو InstaPay على الرقم الرسمي الظاهر جوه المنصة بس، وترفع صورة الإيصال. إحنا عمرنا ما هنكلمك على الخاص نطلب فلوس.`, `${OFFER_SHORT_PLANS ? `From EGP ${FROM_EGP} for exam night, ${SHORT_PLANS[1].egp} for a subject week, or ${PLAN.egp} once for the term` : `EGP ${PLAN.egp} once, for the whole term and every subject`}, via Vodafone Cash or InstaPay to the official number inside the platform only.`)],
     [tr("لو ما عجبنيش؟", "What if I don't like it?"), tr("جرّب الأول ببلاش من غير أي دفع. ولو اشتركت ومعجبكش، فلوسك ترجعلك كاملة خلال 7 أيام، مرة واحدة لكل طالب.", "Try it free first. If you subscribe and it's not for you, full refund within 7 days (once per student).")],
   ];
   return (
@@ -316,7 +316,7 @@ export function Landing({ onLang, onLocalStart, onStudy }: { onLang: (l: Lang) =
           <small className="wx-num-note">{tr("أرقام عن التعليم في مصر، مش عدد مستخدمينا.", "Figures about education in Egypt, not our user count.")}</small>
           <div><b data-count="4" data-prefix="+" data-suffix={tr(" مليون", "M")}>{tr("+4 مليون", "+4M")}</b><span>{tr("عدد طلاب الجامعات في مصر", "University students in Egypt")}</span></div>
           <div><b dir="ltr" data-count={UNIVERSITIES.length} data-prefix="" data-suffix="">{UNIVERSITIES.length}</b><span>{tr("جامعة · 27 محافظة", "universities · 27 governorates")}</span></div>
-          <div><b dir="ltr" data-count={FROM_EGP} data-prefix="" data-suffix="">{FROM_EGP}</b><span>{tr(`جنيه تبدأ بيهم · والترم كله ${PLAN.egp}`, `EGP to start · whole term ${PLAN.egp}`)}</span></div>
+          <div><b dir="ltr" data-count={FROM_EGP} data-prefix="" data-suffix="">{FROM_EGP}</b><span>{OFFER_SHORT_PLANS ? tr(`جنيه تبدأ بيهم · والترم كله ${PLAN.egp}`, `EGP to start · whole term ${PLAN.egp}`) : tr("جنيه بس · الترم كله وكل المواد", "EGP · whole term, every subject")}</span></div>
         </div>
       </section>
       <UniMarquee ar={ar} />
@@ -445,19 +445,19 @@ export function Landing({ onLang, onLocalStart, onStudy }: { onLang: (l: Lang) =
         <div className="lp-wrap">
           <span className="wx-kicker">{tr("السعر", "Pricing")}</span>
           <Split className="wx-h2" text={tr("ادفع على قد امتحانك.", "Pay for what you need.")} />
-          <p className="wx-sub">{tr(`جرّب ببلاش الأول. امتحانك بعد يومين؟ ${SHORT_PLANS[0].egp} جنيه. أسبوع لمادة؟ ${SHORT_PLANS[1].egp}. الترم كله؟ ${PLAN.egp}.`, `Try it free first. Exam in two days? EGP ${SHORT_PLANS[0].egp}. A week for one subject? ${SHORT_PLANS[1].egp}. The whole term? ${PLAN.egp}.`)}</p>
+          <p className="wx-sub">{OFFER_SHORT_PLANS ? tr(`جرّب ببلاش الأول. امتحانك بعد يومين؟ ${SHORT_PLANS[0].egp} جنيه. أسبوع لمادة؟ ${SHORT_PLANS[1].egp}. الترم كله؟ ${PLAN.egp}.`, `Try it free first. Exam in two days? EGP ${SHORT_PLANS[0].egp}. A week for one subject? ${SHORT_PLANS[1].egp}. The whole term? ${PLAN.egp}.`) : tr(`جرّب ببلاش الأول. وبعدها ${PLAN.egp} جنيه بس مرة واحدة: الترم كله، وكل المواد.`, `Try it free first. Then EGP ${PLAN.egp} once: the whole term, every subject.`)}</p>
           <div className="wx-pricing lp-reveal">
             <div className="wx-plan paid">
               <span className="wx-plan-badge">{tr("كل المواد في اشتراك واحد", "Every subject, one plan")}</span>
               <b className="wx-plan-name">{tr("الترم كله", "Whole term")}</b>
-              <div className="wx-price"><span dir="ltr">{PLAN.egp}</span><small>{tr("جنيه — مرة واحدة", "EGP — once")}</small></div>
+              <div className="wx-price">{PLAN.was > PLAN.egp && <s className="wx-was" dir="ltr">{PLAN.was}</s>}<span dir="ltr">{PLAN.egp}</span><small>{tr("جنيه — مرة واحدة", "EGP — once")}</small></div>
               <span className="wx-muted">{tr(`يعني حوالي ${perDay().egp} جنيه في اليوم لحد آخر الترم — أقل من تمن حصة واحدة`, `About ${perDay().egp} EGP a day until term end — less than one private lesson`)}</span>
               <ul>{(ar ? PLAN.featuresAr : PLAN.featuresEn).map((f) => <li key={f}><Ico d={I.check} size={16} /> {f}</li>)}</ul>
               <button className="btn block wx-light-btn" data-magnet onClick={start}>{tr(`ابدأ ببلاش واشترك بـ ${PLAN.egp} جنيه`, `Start free, then ${PLAN.egp} EGP`)}</button>
               <span className="wx-muted">{tr("فودافون كاش · InstaPay", "Vodafone Cash · InstaPay")}</span>
               <span className="wx-refund"><Ico d={I.shield} size={16} /> {tr("فلوسك ترجعلك كاملة خلال 7 أيام", "Full refund within 7 days")}</span>
             </div>
-            <div className="wx-plan">
+            {OFFER_SHORT_PLANS && <div className="wx-plan">
               <span className="wx-plan-badge">{tr("لما الامتحان يقرّب", "When the exam is close")}</span>
               <b className="wx-plan-name">{tr("باقات قصيرة", "Short passes")}</b>
               <div className="wx-price"><span dir="ltr">{SHORT_PLANS[0].egp}</span><small>{tr("جنيه · 3 أيام", "EGP · 3 days")}</small></div>
@@ -467,7 +467,7 @@ export function Landing({ onLang, onLocalStart, onStudy }: { onLang: (l: Lang) =
                 <li><Ico d={I.check} size={16} /> {tr("ولو كمّلت الترم، اللي دفعته بيتخصم", "Move to the term later and it's deducted")}</li>
               </ul>
               <button className="btn block ghost" onClick={start}>{tr(`ابدأ ببلاش — وبعدين ${SHORT_PLANS[0].egp} ج بس`, `Start free — then just EGP ${SHORT_PLANS[0].egp}`)}</button>
-            </div>
+            </div>}
             <div className="wx-plan">
               <b className="wx-plan-name">{tr("مجاني", "Free")}</b>
               <div className="wx-price"><span dir="ltr">0</span><small>{tr("جنيه", "EGP")}</small></div>

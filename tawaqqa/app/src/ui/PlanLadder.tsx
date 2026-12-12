@@ -1,4 +1,4 @@
-import { FROM_EGP, PLAN, SHORT_PLANS, choosePlan, discountLabel, type PlanCode } from "../lib/config";
+import { FROM_EGP, OFFER_SHORT_PLANS, PLAN, SHORT_PLANS, choosePlan, discountLabel, type PlanCode } from "../lib/config";
 import { perDay } from "../lib/paywall";
 import { useT } from "./context";
 import "./plan-ladder.css";
@@ -12,15 +12,18 @@ export function PlanLadder({ onPick, title, compact }: { onPick: () => void; tit
   const ar = lang === "ar";
   const tr = (a: string, e: string) => (ar ? a : e);
   const pick = (code: PlanCode) => { choosePlan(code); onPick(); };
-  const tiles = [
+  type Tile = { code: PlanCode; egp: number; was: number; name: string; note: string; hot?: boolean; best?: boolean };
+  const tiles: Tile[] = ([
+    ...(OFFER_SHORT_PLANS ? [] : [{ code: PLAN.code, egp: PLAN.egp, was: PLAN.was, name: tr("الترم كله · كل المواد", "Whole term · every subject"), note: tr("مرة واحدة لحد آخر امتحان", "once, until your last exam"), best: true }]),
+  ] as Tile[]).concat(OFFER_SHORT_PLANS ? [
     { code: SHORT_PLANS[0].code, egp: SHORT_PLANS[0].egp, was: SHORT_PLANS[0].was, name: tr("ليلة الامتحان", "Exam night"), note: tr("3 أيام", "3 days") },
     { code: SHORT_PLANS[1].code, egp: SHORT_PLANS[1].egp, was: SHORT_PLANS[1].was, name: tr("امتحان المادة", "Subject exam"), note: tr("أسبوع", "1 week"), hot: true },
     { code: PLAN.code, egp: PLAN.egp, was: PLAN.was, name: tr("الترم كله", "Whole term"), note: tr(`≈ ${perDay().egp} ج/يوم`, `≈ ${perDay().egp}/day`), best: true },
-  ];
+  ] : []);
   return (
     <section className={`pl ${compact ? "compact" : ""}`} aria-label={tr("الباقات", "Plans")}>
       {title !== "" && <b className="pl-title">{title ?? tr(`💎 افتح كل حاجة — من ${FROM_EGP} جنيه بس`, `💎 Unlock everything — from EGP ${FROM_EGP}`)}</b>}
-      {discountLabel(lang) && <i className="pl-launch">🎉 {discountLabel(lang)} {tr("على كل الباقات", "on every plan")}</i>}
+      {OFFER_SHORT_PLANS && discountLabel(lang) && <i className="pl-launch">🎉 {discountLabel(lang)} {tr("على كل الباقات", "on every plan")}</i>}
       <div className="pl-row">
         {tiles.map((t) => (
           <button key={t.code} type="button" className="pl-tile" data-hot={!!t.hot} data-best={!!t.best} onClick={() => pick(t.code)}>
