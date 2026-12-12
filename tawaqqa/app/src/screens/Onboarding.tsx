@@ -127,7 +127,8 @@ export function Onboarding({ profile, onSave, initialStep = 0 }: { profile: Prof
             <span className="ob-avatar" aria-hidden>{first ? first[0] : "؟"}</span>
             <div>
               <b dir="auto">{name.trim() || tr("اسمك هنا", "Your name")}</b>
-              <small dir="ltr">{normalized ? normalized.replace(/^\+20(\d{2})\d{5}(\d{3})$/, "0$1•••••$2") : "01•••••••••"}</small>
+              {/* No number typed: don't show a masked one as if it were saved (the phone is optional). */}
+              <small dir={normalized ? "ltr" : undefined}>{normalized ? normalized.replace(/^\+20(\d{2})\d{5}(\d{3})$/, "0$1•••••$2") : tr("📱 الرقم اختياري", "📱 Phone optional")}</small>
             </div>
           </div>
           <dl>
