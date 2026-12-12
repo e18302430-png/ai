@@ -11,6 +11,7 @@ import { inExamBlackout } from "../limits.js";
 import * as quota from "../quota.js";
 import { tutorContext } from "../tutor.js";
 import { generalLabel, generalLearn, tutorAnswer, AnalysisError, SHARIA_RE } from "../engine.js";
+import { polishArabic } from "../arabicGuard.js";
 import type { TutorStyle } from "../prompts.js";
 import type { AnalysisResult } from "../schemas.js";
 import { append, conversationFor, history, type Channel } from "./store.js";
@@ -210,7 +211,8 @@ async function generalTurn(input: TurnInput): Promise<TurnResult> {
   } catch {
     /* store unavailable → no history */
   }
-  const hit = ck && !past.length ? await cacheGet(ck) : null;
+  const cachedReply = ck && !past.length ? await cacheGet(ck) : null;
+  const hit = cachedReply ? polishArabic(cachedReply) : null; // cached before the clean-up pass existed
   if (hit) {
     if (conv) {
       await append(conv, { role: "user", channel: input.channel, content: input.text, provider_id: input.providerId ?? null }).catch(() => {});

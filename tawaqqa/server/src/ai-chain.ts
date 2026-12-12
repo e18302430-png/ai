@@ -52,9 +52,10 @@ export const PROVIDERS: Record<string, Def> = {
   cerebras: { label: "Cerebras", keyEnv: "CEREBRAS_API_KEY", base: "https://api.cerebras.ai/v1", model: "gpt-oss-120b", maxChars: 60_000, free: true },
   mistral: { label: "Mistral", keyEnv: "MISTRAL_API_KEY", base: "https://api.mistral.ai/v1", model: "mistral-small-latest", maxChars: 90_000, free: true },
   openrouter: {
-    label: "OpenRouter", keyEnv: "OPENROUTER_API_KEY", base: "https://openrouter.ai/api/v1", model: "meta-llama/llama-3.3-70b-instruct:free", maxChars: 90_000, free: true,
+    // gpt-oss-120b / DeepSeek V3 write clearly better Arabic than Llama 3.3; a retired id is re-discovered by itself.
+    label: "OpenRouter", keyEnv: "OPENROUTER_API_KEY", base: "https://openrouter.ai/api/v1", model: "openai/gpt-oss-120b:free", maxChars: 90_000, free: true,
     headers: { "X-Title": "Tawaqqa" },
-    extra: ["deepseek/deepseek-chat-v3-0324:free", "qwen/qwen3-235b-a22b:free", "google/gemma-3-27b-it:free", "mistralai/mistral-small-3.2-24b-instruct:free"],
+    extra: ["deepseek/deepseek-chat-v3-0324:free", "meta-llama/llama-3.3-70b-instruct:free", "qwen/qwen3-235b-a22b:free", "google/gemma-3-27b-it:free", "mistralai/mistral-small-3.2-24b-instruct:free"],
   },
   nvidia: { label: "NVIDIA", keyEnv: "NVIDIA_API_KEY", base: "https://integrate.api.nvidia.com/v1", model: "openai/gpt-oss-120b", maxChars: 90_000, json: false, free: true },
   sambanova: { label: "SambaNova", keyEnv: "SAMBANOVA_API_KEY", base: "https://api.sambanova.ai/v1", model: "Meta-Llama-3.3-70B-Instruct", maxChars: 60_000, json: false, free: true },
@@ -91,6 +92,25 @@ export const PROVIDERS: Record<string, Def> = {
 };
 
 const DEFAULT_ORDER = Object.keys(PROVIDERS);
+
+/**
+ * «الأحسن الأول»: who answers first, per kind of work. A judgement from the Arabic each model writes for an
+ * Egyptian student (not a benchmark run here): GPT-4.1 mini and gpt-oss-120b (Groq / Cerebras / NVIDIA /
+ * OpenRouter) teach in clean Arabic; Cohere Command A is Arabic-strong but has a small monthly free cap; GLM,
+ * Mistral Small and Llama 3.3 slip more (English words, odd phrasing); OpenTyphoon is weakest in Arabic.
+ * Gemini «flash-lite» is not here at all: it is the late fallback after this whole chain (engine.ts).
+ *  - chat: a student is waiting; the fast chat races 3 at a time, so the first three are all strong ones.
+ *  - json: structured study material (MCQs, notes, solutions): JSON discipline + Arabic + context size.
+ *  - check: the blind answer-key checker — a DIFFERENT model family first (GPT-4.1 mini, DeepSeek), so a
+ *    question written by gpt-oss is not re-solved by the same model that wrote its key.
+ * Override per task with AI_ORDER_CHAT / AI_ORDER_JSON / AI_ORDER_CHECK, or all with AI_ORDER. Paid stay last.
+ */
+export type ChainTask = "chat" | "json" | "check";
+export const TASK_ORDER: Record<ChainTask, string[]> = {
+  chat: ["groq", "github", "cerebras", "nvidia", "openrouter", "cohere", "zai", "mistral", "sambanova", "ovh", "cloudflare", "huggingface", "together", "typhoon"],
+  json: ["groq", "cerebras", "github", "openrouter", "nvidia", "mistral", "zai", "cohere", "sambanova", "ovh", "cloudflare", "huggingface", "together", "typhoon"],
+  check: ["github", "openrouter", "cohere", "groq", "cerebras", "nvidia", "mistral", "zai", "sambanova", "ovh", "cloudflare", "huggingface", "together", "typhoon"],
+};
 
 /**
  * Keys pasted into Vercel often carry invisible passengers: quotes, "Bearer ", a newline, or zero-width
@@ -148,8 +168,9 @@ async function discover(p: ChainProvider): Promise<string | null> {
 }
 
 /** Providers switched on in Vercel, in order. */
-export function chainProviders(env: NodeJS.ProcessEnv = process.env): ChainProvider[] {
-  const order = (env.AI_ORDER || "").split(/[,\s]+/).map((s) => s.trim().toLowerCase()).filter((s) => s in PROVIDERS);
+export function chainProviders(env: NodeJS.ProcessEnv = process.env, task?: ChainTask): ChainProvider[] {
+  const named = (task && env[`AI_ORDER_${task.toUpperCase()}`]) || env.AI_ORDER || "";
+  const order = [...named.split(/[,\s]+/).map((s) => s.trim().toLowerCase()).filter((s) => s in PROVIDERS), ...(task ? TASK_ORDER[task] : [])];
   // «المجاني الأول»: paid providers always come after every free one, even when AI_ORDER names them first,
   // so a paid key is the safety net and not the daily engine (a $20 monthly cap ran out this way).
   // AI_PAID_FIRST=1 brings back the old order.
@@ -184,6 +205,8 @@ export function chainProviders(env: NodeJS.ProcessEnv = process.env): ChainProvi
 }
 
 export const chainConfigured = () => chainProviders().length > 0;
+/** Some awake provider can read `chars` of input without clipping it. */
+export const chainFits = (chars: number) => chainProviders().some((p) => !resting(p.name) && p.maxChars >= chars);
 
 // ---- breaker ----------------------------------------------------------------------------------
 const restUntil = new Map<string, number>();
@@ -357,11 +380,14 @@ async function callOne(p: ChainProvider, msgs: Msg[], o: { json: boolean; maxTok
  * Try the awake providers until one answers. `parallel` > 1 races that many at once (a student is waiting:
  * the fastest healthy provider wins and the rest are cancelled), then the next group, and so on.
  */
-async function runChain<T>(msgs: Msg[], o: { json: boolean; maxTokens: number; timeoutMs: number; signal?: AbortSignal; accept: (text: string) => T; budgetMs?: number; parallel?: number }): Promise<{ value: T; provider: ChainProvider; model: string; input: number; output: number }> {
-  const list = chainProviders();
+async function runChain<T>(msgs: Msg[], o: { json: boolean; maxTokens: number; timeoutMs: number; signal?: AbortSignal; accept: (text: string) => T; budgetMs?: number; parallel?: number; task?: ChainTask }): Promise<{ value: T; provider: ChainProvider; model: string; input: number; output: number }> {
+  const list = chainProviders(process.env, o.task ?? (o.json ? "json" : "chat"));
   if (!list.length) throw new ChainError("unconfigured", "no chain providers");
   const deadline = Date.now() + (o.budgetMs ?? 240_000);
-  const awake = list.filter((p) => !resting(p.name));
+  // A long input goes first to the providers that can read ALL of it (a clipped reading is worse than a later
+  // provider); the order among them is kept (stable sort).
+  const need = msgs.reduce((n, m) => n + m.content.length, 0);
+  const awake = list.filter((p) => !resting(p.name)).sort((a, b) => Number(b.maxChars >= need) - Number(a.maxChars >= need));
   let sawBusy = awake.length < list.length;
   const width = Math.max(1, o.parallel ?? 1);
   for (let i = 0; i < awake.length; i += width) {
@@ -405,13 +431,15 @@ async function runChain<T>(msgs: Msg[], o: { json: boolean; maxTokens: number; t
   throw new ChainError(sawBusy ? "rate_limited" : "upstream", "every provider failed");
 }
 
-export async function chainChat(a: { system: string; history: { role: "user" | "assistant"; content: string }[]; question: string; maxTokens?: number; signal?: AbortSignal; fast?: boolean }) {
+export async function chainChat(a: { system: string; history: { role: "user" | "assistant"; content: string }[]; question: string; maxTokens?: number; signal?: AbortSignal; fast?: boolean; check?: (text: string) => boolean }) {
   const turns = a.history.slice(-10).filter((h, i) => !(i === 0 && h.role === "assistant"));
   const msgs: Msg[] = [{ role: "system", content: a.system }, ...turns.map((t) => ({ role: t.role, content: t.content })), { role: "user", content: a.question }];
   // fast: a student is staring at «بيفكّر…» — race 3 providers at a time and give up well inside a minute.
+  // check: an answer that fails it (e.g. slid into Chinese) is treated like unusable output → next provider.
+  const accept = (t: string) => { if (a.check && !a.check(t)) throw new Error("rejected by check"); return t; };
   const r = await runChain(msgs, a.fast
-    ? { json: false, maxTokens: a.maxTokens ?? 3000, timeoutMs: 28_000, budgetMs: 50_000, parallel: 3, signal: a.signal, accept: (t) => t }
-    : { json: false, maxTokens: a.maxTokens ?? 3000, timeoutMs: 60_000, budgetMs: 120_000, signal: a.signal, accept: (t) => t });
+    ? { json: false, maxTokens: a.maxTokens ?? 3000, timeoutMs: 28_000, budgetMs: 50_000, parallel: 3, signal: a.signal, accept }
+    : { json: false, maxTokens: a.maxTokens ?? 3000, timeoutMs: 60_000, budgetMs: 120_000, signal: a.signal, accept });
   return { text: r.value, provider: r.provider.name, model: r.model, input: r.input, output: r.output };
 }
 
@@ -492,11 +520,11 @@ function emptyFor(s: JS): unknown {
   return t === "array" ? [] : t === "string" && !s.enum ? "" : undefined;
 }
 
-export async function chainStructured<T>(a: { system: string; text: string; schema: { parse: (v: unknown) => T }; jsonSchema: Record<string, unknown>; maxTokens: number; signal?: AbortSignal }) {
+export async function chainStructured<T>(a: { system: string; text: string; schema: { parse: (v: unknown) => T }; jsonSchema: Record<string, unknown>; maxTokens: number; signal?: AbortSignal; task?: ChainTask }) {
   const schemaText = JSON.stringify(a.jsonSchema);
   const system = `${a.system}\n\nأخرج JSON فقط، كائن واحد مطابق تمامًا للـ JSON Schema ده، من غير أي كلام قبله أو بعده:\n${schemaText.length > 12_000 ? schemaText.slice(0, 12_000) : schemaText}`;
   const r = await runChain([{ role: "system", content: system }, { role: "user", content: a.text }], {
-    json: true, maxTokens: Math.min(a.maxTokens, 16_000), timeoutMs: 150_000, signal: a.signal,
+    json: true, maxTokens: Math.min(a.maxTokens, 16_000), timeoutMs: 150_000, signal: a.signal, task: a.task ?? "json",
     accept: (t) => a.schema.parse(repairToSchema(extractJson(t), a.jsonSchema as JS)),
   });
   return { data: r.value, provider: r.provider.name, model: r.model, input: r.input, output: r.output };
