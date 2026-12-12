@@ -60,6 +60,7 @@ import * as team from "./agent/team.js";
 import { cairoDay, inExamBlackout, type Kind } from "./limits.js";
 import { chainStatus, testChain, visionConfigured } from "./ai-chain.js";
 import { shrinkToFit } from "./shrink.js";
+import { budgetLeft, safely, uploadErrorCode, withBudget } from "./budget.js";
 import { createIntention, paymobConfigured, planPrice, readTransaction, verifyHmac, type PlanCode } from "./paymob.js";
 import { announcementEmail, computeDue, emailToTelegram, lastBatchError, lastEmailError, noticeEmail, sendBatch, sendEmail, testEmail, unsubscribeUrl, verifyUnsubscribe, welcomeEmail, type NoticeKind, type ProfileRow } from "./reminders.js";
 
@@ -92,6 +93,14 @@ app.use(
     exposedHeaders: ["x-file-name"],
   }),
 );
+
+// When the request arrived: every charged AI call is budgeted from here (see budget.ts).
+app.use((_req, res, next) => {
+  res.locals.t0 ??= Date.now();
+  next();
+});
+/** Time left for this request's paid work before Vercel's 300 s kill. */
+const left = (res: express.Response) => budgetLeft(res.locals.t0 as number | undefined);
 
 // Before any AI call: which providers other instances found dead, and which chat model is fastest (throttled).
 app.use("/api", (_req, _res, next) => { refreshAiShared().catch(() => {}).finally(() => next()); });
@@ -235,7 +244,8 @@ app.post("/api/pay/paymob", express.json({ limit: "4kb" }), async (req, res, nex
     const who = await identify(req, res, { needProfile: true });
     if (!who) return;
     if (!cloud.cloudMode || !paymobConfigured()) return res.status(503).json({ error: "paymob_unavailable" });
-    if (!guard.allow(`paymob:${who.id}`, 6)) return res.status(429).json({ error: "rate_limited" });
+    // In-memory limit is per serverless instance; the Postgres one holds across all of them (fails open before 0025).
+    if (!guard.allow(`paymob:${who.id}`, 6) || !(await cloud.rateHit(`paymob:${who.id}`, 3600, 12))) return res.status(429).json({ error: "rate_limited" });
     const code = (["exam_pass", "monthly", "all"] as const).find((c) => c === req.body?.plan) as PlanCode | undefined;
     if (!code) return res.status(400).json({ error: "bad_plan" });
     const egp = planPrice(code);
@@ -269,13 +279,25 @@ app.post("/api/pay/paymob/webhook", express.json({ limit: "256kb" }), async (req
   if (!verifyHmac(obj, req.query.hmac)) return res.status(401).json({ error: "bad_hmac" });
   const t = readTransaction(obj);
   if (!t.paid || !t.paymentId || !cloud.cloudMode) return res.json({ ok: true });
-  const { data: uid, error } = await cloud.admin!.rpc("paymob_approve", { p_id: t.paymentId, p_txn: t.txn, p_amount_cents: t.cents });
-  if (error) {
-    console.error("paymob approve failed", error.message);
-    return res.status(500).json({ error: "retry" }); // Paymob retries.
+  // A signed transaction without its own id can't be tied to one payment: never approve with it.
+  if (!/^\d+$/.test(t.txn)) return res.json({ ok: true, ignored: true });
+  try {
+    // The payment id isn't covered by the HMAC: a replayed (re-addressed) transaction must not approve a 2nd payment.
+    if (await cloud.paymobTxnUsed(t.txn, t.paymentId)) {
+      console.warn("paymob: transaction already used for another payment", t.txn);
+      return res.json({ ok: true, ignored: true });
+    }
+    const { data: uid, error } = await cloud.admin!.rpc("paymob_approve", { p_id: t.paymentId, p_txn: t.txn, p_amount_cents: t.cents });
+    if (error) {
+      console.error("paymob approve failed", error.message);
+      return res.status(500).json({ error: "retry" }); // Paymob retries.
+    }
+    if (uid) void tellPaymentResult(String(uid), true).catch(() => {});
+    res.json({ ok: true });
+  } catch (e) {
+    console.error("paymob webhook", (e as Error).message);
+    res.status(500).json({ error: "retry" }); // Paymob retries.
   }
-  if (uid) void tellPaymentResult(String(uid), true).catch(() => {});
-  res.json({ ok: true });
 });
 
 app.get("/api/quota", async (req, res, next) => {
@@ -307,7 +329,22 @@ async function runAndRespond(
   ownerId: string,
   files: UploadedFile[],
   meta: AnalyzeMeta,
-  hooks: { charge: () => Promise<boolean> | boolean; refund: () => Promise<void> | void; save?: (r: Awaited<ReturnType<typeof analyze>>) => Promise<void>; quota: () => unknown; finish?: (status: "done" | "failed", error?: string) => Promise<void>; cancelled?: () => Promise<boolean>; onFail?: (err: unknown) => Promise<string | null>; reuse?: () => Promise<Awaited<ReturnType<typeof analyze>> | null>; share?: (r: Awaited<ReturnType<typeof analyze>>) => Promise<void> },
+  hooks: {
+    charge: () => Promise<boolean> | boolean;
+    /** false = the refund itself failed (the job is then left for the sweep to refund). */
+    refund: () => Promise<boolean | void> | boolean | void;
+    save?: (r: Awaited<ReturnType<typeof analyze>>) => Promise<void>;
+    quota: () => unknown;
+    finish?: (status: "done" | "failed", error?: string) => Promise<unknown>;
+    cancelled?: () => Promise<boolean>;
+    /** Tracked jobs: the charge happened (false = cancelled first → give it back ourselves). */
+    markCharged?: () => Promise<boolean>;
+    /** Tracked jobs: take the job away from «إلغاء» before saving / refunding (false = cancelled first). */
+    claim?: (marker: "saving" | "refunding") => Promise<boolean>;
+    onFail?: (err: unknown) => Promise<string | null>;
+    reuse?: () => Promise<Awaited<ReturnType<typeof analyze>> | null>;
+    share?: (r: Awaited<ReturnType<typeof analyze>>) => Promise<void>;
+  },
   /** When the request arrived: the 280 s budget counts from here, not after sign-in + downloads. */
   startedAt = Date.now(),
 ) {
@@ -334,9 +371,21 @@ async function runAndRespond(
     void hooks.cancelled!().then((c) => { if (c && !cancelled) { cancelled = true; abort.abort(); } }, () => {});
   }, 4000) : null;
   try {
+    // Cancelled while the files were downloading: stop before charging (the cancel gave nothing back).
+    if (hooks.cancelled && (await hooks.cancelled().catch(() => false))) {
+      cancelled = true;
+      throw new Error("cancelled");
+    }
     // Charge up-front (atomic in Postgres); refund only failures that happen before tokens are generated.
     charged = await hooks.charge();
     if (!charged) return res.status(402).json({ error: "quota_exceeded", quota: await hooks.quota() });
+    // Cancelled between the check and the charge: the cancel found nothing charged → give it back here.
+    if (hooks.markCharged && !(await hooks.markCharged())) {
+      await hooks.refund();
+      charged = false;
+      cancelled = true;
+      throw new Error("cancelled");
+    }
     // «⚡ المحاضرة مرة واحدة للدفعة»: the same files + the same request were analysed already → reuse it.
     const reused = await hooks.reuse?.().catch(() => null) ?? null;
     const result = reused ?? await analyze(files, meta, abort.signal);
@@ -346,9 +395,14 @@ async function runAndRespond(
       cancelled = true;
       throw new Error("cancelled");
     }
+    // A cancel landing right now would refund an analysis we are about to save: claim the job first.
+    if (hooks.claim && !(await hooks.claim("saving"))) {
+      cancelled = true;
+      throw new Error("cancelled");
+    }
     await hooks.save?.(result);
     if (!reused) await hooks.share?.(result).catch(() => {});
-    await hooks.finish?.("done");
+    await Promise.resolve(hooks.finish?.("done")).catch((e) => console.error("analysis finish failed", (e as Error)?.message));
     res.json({ result, quota: await hooks.quota() });
   } catch (err) {
     // The student got nothing back → never keep the charge (a free user would lose their only analysis).
@@ -357,15 +411,23 @@ async function runAndRespond(
       if (!res.writableEnded) res.status(409).json({ error: "cancelled" });
       return;
     }
+    let refundFailed = false;
     if (charged) {
-      await hooks.refund();
+      // A cancel that landed meanwhile already refunded it: never twice.
+      if (hooks.claim && !(await hooks.claim("refunding").catch(() => true))) {
+        charged = false;
+        if (!res.writableEnded) res.status(409).json({ error: "cancelled" });
+        return;
+      }
+      refundFailed = (await hooks.refund()) === false;
       charged = false;
     }
     // «⏳ طابور التحليل»: a busy-AI failure can be saved and retried later instead of lost.
     // A slow AI that ran out of time is queued too (a retry later usually works), not a dead-end «try again».
-    const alt = hooks.onFail ? await hooks.onFail(timedOut ? new AnalysisError("upstream", "timeout") : err).catch(() => null) : null;
+    // (Not when the refund failed: the job stays «running» so the sweep refunds it, and the queue would charge again.)
+    const alt = hooks.onFail && !refundFailed ? await hooks.onFail(timedOut ? new AnalysisError("upstream", "timeout") : err).catch(() => null) : null;
     // Keep the real reason next to the code («internal: …») so the admin's «مشاكل الطلاب» says what broke.
-    await hooks.finish?.("failed", err instanceof AnalysisError ? `${err.code}: ${err.message}`.slice(0, 200) : timedOut ? "timeout" : `internal: ${(err as Error)?.message ?? err}`.slice(0, 200));
+    if (!refundFailed) await Promise.resolve(hooks.finish?.("failed", err instanceof AnalysisError ? `${err.code}: ${err.message}`.slice(0, 200) : timedOut ? "timeout" : `internal: ${(err as Error)?.message ?? err}`.slice(0, 200))).catch((e) => console.error("analysis finish failed", (e as Error)?.message));
     if (alt && !res.writableEnded) return res.status(503).json({ error: alt });
     if (timedOut && !res.writableEnded) return res.status(504).json({ error: "timeout" });
     if (res.writableEnded || abort.signal.aborted) return;
@@ -383,7 +445,7 @@ app.post("/api/analyze", async (req, res, next) => {
   const startedAt = Date.now();
   try {
     if (cloud.cloudMode) {
-      json(req, res, async (err) => {
+      json(req, res, safely(next, async (err?: unknown) => {
         if (err) return next(err);
         const who = await identify(req, res, { needProfile: true });
         if (!who) return;
@@ -413,8 +475,8 @@ app.post("/api/analyze", async (req, res, next) => {
           const code = (e as Error).message;
           const known = ["too_large", "unsupported_type", "missing_file", "no_material", "unreadable"].includes(code);
           if (tracked) await cloud.finishJob(jobId!, "failed", known ? code : `upload_fetch: ${code}`.slice(0, 200));
-          await ops.onProblem(who.id, known ? code : "upload_fetch", appUrlOf(req), "analysis_failed");
-          return res.status(code === "too_large" ? 413 : code === "unsupported_type" ? 415 : 400).json({ error: code });
+          await ops.onProblem(who.id, known ? code : "upload_fetch", appUrlOf(req), "analysis_failed").catch((x) => console.error("onProblem", (x as Error)?.message));
+          return res.status(code === "too_large" ? 413 : code === "unsupported_type" ? 415 : 400).json({ error: uploadErrorCode(e) });
         }
         // «📚 شارك مع دفعتك»: the student's own past exams go to the bank for admin review (in parallel).
         const own = files.map((f, i) => ({ f, info: meta.files[i] })).filter((x) => x.info?.kind === "past_exam");
@@ -452,6 +514,8 @@ app.post("/api/analyze", async (req, res, next) => {
               if (status === "failed" && error && !queued) await ops.onProblem(who.id, error, appUrlOf(req), "analysis_failed");
             } : undefined,
             cancelled: tracked ? () => cloud.jobCancelled(jobId!) : undefined,
+            markCharged: tracked ? () => cloud.markCharged(jobId!) : undefined,
+            claim: tracked ? (m) => cloud.claimJob(jobId!, m) : undefined,
             onFail: async (err) => {
               if (!tracked || !(err instanceof AnalysisError) || !analysisQueue.QUEUEABLE.has(err.code)) return null;
               queued = await analysisQueue.enqueue(who.id, jobId!, refs, parsed.data.meta, appUrlOf(req));
@@ -463,7 +527,7 @@ app.post("/api/analyze", async (req, res, next) => {
           // Files are never kept — except while a queued analysis waits for its retry (deleted when it ends).
           if (!queued) await cloud.removeUploads(who.id, refs).catch((e) => console.error("cleanup failed", e));
         }
-      });
+      }));
       return;
     }
 
@@ -473,7 +537,7 @@ app.post("/api/analyze", async (req, res, next) => {
     const len = Number(req.header("content-length") || 0);
     if (len > (MAX_TOTAL_MB + 1) * 1024 * 1024) return res.status(413).json({ error: "too_large" });
     if (!quota.canAnalyze(who.id)) return res.status(402).json({ error: "quota_exceeded", quota: quota.status(who.id) });
-    upload.array("files", MAX_FILES)(req, res, async (err) => {
+    upload.array("files", MAX_FILES)(req, res, safely(next, async (err?: unknown) => {
       if (err) return next(err);
       let meta: AnalyzeMeta;
       try {
@@ -490,7 +554,7 @@ app.post("/api/analyze", async (req, res, next) => {
         refund: () => quota.refund(who.id, "analysis"),
         quota: () => quota.status(who.id),
       });
-    });
+    }));
   } catch (e) {
     next(e);
   }
@@ -507,7 +571,7 @@ app.post("/api/scan", async (req, res, next) => {
       if (files.length === 0) return res.status(400).json({ error: "no_material" });
       charged = cloud.cloudMode ? await cloud.consume(who.id, "scan") : quota.consume(who.id, "scan");
       if (!charged) return res.status(402).json({ error: "quota_exceeded" });
-      const notes = await scanNotes(files, lang);
+      const notes = await withBudget(scanNotes(files, lang), left(res));
       res.json({ notes });
     } catch (err) {
       if (charged) await (cloud.cloudMode ? cloud.refund(who.id, "scan") : quota.refund(who.id, "scan"));
@@ -521,7 +585,7 @@ app.post("/api/scan", async (req, res, next) => {
     const who = await identify(req, res, { needProfile: true });
     if (!who) return;
     if (cloud.cloudMode) {
-      json(req, res, async (err) => {
+      json(req, res, safely(next, async (err?: unknown) => {
         if (err) return next(err);
         const body = CloudAnalyzeBody.shape.files.safeParse(req.body?.files);
         const lang = modeOf(req.body?.lang);
@@ -531,17 +595,17 @@ app.post("/api/scan", async (req, res, next) => {
           files = await cloud.fetchUploads(who.id, body.data, MAX_TOTAL_MB * 1024 * 1024);
         } catch (e) {
           await cloud.removeUploads(who.id, body.data.filter((r) => r.path.startsWith(`${who.id}/`))).catch(() => {});
-          return res.status(400).json({ error: (e as Error).message });
+          return res.status(400).json({ error: uploadErrorCode(e) });
         }
         await handle(who, files, lang, () => cloud.removeUploads(who.id, body.data));
-      });
+      }));
       return;
     }
-    upload.array("files", 10)(req, res, async (err) => {
+    upload.array("files", 10)(req, res, safely(next, async (err?: unknown) => {
       if (err) return next(err);
       const files = (req.files as Express.Multer.File[] | undefined) ?? [];
       await handle(who, files, modeOf(req.body?.lang), async () => {});
-    });
+    }));
   } catch (e) {
     next(e);
   }
@@ -1000,7 +1064,7 @@ function withFiles(maxFiles: number, handler: (who: Who, files: UploadedFile[], 
       const who = await identify(req, res, { needProfile: true });
       if (!who) return;
       if (cloud.cloudMode) {
-        json(req, res, async (err) => {
+        json(req, res, safely(next, async (err?: unknown) => {
           if (err) return next(err);
           const refs = CloudAnalyzeBody.shape.files.safeParse(req.body?.files);
           if (!refs.success || refs.data.length > maxFiles) return res.status(400).json({ error: "bad_meta" });
@@ -1009,7 +1073,7 @@ function withFiles(maxFiles: number, handler: (who: Who, files: UploadedFile[], 
             files = await cloud.fetchUploads(who.id, refs.data, MAX_TOTAL_MB * 1024 * 1024);
           } catch (e) {
             await cloud.removeUploads(who.id, refs.data.filter((r) => r.path.startsWith(`${who.id}/`))).catch(() => {});
-            return res.status(400).json({ error: (e as Error).message });
+            return res.status(400).json({ error: uploadErrorCode(e) });
           }
           try {
             await handler(who, files, req.body ?? {}, req, res);
@@ -1018,7 +1082,7 @@ function withFiles(maxFiles: number, handler: (who: Who, files: UploadedFile[], 
           } finally {
             await cloud.removeUploads(who.id, refs.data).catch(() => {});
           }
-        });
+        }));
         return;
       }
       upload.array("files", maxFiles)(req, res, async (err) => {
@@ -1048,10 +1112,14 @@ const charge = async (who: Who, kind: Kind) => {
 };
 const refundKind = (who: Who, kind: Kind) => (cloud.cloudMode ? cloud.refund(who.id, kind) : Promise.resolve(quota.refund(who.id, kind)));
 
-/** Like runCharged, for callers that already charged (e.g. tutor → tutor_daily fallback). */
+/**
+ * Like runCharged, for callers that already charged (e.g. tutor → tutor_daily fallback).
+ * The work races what is left of the request's time budget: a function Vercel kills at 300 s never
+ * refunds, so a slow AI must end in our own refund + «timeout» first.
+ */
 async function runChargedAlready<T>(res: express.Response, who: Who, kind: Kind, work: () => Promise<T>) {
   try {
-    return res.json(await work());
+    return res.json(await withBudget(work(), left(res)));
   } catch (err) {
     await refundKind(who, kind);
     if (err instanceof AnalysisError) return res.status(errorStatus(err)).json({ error: err.code });
@@ -1061,7 +1129,7 @@ async function runChargedAlready<T>(res: express.Response, who: Who, kind: Kind,
 async function runCharged<T>(res: express.Response, who: Who, kind: Kind, work: () => Promise<T>) {
   if (!(await charge(who, kind))) return res.status(402).json({ error: "quota_exceeded" });
   try {
-    const out = await work();
+    const out = await withBudget(work(), left(res));
     return res.json(out);
   } catch (err) {
     await refundKind(who, kind);
@@ -1371,7 +1439,7 @@ app.post("/api/ask", json, async (req, res, next) => {
       if (!(await charge(who, "tutor_daily"))) return res.status(402).json({ error: "quota_exceeded" });
     }
     try {
-      const text = await freeAnswer({ stage, question: b.data.question, history: b.data.history, lang: b.data.lang });
+      const text = await withBudget(freeAnswer({ stage, question: b.data.question, history: b.data.history, lang: b.data.lang }), left(res));
       if (ck) void cachePut(ck, text);
       return res.json({ text, quota: cloud.cloudMode ? await cloud.quotaStatus(who.id) : quota.status(who.id) });
     } catch (err) {
@@ -1629,10 +1697,6 @@ app.post("/api/recall", json, async (req, res, next) => {
 
 /* ───────── «ارفع المادة كاملة»: whole book → parts → merge (cloud only; progress lives in book_jobs) ───────── */
 const BOOK_MAX_BYTES = 50 * 1024 * 1024;
-const withBudget = <T,>(p: Promise<T>, ms = 270_000) => {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  return Promise.race([p, new Promise<never>((_, rej) => { timer = setTimeout(() => rej(new AnalysisError("upstream", "timeout")), ms); })]).finally(() => clearTimeout(timer));
-};
 
 app.post("/api/book/start", json, async (req, res, next) => {
   try {
@@ -1654,7 +1718,7 @@ app.post("/api/book/start", json, async (req, res, next) => {
     try {
       buf = await cloud.downloadOwn(who.id, b.data.file.path, BOOK_MAX_BYTES);
     } catch (e) {
-      return res.status(400).json({ error: (e as Error).message });
+      return res.status(400).json({ error: uploadErrorCode(e) });
     }
     let pages: number;
     try {
@@ -1937,14 +2001,16 @@ app.post("/api/podcast-audio", express.json({ limit: "64kb" }), async (req, res,
     }
     if (!(await charge(who, "voice"))) return res.status(402).json({ error: "quota_exceeded" });
     try {
-      const audio = await synthesize(body.data.lines, body.data.rate);
+      const audio = await withBudget(synthesize(body.data.lines, body.data.rate), left(res));
       if (cloud.cloudMode) return res.json({ url: await cloud.storePodcast(key, audio) });
       if (podcastCache.size > 20) podcastCache.delete(podcastCache.keys().next().value!);
       podcastCache.set(key, audio);
       sendBytes(audio);
     } catch (e) {
       await refundKind(who, "voice");
-      return res.status((e as Error).message === "tts_quota" ? 429 : 502).json({ error: (e as Error).message });
+      // Provider messages (URLs, keys' names, raw API text) stay in the logs, never in the response.
+      if ((e as Error).message !== "tts_quota") console.error("podcast audio", (e as Error).message);
+      return res.status((e as Error).message === "tts_quota" ? 429 : 502).json({ error: (e as Error).message === "tts_quota" ? "tts_quota" : "tts_failed" });
     }
   } catch (e) {
     next(e);
@@ -1974,7 +2040,8 @@ app.post("/api/teacher-voice", express.json({ limit: "16kb" }), async (req, res,
       teacherCache.set(key, audio);
       send(audio);
     } catch (e) {
-      return res.status((e as Error).message === "tts_quota" ? 429 : 502).json({ error: (e as Error).message });
+      if ((e as Error).message !== "tts_quota") console.error("teacher voice", (e as Error).message);
+      return res.status((e as Error).message === "tts_quota" ? 429 : 502).json({ error: (e as Error).message === "tts_quota" ? "tts_quota" : "tts_failed" });
     }
   } catch (e) {
     next(e);
@@ -2185,7 +2252,16 @@ app.post("/api/payments/submitted", json, async (req, res, next) => {
     if (!cloud.cloudMode) return res.json({ ok: false });
     const id = String(req.body?.id ?? "");
     if (!uuidOk(id)) return res.status(400).json({ error: "bad_meta" });
-    const [alerted] = await Promise.all([alertNewPayment(id, who.id).catch(() => 0), paymentReceived(id, who.id, appUrlOf(req)).catch((e) => console.error("payment received", e))]);
+    if (!guard.allow(`paysubmit:${who.id}`, 10)) return res.status(429).json({ error: "rate_limited" });
+    // Only the student's own payment, and the «استلمنا طلبك» emails once per payment: a retried or repeated
+    // call used to email the admins (and the student) again each time, from the Resend quota sign-in codes need.
+    const { data: mine } = await cloud.admin!.from("payments").select("id").eq("id", id).eq("user_id", who.id).maybeSingle();
+    if (!mine) return res.status(404).json({ error: "not_found" });
+    const firstTime = await cloud.claimOnce(`payrecv:${id}`, who.id);
+    const [alerted] = await Promise.all([
+      alertNewPayment(id, who.id).catch(() => 0), // claimed once inside
+      firstTime ? paymentReceived(id, who.id, appUrlOf(req)).catch((e) => console.error("payment received", e)) : Promise.resolve(),
+    ]);
     res.json({ ok: true, alerted });
   } catch (e) {
     next(e);
@@ -2748,6 +2824,8 @@ app.post("/api/parent/:token/pay", express.json({ limit: "2600kb" }), async (req
     const uid = parent.parentUid(String(req.params.token));
     if (!uid) return res.status(404).json({ error: "not_found" });
     if (!guard.allow(`parentpay:${uid}`, 4) || !guard.allow(`parentpayip:${ipOf(req)}`, 8)) return res.status(429).json({ error: "rate_limited" });
+    // Across serverless instances too: a leaked parent link must not flood the payments queue and the admins.
+    if (!(await cloud.rateHit(`parentpay:${uid}`, 86_400, 6))) return res.status(429).json({ error: "rate_limited" });
     const b = ParentPayBody.safeParse(req.body);
     if (!b.success) return res.status(400).json({ error: "bad_meta" });
     const m = /^data:(image\/(?:jpeg|png|webp));base64,(.+)$/.exec(b.data.receipt)!;
@@ -2787,17 +2865,30 @@ app.post("/api/challenges/:id/attempt", json, async (req, res, next) => {
 
 /* ───────────────────────── email reminders (Vercel cron, every 15 min) ───────────────────────── */
 
-/** One retry from «⏳ طابور التحليل»: the real work behind analysisQueue.processNext. */
-async function runQueuedAnalysis(row: analysisQueue.QueueRow): Promise<analysisQueue.RunOutcome> {
+/**
+ * One retry from «⏳ طابور التحليل»: the real work behind analysisQueue.processNext.
+ * The retry runs as the student's analysis job (status «running», marked charged after the charge), so a
+ * function killed mid-retry is refunded once by the sweep instead of keeping the charge while the queue
+ * charges again on the next attempt. The time budget counts from the start of the call (downloads included).
+ */
+async function runQueuedAnalysis(row: analysisQueue.QueueRow, startedAt = Date.now()): Promise<analysisQueue.RunOutcome> {
   const parsed = AnalyzeMeta.safeParse(row.meta);
   if (!parsed.success) return { ok: false, code: "bad_meta", retry: false };
   if (await cloud.loadAnalysis(row.user_id, row.job_id).catch(() => null)) return { ok: true }; // already made
+  // An earlier attempt killed with its function: refund it now (it is still «running» and charged).
+  await cloud.sweepStuckJobs(6 * 60_000, row.user_id).catch(() => null);
+  // Someone (the app's own retry, or a parallel worker) is running this very job right now: try later.
+  if (!(await cloud.restartJob(row.job_id))) return { ok: false, code: "upstream: job_running", retry: true };
+  const fail = async (out: analysisQueue.RunOutcome & { ok: false }) => {
+    await cloud.finishJob(row.job_id, "failed", out.code);
+    return out;
+  };
   let files: UploadedFile[];
   try {
     files = (await shrinkToFit(await cloud.fetchUploads(row.user_id, row.refs, MAX_RAW_MB * 1024 * 1024), MAX_TOTAL_MB * 1024 * 1024)).files;
   } catch (e) {
     const code = (e as Error).message;
-    return { ok: false, code: code === "missing_file" ? code : `upload_fetch: ${code}`.slice(0, 200), retry: false };
+    return fail({ ok: false, code: code === "missing_file" ? code : `upload_fetch: ${code}`.slice(0, 200), retry: false });
   }
   let meta = parsed.data;
   const used = await bank.similarExams(
@@ -2808,20 +2899,30 @@ async function runQueuedAnalysis(row: analysisQueue.QueueRow): Promise<analysisQ
     files = [...files, ...used.files];
     meta = { ...meta, files: [...meta.files, ...used.metas] };
   }
-  if (!(await cloud.consume(row.user_id, "analysis"))) return { ok: false, code: "quota_exceeded", retry: false };
+  if (!(await cloud.consume(row.user_id, "analysis"))) return fail({ ok: false, code: "quota_exceeded", retry: false });
+  // Charged: from now on a killed function is refunded by the sweep. (Cancelled meanwhile → give it back.)
+  if (!(await cloud.markCharged(row.job_id))) {
+    await cloud.refund(row.user_id, "analysis");
+    return { ok: false, code: "cancelled", retry: false };
+  }
   const abort = new AbortController();
-  const timer = setTimeout(() => abort.abort(), Number(process.env.ANALYSIS_BUDGET_MS || 280_000) - 15_000);
+  const timer = setTimeout(() => abort.abort(), Math.max(30_000, budgetLeft(startedAt) - 15_000));
   try {
     const result = await analyze(files, meta, abort.signal);
     result.id = row.job_id;
     if (used?.used.length) result.bankUsed = used.used;
+    if (!(await cloud.claimJob(row.job_id, "saving"))) return { ok: false, code: "cancelled", retry: false }; // the cancel refunded it
     await cloud.saveAnalysis(row.user_id, result, meta.examDate);
-    await cloud.admin!.from("analysis_jobs").update({ status: "done", error: null, updated_at: new Date().toISOString() }).eq("id", row.job_id).then(() => {}, () => {});
+    await cloud.finishJob(row.job_id, "done");
     return { ok: true };
   } catch (err) {
-    await cloud.refund(row.user_id, "analysis").catch(() => {});
     const code = err instanceof AnalysisError ? err.code : abort.signal.aborted ? "timeout" : "internal";
-    return { ok: false, code: `${code}: ${(err as Error)?.message ?? ""}`.slice(0, 200), retry: analysisQueue.QUEUEABLE.has(code) || code === "timeout" };
+    const out = { ok: false as const, code: `${code}: ${(err as Error)?.message ?? ""}`.slice(0, 200), retry: analysisQueue.QUEUEABLE.has(code) || code === "timeout" };
+    // Refund exactly once: not if a cancel already did; if the refund itself fails, the job stays «running»
+    // (charged) for the sweep to refund, and the next attempt waits for that.
+    if (!(await cloud.claimJob(row.job_id, "refunding"))) return { ...out, retry: false };
+    if (!(await cloud.refund(row.user_id, "analysis"))) return out;
+    return fail(out);
   } finally {
     clearTimeout(timer);
   }
@@ -2833,7 +2934,7 @@ app.post("/api/internal/analysis-queue", async (req, res, next) => {
     if (!secret || req.header("authorization") !== `Bearer ${secret}`) return res.status(401).json({ error: "unauthorized" });
     if (!cloud.cloudMode) return res.json({ ran: false });
     const appUrl = (process.env.APP_URL || `https://${req.header("host")}`).replace(/\/$/, "");
-    const out = await analysisQueue.processNext(appUrl, runQueuedAnalysis);
+    const out = await analysisQueue.processNext(appUrl, (row) => runQueuedAnalysis(row, res.locals.t0 as number | undefined));
     // More waiting? Wake the next worker (each gets its own time budget).
     if (out.ran) await analysisQueue.kick(appUrl).catch(() => false);
     res.json(out);
@@ -2850,27 +2951,36 @@ app.get("/api/cron/reminders", async (req, res, next) => {
     const auto = await automation();
     const jobs = auto.auto_refund_stuck ? await cloud.sweepStuckJobs().catch(() => ({ refunded: 0, done: 0, users: [] as string[] })) : { refunded: 0, done: 0, users: [] as string[] };
     const cronUrl = (process.env.APP_URL || `https://${req.header("host")}`).replace(/\/$/, "");
-    await Promise.all(jobs.users.map((u) => analysisRefunded(u, cronUrl)));
+    // One student's failed notice must not stop everyone else's reminders, reports and queue below.
+    await Promise.all(jobs.users.map((u) => analysisRefunded(u, cronUrl).catch((e: Error) => console.error("refund notice", e?.message))));
     // Daily AI health probe: one tiny call per model tier → stored per tier in app_meta (admin + health read it).
     await probeAi().catch(() => null);
     await analysisQueue.kick(cronUrl).catch(() => false);
     const now = new Date();
-    const data = await cloud.reminderData(now);
     const appUrl = (process.env.APP_URL || `https://${req.header("host")}`).replace(/\/$/, "");
-    const due = computeDue({ now, appUrl, ...data });
-    const emails = new Map(data.profiles.map((p) => [p.id, p.email!]));
+    let due: ReturnType<typeof computeDue> = [];
     const sent: { key: string; user_id: string }[] = [];
-    // Reminders share Resend's daily quota with login codes (free plan: 100/day) — cap each run.
-    // Unsent ones stay unmarked and go out on the next run. Raise REMINDERS_PER_RUN after upgrading Resend.
-    for (const d of due.slice(0, Number(process.env.REMINDERS_PER_RUN || 40))) {
-      // Lecture & exam reminders go to Telegram too (daily/weekly have the Telegram «صباح الخير» instead).
-      const [ok, tg] = await Promise.all([
-        sendEmail(emails.get(d.user_id)!, d.subject, d.html, { unsubscribeUrl: unsubscribeUrl(appUrl, d.user_id) }).catch(() => false),
-        d.kind === "lecture" || d.kind === "exam" ? tellStudent(d.user_id, { kind: "text", body: emailToTelegram(d.subject, d.html) }) : Promise.resolve(false),
-      ]);
-      if (ok || tg) sent.push({ key: d.key, user_id: d.user_id });
+    let remindersError: string | null = null;
+    try {
+      const data = await cloud.reminderData(now);
+      due = computeDue({ now, appUrl, ...data });
+      const emails = new Map(data.profiles.map((p) => [p.id, p.email!]));
+      // Reminders share Resend's daily quota with login codes (free plan: 100/day) — cap each run.
+      // Unsent ones stay unmarked and go out on the next run. Raise REMINDERS_PER_RUN after upgrading Resend.
+      for (const d of due.slice(0, Number(process.env.REMINDERS_PER_RUN || 40))) {
+        // Lecture & exam reminders go to Telegram too (daily/weekly have the Telegram «صباح الخير» instead).
+        const [ok, tg] = await Promise.all([
+          sendEmail(emails.get(d.user_id)!, d.subject, d.html, { unsubscribeUrl: unsubscribeUrl(appUrl, d.user_id) }).catch(() => false),
+          d.kind === "lecture" || d.kind === "exam" ? tellStudent(d.user_id, { kind: "text", body: emailToTelegram(d.subject, d.html) }).catch(() => false) : Promise.resolve(false),
+        ]);
+        if (ok || tg) sent.push({ key: d.key, user_id: d.user_id });
+      }
+    } catch (e) {
+      // Logged and reported, and the rest of the cron (mornings, reports, queue…) still runs.
+      remindersError = (e as Error)?.message?.slice(0, 200) ?? "failed";
+      console.error("reminders", remindersError);
     }
-    await cloud.markSent(sent);
+    await cloud.markSent(sent).catch((e: Error) => console.error("reminders markSent", e?.message));
     // Telegram «صباح الخير» — once a day (the cron also runs more often on Pro; the claim keeps it daily).
     const cairoHour = Number(new Intl.DateTimeFormat("en-GB", { timeZone: "Africa/Cairo", hour: "2-digit", hourCycle: "h23" }).format(now));
     const telegram = cairoHour >= 6 && cairoHour < 11 ? await sendMornings(now).catch((e: Error) => ({ sent: 0, error: e.message })) : { sent: 0 };
@@ -2891,7 +3001,7 @@ app.get("/api/cron/reminders", async (req, res, next) => {
     const queued = await aiQueue.drain(appUrl, 10).catch(() => ({ answered: 0, failed: 0 }));
     const broadcastRest = await continueBroadcast().catch((e: Error) => { console.error("broadcast rest", e.message); return 0; });
     const referralRevoked = await auditReferrals(now).catch((e: Error) => { console.error("referral audit", e.message); return 0; });
-    res.json({ ok: true, due: due.length, sent: sent.length, telegram, jobs, report, expiry, weekly, parentWeekly, start, room, queued, broadcastRest, referralRevoked });
+    res.json({ ok: true, due: due.length, sent: sent.length, remindersError, telegram, jobs, report, expiry, weekly, parentWeekly, start, room, queued, broadcastRest, referralRevoked });
   } catch (e) {
     next(e);
   }
@@ -3399,12 +3509,21 @@ if (!process.env.VERCEL && fs.existsSync(path.join(APP_DIST, "index.html"))) {
 
 // JSON errors only — never HTML stack traces.
 app.use((err: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
+  if (res.headersSent) {
+    console.error(err);
+    return; // the answer already went out; writing again would throw
+  }
   if (err instanceof UnsupportedType) return res.status(415).json({ error: "unsupported_type" });
   if (err instanceof multer.MulterError) {
     const tooBig = err.code === "LIMIT_FILE_SIZE" || err.code === "LIMIT_FILE_COUNT";
     return res.status(tooBig ? 413 : 400).json({ error: tooBig ? "too_large" : "bad_upload" });
   }
   if (err instanceof SyntaxError) return res.status(400).json({ error: "bad_json" });
+  // Body-parser client errors (too large, bad encoding…) are the client's, not a 500 «internal».
+  const st = (err as { status?: unknown; expose?: unknown } | null)?.status;
+  if (typeof st === "number" && st >= 400 && st < 500 && (err as { expose?: unknown }).expose !== false) {
+    return res.status(st).json({ error: st === 413 ? "too_large" : "bad_request" });
+  }
   console.error(err);
   res.status(500).json({ error: "internal" });
 });
@@ -3416,4 +3535,6 @@ if (process.env.NODE_ENV !== "test" && !process.env.VERCEL) {
   );
 }
 
+/** For tests: the charged-analysis core and the queued retry. */
+export { runAndRespond as _runAndRespond, runQueuedAnalysis as _runQueuedAnalysis };
 export default app;
