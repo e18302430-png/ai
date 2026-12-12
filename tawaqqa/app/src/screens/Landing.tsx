@@ -2,6 +2,7 @@ import { InAppEscape, escapeHref } from "../ui/InAppEscape";
 import { InstallApp } from "../ui/InstallApp";
 import { lazyRetry } from "../lib/lazy";
 import { TutorStart, type StudyDraft } from "./TutorStart";
+import { QuickTry } from "../ui/QuickTry";
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 const TelegramDemo = lazyRetry(() => import("./landing/TelegramDemo").then((m) => ({ default: m.TelegramDemo })));
 const DemoSample = lazyRetry(() => import("../ui/DemoSample").then((m) => ({ default: m.DemoSample })));
@@ -79,6 +80,7 @@ export function Landing({ onLang, onLocalStart, onStudy }: { onLang: (l: Lang) =
   const toHours = () => document.getElementById("hours")?.scrollIntoView({ behavior: prefersReduced() ? "auto" : "smooth", block: "start" });
   useEffect(() => { if (fromVideo) setTimeout(toHours, 400); }, [fromVideo]); // eslint-disable-line react-hooks/exhaustive-deps
   const [sheet, setSheet] = useState(false);
+  const [kept, setKept] = useState<string | null>(null);
   const inApp = inAppBrowser();
   // Funnel step for the admin: «فتحوا التسجيل» (between «زاروا» and «سجّلوا»).
   useEffect(() => { if (sheet) trackVisit("signin_open"); }, [sheet]);
@@ -106,7 +108,7 @@ export function Landing({ onLang, onLocalStart, onStudy }: { onLang: (l: Lang) =
       /* private mode */
     }
   }, [stage, stagePicked]);
-  const closeSheet = () => { onStudy(null); setSheet(false); };
+  const closeSheet = () => { onStudy(null); setKept(null); setSheet(false); };
   useEffect(() => {
     if (!sheet) return;
     const esc = (e: KeyboardEvent) => { if (e.key === "Escape") { onStudy(null); setSheet(false); } };
@@ -148,6 +150,22 @@ export function Landing({ onLang, onLocalStart, onStudy }: { onLang: (l: Lang) =
   // «ابدأ» jumps straight to Chrome. The sheet (with email) still opens in case the jump is refused.
   const start = () => {
     onStudy(null);
+    setKept(null);
+    setSheet(true);
+    const out = inApp ? openInBrowserUrl(escapeHref(inApp)) : null;
+    if (out) { trackVisit("inapp_escape_auto"); location.href = out; }
+  };
+
+  const toTry = () => {
+    const el = document.getElementById("quick");
+    el?.scrollIntoView({ behavior: prefersReduced() ? "auto" : "smooth", block: "start" });
+    setTimeout(() => el?.querySelector<HTMLInputElement>("input")?.focus({ preventScroll: true }), 500);
+  };
+  // After trying a lesson: keep it (it opens again after sign-in) and open sign-in — the lesson also
+  // travels in the link if the student jumps out of Instagram/TikTok.
+  const saveAndSignIn = (draft: StudyDraft) => {
+    onStudy(draft);
+    setKept(draft.lesson);
     setSheet(true);
     const out = inApp ? openInBrowserUrl(escapeHref(inApp)) : null;
     if (out) { trackVisit("inapp_escape_auto"); location.href = out; }
@@ -238,9 +256,10 @@ export function Landing({ onLang, onLocalStart, onStudy }: { onLang: (l: Lang) =
               {tr("ارفع ", "Upload the ")}<span className="wx-rotor" aria-live="polite"><b key={w}>{words[w]}</b></span>{tr(" — وتوقّع يرتّبلك المنهج من الأهم للأقل، ويبنيلك خطة لحد الامتحان.", " — Tawaqqa ranks your syllabus by what matters and builds your plan to exam day.")}
             </p>
             <div className="wx-hero-cta">
-              {ar && <button className="btn wx-dark wx-cta" data-magnet onClick={toHours}>⏳ اعملّي خطتي بالساعة <Ico d={I.arrow} size={18} /></button>}
-              <button className={`btn ${ar ? "wx-ghost" : "wx-dark"} wx-cta`} data-magnet onClick={start}>{stagePicked ? tr(`ابدأ مجانًا — ${cur.title}`, `Start free — ${cur.title}`) : tr("ابدأ مجانًا — أي مرحلة", "Start free — any stage")} <Ico d={I.arrow} size={18} /></button>
-              <button type="button" className="wx-link wx-demo-btn" onClick={() => setDemo(true)}>{tr("👀 شوف مثال جاهز", "👀 See a ready example")}</button>
+              {ar && <button className="btn wx-dark wx-cta" data-magnet onClick={toTry}>✨ جرّبه دلوقتي — من غير تسجيل <Ico d={I.arrow} size={18} /></button>}
+              {ar && <button className="btn wx-ghost wx-cta" data-magnet onClick={toHours}>⏳ اعملّي خطتي بالساعة</button>}
+              {!ar && <button className="btn wx-dark wx-cta" data-magnet onClick={start}>{stagePicked ? `Start free — ${cur.title}` : "Start free — any stage"} <Ico d={I.arrow} size={18} /></button>}
+              <button type="button" className="wx-link wx-demo-btn" onClick={start}>{tr("عندك حساب؟ ادخل", "Have an account? Sign in")}</button>
             </div>
             <ul className="wx-trust">
               <li><Ico d={I.check} size={15} /> {tr("من غير فيزا", "No card needed")}</li>
@@ -269,6 +288,9 @@ export function Landing({ onLang, onLocalStart, onStudy }: { onLang: (l: Lang) =
           <span className="wx-scroll-hint" aria-hidden><i /></span>
         </div>
       </section>
+
+      {/* ✨ Value before the wall: a real explanation first, sign-up after (to keep it). */}
+      {ar && <section className="wx-quick" id="quick"><QuickTry initial={stage} onSave={saveAndSignIn} /></section>}
 
       {/* ⏳ What the videos promise: «ادخل على توقّع واكتبله: فاضلّي كام ساعة؟» — no account needed to see it. */}
       {ar && <div className="wx-hours"><HoursPlan where="landing" onDo={start} /></div>}
@@ -472,8 +494,8 @@ export function Landing({ onLang, onLocalStart, onStudy }: { onLang: (l: Lang) =
           <div className="lp-sheet" role="dialog" aria-modal="true" aria-label={tr("ابدأ مجانًا", "Start free")} onClick={(e) => e.stopPropagation()}>
             <button className="lp-sheet-x" onClick={closeSheet} aria-label={tr("قفل", "Close")}>×</button>
             <span className="logo lp-sheet-logo"><IconLogo /></span>
-            <h2>{tr("ابدأ مجانًا", "Start free")}</h2>
-            <p className="lp-sub">{tr("ادخل في ثانية — من غير باسورد ومن غير فيزا.", "Sign in in seconds — no password, no card.")}</p>
+            <h2>{kept ? `💾 احفظ شرح «${kept.length > 40 ? kept.slice(0, 38) + "…" : kept}»` : tr("ابدأ مجانًا", "Start free")}</h2>
+            <p className="lp-sub">{kept ? "سجّل بالإيميل في ثانية، والشرح هيفتحلك جوه مع ٦ أسئلة عليه." : tr("ادخل في ثانية — من غير باسورد ومن غير فيزا.", "Sign in in seconds — no password, no card.")}</p>
             <FightPrivate variant="mini" />
             {cloud ? (
               <div className="lp-sheet-body" id="start">

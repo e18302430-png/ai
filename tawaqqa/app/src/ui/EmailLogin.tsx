@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { trackProblem } from "../lib/track";
+import { trackProblem, trackVisit } from "../lib/track";
 import { inAppBrowser } from "../lib/inApp";
 import { isEmail, sendEmailCode, verifyEmailCode } from "../lib/supabase";
 import { useT } from "./context";
@@ -58,6 +58,7 @@ export function EmailLogin() {
       return;
     }
     savePending(email);
+    trackVisit("otp_sent");
     setStep("code");
     setWait(60);
     setTimeout(() => codeRef.current?.focus(), 50);
@@ -73,7 +74,7 @@ export function EmailLogin() {
     if (error) setErr(/expired|invalid/i.test(error.message)
       ? tr(`الكود ده مش شغال. اكتب آخر كود وصلك (كل ما تطلب كود جديد، القديم بيبطل).${inApp ? " ولو دوست على الزرار اللي في الإيميل، توقّع اتفتح في المتصفح وإنت داخل هناك خلاص — كمّل من هناك." : ""} لو لسه مش شغال دوس «ابعت الكود تاني».`, "That code doesn't work — use the latest one (a new code cancels the old), or resend.")
       : tr(`محصلش دخول. (${error.message})`, `Sign-in failed. (${error.message})`));
-    else savePending(null);
+    else { savePending(null); trackVisit("otp_ok"); }
     // On success, onAuthStateChange in App takes over.
   }
 

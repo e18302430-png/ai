@@ -1,7 +1,7 @@
 import { QuizFocus, type Confidence } from "../ui/QuizFocus";
 import { VoiceQuestion } from "../ui/VoiceQuestion";
 import type { StudyDraft } from "./TutorStart";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { aiBusyText, learn, answerLearnQuiz, fetchActiveLearnQuiz, fetchLearnQuizHistory, fetchLearningProfile, bankSearch, ApiError, type LearnQuiz, type ActiveLearnAttempt, type LearnQuizResult, type LearnQuizHistoryItem, type LearningProfile, type BankItem } from "../lib/api";
 import { THANAWEYA_TRACKS, type Subject, type Track } from "../lib/catalog";
 import { AZHAR_TRACKS, subjectsFor } from "../lib/subjects";
@@ -58,6 +58,13 @@ export function Learn({ place, onUpload, onLeave, draft, attemptId }: { place: S
   const [lessons, setLessons] = useState("");
   const [examDate, setExamDate] = useState("");
   const subj = (custom.trim() || subject).trim();
+  // Arrived with a lesson (tried before sign-up, or typed on the landing page): explain it right away.
+  const autoRan = useRef(false);
+  useEffect(() => {
+    if (!draft || attemptId || autoRan.current) return;
+    autoRan.current = true;
+    void run("explain", undefined, draft);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const reviewAttempt = history.find((item) => item.id === attemptId && item.result);
   const stableSubjectKey = (name: string) => {
     const known = initial.subjects.find((item) => item.ar === name || item.en === name);

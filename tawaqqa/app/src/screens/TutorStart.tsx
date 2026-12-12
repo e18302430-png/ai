@@ -5,21 +5,47 @@ import { IconLogo } from "../ui/icons";
 export type StudyDraft = { subject: string; lesson: string };
 const draftKey = "tawaqqa.studyDraft";
 
+// localStorage (not just this tab): a lesson tried before sign-up must survive the email-code round trip
+// and the jump out of Instagram/TikTok. Expires after 6 hours.
+const DRAFT_TTL = 6 * 3_600_000;
+
+// Came out of Instagram/TikTok with a lesson in the link («?study=subject|lesson»): keep it for after sign-in.
+try {
+  const q = new URLSearchParams(location.search);
+  const raw = q.get("study");
+  if (raw && raw.includes("|")) {
+    const [subject, lesson] = raw.split("|");
+    if (subject && lesson) localStorage.setItem(draftKey, JSON.stringify({ subject, lesson, at: Date.now() }));
+    q.delete("study");
+    history.replaceState(history.state, "", location.pathname + (q.toString() ? `?${q}` : "") + location.hash);
+  }
+} catch { /* private mode */ }
+
 export function saveStudyDraft(draft: StudyDraft) {
   try {
-    sessionStorage.setItem(draftKey, JSON.stringify(draft));
+    localStorage.setItem(draftKey, JSON.stringify({ ...draft, at: Date.now() }));
   } catch {
     // The in-memory draft still works while the app stays open.
   }
 }
 
+/** The pending draft without consuming it (to carry it in a link). */
+export function peekStudyDraft(): StudyDraft | null {
+  return read(false);
+}
+
 export function takeStudyDraft(): StudyDraft | null {
+  return read(true);
+}
+
+function read(consume: boolean): StudyDraft | null {
   try {
-    const raw = sessionStorage.getItem(draftKey);
+    const raw = localStorage.getItem(draftKey) ?? sessionStorage.getItem(draftKey);
     if (!raw) return null;
-    sessionStorage.removeItem(draftKey);
+    if (consume) { localStorage.removeItem(draftKey); sessionStorage.removeItem(draftKey); }
     const draft = JSON.parse(raw);
     if (typeof draft?.subject !== "string" || typeof draft?.lesson !== "string") return null;
+    if (typeof draft.at === "number" && Date.now() - draft.at > DRAFT_TTL) return null;
     const subject = draft.subject.trim().slice(0, 160);
     const lesson = draft.lesson.trim().slice(0, 200);
     return subject && lesson ? { subject, lesson } : null;

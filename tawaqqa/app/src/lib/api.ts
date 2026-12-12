@@ -968,6 +968,8 @@ export interface AdminInsights {
   logins?: { device: string; opened: number; done: number }[];
   pages: { name: string; n: number }[];
   escape?: { banner: number; tapped: number; arrived: number; movie: number; signedIn: number };
+  trial?: { shown: number; asked: number; answered: number; saved: number; capped: number; signedIn: number };
+  otp?: { sent: number; ok: number };
   problems: { code: string; ar: string; fix: string; tone: "bad" | "warn" | "info"; count: number; students: number; last: string; sample: string; fixed?: boolean; devices?: { name: string; n: number }[]; first?: string; since?: string; state?: "active" | "back" | "solved"; solvedAt?: string | null }[];
   tickets: { category: string; open: number }[];
 }
@@ -1097,3 +1099,17 @@ export const parentPay = (token: string, body: { plan_code: "exam_pass" | "month
 export interface Proof { ready: boolean; students: number; questions: number; hit: number; subjects: { subject: string; questions: number; hit: number }[] }
 export const getProof = () => call<Proof>("/api/proof", {});
 export const familyCheck = async (token: string) => call<{ ok: boolean; name?: string }>(`/api/family/${encodeURIComponent(token)}`, { headers: await headers() });
+
+/** «✨ جرّب من غير تسجيل»: one real explanation before sign-up (no account, limited per visitor). */
+export async function tryLesson(body: { system: "thanaweya" | "azhar" | "bac" | "university"; subject: string; lesson: string }, visitorId: string, signal?: AbortSignal): Promise<string> {
+  let r: Response;
+  try {
+    r = await fetch(`${API_URL}/api/try`, { method: "POST", signal, headers: { "content-type": "application/json", "x-visitor-id": visitorId }, body: JSON.stringify(body) });
+  } catch (e) {
+    if ((e as Error).name === "AbortError") throw e;
+    throw new ApiError("network");
+  }
+  const data = (await r.json().catch(() => ({}))) as { text?: string; error?: string };
+  if (!r.ok || !data.text) throw new ApiError(data.error || (r.status >= 500 ? "internal" : "generic"));
+  return data.text;
+}

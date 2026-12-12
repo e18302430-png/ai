@@ -98,6 +98,8 @@ export interface Insights {
   logins?: { device: string; opened: number; done: number }[];
   pages: { name: string; n: number }[];
   escape?: { banner: number; tapped: number; arrived: number; movie: number; signedIn: number };
+  trial?: { shown: number; asked: number; answered: number; saved: number; capped: number; signedIn: number };
+  otp?: { sent: number; ok: number };
   problems: { code: string; ar: string; fix: string; tone: string; count: number; students: number; last: string; sample: string; fixed?: boolean; devices?: { name: string; n: number }[];
     /** First time it happened in the window, when the current wave started, and where it stands. */
     first?: string; since?: string; state?: ProblemState; solvedAt?: string | null }[];
@@ -235,7 +237,7 @@ export function buildInsights(input: {
       }
       return [...by].map(([device, g]) => ({ device, opened: g.opened.size, done: g.done.size })).sort((a, b) => b.opened - a.opened);
     })(),
-    pages: count(visits.filter((v) => v.path !== "signin_open" && !/^(inapp_|pwa_)/.test(v.path)), (v) => v.path || "—").slice(0, 8),
+    pages: count(visits.filter((v) => v.path !== "signin_open" && !/^(inapp_|pwa_|try_|otp_)/.test(v.path)), (v) => v.path || "—").slice(0, 8),
     // «🌐 جايين من جوه إنستجرام»: saw the «open in browser» card → tapped → arrived in the real browser → signed in.
     escape: (() => {
       const who = (f: (p: string) => boolean) => new Set(visits.filter((v) => f(v.path)).map((v) => v.visitor));
@@ -245,6 +247,15 @@ export function buildInsights(input: {
       const signed = new Set(visits.filter((v) => v.user_id).map((v) => v.visitor));
       return { banner: banner.size, tapped: tapped.size, arrived: arrived.size, movie: who((p) => p === "inapp_movie").size, signedIn: [...banner].filter((v) => signed.has(v)).length };
     })(),
+    // «✨ جرّب من غير تسجيل»: saw the box → asked → got an explanation → pressed save → signed in.
+    trial: (() => {
+      const who = (p: string) => new Set(visits.filter((v) => v.path === p).map((v) => v.visitor));
+      const signed = new Set(visits.filter((v) => v.user_id).map((v) => v.visitor));
+      const asked = who("try_ask");
+      return { shown: who("try_shown").size, asked: asked.size, answered: who("try_answer").size, saved: who("try_save").size, capped: who("try_capped").size, signedIn: [...asked].filter((v) => signed.has(v)).length };
+    })(),
+    // The email-code round trip: code sent → code accepted.
+    otp: { sent: new Set(visits.filter((v) => v.path === "otp_sent").map((v) => v.visitor)).size, ok: new Set(visits.filter((v) => v.path === "otp_ok").map((v) => v.visitor)).size },
     problems,
     tickets: count(tickets.filter((t) => t.status === "open"), (t) => t.category).map((x) => ({ category: x.name, open: x.n })),
   };

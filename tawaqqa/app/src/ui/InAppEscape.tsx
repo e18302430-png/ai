@@ -1,3 +1,4 @@
+import { peekStudyDraft } from "../screens/TutorStart";
 import { useEffect, useRef, useState } from "react";
 import { savedExamAt } from "../lib/hoursPlan";
 import { inAppBrowser, openInBrowserUrl, type InAppKind } from "../lib/inApp";
@@ -21,6 +22,9 @@ export function escapeHref(kind: InAppKind, href = location.href): string {
   // The hours picked inside Instagram/TikTok live in that app's storage: carry them to Chrome.
   const at = savedExamAt();
   if (at && !u.searchParams.get("h")) u.searchParams.set("h", String(Math.ceil((at - Date.now()) / 3_600_000)));
+  // A lesson tried before sign-up: Chrome doesn't share Instagram's storage, so it travels in the link.
+  const study = peekStudyDraft();
+  if (study) u.searchParams.set("study", `${study.subject.replace(/\|/g, " ")}|${study.lesson.replace(/\|/g, " ")}`);
   return u.toString();
 }
 

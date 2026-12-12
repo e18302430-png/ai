@@ -141,6 +141,24 @@ export function AdminInsightsCard({ go }: { go: (s: AdminSection) => void }) {
             </div>
           </div>
 
+          {/* «✨ جرّب من غير تسجيل» — does seeing a real explanation first bring sign-ups? */}
+          {d.trial && d.trial.shown > 0 && (
+            <>
+              <h4 className="ai-h">✨ جرّبوا من غير تسجيل <small>شرح درس حقيقي قبل التسجيل — وبعدين بيسجّلوا عشان يحفظوه</small></h4>
+              <div className="ai-funnel">
+                {[
+                  { k: "👀 شافوا خانة التجربة", n: d.trial.shown },
+                  { k: "✍️ كتبوا درس", n: d.trial.asked },
+                  { k: "📘 وصلهم الشرح", n: d.trial.answered },
+                  { k: "💾 داسوا «سجّل واحفظ»", n: d.trial.saved },
+                  { k: "🔑 دخلوا بحساب", n: d.trial.signedIn },
+                ].map((x, i) => <div key={x.k} className="ai-step"><span>{x.k}</span><b>{x.n}</b>{i > 0 && <small>{pct(x.n, d.trial!.shown)}% منهم</small>}</div>)}
+              </div>
+              {d.trial.capped > 0 && <p className="muted tiny" style={{ margin: "0 0 12px" }}>✋ {d.trial.capped} خلّصوا التجربة (مرتين في اليوم) أو الحد اليومي للموقع خلص.</p>}
+            </>
+          )}
+          {d.otp && d.otp.sent > 0 && <p className="muted small" style={{ margin: "0 0 12px" }}>📧 كود الإيميل: اتبعت لـ {d.otp.sent} · كتبوه صح ودخلوا {d.otp.ok} ({pct(d.otp.ok, d.otp.sent)}%)</p>}
+
           {/* «🌐 جايين من جوه إنستجرام» — did the «open in browser» card get them out, and did they sign in? */}
           {d.escape && d.escape.banner > 0 && (
             <>

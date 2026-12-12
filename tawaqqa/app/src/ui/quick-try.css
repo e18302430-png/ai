@@ -1,0 +1,37 @@
+/* «✨ جرّب من غير تسجيل» — first block under the hero. */
+.qt { display: grid; gap: 16px; width: min(100%, 560px); margin: 0 auto; }
+.qt-box {
+  display: grid; gap: 12px; padding: 20px 16px; border-radius: 22px; text-align: start;
+  background: var(--card); color: var(--ink); border: 1.5px solid var(--brand);
+  box-shadow: 0 0 0 6px color-mix(in srgb, var(--brand) 10%, transparent), var(--shadow-3);
+}
+.qt-kicker { justify-self: start; font-size: var(--fs-xs); font-weight: 700; color: var(--brand); background: var(--brand-soft); padding: 4px 10px; border-radius: var(--r-pill); }
+.qt-h { margin: 0; font-family: var(--f-display); font-size: var(--fs-xl); line-height: var(--lh-tight); }
+.qt-sys { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.qt-sys button { min-height: 44px; padding: 6px 4px; border-radius: 12px; border: 1.5px solid var(--line-strong); background: var(--card-2); color: var(--ink); font: inherit; font-size: var(--fs-sm); font-weight: 600; }
+.qt-sys button[aria-checked="true"] { background: var(--brand); border-color: var(--brand); color: var(--brand-ink); }
+.qt-f { display: grid; gap: 4px; font-size: var(--fs-sm); font-weight: 600; }
+.qt-f .input { font-size: 16px; }
+.qt-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: -4px; }
+.qt-chips button { padding: 6px 12px; border-radius: var(--r-pill); border: 1px solid var(--line-strong); background: transparent; color: var(--ink-2); font: inherit; font-size: var(--fs-sm); }
+.qt-chips button[aria-pressed="true"] { background: var(--brand-soft); border-color: var(--brand); color: var(--brand); font-weight: 700; }
+.qt-go { min-height: var(--tap); font-size: var(--fs-md); }
+.qt-wait { margin: 0; font-size: var(--fs-sm); color: var(--muted); text-align: center; }
+.qt-skel { display: grid; gap: 8px; }
+.qt-skel i { height: 10px; border-radius: 6px; background: var(--sunk); animation: qtShim 1.4s ease-in-out infinite; }
+.qt-skel i:nth-child(2) { width: 85%; animation-delay: .15s; } .qt-skel i:nth-child(3) { width: 92%; animation-delay: .3s; } .qt-skel i:nth-child(4) { width: 60%; animation-delay: .45s; }
+@keyframes qtShim { 50% { opacity: .45; } }
+.qt-err { margin: 0; padding: 10px 12px; border-radius: 12px; background: color-mix(in srgb, var(--warn) 12%, var(--card)); color: var(--ink); font-size: var(--fs-sm); }
+
+.qt-answer { scroll-margin-top: 84px; display: grid; gap: 12px; padding: 18px 16px; border-radius: 22px; background: var(--card); color: var(--ink); border: 1px solid var(--line); box-shadow: var(--shadow-2); text-align: start; animation: qtIn .5s var(--ease-out) both; }
+.qt-answer header { display: grid; gap: 2px; }
+.qt-answer header b { font-family: var(--f-display); font-size: var(--fs-lg); }
+.qt-answer header small { color: var(--muted); }
+.qt-text { white-space: pre-line; line-height: var(--lh-body); font-size: var(--fs-md); }
+.qt-save { position: sticky; bottom: calc(8px + var(--safe-bottom)); display: grid; gap: 8px; padding: 14px; border-radius: 18px; background: linear-gradient(135deg, var(--hero-a), var(--hero-b)); color: #fff; box-shadow: var(--shadow-3); }
+.qt-save ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; font-size: var(--fs-sm); }
+.qt-save small { text-align: center; opacity: .75; }
+.qt-cta { background: var(--hl) !important; color: #14161F !important; border-color: var(--hl) !important; font-weight: 800; }
+@keyframes qtIn { from { opacity: 0; transform: translateY(12px); } }
+@media (max-width: 360px) { .qt-sys { grid-template-columns: repeat(2, 1fr); } }
+@media (prefers-reduced-motion: reduce) { .qt-answer, .qt-skel i { animation: none; } }

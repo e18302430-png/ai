@@ -19,6 +19,7 @@ import { online, touchPresence } from "./agent/presence.js";
 import { placeKeys } from "./social.js";
 import * as quota from "./quota.js";
 import * as guard from "./guard.js";
+import * as trial from "./tryLesson.js";
 import * as cloud from "./cloud.js";
 import * as challenges from "./challenges.js";
 import * as parent from "./parent.js";
@@ -1426,6 +1427,41 @@ app.post("/api/learn", json, async (req, res, next) => {
       res.json({ text: `${generalLabel(d.lang)}\n\n${text}`, general: true, quota: cloud.cloudMode ? await cloud.quotaStatus(who.id) : quota.status(who.id) });
     } catch (err) {
       await refundKind(who, kind);
+      if (err instanceof AnalysisError) return res.status(errorStatus(err)).json({ error: err.code });
+      throw err;
+    }
+  } catch (e) {
+    next(e);
+  }
+});
+
+/* ───────── «✨ جرّب من غير تسجيل»: one real explanation before sign-up ───────── */
+const TryBody = z.object({
+  system: z.enum(["thanaweya", "azhar", "bac", "university"]),
+  subject: z.string().trim().min(2).max(120),
+  lesson: z.string().trim().min(2).max(160),
+});
+app.post("/api/try", express.json({ limit: "4kb" }), async (req, res, next) => {
+  try {
+    const b = TryBody.safeParse(req.body);
+    if (!b.success) return res.status(400).json({ error: "bad_meta" });
+    const d = b.data;
+    if (d.system === "azhar" && SHARIA_RE.test(d.subject)) return res.status(422).json({ error: "sharia_needs_book" });
+    if (inExamBlackout()) return res.status(423).json({ error: "exam_blackout" });
+    const key = trial.tryKey(d.system, d.subject, d.lesson);
+    const hit = trial.cached(key);
+    if (hit) return res.json({ text: hit });
+    const visitor = String(req.header("x-visitor-id") || "").slice(0, 64) || `ip:${ipOf(req)}`;
+    const slot = trial.take(visitor, ipOf(req));
+    if (slot !== "ok") return res.status(429).json({ error: slot === "off" ? "try_closed" : "try_used" });
+    const stage = { thanaweya: "Egyptian Thanaweya Amma", azhar: "Al-Azhar secondary", bac: "Egyptian Baccalaureate", university: "Egyptian university" }[d.system];
+    try {
+      const text = await withBudget(generalLearn({ action: "explain", stage, subject: d.subject, lesson: d.lesson, question: "", history: [], lang: "ar" }), 55_000);
+      const out = `${generalLabel("ar")}\n\n${text}`;
+      trial.remember(key, out);
+      res.json({ text: out });
+    } catch (err) {
+      trial.giveBack(visitor, ipOf(req));
       if (err instanceof AnalysisError) return res.status(errorStatus(err)).json({ error: err.code });
       throw err;
     }
