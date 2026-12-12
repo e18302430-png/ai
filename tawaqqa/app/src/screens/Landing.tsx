@@ -33,6 +33,7 @@ import { useT } from "../ui/context";
 import type { Lang } from "../lib/types";
 import "./landing/landing.css";
 import { FightPrivate } from "../ui/FightPrivate";
+import { PROMISE_BAND, PromiseBand } from "./landing/PromiseBand";
 
 type Stage = "school" | "azhar" | "uni";
 const STAGE_KEY = "tawaqqa.landingStage";
@@ -308,6 +309,7 @@ export function Landing({ onLang, onLocalStart, onStudy }: { onLang: (l: Lang) =
       {ar && !fromVideo && <div className="wx-hours"><HoursPlan where="landing" onDo={start} /></div>}
       {ar && <ProofStrip />}
       <ReviewWall ar={ar} />
+      {PROMISE_BAND && <PromiseBand ar={ar} onStart={start} />}
 
       {showAll && <>
       <section className="wx-numbers">

@@ -20,6 +20,8 @@ export function BrandIntro({ onDone }: { onDone: () => void }) {
   const finish = () => {
     if (done.current) return;
     done.current = true;
+    // A tap/key to skip is a user gesture: the one moment every browser lets the sting play for sure.
+    brandSting();
     try { sessionStorage.setItem(INTRO_KEY, "1"); } catch { /* plays again next time */ }
     setStage("leaving");
     window.setTimeout(onDone, 750);
