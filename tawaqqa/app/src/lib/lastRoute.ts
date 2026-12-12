@@ -46,3 +46,8 @@ export function rememberTab(id: string, tab: string) {
 export function savedRoute(): SavedRoute | null {
   try { return parseSaved(sessionStorage.getItem(LAST_ROUTE_KEY)); } catch { return null; }
 }
+
+/** Signed out: the next person on this phone starts on «الرئيسية», not on someone's checkout or settings. */
+export function forgetRoute() {
+  try { sessionStorage.removeItem(LAST_ROUTE_KEY); } catch { /* ignore */ }
+}

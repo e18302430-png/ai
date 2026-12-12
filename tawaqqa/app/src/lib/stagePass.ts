@@ -17,3 +17,11 @@ export function stagePassed(s: { best: number | null; stage?: { questions?: unkn
 export function stageLevel(score: number, n: number): 0 | 1 | 2 {
   return score >= n ? 2 : score >= passMark(n) ? 1 : 0;
 }
+
+/**
+ * «✨ أسئلة جديدة»: the best score carries over only when the new set has as many questions as the old one
+ * (a 3/5 fail must not read as a 3/3 pass on a shorter set). A first build always starts clean.
+ */
+export function bestAfterNewSet(prevBest: number | null | undefined, prevCount: number | undefined, newCount: number, fresh: boolean): number | null {
+  return fresh && prevBest != null && prevCount === newCount ? prevBest : null;
+}

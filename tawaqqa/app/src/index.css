@@ -1860,3 +1860,5 @@ textarea.input { min-height: 96px; resize: vertical; }
   :where(button.pill, button.link-btn, .ep-why-btn, .chips-row button, a.trust-ask) { position: relative; }
   :where(button.pill, button.link-btn, .ep-why-btn, .chips-row button, a.trust-ask)::after { content: ""; position: absolute; inset: -8px -4px; }
 }
+/* «ℹ️ تفاصيل التحليل» / «ليه رتبناها كده؟» rows: a full 44px tap row (they were 21–30px). */
+.rh-more > summary, .map-why > summary { min-height: 44px; display: flex; align-items: center; }

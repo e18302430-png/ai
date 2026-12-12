@@ -5,7 +5,7 @@ import { addMistakes } from "../lib/mistakes";
 import { visibleTopicIds } from "../lib/paywall";
 import { Paywall } from "./Paywall";
 import { useT } from "./context";
-import { passMark, stageLevel, stagePassed } from "../lib/stagePass";
+import { bestAfterNewSet, passMark, stageLevel, stagePassed } from "../lib/stagePass";
 import "./stages.css";
 
 /**
@@ -92,7 +92,7 @@ export function StagesTab({ item, onChange, paid, onUpgrade, startId }: { item: 
     try {
       const stage = await makeStage(item.result, topic, modeOf(item.result, lang));
       setAnswers({});
-      onChange(save({ stage, last: null, ...(fresh ? {} : { best: null }) }));
+      onChange(save({ stage, last: null, best: bestAfterNewSet(saved?.best, saved?.stage.questions.length, stage.questions.length, fresh) }));
     } catch (e) {
       const code = e instanceof ApiError ? e.code : "";
       setErr(code === "quota_exceeded" ? "__paywall" : code === "rate_limited" ? tr("استنى دقيقة وجرّب تاني.", "Please wait a minute.") : tr("مقدرناش نجهّز المرحلة دلوقتي. جرّب تاني بعد شوية.", "Couldn't prepare this stage. Try again shortly."));

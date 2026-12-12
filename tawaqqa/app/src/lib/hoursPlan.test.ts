@@ -41,6 +41,11 @@ describe("hours picked on Home → the subject's exam date", () => {
   });
   it("never overwrites a date the student set", () => {
     expect(examDateFromHours("2027-01-10", at)).toBeNull();
+    expect(examDateFromHours("2027-01-10", at, "2026-12-25")).toBeNull();
+  });
+  it("a second pick replaces the date this card filled («أسبوع» → «يومين»)", () => {
+    expect(examDateFromHours("2026-12-25", at, "2026-12-25")).toBe("2026-12-19");
+    expect(examDateFromHours("2026-12-19", at, "2026-12-19")).toBeNull(); // same day: nothing to change
   });
   it("ignores a missing time", () => {
     expect(examDateFromHours("", NaN)).toBeNull();

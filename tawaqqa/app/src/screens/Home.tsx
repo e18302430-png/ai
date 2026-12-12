@@ -24,7 +24,7 @@ import { ExamRush } from "../ui/ExamRush";
 import { AfterExam } from "../ui/AfterExam";
 import { PlanLadder } from "../ui/PlanLadder";
 import { HoursPlan } from "../ui/HoursPlan";
-import { examDateFromHours, saveExamAt, type HoursTool } from "../lib/hoursPlan";
+import { examDateFromHours, hoursFilledDate, rememberHoursFilledDate, saveExamAt, savedExamAt, type HoursTool } from "../lib/hoursPlan";
 import { useMemo, useState } from "react";
 import { ASK_STARTS } from "./AskAnything";
 import "../ui/home-simple.css";
@@ -121,13 +121,16 @@ export function Home(props: {
 
   // «فاضلّك كام ساعة؟» answered → that subject's exam date (only if it has none), so the next step,
   // the plan and every «فاضل N يوم» agree with what the student just said.
+  const [pickedAt, setPickedAt] = useState(() => savedExamAt());
   const onHoursPicked = (at: number) => {
+    setPickedAt(at);
     const a = (upcoming && items.find((x) => x.result.meta.subject === upcoming.subject)) ?? focus;
-    const date = a ? examDateFromHours(a.examDate, at) : null;
-    if (a && date) props.onChange?.({ ...a, examDate: date });
+    const date = a ? examDateFromHours(a.examDate, at, hoursFilledDate(a.result.id)) : null;
+    if (a && date) { rememberHoursFilledDate(a.result.id, date); props.onChange?.({ ...a, examDate: date }); }
   };
 
-  const hoursFirst = !focus || !!nearest;
+  // The hours picked here (or on the landing / from a Reel) count too: ≤ 72 h away, the countdown leads.
+  const hoursFirst = !focus || !!nearest || (pickedAt !== null && pickedAt > Date.now() && pickedAt - Date.now() <= 72 * 3_600_000);
   const hours = <HoursPlan where="home" examAt={upcoming?.at} subject={upcoming?.subject ?? focus?.result.meta.subject} onDo={doHours} onPicked={onHoursPicked} />;
 
   return (

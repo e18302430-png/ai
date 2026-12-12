@@ -31,6 +31,9 @@ describe("recognising uploaded materials", () => {
     }
     expect(guessSubject("lec 3 anatomy.pdf")).toBe("anatomy");
     expect(guessSubject("CamScanner فيزياء.pdf")).toBe("فيزياء");
+    // Course numbers stay: «Calculus 2» is not «Calculus».
+    expect(guessSubject("Calculus 2.pdf")).toBe("Calculus 2");
+    expect(guessSubject("محاسبة 2.pdf")).toBe("محاسبة 2");
     expect(guessSubject("IMG_20241102.jpg")).toBe("");
   });
 

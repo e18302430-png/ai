@@ -67,6 +67,15 @@ export function Learn({ place, onUpload, onLeave, draft, attemptId }: { place: S
     if (draft.text) { setText(draft.text); setExplained({ subject: draft.subject, lesson: draft.lesson }); return; }
     void run("explain", undefined, draft);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  // Came from «جرّب» / the landing with a lesson: the explanation is what they came for, so it's what they see
+  // first (it used to sit under the subject picker and the tool cards, below the fold).
+  const outRef = useRef<HTMLElement>(null);
+  const showOut = useRef(!!draft && !attemptId);
+  useEffect(() => {
+    if (!text || !showOut.current) return;
+    showOut.current = false;
+    requestAnimationFrame(() => outRef.current?.scrollIntoView({ block: "start", behavior: "smooth" }));
+  }, [text]);
   const reviewAttempt = history.find((item) => item.id === attemptId && item.result);
   const stableSubjectKey = (name: string) => {
     const known = initial.subjects.find((item) => item.ar === name || item.en === name);
@@ -306,7 +315,7 @@ export function Learn({ place, onUpload, onLeave, draft, attemptId }: { place: S
       {err && <div className="error small">{err}</div>}
 
       {text && (
-        <section className="card stack" aria-live="polite">
+        <section ref={outRef} className="card stack" aria-live="polite" style={{ scrollMarginTop: 12 }}>
           {explained && <h3 dir="auto">{explained.lesson}</h3>}
           <div className="learn-text" dir="auto">{text}</div>
           {explained && (

@@ -31,7 +31,7 @@ import { markStudyDay } from "./lib/streak";
 import type { StartIntent } from "./ui/StartGate";
 import { BrandIntro } from "./ui/BrandIntro";
 import { shouldPlayIntro } from "./lib/intro";
-import { rememberRoute, savedRoute } from "./lib/lastRoute";
+import { forgetRoute, rememberRoute, savedRoute } from "./lib/lastRoute";
 import { lastGoal, lastPath, makeGoal, rememberGoal, rememberPath } from "./lib/goal";
 import { carryOver, currentVersions, existingSubject, priorHints } from "./lib/library";
 import type { StudyTarget } from "./lib/types";
@@ -430,7 +430,7 @@ export default function App() {
   };
   setNavHandlers(navHandlers);
   useEffect(() => { installNav(keyFor(route), navHandlers); }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { rememberRoute(route); }, [route]);
+  useEffect(() => { if (auth === "ready") rememberRoute(route); else if (auth === "signed_out") forgetRoute(); }, [route, auth]);
   // Popups close with back instead of taking the screen under them away.
   useBackLayer(gateOpen && !gateHidden, () => { setGateOpen(false); setGateError(null); });
   useBackLayer(welcome && !gateOpen, () => { setWelcome(false); setGuideGoal(undefined); });

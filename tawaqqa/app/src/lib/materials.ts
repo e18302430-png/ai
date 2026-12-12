@@ -58,8 +58,9 @@ export function guessSubject(name: string): string {
     .replace(/\b(img|image|images|scan|scanned|scanner|camscanner|photo|picture|pic|whatsapp|wa\d*|dsc|pxl|screenshot|screen|shot|document|doc|docs|new|untitled|download|downloads|file|copy|at|notes?|summary|handout)\b/gi, " ")
     .replace(/(^|\s)(ملزمة|ملزمه|مذكرة|مذكره|ملخص|كشكول|صورة|صوره|واتساب|واتس|بتاريخ|لقطة|شاشة|الشاشة|ملف|مستند|جديد|نسخة)(?=\s|$)/g, " ")
     .replace(/\(\d+\)/g, " ")
-    .replace(/(^|\s)\d+(?=\s|$)/g, " ")
+    .replace(/\d{4,}/g, " ")
     .replace(/\s+/g, " ").trim();
+  // Only numbers left (a date or a time from the file name) → no subject. «Calculus 2» keeps its 2.
   return cleaned.length >= 2 && /\p{L}{2,}/u.test(cleaned) ? cleaned.slice(0, 60) : "";
 }
 

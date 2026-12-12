@@ -131,7 +131,7 @@ export function QuickTry({ initial, onSave }: { initial: "school" | "azhar" | "u
             <b>عجبك؟ ده أول درس بس.</b>
             <ul>
               <li>💾 الشرح ده يتحفظلك ويفتحلك جوه</li>
-              <li>📝 ٦ أسئلة عليه وتعرف إنت فاهم ولا لأ</li>
+              <li>📝 6 أسئلة عليه وتعرف إنت فاهم ولا لأ</li>
               <li>🗺️ ولو رفعت امتحاناتك القديمة: نرتّبلك المنهج من الأهم</li>
             </ul>
             <button className="btn primary block qt-cta" onClick={save}>سجّل ببلاش وكمّل من هنا ←</button>
