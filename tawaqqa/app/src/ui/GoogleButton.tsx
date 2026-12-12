@@ -104,7 +104,7 @@ function GisButton({ nonceHash, onCredential }: { nonceHash?: string; onCredenti
             const { error } = await supabase.auth.signInWithIdToken({ provider: "google", token: resp.credential, nonce: raw });
             setBusy(false);
             if (error) trackProblem("login_google", "signin", error.message);
-            if (error) setErr(tr(`مقدرناش ندخلك بجوجل دلوقتي — جرّب الإيميل. (${error.message})`, `Google sign-in failed — try email. (${error.message})`));
+            if (error) setErr(tr("مقدرناش ندخلك بجوجل دلوقتي — جرّب الإيميل.", "Google sign-in failed — try email."));
             // On success, onAuthStateChange in App takes over.
           },
         });

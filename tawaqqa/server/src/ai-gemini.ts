@@ -234,6 +234,9 @@ export const setAiListener = (fn: (o: AiOutcome) => void) => void (onAi = fn);
 const spent = new Map<string, number>();
 /** Pure: is this a daily-quota 429 (not a per-minute one)? */
 export function isDailyQuota(msg: string): boolean {
+  // A short «retry in 12s» is the per-minute limit, even when the message also names the free tier.
+  const retry = Number(msg.match(/retry in ([\d.]+)s/i)?.[1]);
+  if (retry && retry < 120) return false;
   return /per ?day|PerDay|free_tier_requests|daily/i.test(msg) && !/per ?minute|PerMinute/i.test(msg);
 }
 /** Pure: when Google's daily quota resets next (08:00 UTC, the safe side of midnight Pacific). */
@@ -313,7 +316,9 @@ async function generate(model: string, contents: Content[], config: GenerateCont
     } catch (e) {
       lastAi = { at: new Date().toISOString(), model, served: null, ok: false, status: e instanceof ApiError ? e.status : null, error: String((e as Error)?.message ?? e).slice(0, 160) };
       onAi?.(lastAi);
-      if (!transient(e) || config.abortSignal?.aborted) throw e;
+      // A per-call timeout (AbortError, not the caller's own abort) moves on like a 503 would.
+      const timedOut = (e as Error)?.name === "AbortError" && !config.abortSignal?.aborted;
+      if ((!transient(e) && !timedOut) || config.abortSignal?.aborted) throw e;
       // Overloaded (5xx) or out of quota (429): don't make the student wait out retries on the same model —
       // switch to the next model in the chain at once. Each Gemini model has its own quota, so a 429 on
       // one (very common on the free tier) is usually not a 429 on the next. Back off only once all are used.

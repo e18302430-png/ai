@@ -9,12 +9,12 @@ import { AnalyzeMeta, Generation, type BookMerge, type BookSummary } from "./sch
 import { aiProvider, analyze, checkRecall, generalLabel, generalLearn, trialLesson, generalQuiz, freeAnswer, mergeBook, SHARIA_RE, gradeAnswer, generateQBank, lectureNotes, scanNotes, summarizeBook, tutorAnswer, solveQuestions, AnalysisError, isMockMode, memory, type UploadedFile } from "./engine.js";
 import { supabaseMemory } from "./agent/memory.js";
 import { chapterRecall, editionParts, fingerprintPages, relocatedChapters, extractPages, pdfPageCount, planParts } from "./books.js";
-import { geminiAudioMime, geminiConfigured, geminiModel, geminiPing, lastAi, setAiListener, spentModels } from "./ai-gemini.js";
+import { geminiAudioMime, geminiConfigured, geminiHasQuota, geminiModel, geminiPing, lastAi, setAiListener, spentModels } from "./ai-gemini.js";
 import { mockTranscript, sttConfigured, transcribe, SttError, type Transcript } from "./stt.js";
 import type { Mode } from "./langmode.js";
 import { podcastChars, podcastKey, synthesize, synthesizeTeacher, ttsConfigured, ttsProvider } from "./tts.js";
 import * as bank from "./bank.js";
-import { countToday, insights, recordEvent } from "./agent/insights.js";
+import { countToday, insights, PROBLEMS, recordEvent } from "./agent/insights.js";
 import { online, touchPresence } from "./agent/presence.js";
 import { placeKeys } from "./social.js";
 import * as quota from "./quota.js";
@@ -207,7 +207,7 @@ app.get("/api/health", async (_req, res) => {
     cloud: cloud.cloudMode,
     services: {
       supabase: cloud.cloudMode,
-      claude: !isMockMode(),
+      claude: !!(process.env.ANTHROPIC_API_KEY || process.env.ANTHROPIC_AUTH_TOKEN),
       ai: aiProvider(),
       ai_models: geminiConfigured() ? { smart: geminiModel("smart"), fast: geminiModel("fast"), chat: geminiModel("chat") } : undefined,
       email: !!process.env.RESEND_API_KEY,
@@ -1123,11 +1123,14 @@ app.post("/api/track", express.json({ limit: "8kb" }), async (req, res) => {
     if (!body.success || !(body.data.kind === "ping" ? guard.allow(`ping:${ipOf(req)}`, 3000) : guard.allow(`track:${ipOf(req)}`, 300))) return res.status(204).end();
     const user = cloud.cloudMode ? await cloud.userFrom(req).catch(() => null) : null;
     const b = body.data;
+    // Server-only counters (the no-signup try budget) can't be written from the browser.
+    if (b.path?.startsWith("try_served")) return res.status(204).end();
     // «🟢 أونلاين دلوقتي»: a ping only refreshes presence; visits are also logged as events.
     if (b.kind !== "problem" && b.kind !== "exit") await touchPresence(b.visitor, user?.id ?? null, b.path ?? "", b.device ?? "");
     // The events table only allows visit/problem (0026): an exit answer is stored as a visit to «checkout_exit».
     if (b.kind !== "ping") await recordEvent(b.kind === "exit" ? { ...b, kind: "visit", path: "checkout_exit" } : { ...b, kind: b.kind }, user?.id ?? null);
-    if (b.kind === "problem" && b.code) await ops.onProblem(user?.id ?? null, b.code, appUrlOf(req));
+    // Only signed-in students with a known problem code can alert the admins (no anonymous spam).
+    if (b.kind === "problem" && b.code && user && PROBLEMS[b.code]) await ops.onProblem(user.id, b.code, appUrlOf(req));
     // The app's own pings are the bot's heartbeat (claimed: ≤ once per 5 min across all servers).
     if (Date.now() - lastSweepTry > 60_000) {
       lastSweepTry = Date.now();
@@ -1457,14 +1460,28 @@ app.post("/api/try", express.json({ limit: "4kb" }), async (req, res, next) => {
     if (slot !== "ok") return res.status(429).json({ error: slot === "off" ? "try_closed" : "try_used" });
     // Durable limits across server instances (the in-memory ones above are per instance): the whole site's
     // daily budget and this visitor's tries, counted from rows the server itself writes.
-    const [siteToday, mineToday] = await Promise.all([countToday("try_served"), countToday("try_served", visitor)]);
+    const [siteToday, mineToday, ipOk] = await Promise.all([
+      countToday("try_served"),
+      countToday("try_served", visitor),
+      // Per network per day, stored in Postgres (a changed visitor id doesn't reset it).
+      cloud.cloudMode ? cloud.rateHit(`try:${ipOf(req)}`, 86_400, Number(process.env.TRY_PER_IP || 30)) : Promise.resolve(true),
+    ]);
+    if (!ipOk) {
+      trial.giveBack(visitor, ipOf(req));
+      return res.status(429).json({ error: "try_used" });
+    }
+    // The cloud is on but the count failed: closed rather than unlimited.
+    if (cloud.cloudMode && siteToday === null) {
+      trial.giveBack(visitor, ipOf(req));
+      return res.status(429).json({ error: "try_closed" });
+    }
     if ((siteToday ?? 0) >= trial.budget() || (mineToday ?? 0) >= trial.perVisitor()) {
       trial.giveBack(visitor, ipOf(req));
       return res.status(429).json({ error: (siteToday ?? 0) >= trial.budget() ? "try_closed" : "try_used" });
     }
     const stage = { thanaweya: "Egyptian Thanaweya Amma", azhar: "Al-Azhar secondary", bac: "Egyptian Baccalaureate", university: "Egyptian university" }[d.system];
     try {
-      const text = await withBudget(trialLesson({ stage, subject: d.subject, lesson: d.lesson }), 55_000);
+      const text = await withBudget(trialLesson({ stage, subject: d.subject, lesson: d.lesson }), 65_000);
       const out = `${generalLabel("ar")}\n\n${text}`;
       trial.remember(key, out);
       await recordEvent({ kind: "visit", visitor, path: "try_served", device: "server" } as never, null).catch(() => false);
@@ -1565,7 +1582,10 @@ app.post("/api/recall", json, async (req, res, next) => {
 
 /* ───────── «ارفع المادة كاملة»: whole book → parts → merge (cloud only; progress lives in book_jobs) ───────── */
 const BOOK_MAX_BYTES = 50 * 1024 * 1024;
-const withBudget = <T,>(p: Promise<T>, ms = 270_000) => Promise.race([p, new Promise<never>((_, rej) => setTimeout(() => rej(new AnalysisError("upstream", "timeout")), ms))]);
+const withBudget = <T,>(p: Promise<T>, ms = 270_000) => {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  return Promise.race([p, new Promise<never>((_, rej) => { timer = setTimeout(() => rej(new AnalysisError("upstream", "timeout")), ms); })]).finally(() => clearTimeout(timer));
+};
 
 app.post("/api/book/start", json, async (req, res, next) => {
   try {
@@ -1774,7 +1794,7 @@ const LectureMeta = z.object({
 async function lectureFlow(res: express.Response, who: Who, audio: UploadedFile, meta: z.infer<typeof LectureMeta>) {
   if (!guard.allow(`audio:${who.id}`, 12)) return res.status(429).json({ error: "rate_limited" });
   // Gemini listens to the recording itself (no speech-to-text step); otherwise use the STT provider.
-  const direct = geminiConfigured() && !!geminiAudioMime(audio.mimetype);
+  const direct = geminiConfigured() && geminiHasQuota() && !!geminiAudioMime(audio.mimetype);
   if (!direct && !sttConfigured() && !isMockMode()) return res.status(503).json({ error: "stt_unconfigured" });
   if (direct) return runCharged(res, who, "audio", async () => ({ notes: await lectureNotes({ audio }, meta), source: "audio" }));
   await runCharged(res, who, "audio", async () => {

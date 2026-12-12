@@ -184,7 +184,7 @@ export async function academicTurn(input: TurnInput): Promise<TurnResult> {
     if (!input.free && cloud.cloudMode && busyCode(e) && await enqueue(input.uid, "tutor", input.text, { channel: input.channel, analysisId: course?.id ?? input.analysisId ?? null, lang: input.lang ?? "ar", style: input.style ?? "explain", subject: input.subject, lesson: input.lesson, curriculumKey: input.curriculumKey, subjectKey: input.subjectKey }).catch(() => false)) {
       return { ok: true, reply: queuedText(input.lang ?? "ar"), conversationId: conv?.id ?? "", analysisId: course?.id ?? input.analysisId ?? null, course, queued: true };
     }
-    return { ok: false, error: "ai_error", message: e instanceof AnalysisError ? e.code : String((e as Error).message).slice(0, 120) };
+    return { ok: false, error: "ai_error", message: e instanceof AnalysisError ? e.code : "upstream" };
   }
 }
 
@@ -238,6 +238,6 @@ async function generalTurn(input: TurnInput): Promise<TurnResult> {
     if (!input.free && cloud.cloudMode && busyCode(e) && await enqueue(input.uid, "tutor", input.text, { channel: input.channel, analysisId: bot ? key : null, lang: input.lang ?? "ar", subject: input.subject, lesson: input.lesson, curriculumKey: input.curriculumKey, subjectKey: input.subjectKey }).catch(() => false)) {
       return { ok: true, reply: queuedText(input.lang ?? "ar"), conversationId: conv?.id ?? "", analysisId: key, general: true, queued: true };
     }
-    return { ok: false, error: "ai_error", message: e instanceof AnalysisError ? e.code : String((e as Error).message).slice(0, 120) };
+    return { ok: false, error: "ai_error", message: e instanceof AnalysisError ? e.code : "upstream" };
   }
 }

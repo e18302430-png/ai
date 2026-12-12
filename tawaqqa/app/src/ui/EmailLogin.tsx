@@ -50,10 +50,10 @@ export function EmailLogin() {
       if (!/rate|seconds|too many/i.test(m)) trackProblem("login_email_send", "signin", m);
       setErr(
         /rate|seconds|too many/i.test(m)
-          ? tr("استنى دقيقة قبل ما تطلب كود تاني.", "Wait a minute before requesting another code.")
+          ? tr("استنى دقيقة وجرّب تاني. لو فضلت، افتح الموقع في Chrome وادخل من هناك.", "Wait a minute and try again, or open the site in Chrome.")
           : /sending|smtp|email/i.test(m) && !/invalid.*email|email.*invalid/i.test(m)
-            ? tr(`خدمة الإيميل مش قادرة تبعت دلوقتي — جرّب كمان شوية. (${m})`, `Email service couldn't send right now. (${m})`)
-            : tr(`مقدرناش نبعت الكود. اتأكد من الإيميل. (${m})`, `Couldn't send the code. Check the email. (${m})`),
+            ? tr("خدمة الإيميل مش قادرة تبعت دلوقتي — جرّب كمان شوية.", "Email service couldn't send right now.")
+            : tr("مقدرناش نبعت الكود. اتأكد إن الإيميل مكتوب صح.", "Couldn't send the code. Check the email."),
       );
       return;
     }
@@ -73,7 +73,7 @@ export function EmailLogin() {
     if (error) trackProblem("login_email_code", "signin", error.message);
     if (error) setErr(/expired|invalid/i.test(error.message)
       ? tr(`الكود ده مش شغال. اكتب آخر كود وصلك (كل ما تطلب كود جديد، القديم بيبطل).${inApp ? " ولو دوست على الزرار اللي في الإيميل، توقّع اتفتح في المتصفح وإنت داخل هناك خلاص — كمّل من هناك." : ""} لو لسه مش شغال دوس «ابعت الكود تاني».`, "That code doesn't work — use the latest one (a new code cancels the old), or resend.")
-      : tr(`محصلش دخول. (${error.message})`, `Sign-in failed. (${error.message})`));
+      : tr("محصلش دخول. جرّب تاني، أو افتح الموقع في Chrome.", "Sign-in failed. Try again, or open the site in Chrome."));
     else { savePending(null); trackVisit("otp_ok"); }
     // On success, onAuthStateChange in App takes over.
   }

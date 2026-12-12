@@ -34,7 +34,8 @@ export async function countToday(path: string, visitor?: string): Promise<number
   if (!cloud.cloudMode) return null;
   const cairo = new Date(Date.now() + 2 * 3_600_000);
   const start = new Date(Date.UTC(cairo.getUTCFullYear(), cairo.getUTCMonth(), cairo.getUTCDate()) - 2 * 3_600_000).toISOString();
-  let q = cloud.admin!.from("app_events").select("id", { count: "exact", head: true }).eq("path", path).gte("created_at", start);
+  // Only rows the server itself wrote (device «server»): the public /api/track can't inflate the count.
+  let q = cloud.admin!.from("app_events").select("id", { count: "exact", head: true }).eq("path", path).eq("device", "server").gte("created_at", start);
   if (visitor) q = q.eq("visitor", visitor.slice(0, 64));
   const { count, error } = await q;
   return error ? null : count ?? 0;

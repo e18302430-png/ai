@@ -58,6 +58,9 @@ export async function refreshAiShared(now = Date.now()) {
 /** Re-measure every tier (the daily cron + hourly from the ops sweep) and apply the pick right away. */
 export async function probeAi() {
   if (!cloud.cloudMode || !geminiConfigured()) return null;
+  // Each probe is 3 real Gemini calls: at most every 6 hours, or a 15-minute pinger eats the free daily quota.
+  const last = (await readMeta("ai_probe").catch(() => null)) as { at?: string } | null;
+  if (last?.at && Date.now() - Date.parse(last.at) < 6 * 3_600_000) return null;
   const [probes, fallback] = await Promise.all([Promise.all((["smart", "fast", "chat"] as const).map((t) => geminiPing(t))), geminiDiscover(true)]);
   await writeMeta("ai_probe", { at: new Date().toISOString(), probes, fallback }).catch(() => {});
   setChatPick(pickChatModel(probes));

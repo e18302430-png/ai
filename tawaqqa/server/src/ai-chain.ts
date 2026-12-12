@@ -311,7 +311,8 @@ async function callOne(p: ChainProvider, msgs: Msg[], o: { json: boolean; maxTok
       const after = Number(r.headers.get("retry-after"));
       // 402 from a paid provider = billing refused (no credit / spending limit hit): retrying every minute is
       // pointless, so rest it for an hour and say so plainly in the admin.
-      const billing = r.status === 402 && PROVIDERS[p.base_name ?? p.name]?.free === false;
+      // Any 402 is a billing/plan refusal (free plans too, e.g. an unverified account): rest an hour, not a minute.
+      const billing = r.status === 402;
       rest(p.name, billing ? 3_600_000 : Number.isFinite(after) && after > 0 ? Math.min(after, 3600) * 1000 : 60_000, billing ? "402 billing: credit or spending limit" : `${r.status} busy / quota`);
       throw new ChainError("rate_limited", `${p.name} ${r.status}`);
     }
