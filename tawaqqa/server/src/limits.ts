@@ -62,3 +62,32 @@ export function inExamBlackout(now = new Date(), spec = process.env.EXAM_BLACKOU
     .map((w) => w.split("/").map((x) => new Date(x.trim())))
     .some(([a, b]) => a && b && !isNaN(+a) && !isNaN(+b) && now >= a && now <= b);
 }
+
+/** Minutes Cairo is ahead of UTC at that instant: 120 in winter, 180 in summer (Egypt has DST again since 2023). */
+export function cairoOffsetMin(at: Date): number {
+  const p = Object.fromEntries(
+    new Intl.DateTimeFormat("en-US", { timeZone: "Africa/Cairo", hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" })
+      .formatToParts(at).map((x) => [x.type, x.value]),
+  );
+  const local = Date.UTC(Number(p.year), Number(p.month) - 1, Number(p.day), Number(p.hour) % 24, Number(p.minute), Number(p.second));
+  return Math.round((local - Math.floor(at.getTime() / 1000) * 1000) / 60_000);
+}
+
+/** The instant a Cairo day («2026-07-15») starts — never a hard-coded «+02:00», which is an hour off all summer. */
+export function cairoMidnight(day: string): Date {
+  const wall = Date.parse(`${day}T00:00:00Z`);
+  let t = wall - cairoOffsetMin(new Date(wall)) * 60_000;
+  t = wall - cairoOffsetMin(new Date(t)) * 60_000;
+  return new Date(t);
+}
+
+/** Start of the Cairo day / month that `now` falls in, and the day before. */
+export function cairoDayStart(now = new Date()): Date {
+  return cairoMidnight(cairoDay(now));
+}
+export function cairoMonthStart(now = new Date()): Date {
+  return cairoMidnight(`${cairoDay(now).slice(0, 7)}-01`);
+}
+export function cairoYesterday(now = new Date()): string {
+  return cairoDay(new Date(cairoDayStart(now).getTime() - 12 * 3_600_000));
+}

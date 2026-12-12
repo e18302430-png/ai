@@ -104,3 +104,49 @@ describe("problemLife", () => {
     expect(r).toMatchObject({ state: "back", since: now - 3 * H, first: now - 40 * H });
   });
 });
+
+describe("📈 funnel & pulse — numbers that add up", () => {
+  const now = new Date("2026-12-05T12:00:00Z");
+  const at = (minAgo: number) => new Date(now.getTime() - minAgo * 60_000).toISOString();
+  const v = (who: string, uid: string | null, path: string, min: number) => ({ kind: "visit", visitor: who, user_id: uid, path, code: "", detail: null, device: "mobile", created_at: at(min) });
+  it("cohort: an old student paying today never pushes a step above 100% of the one before", () => {
+    const ins = buildInsights({
+      events: [v("a", null, "landing", 300), v("b", "new1", "home", 200), v("b", "new1", "checkout", 100), v("c", "old1", "checkout", 90)],
+      jobs: [], tickets: [],
+      signups: [{ id: "new1", created_at: at(250) }],
+      analyses: [{ user_id: "new1", created_at: at(150) }, { user_id: "old1", created_at: at(140) }, { user_id: "old2", created_at: at(130) }],
+      payments: [
+        { user_id: "old1", status: "approved", created_at: at(80), method: "vodafone_cash" },
+        { user_id: "new1", status: "pending", created_at: at(70), method: "paymob" }, // left the Paymob page: not «sent»
+      ],
+      days: 7, now, ready: true, cohort: true,
+    });
+    expect(ins.funnel).toMatchObject({ signups: 1, analysed: 1, checkout: 1, requested: 0, paid: 0 });
+    const steps = [ins.funnel.signups, ins.funnel.analysed, ins.funnel.checkout!, ins.funnel.requested!, ins.funnel.paid!];
+    steps.slice(1).forEach((n, i) => expect(n).toBeLessThanOrEqual(steps[i]));
+  });
+  it("no visits recorded yet: sign-ups still count (the funnel starts at the window, not at «now»)", () => {
+    const ins = buildInsights({ events: [], jobs: [], tickets: [], signups: [{ id: "u1", created_at: at(60) }], analyses: [], days: 7, now, ready: false, cohort: true });
+    expect(ins.funnel.signups).toBe(1);
+    expect(ins.funnel.visitors).toBe(0);
+  });
+  it("today's pulse: distinct visitors without the admin, real problems only", async () => {
+    const { todayPulse } = await import("./insights.js");
+    const p = todayPulse(
+      [
+        { kind: "visit", visitor: "a", user_id: null, path: "landing", code: "" },
+        { kind: "visit", visitor: "a", user_id: null, path: "home", code: "" },
+        { kind: "visit", visitor: "b", user_id: "s1", path: "home", code: "" },
+        { kind: "visit", visitor: "adm", user_id: "admin1", path: "admin", code: "" },
+        { kind: "visit", visitor: "x", user_id: null, path: "try_served", code: "" },
+        { kind: "problem", visitor: "b", user_id: "s1", path: "home", code: "js_error" },
+        { kind: "problem", visitor: "a", user_id: null, path: "home", code: "network" }, // the student's own wifi
+        { kind: "problem", visitor: "b", user_id: "s1", path: "home", code: "quota_exceeded" }, // a wall, not a bug
+      ],
+      [{ user_id: "s2", error: "upstream: 503" }, { user_id: "s3", error: "cancelled" }],
+      new Set(["admin1"]),
+    );
+    expect(p.visitors).toBe(2);
+    expect(p.problems).toMatchObject({ kinds: 2, students: 2 });
+  });
+});

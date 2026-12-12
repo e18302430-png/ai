@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { adminErrorText } from "../lib/adminText";
 import { adminRoom, ApiError, roomReady, type AdminRoomPost, type AdminRoomReply } from "../lib/api";
 import { decodePlace, placeLabel } from "../lib/studentProfile";
 import { StudentDrawer } from "./AdminStudents";
@@ -29,7 +30,7 @@ export function AdminRoomPanel() {
   const [err, setErr] = useState<string | null>(null);
   const [room, setRoom] = useState<string | null>(null);
   const [q, setQ] = useState("");
-  const load = useCallback(() => adminRoom.overview().then((d) => { setData(d); setErr(null); }).catch((e) => setErr(e instanceof ApiError && e.code === "room_not_ready" ? "not_ready" : (e as Error).message)), []);
+  const load = useCallback(() => adminRoom.overview().then((d) => { setData(d); setErr(null); }).catch((e) => setErr(e instanceof ApiError && e.code === "room_not_ready" ? "not_ready" : adminErrorText(e))), []);
   useEffect(() => { void roomReady().then(setReady); }, []);
   useEffect(() => { if (ready) void load(); }, [ready, load]);
 
@@ -44,7 +45,7 @@ export function AdminRoomPanel() {
       <section className="ah-card">
         <h3 style={{ display: "flex", justifyContent: "space-between" }}>💬 أوضة الدفعة — الصورة كاملة <button className="link-btn small" onClick={() => void load()}>🔄 تحديث</button></h3>
         {err && <p className="error small">{err}</p>}
-        {!data ? <p className="muted small">بنحمّل…</p> : (
+        {!data ? (err ? <button className="btn ghost" onClick={() => void load()}>جرّب تاني ↻</button> : <p className="muted small">بنحمّل…</p>) : (
           <>
             <div className="ai-tiles">
               <div className="ai-tile live"><b>{t!.week}</b><small>❓ سؤال الأسبوع ده</small></div>
@@ -90,14 +91,14 @@ function RoomView({ room, onBack }: { room: string; onBack: () => void }) {
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
-  const load = useCallback(() => adminRoom.posts(room, filter).then((d) => setPosts(d.posts)).catch((e: Error) => setNote(e.message)), [room, filter]);
+  const load = useCallback(() => adminRoom.posts(room, filter).then((d) => setPosts(d.posts)).catch((e) => setNote(adminErrorText(e))), [room, filter]);
   useEffect(() => { setPosts(null); void load(); }, [load]);
   const toggle = async (p: AdminRoomPost) => { await adminRoom.hide(p.id, !p.hidden).catch(() => null); void load(); };
   const send = async () => {
     if (draft.trim().length < 3) return;
     setBusy(true);
     try { await adminRoom.post(room, draft.trim()); setDraft(""); setNote("✅ اتنشر في الأوضة باسم «🤖 توقّع»"); void load(); }
-    catch (e) { setNote((e as Error).message); } finally { setBusy(false); }
+    catch (e) { setNote(adminErrorText(e)); } finally { setBusy(false); }
   };
   if (open) return <ThreadView id={open} onBack={() => { setOpen(null); void load(); }} onWho={setWho} who={who} />;
   return (

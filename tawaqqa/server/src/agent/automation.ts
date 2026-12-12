@@ -13,6 +13,8 @@ import { announcementEmail, sendEmail } from "../reminders.js";
 import { sendTelegram, sendTelegramPhoto, tgConfigured } from "./telegram.js";
 import { pushStudent, pushText } from "./push.js";
 import type { OutMsg } from "./whatsapp.js";
+import { cairoMidnight, cairoYesterday } from "../limits.js";
+import { todayPulse } from "./insights.js";
 
 export interface Automation {
   admin_payment_alerts: boolean;
@@ -148,65 +150,124 @@ export async function handleAdminCallback(chat: string, data: string, after?: (u
   return approve ? "✅ تمام — الطالب اتفعّل، واتبلّغ على تيليجرام والإيميل. والمشرفين التانيين وصلهم تأكيد." : "❌ اترفض، والطالب اتبلّغ على تيليجرام والإيميل يبعت إيصال تاني.";
 }
 
-/** Numbers for the panel's overview and the daily Telegram report. */
-export async function adminStats(now = new Date()) {
+/** Arabic names of the numbers, so a failed count says *which* number is missing (never raw Postgres text). */
+export const STAT_NAME: Record<string, string> = {
+  students: "عدد الطلاب", newToday: "اللي سجّلوا النهارده", paidNow: "المشتركين", analysesToday: "تحليلات النهارده", pending: "الدفع المستني",
+  openTickets: "رسايل الدعم", tgLinked: "المربوطين بتيليجرام", revenue: "الإيراد", refundedToday: "التحليلات اللي رجع رصيدها",
+  visitorsToday: "زوار النهارده", paidToday: "اللي دفعوا النهارده", problemsToday: "مشاكل النهارده",
+};
+
+/**
+ * Numbers for the panel's overview and the daily Telegram report, for one Cairo day (default: today).
+ * A number that couldn't be counted (a missing table / migration) is `null` — shown as «—», never as a fake 0 —
+ * and its Arabic name goes in `missing`.
+ */
+export async function adminStats(now = new Date(), opts: { day?: string } = {}) {
   const db = cloud.admin!;
-  const dayStart = new Date(`${cairoDay(now)}T00:00:00+02:00`).toISOString();
-  const monthStart = new Date(now.getFullYear(), now.getMonth(), 1).toISOString();
-  const errors: string[] = [];
-  const count = async (q: PromiseLike<{ count: number | null; error?: { message: string } | null }>, name = "") => {
+  const day = opts.day ?? cairoDay(now);
+  const dayStart = cairoMidnight(day).toISOString();
+  const dayEnd = new Date(cairoMidnight(day).getTime() + 36 * 3_600_000); // next Cairo midnight (DST-safe)
+  const nextDay = cairoMidnight(cairoDay(dayEnd)).toISOString();
+  const monthStart = cairoMidnight(`${day.slice(0, 7)}-01`).toISOString();
+  const missing = new Set<string>();
+  const count = async (q: PromiseLike<{ count: number | null; error?: { message: string } | null }>, name: string): Promise<number | null> => {
     const r = await q;
-    if (r.error) { errors.push(`${name}: ${r.error.message}`); console.error("adminStats", name, r.error.message); }
+    if (r.error) { missing.add(STAT_NAME[name] ?? name); console.error("adminStats", name, r.error.message); return null; }
     return r.count ?? 0;
   };
-  const [students, newToday, paidNow, analysesToday, pending, openTickets, tgLinked] = await Promise.all([
+  const [students, newToday, paidNow, analysesToday, pending, openTickets, tgLinked, refundedToday] = await Promise.all([
     count(db.from("profiles").select("id", { count: "exact", head: true }).neq("role", "admin"), "students"),
-    count(db.from("profiles").select("id", { count: "exact", head: true }).gte("created_at", dayStart), "newToday"),
-    count(db.from("profiles").select("id", { count: "exact", head: true }).gt("paid_until", now.toISOString()), "paidNow"),
-    count(db.from("analyses").select("id", { count: "exact", head: true }).gte("created_at", dayStart)),
-    count(db.from("payments").select("id", { count: "exact", head: true }).eq("status", "pending").neq("method", "paymob")),
-    count(db.from("tickets").select("id", { count: "exact", head: true }).eq("status", "open")),
-    count(db.from("telegram_links").select("user_id", { count: "exact", head: true }).is("opted_out_at", null)),
+    count(db.from("profiles").select("id", { count: "exact", head: true }).neq("role", "admin").gte("created_at", dayStart).lt("created_at", nextDay), "newToday"),
+    count(db.from("profiles").select("id", { count: "exact", head: true }).neq("role", "admin").gt("paid_until", now.toISOString()), "paidNow"),
+    count(db.from("analyses").select("id", { count: "exact", head: true }).gte("created_at", dayStart).lt("created_at", nextDay), "analysesToday"),
+    count(db.from("payments").select("id", { count: "exact", head: true }).eq("status", "pending").neq("method", "paymob"), "pending"),
+    count(db.from("tickets").select("id", { count: "exact", head: true }).eq("status", "open"), "openTickets"),
+    count(db.from("telegram_links").select("user_id", { count: "exact", head: true }).is("opted_out_at", null), "tgLinked"),
+    count(db.from("analysis_jobs").select("id", { count: "exact", head: true }).eq("status", "refunded").gte("updated_at", dayStart).lt("updated_at", nextDay), "refundedToday"),
   ]);
-  const { data: approved } = await db.from("payments").select("amount_egp,reviewed_at").eq("status", "approved").gte("reviewed_at", monthStart);
-  const rows = (approved ?? []) as { amount_egp: number; reviewed_at: string }[];
-  const revenueMonth = rows.reduce((a, r) => a + r.amount_egp, 0);
-  const revenueToday = rows.filter((r) => r.reviewed_at >= dayStart).reduce((a, r) => a + r.amount_egp, 0);
-  const { count: refunded } = await db.from("analysis_jobs").select("id", { count: "exact", head: true }).eq("status", "refunded").gte("updated_at", dayStart);
-  return { students, newToday, paidNow, analysesToday, pending, openTickets, tgLinked, revenueMonth, revenueToday, refundedToday: refunded ?? 0, ...(errors.length ? { errors } : {}) };
+  const approvedQ = await db.from("payments").select("user_id,amount_egp,reviewed_at").eq("status", "approved").gte("reviewed_at", monthStart).lt("reviewed_at", nextDay).limit(5000);
+  if (approvedQ.error) missing.add(STAT_NAME.revenue);
+  const rows = (approvedQ.data ?? []) as { user_id: string; amount_egp: number; reviewed_at: string }[];
+  const todayRows = rows.filter((r) => r.reviewed_at >= dayStart);
+  const revenueMonth = approvedQ.error ? null : rows.reduce((a, r) => a + (Number(r.amount_egp) || 0), 0);
+  const revenueToday = approvedQ.error ? null : todayRows.reduce((a, r) => a + (Number(r.amount_egp) || 0), 0);
+  const paidToday = approvedQ.error ? null : new Set(todayRows.map((r) => r.user_id)).size;
+  const pulse = await memoPulse(dayStart, nextDay);
+  if (!pulse) { missing.add(STAT_NAME.visitorsToday); }
+  return {
+    day, students, newToday, paidNow, analysesToday, pending, openTickets, tgLinked, revenueMonth, revenueToday, refundedToday, paidToday,
+    visitorsToday: pulse?.visitors ?? null,
+    problemsToday: pulse ? pulse.problems : null,
+    ...(missing.size ? { errors: [...missing] } : {}),
+  };
+}
+export type AdminStats = Awaited<ReturnType<typeof adminStats>>;
+
+/** The overview is polled every minute from several screens: one pulse per day-window per minute is enough. */
+const pulseMemo = new Map<string, { at: number; v: Awaited<ReturnType<typeof dayPulse>> }>();
+async function memoPulse(from: string, to: string) {
+  const key = `${from}|${to}`;
+  const hit = pulseMemo.get(key);
+  if (hit && Date.now() - hit.at < 60_000) return hit.v;
+  const v = await dayPulse(from, to).catch(() => null);
+  if (pulseMemo.size > 8) pulseMemo.clear();
+  if (v) pulseMemo.set(key, { at: Date.now(), v });
+  return v;
+}
+
+/** Today's distinct visitors (admins' own devices left out) and the real problems students hit (app_events, 0026). */
+async function dayPulse(from: string, to: string) {
+  const db = cloud.admin!;
+  const [ev, jobs, admins] = await Promise.all([
+    cloud.allRows<{ kind: string; visitor: string; user_id: string | null; path: string; code: string }>((a, b) => db.from("app_events").select("kind,visitor,user_id,path,code").gte("created_at", from).lt("created_at", to).order("id").range(a, b), 30000),
+    db.from("analysis_jobs").select("user_id,error").in("status", ["failed", "refunded"]).gte("created_at", from).lt("created_at", to).limit(2000),
+    db.from("profiles").select("id").eq("role", "admin").limit(50),
+  ]);
+  if (ev.error) return null;
+  return todayPulse(ev.data, ((jobs.data ?? []) as { user_id: string; error: string | null }[]), new Set(((admins.data ?? []) as { id: string }[]).map((a) => a.id)));
 }
 
 /** The report text (also answered on demand when an admin types «تقرير» to the bot). */
-export function reportText(s: Awaited<ReturnType<typeof adminStats>>, day: string, team?: { follow_up: { reached: number; moved: number }; sales: { reached: number; moved: number } } | null): string {
+export function reportText(s: AdminStats, day: string, team?: { follow_up: { reached: number; moved: number }; sales: { reached: number; moved: number } } | null, opts: { yesterday?: boolean } = {}): string {
+  const n = (x: number | null | undefined) => (x === null || x === undefined ? "—" : String(x));
+  const money = (x: number | null | undefined) => (x === null || x === undefined ? "—" : egp(x));
+  const when = opts.yesterday ? "امبارح" : "النهارده";
   const todo = [
     s.pending ? `💰 ${s.pending} دفع مستني تأكيدك` : "",
     s.openTickets ? `🎧 ${s.openTickets} رسالة دعم مفتوحة` : "",
-    s.refundedToday ? `↩️ ${s.refundedToday} تحليل وقع ورجّعنا رصيده لوحده` : "",
+    s.refundedToday ? `↩️ ${s.refundedToday} تحليل وقع ${when} ورجّعنا رصيده لوحده` : "",
   ].filter(Boolean);
   return [
-    `📊 تقرير توقّع — ${day}`,
+    `📊 تقرير توقّع — ${opts.yesterday ? `يوم امبارح (${day})` : day}`,
     ``,
-    `👥 الطلاب: ${s.students} (جديد النهارده ${s.newToday})`,
-    `⭐ مشتركين دلوقتي: ${s.paidNow}`,
-    `🔮 تحليلات النهارده: ${s.analysesToday}`,
-    `💵 إيراد النهارده: ${egp(s.revenueToday)} · الشهر: ${egp(s.revenueMonth)}`,
-    `✈️ مربوطين بتيليجرام: ${s.tgLinked}`,
+    `👀 زوار ${when}: ${n(s.visitorsToday)}`,
+    `👥 الطلاب: ${n(s.students)} (سجّل ${when} ${n(s.newToday)})`,
+    `⭐ مشتركين دلوقتي: ${n(s.paidNow)}${s.paidToday ? ` (دفع ${when} ${s.paidToday})` : ""}`,
+    `🔮 تحليلات ${when}: ${n(s.analysesToday)}`,
+    `💵 إيراد ${when}: ${money(s.revenueToday)} · الشهر: ${money(s.revenueMonth)}`,
+    `✈️ مربوطين بتيليجرام: ${n(s.tgLinked)}`,
     ...(team && (team.follow_up.reached || team.sales.reached)
       ? [``, `👥 الفريق (آخر 7 أيام):`, `🧲 المتابعة كلّم ${team.follow_up.reached} ← اتحرك منهم ${team.follow_up.moved}`, `💳 الاشتراكات كلّم ${team.sales.reached} ← دفع منهم ${team.sales.moved}`]
       : []),
+    ...(s.errors?.length ? [``, `⚠️ مقدرناش نحسب: ${s.errors.join("، ")}`] : []),
     ``,
     todo.length ? `👈 محتاج منك:\n${todo.map((t) => `• ${t}`).join("\n")}` : `✅ مفيش حاجة مستنياك — كل حاجة ماشية لوحدها.`,
   ].join("\n");
 }
 
-/** «تقرير اليوم» to every admin on Telegram, once a day. */
+/**
+ * «تقرير اليوم» to every admin on Telegram, once a day. The daily cron runs in the morning (≈ 7 AM Cairo), so
+ * before noon it reports *yesterday* (a full day) instead of a nearly empty «today».
+ */
 export async function dailyAdminReport(now = new Date(), force = false): Promise<number> {
   if (!tgConfigured() || (!force && !(await automation()).daily_admin_report)) return 0;
   const day = cairoDay(now);
   const chats = await adminChats();
   if (!chats.length) return 0;
   const { teamReport } = await import("./team.js");
-  const body = reportText(await adminStats(now), day, await teamReport(now).catch(() => null));
+  const yesterday = !force && cairoHourNow(now) < 12;
+  const statsDay = yesterday ? cairoYesterday(now) : day;
+  const body = reportText(await adminStats(now, { day: statsDay }), statsDay, await teamReport(now).catch(() => null), { yesterday });
   let sent = 0;
   for (const c of chats) {
     if (!force && !(await claim(`adminreport:${c.uid}:${day}`, c.chat, c.uid, "admin_report"))) continue;
@@ -214,6 +275,7 @@ export async function dailyAdminReport(now = new Date(), force = false): Promise
   }
   return sent;
 }
+const cairoHourNow = (d: Date) => Number(new Intl.DateTimeFormat("en-GB", { timeZone: "Africa/Cairo", hour: "2-digit", hourCycle: "h23" }).format(d));
 
 /** Subscription ends in ≤ 3 days → one renewal reminder per subscription period. */
 export async function expiryReminders(now = new Date(), appUrl = ""): Promise<number> {

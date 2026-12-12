@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { adminApi, type AdminInsights } from "../lib/api";
 import type { AdminSection } from "../screens/AdminHome";
+import { adminErrorText } from "../lib/adminText";
+import { funnelSteps } from "../lib/adminPulse";
 import "./admin-insights.css";
 
 export const PAGE: Record<string, string> = {
@@ -49,7 +51,7 @@ const ago = (iso: string) => {
   const m = Math.round((Date.now() - new Date(iso).getTime()) / 60_000);
   return m < 60 ? `من ${Math.max(1, m)} دقيقة` : m < 1440 ? `من ${Math.round(m / 60)} ساعة` : `من ${Math.round(m / 1440)} يوم`;
 };
-const pct = (a: number, b: number) => (b > 0 ? Math.round((a / b) * 100) : 0);
+const pct = (a: number, b: number) => (b > 0 ? Math.max(0, Math.min(100, Math.round((a / b) * 100))) : 0);
 
 /** «📈 الزيارات ومشاكل الطلاب» — who comes, who signs up and analyses, and what goes wrong for them. */
 export function AdminInsightsCard({ go }: { go: (s: AdminSection) => void }) {
@@ -59,9 +61,9 @@ export function AdminInsightsCard({ go }: { go: (s: AdminSection) => void }) {
   const [hover, setHover] = useState<number | null>(null);
   useEffect(() => {
     let live = true;
-    const load = () => adminApi.insights(days).then((x) => { if (live) { setD(x); setErr(null); } }).catch((e: Error) => live && setErr(e.message));
+    const load = () => adminApi.insights(days).then((x) => { if (live) { setD(x); setErr(null); } }).catch((e) => live && setErr(adminErrorText(e)));
     void load();
-    const t = setInterval(load, 60_000);
+    const t = setInterval(() => { if (document.visibilityState === "visible") void load(); }, 60_000);
     return () => { live = false; clearInterval(t); };
   }, [days]);
 
@@ -77,48 +79,41 @@ export function AdminInsightsCard({ go }: { go: (s: AdminSection) => void }) {
       </div>
       {err && <p className="error small">{err}</p>}
       {d && !d.ready && <p className="ai-setup">⚙️ عشان الزيارات والمشاكل تتسجل: شغّل ملف <b>0026_app_events.sql</b> في Supabase ← SQL Editor (مرة واحدة). أرقام التسجيل والتحليل شغالة من دلوقتي.</p>}
-      {!d ? <p className="muted small">بنحمّل…</p> : (
+      {!d ? (err ? <p className="muted small">مفيش أرقام دلوقتي — هنحاول تاني لوحدنا كل دقيقة.</p> : <p className="muted small">بنحمّل…</p>) : (
         <>
           <div className="ai-tiles">
-            <div className="ai-tile"><b>{d.today.visitors}</b><small>👀 زوار النهارده</small></div>
-            <div className="ai-tile"><b>{d.today.signedIn}</b><small>🔑 طلاب دخلوا النهارده</small></div>
-            <div className="ai-tile"><b>{d.range.visitors}</b><small>👥 زوار آخر {days} يوم</small></div>
+            {/* Without 0026 nothing is recorded: «—», not a «0» that looks like no one came. */}
+            <div className="ai-tile"><b>{d.ready ? d.today.visitors : "—"}</b><small>👀 زوار النهارده</small></div>
+            <div className="ai-tile"><b>{d.ready ? d.today.signedIn : "—"}</b><small>🔑 طلاب دخلوا النهارده</small></div>
+            <div className="ai-tile"><b>{d.ready ? d.range.visitors : "—"}</b><small>👥 زوار آخر {days} يوم</small></div>
           </div>
 
-          {/* Funnel: visitors → opened sign-in → sign-ups → analysed, all over the same period */}
+          {/* Funnel: visitors → opened sign-in → sign-ups → analysed → paid, all over the same period */}
           {(() => {
-            const f = d.funnel ?? { since: "", visitors: d.range.visitors, opened: d.range.opened ?? 0, signups: d.range.signups, analysed: d.range.analysed };
-            const steps = [
-              { k: "👥 زاروا", n: f.visitors },
-              ...(f.opened > 0 ? [{ k: "🔑 فتحوا التسجيل", n: f.opened }] : []),
-              { k: "✍️ سجّلوا", n: f.signups },
-              { k: "📤 حللوا مادة", n: f.analysed },
-              ...(f.checkout !== undefined ? [{ k: "💳 فتحوا صفحة الدفع", n: f.checkout }] : []),
-              ...(f.requested !== undefined ? [{ k: "📨 بعتوا دفع", n: f.requested }] : []),
-              ...(f.paid !== undefined ? [{ k: "✅ اتفعّلوا", n: f.paid }] : []),
-            ];
-            // The biggest drop between two steps = where students leave the most.
-            const worst = steps.slice(1).reduce<{ i: number; lost: number }>((w, x, j) => { const lost = steps[j].n - x.n; return lost > w.lost ? { i: j + 1, lost } : w; }, { i: 0, lost: 0 });
+            const { steps, empty, leak } = funnelSteps(d);
+            const f = d.funnel;
+            if (empty) return <p className="ah-clear" style={{ background: "var(--sunk)" }}>📭 لسه مفيش زيارات ولا تسجيلات في آخر {days} يوم — أول ما طلاب يدخلوا هتشوف هنا رحلتهم من الزيارة للدفع.</p>;
             return (
               <>
-                <div className="ai-funnel" aria-label="من زيارة لتحليل">
+                <h4 className="ai-h">🧭 من زيارة لدفع <small>{!d.ready ? "الزيارات مش بتتسجل لسه — دي الخطوات اللي في قاعدة البيانات بس" : f?.cohort ? "كل خطوة بعد «سجّلوا» = من اللي سجّلوا في الفترة دي بس" : `آخر ${days} يوم`}</small></h4>
+                <div className="ai-funnel" aria-label="من زيارة لدفع">
                   {steps.map((x, i) => (
                     <div key={x.k} className="ai-step">
                       <span>{x.k}</span>
                       <b>{x.n}</b>
-                      {i > 0 && <small>{pct(x.n, steps[i - 1].n)}% من اللي قبلهم</small>}
+                      {i > 0 && <small>{x.pct === null ? "—" : `${x.pct}% من اللي قبلهم`}</small>}
                     </div>
                   ))}
                 </div>
-                {worst.i > 0 && <p className="ai-leak">🚪 أكبر نقطة بيمشوا عندها: بين «{steps[worst.i - 1].k}» و«{steps[worst.i].k}» — {worst.lost} {worst.lost === 1 ? "طالب" : "طالب"} وقفوا هنا ({100 - pct(steps[worst.i].n, steps[worst.i - 1].n)}%).</p>}
-                {f.returned !== undefined && <p className="ai-side">🔁 <b>{f.returned}</b> طالب رجعوا يوم تاني بعد أول زيارة{f.signups ? ` (${pct(f.returned, f.signups)}% من اللي سجّلوا)` : ""}</p>}
-                {f.since && <p className="muted tiny" style={{ margin: "4px 0 0" }}>القمع محسوب من {new Date(f.since).toLocaleDateString("ar-EG", { day: "numeric", month: "long" })} (من ساعة ما بدأنا نسجّل الزيارات) علشان الأرقام تبقى مقارنة صح.</p>}
+                {leak && <p className="ai-leak">🚪 أكبر نقطة بيمشوا عندها: بين «{leak.from}» و«{leak.to}» — {leak.lost} وقفوا هنا ({leak.pct}%).</p>}
+                {d.ready && f?.returned !== undefined && f.signups > 0 && <p className="ai-side">🔁 <b>{f.returned}</b> رجعوا يوم تاني ({pct(f.returned, f.signups)}% من اللي سجّلوا)</p>}
+                {f?.since && d.range.visits > 0 && <p className="muted tiny" style={{ margin: "4px 0 0" }}>محسوب من {new Date(f.since).toLocaleDateString("ar-EG", { day: "numeric", month: "long" })} علشان الأرقام تبقى مقارنة صح.</p>}
               </>
             );
           })()}
 
           {/* Visitors per day — one series, hover for the day's numbers */}
-          <div className="ai-chart-wrap">
+          {d.ready && <div className="ai-chart-wrap">
             <div className="ai-tip" aria-live="polite">{h ? <>📅 <b>{h.day.slice(5)}</b> · {h.visitors} زائر · {h.visits} زيارة · {h.signups} تسجيل · {h.analyses} تحليل</> : <span className="muted">عدد الزوار كل يوم — حط صباعك على أي يوم</span>}</div>
             <div className="ai-chart" role="img" aria-label={`الزوار في آخر ${days} يوم`} onMouseLeave={() => setHover(null)}>
               {d.days.map((x, i) => (
@@ -128,8 +123,17 @@ export function AdminInsightsCard({ go }: { go: (s: AdminSection) => void }) {
               ))}
             </div>
             <div className="ai-axis"><span>{d.days[0]?.day.slice(5)}</span><span>النهارده</span></div>
-          </div>
+          </div>}
 
+          {(() => {
+            // A broken sign-in on one device must not hide inside the folded details.
+            const rate = (g: { opened: number; done: number }) => (g.opened ? Math.round((g.done / g.opened) * 100) : 0);
+            const best = Math.max(0, ...(d.logins ?? []).filter((g) => g.opened >= 5).map(rate));
+            const weak = d.logins?.find((g) => g.opened >= 8 && best - rate(g) >= 25);
+            return weak ? <div className="banner warn small">⚠️ الدخول من «{DEVICE[weak.device] ?? weak.device}» أقل بكتير ({rate(weak)}% مقابل {best}%) — تفاصيل تحت في «🔍 تفاصيل».</div> : null;
+          })()}
+          <details className="ai-more">
+          <summary>🔍 تفاصيل: الصفحات · الأجهزة · التجربة · الدخول</summary>
           <div className="ai-split">
             <div>
               <h4>📍 بيدخلوا فين</h4>
@@ -192,6 +196,8 @@ export function AdminInsightsCard({ go }: { go: (s: AdminSection) => void }) {
               </>
             );
           })()}
+
+          </details>
 
           {/* «🚪 ليه بيمشوا» — the students' own answers when they leave the subscribe page */}
           <h4 className="ai-h">🚪 ليه مش بيشتركوا — بكلامهم هم <small>سؤال بيظهر لما الطالب يسيب صفحة الدفع</small></h4>

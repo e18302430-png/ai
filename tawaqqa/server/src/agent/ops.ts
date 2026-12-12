@@ -196,9 +196,12 @@ export async function onTicket(ticketId: string, appUrl: string) {
  * traffic. Refunds stuck analyses, nudges about waiting payments, and alerts on spikes.
  */
 export async function sweep(appUrl: string, now = new Date()) {
-  if (!(await on())) return { ran: false };
+  if (!(await on())) return { ran: false, reason: "off" as const };
   const bucket = Math.floor(now.getTime() / (5 * 60_000));
-  if (!(await claim(`sweep:${bucket}`).catch(() => false))) return { ran: false };
+  // «recent» = another server already ran this 5-minute slot; «migration» = ops_claims (0032) is missing,
+  // which used to look exactly like «ran a minute ago» while the bot never ran at all.
+  const { error: claimErr } = await cloud.admin!.from("ops_claims").insert({ key: `sweep:${bucket}` }).then((r) => r, () => ({ error: { code: "network" } }));
+  if (claimErr) return { ran: false, reason: (claimErr as { code?: string }).code === "23505" ? ("recent" as const) : ("migration" as const) };
   const out = { ran: true, refunded: 0, payments: 0, alerts: 0, queued: 0, rush: 0, follow: 0, sales: 0, slaWarned: 0, slaExpired: 0, aftercare: 0 };
   const db = cloud.admin!;
   // 1) Stuck analyses → refund within minutes (the daily cron used to catch them the next morning).
@@ -310,7 +313,8 @@ async function aftercare(appUrl: string, now: Date): Promise<number> {
 export async function report(now = new Date()) {
   const db = cloud.admin!;
   const dayStart = new Date(now.getTime() - 24 * 3_600_000).toISOString();
-  const { data, error } = await db.from("ops_actions").select("id,kind,code,user_id,action,ok,created_at").gte("created_at", dayStart).order("created_at", { ascending: false }).limit(300);
+  // Counted over every row of the day (a busy day has more than the 30 shown).
+  const { data, error } = await cloud.allRows((a, b) => db.from("ops_actions").select("id,kind,code,user_id,action,ok,created_at").gte("created_at", dayStart).order("created_at", { ascending: false }).range(a, b), 10000);
   if (error) return { ready: false, today: {}, recent: [] as unknown[] };
   const rows = (data as { id: string; kind: OpsKind; code: string; user_id: string | null; action: string; ok: boolean; created_at: string }[]) ?? [];
   const today: Record<string, number> = {};

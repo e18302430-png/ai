@@ -69,3 +69,10 @@
 .ai-problems li[data-state="solved"] { opacity: .85; border-inline-start-color: #2e9e5b; }
 .ai-solved { margin: 4px 0 12px; }
 .ai-solved > summary { cursor: pointer; font-weight: 600; font-size: 13.5px; padding: 6px 0; }
+.ai-more { margin: 0 0 14px; padding: 10px 12px; border-radius: 14px; border: 1px dashed var(--line-strong); }
+.ai-more > summary { cursor: pointer; font-weight: 700; font-size: 14px; }
+.ai-more[open] > summary { margin-bottom: 10px; }
+.ai-step { min-width: 0; }
+.ai-step span { overflow-wrap: anywhere; }
+.ai-problems li, .ai-problems code, .ai-notes li { min-width: 0; overflow-wrap: anywhere; word-break: break-word; }
+.ai-life { display: flex; flex-wrap: wrap; gap: 2px 10px; }

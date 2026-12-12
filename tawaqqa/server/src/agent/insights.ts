@@ -4,6 +4,7 @@
  * plain Egyptian Arabic with what to do about it. Events live in app_events (migration 0026).
  */
 import * as cloud from "../cloud.js";
+import { cairoDayStart, cairoMidnight } from "../limits.js";
 
 export type EventKind = "visit" | "problem" | "exit";
 
@@ -32,8 +33,7 @@ export async function recordEvent(e: TrackIn, userId: string | null): Promise<bo
 /** Rows written today (Cairo day) for a server-side counter such as «try_served»; null without the cloud or on error. */
 export async function countToday(path: string, visitor?: string): Promise<number | null> {
   if (!cloud.cloudMode) return null;
-  const cairo = new Date(Date.now() + 2 * 3_600_000);
-  const start = new Date(Date.UTC(cairo.getUTCFullYear(), cairo.getUTCMonth(), cairo.getUTCDate()) - 2 * 3_600_000).toISOString();
+  const start = cairoDayStart(new Date()).toISOString();
   // Only rows the server itself wrote (device «server»): the public /api/track can't inflate the count.
   let q = cloud.admin!.from("app_events").select("id", { count: "exact", head: true }).eq("path", path).eq("device", "server").gte("created_at", start);
   if (visitor) q = q.eq("visitor", visitor.slice(0, 64));
@@ -78,6 +78,32 @@ export const PROBLEMS: Record<string, { ar: string; fix: string; tone: "bad" | "
   generic: { ar: "خطأ مش معروف", fix: "لو بيتكرر ابعتلي التفاصيل.", tone: "warn" },
 };
 
+/** Codes that are walls or normal life (a used-up quota, a session that ended), not something broken. */
+const NOT_BROKEN = new Set(["quota_exceeded", "unauthorized", "need_profile", "suspended", "no_material", "rate_limited", "ip_limit", "network", "cancelled", "exam_blackout", "choose_course"]);
+
+/**
+ * Pure: the admin's «النهارده» pulse from one day of app_events + failed analyses — distinct visitors (the admins'
+ * own devices left out) and the real problems students hit (info-level noise and normal walls left out).
+ */
+export function todayPulse(
+  events: { kind: string; visitor: string; user_id: string | null; path: string; code: string }[],
+  jobs: { user_id: string; error: string | null }[],
+  adminIds: Set<string>,
+): { visitors: number; problems: { kinds: number; students: number; top: string | null } } {
+  const adminDevices = new Set(events.filter((e) => (e.user_id && adminIds.has(e.user_id)) || e.path === "admin").map((e) => e.visitor));
+  const mine = events.filter((e) => !adminDevices.has(e.visitor) && !(e.user_id && adminIds.has(e.user_id)));
+  const visitors = new Set(mine.filter((e) => e.kind === "visit" && e.path !== "try_served" && e.path !== "checkout_exit").map((e) => e.visitor)).size;
+  const real = (code: string) => !NOT_BROKEN.has(code) && (PROBLEMS[code]?.tone ?? "warn") !== "info";
+  const hits = [
+    ...mine.filter((e) => e.kind === "problem").map((e) => ({ code: e.code || "generic", who: e.user_id ?? e.visitor })),
+    ...jobs.filter((j) => j.error !== "cancelled" && !adminIds.has(j.user_id)).map((j) => ({ code: (j.error || "internal").split(":")[0].trim(), who: j.user_id })),
+  ].filter((h) => real(h.code));
+  const byCode = new Map<string, Set<string>>();
+  for (const h of hits) byCode.set(h.code, (byCode.get(h.code) ?? new Set<string>()).add(h.who));
+  const top = [...byCode].sort((a, b) => b[1].size - a[1].size)[0]?.[0] ?? null;
+  return { visitors, problems: { kinds: byCode.size, students: new Set(hits.map((h) => h.who)).size, top: top ? (PROBLEMS[top]?.ar ?? top) : null } };
+}
+
 const cairoDay = (d: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Cairo", year: "numeric", month: "2-digit", day: "2-digit" }).format(d);
 
 /** active = happening now · back = was quiet ≥ 24 h and came back · solved = fixed in the live code, or quiet ≥ 48 h. */
@@ -99,7 +125,7 @@ export function problemLife(times: number[], now: number, fixedInLive: boolean):
 
 export interface Insights {
   ready: boolean;
-  funnel: { since: string; visitors: number; opened: number; signups: number; analysed: number; checkout?: number; requested?: number; paid?: number; returned?: number };
+  funnel: { since: string; visitors: number; opened: number; signups: number; analysed: number; checkout?: number; requested?: number; paid?: number; returned?: number; cohort?: boolean };
   exits?: { code: string; ar: string; n: number }[];
   exitNotes?: { text: string; at: string }[];
   days: { day: string; visits: number; visitors: number; signups: number; analyses: number }[];
@@ -122,10 +148,12 @@ export interface Insights {
 export function buildInsights(input: {
   events: { kind: string; visitor: string; user_id: string | null; path: string; code: string; detail: Record<string, unknown> | null; device: string; created_at: string }[];
   jobs: { user_id: string; status: string; error: string | null; created_at: string }[];
-  signups: { created_at: string }[];
+  signups: { id?: string; created_at: string }[];
   analyses: { user_id: string; created_at: string }[];
   tickets: { category: string; status: string }[];
-  payments?: { user_id: string; status: string; created_at: string }[];
+  payments?: { user_id: string; status: string; created_at: string; method?: string }[];
+  /** Count every step after «سجّلوا» only for the students who signed up in the window (production). */
+  cohort?: boolean;
   days: number;
   now: Date;
   ready: boolean;
@@ -205,22 +233,32 @@ export function buildInsights(input: {
   }
   // The funnel compares like with like: sign-ups and analyses only since visits started being recorded
   // (before migration 0026 there were sign-ups but no visits, which made «0%» and «21 of 0»).
-  const since = visits.reduce((m, v) => (v.created_at < m ? v.created_at : m), visits[0]?.created_at ?? now.toISOString());
+  // No visits at all → the window's own start (not «now», which zeroed every sign-up).
+  const windowStart = cairoMidnight(dayKeys[0]).toISOString();
+  const since = visits.length ? visits.reduce((m, v) => (v.created_at < m ? v.created_at : m), visits[0].created_at) : windowStart;
+  const newcomers = signups.filter((u) => u.created_at >= since);
+  // Cohort (production): every step after «سجّلوا» counts only the students who signed up in the window, so a
+  // step can never be bigger than the one before it (old students paying today made «140%» before).
+  const cohort = input.cohort ? new Set(newcomers.map((u) => u.id).filter((x): x is string => !!x)) : null;
+  const inCohort = (uid: string | null | undefined) => !!uid && (!cohort || cohort.has(uid));
+  // An unfinished instant payment (Paymob «pending») is a checkout the student left, not a payment sent.
+  const sentPayments = (input.payments ?? []).filter((p) => p.created_at >= since && (p.method !== "paymob" || p.status === "approved"));
   const funnel = {
     since,
     visitors: new Set(visits.map((v) => v.visitor)).size,
     opened: new Set(visits.filter((v) => v.path === "signin_open").map((v) => v.visitor)).size,
-    signups: signups.filter((u) => u.created_at >= since).length,
-    analysed: new Set(analyses.filter((a) => a.created_at >= since).map((a) => a.user_id)).size,
+    signups: newcomers.length,
+    analysed: new Set(analyses.filter((a) => a.created_at >= since && inCohort(a.user_id)).map((a) => a.user_id)).size,
     // After the analysis: did they come back another day, open the subscribe page, send a payment, get activated?
     returned: (() => {
       const daysOf = new Map<string, Set<string>>();
-      for (const v of visits) if (v.user_id) { const d = daysOf.get(v.user_id) ?? new Set<string>(); d.add(cairoDay(new Date(v.created_at))); daysOf.set(v.user_id, d); }
+      for (const v of visits) if (v.user_id && inCohort(v.user_id)) { const d = daysOf.get(v.user_id) ?? new Set<string>(); d.add(cairoDay(new Date(v.created_at))); daysOf.set(v.user_id, d); }
       return [...daysOf.values()].filter((d) => d.size >= 2).length;
     })(),
-    checkout: new Set(visits.filter((v) => v.path === "checkout" && v.user_id).map((v) => v.user_id)).size,
-    requested: new Set((input.payments ?? []).filter((p) => p.created_at >= since).map((p) => p.user_id)).size,
-    paid: new Set((input.payments ?? []).filter((p) => p.created_at >= since && p.status === "approved").map((p) => p.user_id)).size,
+    checkout: new Set(visits.filter((v) => v.path === "checkout" && inCohort(v.user_id)).map((v) => v.user_id)).size,
+    requested: new Set(sentPayments.filter((p) => inCohort(p.user_id)).map((p) => p.user_id)).size,
+    paid: new Set(sentPayments.filter((p) => p.status === "approved" && inCohort(p.user_id)).map((p) => p.user_id)).size,
+    cohort: !!cohort,
   };
   const exitRows = events.filter(isExit);
   // One answer per student (their latest).
@@ -289,25 +327,26 @@ async function liveBundle(site: string): Promise<string | null> {
 
 export async function insights(days = 14, now = new Date(), appUrl = ""): Promise<Insights> {
   const db = cloud.admin!;
-  const since = new Date(now.getTime() - days * 86_400_000).toISOString();
+  // From the start (Cairo midnight) of the first day on the chart — not «now − N×24h», which cut that day in half.
+  const since = cairoMidnight(cairoDay(new Date(now.getTime() - (days - 1) * 86_400_000))).toISOString();
   const [ev, jobs, signups, analyses, tickets, admins] = await Promise.all([
     // Paged: one response is capped at 1000 rows, which made the page count only the last few hours.
     cloud.allRows((a, b) => db.from("app_events").select("kind,visitor,user_id,path,code,detail,device,created_at").gte("created_at", since).order("created_at", { ascending: false }).range(a, b), 60000),
     cloud.allRows((a, b) => db.from("analysis_jobs").select("user_id,status,error,created_at").gte("created_at", since).order("created_at").range(a, b), 10000),
-    cloud.allRows((a, b) => db.from("profiles").select("created_at").gte("created_at", since).order("created_at").range(a, b)),
+    cloud.allRows((a, b) => db.from("profiles").select("id,created_at,role").gte("created_at", since).order("created_at").range(a, b)),
     cloud.allRows((a, b) => db.from("analyses").select("user_id,created_at").gte("created_at", since).order("created_at").range(a, b)),
     db.from("tickets").select("category,status").eq("status", "open").limit(1000),
     db.from("profiles").select("id").eq("role", "admin").limit(50),
   ]);
-  const payments = await cloud.allRows((a, b) => db.from("payments").select("user_id,status,created_at").gte("created_at", since).order("created_at").range(a, b), 10000);
+  const payments = await cloud.allRows((a, b) => db.from("payments").select("user_id,status,created_at,method").gte("created_at", since).order("created_at").range(a, b), 10000);
   // The admin's own browsing isn't a student visit: drop admin accounts and every device they used.
   const adminIds = new Set(((admins.data ?? []) as { id: string }[]).map((a) => a.id));
   const rows = (ev.data ?? []) as { visitor: string; user_id: string | null; path: string }[];
   const adminDevices = new Set(rows.filter((e) => (e.user_id && adminIds.has(e.user_id)) || e.path === "admin").map((e) => e.visitor));
   const events = rows.filter((e) => !adminDevices.has(e.visitor) && !(e.user_id && adminIds.has(e.user_id)));
   return buildInsights({
-    events: events as never, jobs: (jobs.data ?? []) as never, signups: (signups.data ?? []) as never, analyses: (analyses.data ?? []) as never, tickets: (tickets.data ?? []) as never,
-    payments: ((payments.data ?? []) as { user_id: string; status: string; created_at: string }[]).filter((p) => !adminIds.has(p.user_id)),
+    events: events as never, jobs: (jobs.data ?? []) as never, signups: ((signups.data ?? []) as { id: string; role?: string; created_at: string }[]).filter((u) => u.role !== "admin" && !adminIds.has(u.id)) as never, cohort: true, analyses: (analyses.data ?? []) as never, tickets: (tickets.data ?? []) as never,
+    payments: ((payments.data ?? []) as { user_id: string; status: string; created_at: string; method?: string }[]).filter((p) => !adminIds.has(p.user_id)),
     days, now, ready: !ev.error,
     live: { build: (process.env.VERCEL_GIT_COMMIT_SHA || process.env.BUILD_SHA || "").slice(0, 7) || null, bundle: await liveBundle(appUrl || process.env.APP_URL || "") },
   });

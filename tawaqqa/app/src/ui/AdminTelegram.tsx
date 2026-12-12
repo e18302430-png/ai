@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { adminErrorText } from "../lib/adminText";
 import { adminApi, type AdminTgRow } from "../lib/api";
 import { StudentDrawer } from "../screens/AdminStudents";
 import { decodePlace, placeLabel } from "../lib/studentProfile";
@@ -19,7 +20,7 @@ export function AdminTelegramCard() {
   const [all, setAll] = useState(false);
   const [open, setOpen] = useState<string | null>(null);
   // Refreshes on its own (like the «مربوطين» number on top), so a student who links now shows up without a reload.
-  const load = () => adminApi.telegramLinks().then((d) => { if (Array.isArray(d?.rows)) { setRows(d.rows); setErr(null); } else setErr("الرد مش متوقع — حدّث الصفحة"); }).catch((e: Error) => setErr(e.message));
+  const load = () => adminApi.telegramLinks().then((d) => { if (Array.isArray(d?.rows)) { setRows(d.rows); setErr(null); } else setErr("الرد مش متوقع — حدّث الصفحة"); }).catch((e) => setErr(adminErrorText(e)));
   useEffect(() => {
     void load();
     const id = setInterval(() => { if (document.visibilityState === "visible") void load(); }, 30_000);
@@ -34,7 +35,7 @@ export function AdminTelegramCard() {
     <section className="ah-card">
       <h3 style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>📲 المربوطين بتيليجرام <button className="link-btn small" onClick={() => void load()}>🔄 تحديث</button></h3>
       {err && <p className="error small">{err}</p>}
-      {!rows ? <p className="muted small">بنحمّل…</p> : (
+      {!rows ? (err ? null : <p className="muted small">بنحمّل…</p>) : (
         <>
           <div className="ai-tiles">
             <div className="ai-tile live"><b>{active.length}</b><small>✅ مربوطين وشغالين</small></div>

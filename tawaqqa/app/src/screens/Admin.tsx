@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { adminErrorText } from "../lib/adminText";
+import { sameMonth } from "../lib/adminPulse";
 import { AdminStudents, Broadcast, LeakTrace, MessageStudent } from "./AdminStudents";
 import { adminApi, adminTestEmail, serviceStatus, type Services } from "../lib/api";
 import { admin, type Feedback, type Payment, type ProfileLite, type Ticket } from "../lib/cloudData";
@@ -7,7 +9,6 @@ import { useT } from "../ui/context";
 import { TicketChat, TicketClock, TicketTracker } from "../ui/TicketChat";
 import { quoteAnswer, quoteAsk, appealedAs, expiredOf, firstReplyMinutes, fromTeam, isAppeal, slaDeadline, studentSawReply, ticketStep, ticketThread } from "../lib/ticketThread";
 import { AdminGrowth, AdminTeam, AdminToday, PaymentNumbers, type AdminSection } from "./AdminHome";
-import { AdminRoomCard } from "../ui/AdminRoom";
 import { AdminRoomPanel } from "./AdminRoomPanel";
 
 /**
@@ -90,7 +91,8 @@ export function Admin({ name, onStudent, onSignOut }: { name?: string; onStudent
           {section === "support" && <><Tickets /><SubTitle>💡 اقتراحات الطلاب</SubTitle><SuggestionsAdmin /><SubTitle>⭐ آراء الطلاب</SubTitle><FeedbackTab /></>}
           {section === "growth" && <AdminGrowth go={go} />}
           {section === "team" && <AdminTeam go={go} />}
-          {section === "room" && <><AdminRoomCard /><AdminRoomPanel /></>}
+          {/* AdminRoomPanel already shows the reports card (and the «run 0031» card): once, not twice. */}
+          {section === "room" && <AdminRoomPanel />}
           {section === "reach" && <><Broadcast /><TelegramAdmin /><WhatsAppAdmin /></>}
           {section === "content" && <><BankAdmin /><KnowledgeCenter /></>}
           {section === "safety" && <><SetupStatus /><div className="row wrap" style={{ gap: 8 }}><TestEmailButton /><AiSelfTest /></div><AdminsTab /><SubTitle>🕵️ تتبّع تسريب</SubTitle><LeakTrace /></>}
@@ -167,9 +169,10 @@ function Payments({ inbox = false }: { inbox?: boolean }) {
       setErr(null);
       setRows(await admin.payments(filter));
       if (inbox) return;
-      setMonth((await admin.payments("approved")).filter((p) => p.reviewed_at && new Date(p.reviewed_at).getMonth() === new Date().getMonth()));
+      // This month = same month AND year (it used to count last December into this December).
+      setMonth((await admin.payments("approved")).filter((p) => sameMonth(p.reviewed_at)));
     } catch (e) {
-      setErr((e as Error).message);
+      setErr(adminErrorText(e));
     }
   }, [filter, inbox]);
   useEffect(() => {
@@ -177,6 +180,8 @@ function Payments({ inbox = false }: { inbox?: boolean }) {
   }, [load]);
 
   if (inbox) {
+    // A failed load must say so: «الإيصالات تحت 👇» with nothing under it looked like «no payments».
+    if (err) return <section className="ah-card"><h3>💰 تحويلات مستنية تأكيدك</h3><div className="error small">{err} <button className="link-btn" onClick={() => void load()}>جرّب تاني ↻</button></div></section>;
     if (!rows.length) return null;
     return (
       <section className="ah-card">
@@ -229,7 +234,7 @@ function PaymentCard({ p, who, onDone }: { p: Payment; who?: ProfileLite; onDone
       await fn();
       onDone();
     } catch (e) {
-      setErr((e as Error).message);
+      setErr(adminErrorText(e));
     } finally {
       setBusy(false);
     }
@@ -340,7 +345,7 @@ function TicketCard({ t, who, onDone }: { t: Ticket; who?: ProfileLite; onDone: 
       else setNote(told ? { ok: true, text: tr(`✅ الرد اتبعت للطالب على ${told}`, `✅ Sent to the student by ${told}`) } : { ok: false, text: tr("⚠️ الرد اتحفظ ويظهر للطالب في صفحة الدعم، بس الإشعار ماوصلش (مفيش إيميل/تيليجرام شغال للطالب ده).", "⚠️ Saved and visible on the student's support page, but no notification was delivered.") });
       setTimeout(onDone, 2500);
     } catch (e) {
-      setNote({ ok: false, text: tr(`❌ الرد ماتبعتش: ${(e as Error).message}. جرّب تاني.`, `❌ Not sent: ${(e as Error).message}. Try again.`) });
+      setNote({ ok: false, text: tr(`❌ الرد ماتبعتش: ${adminErrorText(e)}`, `❌ Not sent: ${(e as Error).message}. Try again.`) });
     } finally {
       setBusy(false);
     }
@@ -408,7 +413,7 @@ function QuoteAskBox({ t, onDone }: { t: Ticket; onDone: () => void }) {
             setMsg({ ok: true, text: "✅ اتبعتله «ننشر كلامك؟» — أول ما يوافق هيظهر في أول المنصة ويوصلك إشعار." });
             setTimeout(onDone, 1500);
           } catch (e) {
-            setMsg({ ok: false, text: `❌ ماتبعتش: ${(e as Error).message}` });
+            setMsg({ ok: false, text: `❌ ماتبعتش: ${adminErrorText(e)}` });
           } finally { setBusy(false); }
         }}>{busy ? "…" : "🙏 ابعتله طلب الإذن"}</button>
         <button className="btn" onClick={() => setOpen(false)}>إلغاء</button>
@@ -515,7 +520,7 @@ function KnowledgeCenter() {
     try {
       const [events, sources, waiting] = await Promise.all([admin.knowledgeActivity(), admin.bank("approved"), admin.bank("pending")]);
       setActivity(events); setApproved(sources); setPending(waiting);
-    } catch (e) { setError((e as Error).message || "load_failed"); }
+    } catch (e) { setError(adminErrorText(e)); }
     finally { setBusy(false); }
   }, []);
   useEffect(() => { void load(); }, [load]);
@@ -603,7 +608,7 @@ function KnowledgeSources() {
   const load = useCallback(async () => {
     setError("");
     try { setRows(await adminApi.knowledgeSources()); }
-    catch (e) { setError((e as Error).message || "load_failed"); }
+    catch (e) { setError(adminErrorText(e)); }
   }, []);
   useEffect(() => { void load(); }, [load]);
   const create = async (e: FormEvent) => {
@@ -616,13 +621,13 @@ function KnowledgeSources() {
       });
       setTitle(""); setUrl(""); setSubject("");
       await load();
-    } catch (e) { setError((e as Error).message || "save_failed"); }
+    } catch (e) { setError(adminErrorText(e)); }
     finally { setBusy(false); }
   };
   const review = async (id: string, patch: Parameters<typeof adminApi.reviewKnowledgeSource>[1]) => {
     setBusy(true); setError("");
     try { await adminApi.reviewKnowledgeSource(id, patch); await load(); }
-    catch (e) { setError((e as Error).message || "review_failed"); }
+    catch (e) { setError(adminErrorText(e)); }
     finally { setBusy(false); }
   };
   return (

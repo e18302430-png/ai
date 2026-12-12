@@ -4,6 +4,7 @@
  * an analysis is running for them. Table + function come from migration 0030 (missing → ready:false).
  */
 import * as cloud from "../cloud.js";
+import { cairoDayStart } from "../limits.js";
 
 export const ONLINE_MS = 150_000; // two missed pings and you're offline
 
@@ -34,16 +35,12 @@ export interface Online {
   rows: OnlineRow[];
 }
 
-const cairoMidnight = (now: Date) => {
-  const day = new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Cairo", year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
-  // Cairo is UTC+2/+3; taking +3 errs on the side of counting a little more of the night.
-  return new Date(`${day}T00:00:00+03:00`).toISOString();
-};
+const cairoMidnight = (now: Date) => cairoDayStart(now).toISOString();
 
 /** Pure: rows of presence + profiles + running jobs → the card (unit-tested). */
 export function buildOnline(input: {
   presence: { visitor: string; user_id: string | null; path: string; device: string; started_at: string; last_seen: string }[];
-  profiles: { id: string; full_name: string | null; whatsapp: string | null; level: string | null; track: string | null; plan: string | null; paid_until: string | null }[];
+  profiles: { id: string; full_name: string | null; whatsapp: string | null; level: string | null; track: string | null; plan: string | null; paid_until: string | null; role?: string | null }[];
   running: string[];
   now: Date;
   ready: boolean;
@@ -52,7 +49,9 @@ export function buildOnline(input: {
 }): Online {
   const prof = new Map(input.profiles.map((p) => [p.id, p]));
   const busy = new Set(input.running);
-  const live = input.presence.filter((p) => input.now.getTime() - new Date(p.last_seen).getTime() < ONLINE_MS);
+  // The admin watching this card isn't a student online (their own phone/laptop is left out).
+  const admins = new Set(input.profiles.filter((p) => p.role === "admin").map((p) => p.id));
+  const live = input.presence.filter((p) => input.now.getTime() - new Date(p.last_seen).getTime() < ONLINE_MS && !(p.user_id && admins.has(p.user_id)) && p.path !== "admin");
   // One line per student even with the app open on two devices (most recent wins).
   const seen = new Set<string>();
   const rows: OnlineRow[] = [];
@@ -86,7 +85,7 @@ export async function online(now = new Date()): Promise<Online> {
   const presence = (live.data ?? []) as Parameters<typeof buildOnline>[0]["presence"];
   const ids = [...new Set(presence.map((p) => p.user_id).filter((x): x is string => !!x))];
   const { data: profiles } = ids.length
-    ? await db.from("profiles").select("id,full_name,whatsapp,level,track,plan,paid_until").in("id", ids.slice(0, 1000))
+    ? await db.from("profiles").select("id,full_name,whatsapp,level,track,plan,paid_until,role").in("id", ids.slice(0, 1000))
     : { data: [] };
   return buildOnline({
     presence, profiles: (profiles ?? []) as never, running: ((jobs.data ?? []) as { user_id: string }[]).map((j) => j.user_id),
