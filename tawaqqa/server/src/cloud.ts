@@ -232,43 +232,105 @@ export async function consume(uid: string, kind: Kind): Promise<boolean> {
   return data === true;
 }
 
-export async function refund(uid: string, kind: Kind = "analysis") {
-  await admin!.rpc("refund_usage", { p_user: uid, p_kind: kind });
+/**
+ * Give one unit back. Supabase returns RPC failures instead of throwing, so this used to fail silently
+ * (the student kept the charge for a failed analysis). Now: one retry, then a loud log + an activity row
+ * the admin sees, and `false` so callers can leave the job for the sweep to refund.
+ */
+export async function refund(uid: string, kind: Kind = "analysis"): Promise<boolean> {
+  let why = "";
+  for (let i = 0; i < 2; i++) {
+    try {
+      const { error } = await admin!.rpc("refund_usage", { p_user: uid, p_kind: kind });
+      if (!error) return true;
+      why = error.message;
+    } catch (e) {
+      why = (e as Error)?.message ?? String(e);
+    }
+  }
+  console.error("refund failed", kind, why);
+  logActivity(uid, "refund_failed", { kind, error: why.slice(0, 200) });
+  return false;
 }
 
-/** A gift analysis (e.g. a shared exam approved): one off this period's usage — only if some was used. */
+/** A gift analysis (e.g. a shared exam approved): one off THIS period's usage — only if some was used. */
 export async function giftAnalysis(uid: string): Promise<boolean> {
-  const { data } = await admin!.from("usage_counters").select("used").eq("user_id", uid).eq("kind", "analysis").order("period", { ascending: false }).limit(1).maybeSingle();
+  const p = await profileOf(uid);
+  const period = p?.paid_until && new Date(p.paid_until).getTime() > Date.now() ? paidPeriod("analysis") : "trial";
+  const { data } = await admin!.from("usage_counters").select("used").eq("user_id", uid).eq("kind", "analysis").eq("period", period).maybeSingle();
   if (!data || (data as { used: number }).used <= 0) return false;
-  await refund(uid, "analysis");
-  return true;
+  return refund(uid, "analysis");
 }
 
 /* ───────── analysis jobs (migration 0025): a charge is never lost, even if the function is killed ───────── */
 
 export type JobStart = "started" | "running" | "untracked";
+/**
+ * Marker in analysis_jobs.error while a running job has NOT been charged yet (downloads, bank search…).
+ * A cancel or a sweep of such a job must not refund (nothing was taken); a null error on a running job
+ * means "charged" (also every job created before this marker existed).
+ */
+export const UNCHARGED = "uncharged";
 /** Record the job BEFORE charging. "untracked" = table missing (0025 not run) → behave as before. */
 export async function startJob(uid: string, id: string): Promise<JobStart> {
-  const { error } = await admin!.from("analysis_jobs").insert({ id, user_id: uid });
+  const { error } = await admin!.from("analysis_jobs").insert({ id, user_id: uid, error: UNCHARGED });
   if (!error) return "started";
   if (/duplicate key/i.test(error.message)) {
     const { data } = await admin!.from("analysis_jobs").select("status,user_id").eq("id", id).maybeSingle();
     if (!data || data.user_id !== uid) return "running"; // someone else's id → refuse quietly
     if (data.status === "running") return "running";
-    await restartJob(id); // failed / refunded / deleted-after-done → this retry runs (and is charged) again
-    return "started";
+    // failed / refunded / deleted-after-done → this retry runs (and is charged) again — but only ONE of two
+    // retries arriving together (the restart is a claim), or both would be charged.
+    return (await restartJob(id)) ? "started" : "running";
   }
   return "untracked";
 }
-export async function finishJob(id: string, status: "done" | "failed" | "refunded", error?: string) {
-  // Only a running job moves on: a cancelled (or swept) job keeps its final state.
-  await admin!.from("analysis_jobs").update({ status, error: error?.slice(0, 200) ?? null, updated_at: new Date().toISOString() }).eq("id", id).eq("status", "running").then(() => {}, () => {});
+/** Moves a running job to its final state. true = this call did it (a cancelled or swept job keeps its state). */
+export async function finishJob(id: string, status: "done" | "failed" | "refunded", error?: string): Promise<boolean> {
+  try {
+    const { data, error: e } = await admin!.from("analysis_jobs").update({ status, error: error?.slice(0, 200) ?? null, updated_at: new Date().toISOString() }).eq("id", id).eq("status", "running").select("id");
+    return !e && !!data?.length;
+  } catch {
+    return false;
+  }
 }
-/** «إلغاء» from the student: stop the job and give the credit back — once. */
+/** Right after the charge: the job is now charged (so a cancel refunds it). false = the student cancelled first. */
+export async function markCharged(id: string): Promise<boolean> {
+  try {
+    const { data, error } = await admin!.from("analysis_jobs").update({ error: null, updated_at: new Date().toISOString() }).eq("id", id).eq("status", "running").eq("error", UNCHARGED).select("id");
+    if (error || data?.length) return true; // can't tell → behave as before
+  } catch {
+    return true;
+  }
+  return !(await jobCancelled(id).catch(() => false));
+}
+/**
+ * Before saving the result («saving») or refunding a failure («refunding»): takes the charged job away from
+ * «إلغاء», so a cancel landing at that moment can't refund an analysis that is being saved (a free analysis)
+ * or refund a failure a second time. false = it was cancelled (and refunded) first.
+ */
+export async function claimJob(id: string, marker: "saving" | "refunding"): Promise<boolean> {
+  try {
+    const { data, error } = await admin!.from("analysis_jobs").update({ error: marker, updated_at: new Date().toISOString() }).eq("id", id).eq("status", "running").is("error", null).select("id");
+    if (error || data?.length) return true;
+  } catch {
+    return true;
+  }
+  return !(await jobCancelled(id).catch(() => false));
+}
+/** «إلغاء» from the student: stop the job and give the credit back — once, and only if it was charged. */
 export async function cancelJob(uid: string, id: string): Promise<"cancelled" | "done" | "not_found"> {
-  const { data } = await admin!.from("analysis_jobs").update({ status: "failed", error: "cancelled", updated_at: new Date().toISOString() }).eq("id", id).eq("user_id", uid).eq("status", "running").select("id");
+  const patch = { status: "failed", error: "cancelled", updated_at: new Date().toISOString() };
+  // Not charged yet (still downloading): stop it, nothing to give back — the analysis won't charge.
+  const { data: early } = await admin!.from("analysis_jobs").update(patch).eq("id", id).eq("user_id", uid).eq("status", "running").eq("error", UNCHARGED).select("id");
+  if (early?.length) {
+    logActivity(uid, "analysis_cancelled", { job: id, charged: false });
+    return "cancelled";
+  }
+  // Charged and still working (not saving/refunding right now) → stop it and refund.
+  const { data } = await admin!.from("analysis_jobs").update(patch).eq("id", id).eq("user_id", uid).eq("status", "running").is("error", null).select("id");
   if (data?.length) {
-    await refund(uid, "analysis").catch((e) => console.error("cancel refund failed", e));
+    await refund(uid, "analysis");
     logActivity(uid, "analysis_cancelled", { job: id });
     return "cancelled";
   }
@@ -279,32 +341,53 @@ export async function jobCancelled(id: string): Promise<boolean> {
   const { data } = await admin!.from("analysis_jobs").select("status,error").eq("id", id).maybeSingle();
   return (data as { status: string; error: string | null } | null)?.error === "cancelled";
 }
-/** Retried request whose job failed earlier → let it run again. */
-export async function restartJob(id: string) {
-  await admin!.from("analysis_jobs").update({ status: "running", error: null, created_at: new Date().toISOString(), updated_at: new Date().toISOString() }).eq("id", id).then(() => {}, () => {});
+/** Retried request whose job failed earlier → let it run again. true = this call restarted it (a claim). */
+export async function restartJob(id: string): Promise<boolean> {
+  const now = new Date().toISOString();
+  try {
+    const { data, error } = await admin!.from("analysis_jobs").update({ status: "running", error: UNCHARGED, created_at: now, updated_at: now }).eq("id", id).neq("status", "running").select("id");
+    return !!error || !!data?.length; // a database hiccup → behave as before (run)
+  } catch {
+    return true;
+  }
 }
 
 /** Cron: jobs stuck in «running» (function killed) → saved? mark done : refund once and mark refunded. */
 export async function sweepStuckJobs(olderThanMs = 6 * 60_000, uid?: string): Promise<{ refunded: number; done: number; users: string[] }> {
   const out = { refunded: 0, done: 0, users: [] as string[] };
-  let q = admin!.from("analysis_jobs").select("id,user_id").eq("status", "running").lt("created_at", new Date(Date.now() - olderThanMs).toISOString());
+  let q = admin!.from("analysis_jobs").select("id,user_id,error").eq("status", "running").lt("created_at", new Date(Date.now() - olderThanMs).toISOString());
   if (uid) q = q.eq("user_id", uid);
   const { data, error } = await q.limit(100);
   if (error || !data) return out;
-  for (const j of data as { id: string; user_id: string }[]) {
+  for (const j of data as { id: string; user_id: string; error: string | null }[]) {
     const { data: saved } = await admin!.from("analyses").select("id").eq("id", j.id).maybeSingle();
+    // Killed before it was charged: nothing to give back.
+    const uncharged = !saved && j.error === UNCHARGED;
     // Claim the row first so two cron runs can never refund twice.
-    const { data: claimed } = await admin!.from("analysis_jobs").update({ status: saved ? "done" : "refunded", error: saved ? null : "killed_refunded", updated_at: new Date().toISOString() }).eq("id", j.id).eq("status", "running").select("id");
+    const { data: claimed } = await admin!.from("analysis_jobs")
+      .update({ status: saved ? "done" : uncharged ? "failed" : "refunded", error: saved ? null : uncharged ? "killed_uncharged" : "killed_refunded", updated_at: new Date().toISOString() })
+      .eq("id", j.id).eq("status", "running").select("id");
     if (!claimed?.length) continue;
     if (saved) out.done++;
-    else {
-      await refund(j.user_id, "analysis").catch((e) => console.error("sweep refund failed", e));
+    else if (!uncharged) {
+      await refund(j.user_id, "analysis");
       logActivity(j.user_id, "analysis_auto_refunded", { job: j.id });
       out.refunded++;
       out.users.push(j.user_id);
     }
   }
   return out;
+}
+
+/**
+ * Paymob: the payment id in a callback (merchant_order_id / special_reference) is NOT covered by the HMAC,
+ * so one real transaction must never approve a second payment. Migration 0036 adds a unique index for this;
+ * until it runs, this check is the guard. true = the transaction already approved ANOTHER payment.
+ */
+export async function paymobTxnUsed(txn: string, paymentId: string): Promise<boolean> {
+  const { data, error } = await admin!.from("payments").select("id").eq("method", "paymob").eq("reference", txn).neq("id", paymentId).limit(1);
+  if (error) throw new Error(`paymob txn check: ${error.message}`);
+  return !!data?.length;
 }
 
 /** Postgres-backed rate limit (survives cold starts). Fails open if 0025 isn't applied. */
@@ -399,32 +482,53 @@ function cairoMonth() {
 /* ───────── reminders (cron) ───────── */
 import type { ExamRow, FocusTopic, LectureRow, ProfileRow, StartCandidate } from "./reminders.js";
 
+/**
+ * Everything the reminder cron needs. Read page by page (PostgREST returns at most 1000 rows, so the old
+ * single queries silently dropped every student after the first 1000 — and, worse, «already sent» keys after
+ * the first 1000, so reminders went out twice). Analyses are read as their topic list only (never the whole
+ * result JSON) and only for students who can get an email that uses them.
+ */
 export async function reminderData(now: Date) {
   const since = new Date(now.getTime() - 3 * 86_400_000).toISOString();
-  const [profiles, lectures, exams, analyses, sent] = await Promise.all([
-    admin!.from("profiles").select("id,email,full_name,lang,email_lectures,email_exams,email_daily,email_weekly").not("email", "is", null),
-    admin!.from("lectures").select("id,user_id,subject,weekday,start_time,place,remind_min"),
-    admin!.from("exams").select("id,user_id,subject,exam_at,place").gte("exam_at", now.toISOString()),
-    admin!.from("analyses").select("user_id,subject,result,mastery,done"),
-    admin!.from("reminders_sent").select("key").gte("sent_at", since),
+  const must = <T,>(name: string, r: { data: T[]; error: unknown }) => {
+    if (r.error) throw new Error(`reminders ${name}: ${(r.error as { message?: string }).message ?? r.error}`);
+    return r.data;
+  };
+  const [profiles, lectures, exams, sent] = await Promise.all([
+    allRows<ProfileRow>((a, b) => admin!.from("profiles").select("id,email,full_name,lang,email_lectures,email_exams,email_daily,email_weekly").not("email", "is", null).order("id").range(a, b), 200_000).then((r) => must("profiles", r)),
+    allRows<LectureRow>((a, b) => admin!.from("lectures").select("id,user_id,subject,weekday,start_time,place,remind_min").order("id").range(a, b), 200_000).then((r) => must("lectures", r)),
+    allRows<ExamRow>((a, b) => admin!.from("exams").select("id,user_id,subject,exam_at,place").gte("exam_at", now.toISOString()).order("id").range(a, b), 200_000).then((r) => must("exams", r)),
+    allRows<{ key: string }>((a, b) => admin!.from("reminders_sent").select("key").gte("sent_at", since).order("key").range(a, b), 500_000).then((r) => must("sent", r)),
   ]);
+  // Topics (exam + daily emails) and «done this week» (Friday weekly report) — only for the students who
+  // can receive those emails right now.
+  const c = new Intl.DateTimeFormat("en-GB", { timeZone: "Africa/Cairo", weekday: "short", hour: "2-digit", hourCycle: "h23" }).formatToParts(now);
+  const fridayMorning = c.find((p) => p.type === "weekday")?.value === "Fri" && (() => { const h = Number(c.find((p) => p.type === "hour")?.value); return h >= 6 && h <= 9; })();
+  const wanted = new Set<string>([...exams.map((e) => e.user_id), ...lectures.map((l) => l.user_id), ...(fridayMorning ? profiles.map((p) => p.id) : [])]);
+  const ids = [...wanted];
+  type Row = { user_id: string; subject: string; topics: AnalysisResult["topics"] | null; mastery: Record<string, number> | null; done: Record<string, string | boolean> | null };
+  const analyses: Row[] = [];
+  // Small id chunks keep each request URL short. Topics only make the emails richer: if this read fails the
+  // reminders still go out (without the «focus» lines) rather than nobody being reminded at all.
+  try {
+    for (let i = 0; i < ids.length; i += 50) {
+      const chunk = ids.slice(i, i + 50);
+      analyses.push(...must("analyses", await allRows<Row>((a, b) => admin!.from("analyses").select("id,user_id,subject,topics:result->topics,mastery,done").in("user_id", chunk).order("id").range(a, b), 100_000)));
+    }
+  } catch (e) {
+    console.error("reminders: topics unavailable", (e as Error).message);
+    analyses.length = 0;
+  }
   const focus: FocusTopic[] = [];
   const doneLast7: Record<string, number> = {};
   const weekAgo = new Date(now.getTime() - 7 * 86_400_000).toISOString().slice(0, 10);
-  for (const a of (analyses.data as { user_id: string; subject: string; result: AnalysisResult; mastery: Record<string, number>; done: Record<string, string | boolean> }[]) ?? []) {
-    for (const t of a.result.topics.slice(0, 12))
-      if ((a.mastery?.[t.id] ?? 0) < 2 && t.probability >= 0.5) focus.push({ user_id: a.user_id, subject: a.subject, topic: t.name, probability: t.probability });
+  for (const a of analyses) {
+    for (const t of (Array.isArray(a.topics) ? a.topics : []).slice(0, 12))
+      if (t && (a.mastery?.[t.id] ?? 0) < 2 && t.probability >= 0.5) focus.push({ user_id: a.user_id, subject: a.subject, topic: t.name, probability: t.probability });
     doneLast7[a.user_id] = (doneLast7[a.user_id] ?? 0) + Object.values(a.done ?? {}).filter((v) => typeof v === "string" && v >= weekAgo).length;
   }
   focus.sort((x, y) => y.probability - x.probability);
-  return {
-    profiles: (profiles.data as ProfileRow[]) ?? [],
-    lectures: (lectures.data as LectureRow[]) ?? [],
-    exams: (exams.data as ExamRow[]) ?? [],
-    focus,
-    doneLast7,
-    sent: new Set(((sent.data as { key: string }[]) ?? []).map((r) => r.key)),
-  };
+  return { profiles, lectures, exams, focus, doneLast7, sent: new Set(sent.map((r) => r.key)) };
 }
 
 /** Signups that never started an analysis (for the one-time activation nudge). */
@@ -548,13 +652,20 @@ export async function saveBookJob(id: string, patch: Partial<BookJob>) {
 }
 /** Abandoned jobs (> 2 days): delete their source files so nothing outlives its purpose. */
 export async function sweepBookJobs(uid?: string) {
-  let q = admin!.from("book_jobs").select("id, path").eq("status", "running").lt("updated_at", new Date(Date.now() - 2 * 86_400_000).toISOString()).limit(200);
+  let q = admin!.from("book_jobs").select("id, user_id, path").eq("status", "running").lt("updated_at", new Date(Date.now() - 2 * 86_400_000).toISOString()).limit(200);
   if (uid) q = q.eq("user_id", uid);
   const { data } = await q;
-  const rows = (data as { id: string; path: string }[]) ?? [];
+  const rows = (data as { id: string; user_id: string; path: string }[]) ?? [];
   if (!rows.length) return 0;
   await admin!.storage.from("uploads").remove(rows.map((r) => r.path)).catch(() => {});
-  await admin!.from("book_jobs").update({ status: "cancelled" }).in("id", rows.map((r) => r.id));
+  // A book abandoned before ANY part was read gave the student nothing: fail it and give the «book» credit
+  // back (atomic and once, in SQL). Jobs with finished parts are closed as before.
+  for (const r of rows) {
+    const { data: refunded, error } = await admin!.rpc("fail_unreadable_book", { p_user: r.user_id, p_job: r.id }).then((x) => x, (e: Error) => ({ data: null, error: e }));
+    if (error) console.error("book sweep refund", (error as { message?: string }).message);
+    else if (refunded) logActivity(r.user_id, "book_auto_refunded", { job: r.id });
+  }
+  await admin!.from("book_jobs").update({ status: "cancelled" }).in("id", rows.map((r) => r.id)).eq("status", "running");
   return rows.length;
 }
 

@@ -60,11 +60,15 @@ export async function sendWeeklyDigests(now = new Date(), force = false, limit =
   const c = cairo(now);
   if (!force && (c.weekday !== "Fri" || c.hour < 6 || c.hour > 11)) return 0;
   const db = cloud.admin!;
-  const { data: links } = await db.from("telegram_links").select("user_id,chat_id").is("opted_out_at", null).limit(limit);
+  // Every linked student, page by page (a single `.limit(300)` gave the same first 300 every run); `limit` caps NEW digests per run.
+  const { data: links } = await cloud.allRows<{ user_id: string; chat_id: string }>((a, b) => db.from("telegram_links").select("user_id,chat_id").is("opted_out_at", null).order("user_id").range(a, b), 200_000);
   let sent = 0;
-  for (const l of (links ?? []) as { user_id: string; chat_id: string }[]) {
+  let tried = 0;
+  for (const l of links) {
+    if (tried >= limit) break;
     const { error: dup } = await db.from("telegram_events").insert({ id: `weekly:${l.user_id}:${c.date}`, direction: "out", chat_id: l.chat_id, user_id: l.user_id, kind: "weekly", status: "queued" });
     if (dup) continue;
+    tried++;
     const [{ data: rows }, { data: prof }] = await Promise.all([
       db.from("analyses").select("subject:result->meta->>subject,topics:result->topics,mastery,exam_date,goal:extras->goal,doctorSaid:extras->doctorSaid").eq("user_id", l.user_id).order("created_at", { ascending: false }).limit(5),
       db.from("profiles").select("full_name").eq("id", l.user_id).maybeSingle(),

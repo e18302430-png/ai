@@ -17,6 +17,7 @@ import { runTeam } from "./team.js";
 import { enforceSla } from "./ticketSla.js";
 import * as cloud from "../cloud.js";
 import { cairoDay } from "../limits.js";
+import { notAFailure } from "../jobCodes.js";
 import { supportAnswer } from "../engine.js";
 import { drain } from "./aiQueue.js";
 import { examRush } from "./examRush.js";
@@ -278,7 +279,7 @@ export function needsAftercare(jobs: { user_id: string; status: string; error: s
   for (const j of [...jobs].sort((a, b) => a.created_at.localeCompare(b.created_at))) {
     const at = new Date(j.created_at).getTime();
     const u = byUser.get(j.user_id) ?? { failedAt: 0, doneAfter: false };
-    if ((j.status === "failed" || j.status === "refunded") && j.error !== "cancelled" && at >= from && at <= to) { u.failedAt = at; u.doneAfter = false; }
+    if ((j.status === "failed" || j.status === "refunded") && !notAFailure(j.error) && at >= from && at <= to) { u.failedAt = at; u.doneAfter = false; }
     else if (j.status === "done" && u.failedAt && at > u.failedAt) u.doneAfter = true;
     byUser.set(j.user_id, u);
   }

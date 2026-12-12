@@ -6,6 +6,7 @@
  */
 import * as cloud from "../cloud.js";
 import { playbook } from "./ops.js";
+import { notAFailure } from "../jobCodes.js";
 import { tellAdmins } from "./notify.js";
 import { PRICES } from "../paymob.js";
 
@@ -41,7 +42,7 @@ export function diagnose(a: Account, appUrl = ""): Finding[] {
   // 📄 Analyses: one stuck right now, or failed today.
   const stuck = a.jobs.find((j) => j.status === "running" && mins(now, j.created_at) > 6);
   if (stuck) out.push({ fact: `🛠️ كان عندك تحليل واقف ${ago(now, stuck.created_at)} — وقّفته ورجّعتلك الرصيد. ارفع تاني دلوقتي.`, action: "refund_stuck" });
-  const failed = a.jobs.find((j) => (j.status === "failed" || j.status === "refunded") && j.error !== "cancelled" && mins(now, j.created_at) < 24 * 60);
+  const failed = a.jobs.find((j) => (j.status === "failed" || j.status === "refunded") && !notAFailure(j.error) && mins(now, j.created_at) < 24 * 60);
   if (failed && !stuck) {
     const code = (failed.error ?? "internal").split(":")[0].trim();
     const pb = playbook(code, { appUrl });
