@@ -280,7 +280,10 @@ app.post("/api/pay/paymob/webhook", express.json({ limit: "256kb" }), async (req
   const t = readTransaction(obj);
   if (!t.paid || !t.paymentId || !cloud.cloudMode) return res.json({ ok: true });
   // A signed transaction without its own id can't be tied to one payment: never approve with it.
-  if (!/^\d+$/.test(t.txn)) return res.json({ ok: true, ignored: true });
+  if (!t.txn.trim()) {
+    console.error("paymob: PAID transaction without an id — NOT activated, review it by hand", t.paymentId);
+    return res.json({ ok: true, ignored: true });
+  }
   try {
     // The payment id isn't covered by the HMAC: a replayed (re-addressed) transaction must not approve a 2nd payment.
     if (await cloud.paymobTxnUsed(t.txn, t.paymentId)) {
@@ -337,6 +340,8 @@ async function runAndRespond(
     quota: () => unknown;
     finish?: (status: "done" | "failed", error?: string) => Promise<unknown>;
     cancelled?: () => Promise<boolean>;
+    /** Tracked jobs: closes a job that ended before any charge (no analyses left, server busy). */
+    close?: (code: "quota_exceeded" | "busy" | "ip_limit" | "global_limit") => Promise<unknown>;
     /** Tracked jobs: the charge happened (false = cancelled first → give it back ourselves). */
     markCharged?: () => Promise<boolean>;
     /** Tracked jobs: take the job away from «إلغاء» before saving / refunding (false = cancelled first). */
@@ -351,7 +356,10 @@ async function runAndRespond(
   // Signed-in (cloud) students already have per-account quotas in Postgres; the per-IP cap only guards
   // anonymous local mode (it would block a whole campus Wi-Fi or mobile-carrier NAT).
   const slot = guard.acquire(ipOf(req), cloud.cloudMode);
-  if ("denied" in slot) return res.status(slot.denied === "busy" ? 503 : 429).json({ error: slot.denied });
+  if ("denied" in slot) {
+    await Promise.resolve(hooks.close?.(slot.denied)).catch(() => {});
+    return res.status(slot.denied === "busy" ? 503 : 429).json({ error: slot.denied });
+  }
   let charged = false;
   const abort = new AbortController();
   // Signed-in students: the result is saved, so a phone that drops the connection (screen lock, network
@@ -378,7 +386,12 @@ async function runAndRespond(
     }
     // Charge up-front (atomic in Postgres); refund only failures that happen before tokens are generated.
     charged = await hooks.charge();
-    if (!charged) return res.status(402).json({ error: "quota_exceeded", quota: await hooks.quota() });
+    if (!charged) {
+      // Close the job now: left «running» it blocked a retry of the same request for 6 minutes (and the old
+      // sweep then «refunded» a charge that was never taken — a free analysis per retry).
+      await Promise.resolve(hooks.close?.("quota_exceeded")).catch(() => {});
+      return res.status(402).json({ error: "quota_exceeded", quota: await hooks.quota() });
+    }
     // Cancelled between the check and the charge: the cancel found nothing charged → give it back here.
     if (hooks.markCharged && !(await hooks.markCharged())) {
       await hooks.refund();
@@ -515,6 +528,7 @@ app.post("/api/analyze", async (req, res, next) => {
             } : undefined,
             cancelled: tracked ? () => cloud.jobCancelled(jobId!) : undefined,
             markCharged: tracked ? () => cloud.markCharged(jobId!) : undefined,
+            close: tracked ? (code) => cloud.finishJob(jobId!, "failed", code) : undefined,
             claim: tracked ? (m) => cloud.claimJob(jobId!, m) : undefined,
             onFail: async (err) => {
               if (!tracked || !(err instanceof AnalysisError) || !analysisQueue.QUEUEABLE.has(err.code)) return null;
@@ -2916,7 +2930,8 @@ async function runQueuedAnalysis(row: analysisQueue.QueueRow, startedAt = Date.n
     await cloud.finishJob(row.job_id, "done");
     return { ok: true };
   } catch (err) {
-    const code = err instanceof AnalysisError ? err.code : abort.signal.aborted ? "timeout" : "internal";
+    // Our own time budget aborts with AnalysisError("aborted"): that is a timeout worth retrying, not a cancel.
+    const code = abort.signal.aborted ? "timeout" : err instanceof AnalysisError ? err.code : "internal";
     const out = { ok: false as const, code: `${code}: ${(err as Error)?.message ?? ""}`.slice(0, 200), retry: analysisQueue.QUEUEABLE.has(code) || code === "timeout" };
     // Refund exactly once: not if a cancel already did; if the refund itself fails, the job stays «running»
     // (charged) for the sweep to refund, and the next attempt waits for that.
@@ -3521,7 +3536,7 @@ app.use((err: unknown, _req: express.Request, res: express.Response, _next: expr
   if (err instanceof SyntaxError) return res.status(400).json({ error: "bad_json" });
   // Body-parser client errors (too large, bad encoding…) are the client's, not a 500 «internal».
   const st = (err as { status?: unknown; expose?: unknown } | null)?.status;
-  if (typeof st === "number" && st >= 400 && st < 500 && (err as { expose?: unknown }).expose !== false) {
+  if (typeof st === "number" && st >= 400 && st < 500 && (err as { expose?: unknown }).expose === true) {
     return res.status(st).json({ error: st === 413 ? "too_large" : "bad_request" });
   }
   console.error(err);

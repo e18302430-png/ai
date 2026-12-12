@@ -508,9 +508,16 @@ export async function reminderData(now: Date) {
   const ids = [...wanted];
   type Row = { user_id: string; subject: string; topics: AnalysisResult["topics"] | null; mastery: Record<string, number> | null; done: Record<string, string | boolean> | null };
   const analyses: Row[] = [];
-  for (let i = 0; i < ids.length; i += 200) {
-    const chunk = ids.slice(i, i + 200);
-    analyses.push(...must("analyses", await allRows<Row>((a, b) => admin!.from("analyses").select("id,user_id,subject,topics:result->topics,mastery,done").in("user_id", chunk).order("id").range(a, b), 100_000)));
+  // Small id chunks keep each request URL short. Topics only make the emails richer: if this read fails the
+  // reminders still go out (without the «focus» lines) rather than nobody being reminded at all.
+  try {
+    for (let i = 0; i < ids.length; i += 50) {
+      const chunk = ids.slice(i, i + 50);
+      analyses.push(...must("analyses", await allRows<Row>((a, b) => admin!.from("analyses").select("id,user_id,subject,topics:result->topics,mastery,done").in("user_id", chunk).order("id").range(a, b), 100_000)));
+    }
+  } catch (e) {
+    console.error("reminders: topics unavailable", (e as Error).message);
+    analyses.length = 0;
   }
   const focus: FocusTopic[] = [];
   const doneLast7: Record<string, number> = {};

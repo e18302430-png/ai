@@ -16,7 +16,7 @@ export const withBudget = <T,>(p: Promise<T>, ms = 270_000) => {
 /** What is left of the request's budget (never less than `floor`, so a slow sign-in still gets a fair try). */
 export function budgetLeft(startedAt: number | undefined, now = Date.now(), total = REQUEST_BUDGET_MS(), floor = 20_000): number {
   const used = typeof startedAt === "number" && Number.isFinite(startedAt) ? Math.max(0, now - startedAt) : 0;
-  return Math.max(floor, total - used);
+  return Math.max(Math.min(floor, total), total - used);
 }
 
 /**

@@ -7,6 +7,10 @@ import { fakeDb } from "./test/fakeDb.js";
 process.env.NODE_ENV = "test";
 process.env.MOCK_AI = "1";
 process.env.PAYMOB_HMAC_SECRET = "hmac-test-secret";
+process.env.PAYMOB_SECRET_KEY = "sk";
+process.env.PAYMOB_PUBLIC_KEY = "pk";
+process.env.PAYMOB_INTEGRATION_IDS = "1";
+process.env.CRON_SECRET = "cron-test";
 
 const fake = fakeDb();
 // Cloud mode with every database touch replaced by a spy the test controls.
@@ -14,7 +18,13 @@ const c = vi.hoisted(() => ({
   userFrom: vi.fn(), profileOf: vi.fn(), touchDevice: vi.fn(), claimOnce: vi.fn(), rateHit: vi.fn(), paymobTxnUsed: vi.fn(),
   loadAnalysis: vi.fn(), sweepStuckJobs: vi.fn(), restartJob: vi.fn(), fetchUploads: vi.fn(), consume: vi.fn(), markCharged: vi.fn(),
   claimJob: vi.fn(), saveAnalysis: vi.fn(), finishJob: vi.fn(), refund: vi.fn(), removeUploads: vi.fn(), logActivity: vi.fn(),
+  reminderData: vi.fn(), markSent: vi.fn(), quotaStatus: vi.fn(async () => ({ paid: false })),
 }));
+vi.mock("./engine.js", async (orig) => {
+  const o = await orig<typeof import("./engine.js")>();
+  return { ...o, analyze: vi.fn(o.analyze), freeAnswer: vi.fn(o.freeAnswer), gradeAnswer: vi.fn(o.gradeAnswer) };
+});
+vi.mock("./tts.js", async (orig) => ({ ...(await orig<typeof import("./tts.js")>()), ttsConfigured: () => true, synthesizeTeacher: vi.fn(async () => { throw new Error("Azure 401: key abc123 rejected at https://eastus.tts.speech.microsoft.com"); }) }));
 vi.mock("./cloud.js", async (orig) => ({ ...(await orig<typeof import("./cloud.js")>()), cloudMode: true, admin: fake.db, ...c }));
 const notify = vi.hoisted(() => ({ paymentReceived: vi.fn(async () => {}) }));
 vi.mock("./agent/notify.js", async (orig) => ({ ...(await orig<typeof import("./agent/notify.js")>()), ...notify }));
@@ -22,6 +32,8 @@ const auto = vi.hoisted(() => ({ alertNewPayment: vi.fn(async () => 1), tellPaym
 vi.mock("./agent/automation.js", async (orig) => ({ ...(await orig<typeof import("./agent/automation.js")>()), ...auto }));
 
 const { default: app, _runAndRespond, _runQueuedAnalysis } = await import("./index.js");
+const engine = await import("./engine.js");
+const parent = await import("./parent.js");
 
 let base = "";
 beforeAll(() => {
@@ -46,7 +58,10 @@ beforeEach(() => {
   c.consume.mockResolvedValue(true);
   c.removeUploads.mockResolvedValue(undefined);
   c.sweepStuckJobs.mockResolvedValue({ refunded: 0, done: 0, users: [] });
+  c.markSent.mockResolvedValue(undefined);
+  delete process.env.ANALYSIS_BUDGET_MS;
 });
+const authed = { "content-type": "application/json", authorization: "Bearer t", "x-device-id": "device-test-9999" };
 
 /* ───────── Paymob webhook ───────── */
 const FIELDS = ["amount_cents", "created_at", "currency", "error_occured", "has_parent_transaction", "id", "integration_id", "is_3d_secure", "is_auth", "is_capture", "is_refunded", "is_standalone_payment", "is_voided", "order.id", "owner", "pending", "source_data.pan", "source_data.sub_type", "source_data.type", "success"];
@@ -228,5 +243,95 @@ describe("«⏳ طابور التحليل» retry charges once and refunds once"
     c.claimJob.mockImplementation(async (_id: string, m: string) => m === "saving");
     await _runQueuedAnalysis(row);
     expect(c.refund).not.toHaveBeenCalled();
+  });
+});
+
+describe("an analysis that ends before any charge closes its job (no 6-minute «running», no phantom refund)", () => {
+  it("no analyses left (402) → job closed as quota_exceeded, nothing refunded", async () => {
+    const h = { ...hooks(), close: vi.fn(async () => true) };
+    h.charge.mockResolvedValue(false);
+    const res = await run(h);
+    expect(res.statusCode).toBe(402);
+    expect(h.close).toHaveBeenCalledWith("quota_exceeded");
+    expect(h.refund).not.toHaveBeenCalled();
+  });
+});
+
+describe("charged AI calls end in a refund before Vercel's kill", () => {
+  it("/api/ask: a hung AI → refunded (not kept), answered with an error or the queue", async () => {
+    process.env.ANALYSIS_BUDGET_MS = "300";
+    vi.mocked(engine.freeAnswer).mockImplementationOnce(() => new Promise(() => {}));
+    const r = await fetch(`${base}/api/ask`, { method: "POST", headers: authed, body: JSON.stringify({ question: "اشرح قانون أوم" }), signal: AbortSignal.timeout(5000) });
+    expect([200, 502]).toContain(r.status);
+    expect(c.refund).toHaveBeenCalledWith("u1", "tutor");
+  });
+  it("runCharged (/api/grade): a hung AI → 502 and the «grade» credit refunded", async () => {
+    process.env.ANALYSIS_BUDGET_MS = "300";
+    c.fetchUploads.mockResolvedValue([{ buffer: Buffer.from("x"), mimetype: "image/png", originalname: "a.png" }]);
+    vi.mocked(engine.gradeAnswer).mockImplementationOnce(() => new Promise(() => {}));
+    const r = await fetch(`${base}/api/grade`, { method: "POST", headers: authed, body: JSON.stringify({ files: [{ path: "u1/a.png", mimetype: "image/png", name: "a.png" }], question: "Explain Ohm", marks: 5 }), signal: AbortSignal.timeout(5000) });
+    expect(r.status).toBe(502);
+    expect(c.refund).toHaveBeenCalledWith("u1", "grade");
+  });
+});
+
+describe("no provider internals in error responses", () => {
+  it("teacher voice failure → «tts_failed», never the provider's message", async () => {
+    const r = await fetch(`${base}/api/teacher-voice`, { method: "POST", headers: authed, body: JSON.stringify({ text: "أهلا" }) });
+    expect(r.status).toBe(502);
+    expect(await r.json()).toEqual({ error: "tts_failed" });
+  });
+  it("a download failure shows a known code, not the network error", async () => {
+    c.fetchUploads.mockRejectedValue(new Error("fetch failed: getaddrinfo ENOTFOUND abc.supabase.co"));
+    const r = await fetch(`${base}/api/grade`, { method: "POST", headers: authed, body: JSON.stringify({ files: [{ path: "u1/a.png", mimetype: "image/png", name: "a.png" }], question: "Explain", marks: 5 }) });
+    expect(await r.json()).toEqual({ error: "upload_failed" });
+  });
+});
+
+describe("payment endpoints are limited across serverless instances", () => {
+  it("Paymob checkout: the Postgres limit says no → 429", async () => {
+    c.rateHit.mockResolvedValue(false);
+    const r = await fetch(`${base}/api/pay/paymob`, { method: "POST", headers: authed, body: JSON.stringify({ plan: "all" }) });
+    expect(r.status).toBe(429);
+    expect(c.rateHit).toHaveBeenCalledWith("paymob:u1", 3600, 12);
+  });
+  it("parent pay: the Postgres limit says no → 429, nothing inserted", async () => {
+    c.rateHit.mockResolvedValue(false);
+    const token = parent.parentToken("11111111-2222-3333-4444-555555555555");
+    const r = await fetch(`${base}/api/parent/${token}/pay`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({}) });
+    expect(r.status).toBe(429);
+    expect(fake.queries.some((q) => q.table === "payments" && q.op === "insert")).toBe(false);
+  });
+});
+
+describe("the cron keeps going when the reminders part fails", () => {
+  it("reminders throwing → 200 with remindersError, the rest still ran", async () => {
+    c.reminderData.mockRejectedValue(new Error("reminders profiles: timeout"));
+    const r = await fetch(`${base}/api/cron/reminders`, { headers: { authorization: "Bearer cron-test" } });
+    expect(r.status).toBe(200);
+    const body = await r.json();
+    expect(body.remindersError).toMatch(/timeout/);
+    expect(body).toHaveProperty("room");
+    expect(body).toHaveProperty("queued");
+  });
+});
+
+describe("queued retry that runs out of time is retried later, not given up", () => {
+  it("our own budget aborting the AI (AnalysisError «aborted») counts as a timeout", async () => {
+    const row = { id: "q1", user_id: "u1", job_id: "job-t", refs: [{ path: "u1/a.txt", mimetype: "text/plain", name: "a.txt" }], meta: meta as unknown as Record<string, unknown>, attempts: 1 };
+    c.loadAnalysis.mockResolvedValue(null);
+    c.restartJob.mockResolvedValue(true);
+    c.fetchUploads.mockResolvedValue(files);
+    vi.mocked(engine.analyze).mockImplementationOnce((_f, _m, signal) => new Promise((_ok, bad) => signal!.addEventListener("abort", () => bad(new engine.AnalysisError("aborted", "Cancelled")))));
+    // Budget already spent: the abort fires at the 30 s minimum.
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      const p = _runQueuedAnalysis(row, Date.now() - 10 * 60_000);
+      await vi.advanceTimersByTimeAsync(31_000);
+      expect(await p).toMatchObject({ ok: false, retry: true, code: expect.stringMatching(/^timeout/) });
+      expect(c.refund).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

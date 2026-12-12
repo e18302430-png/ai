@@ -23,12 +23,17 @@ export async function sendMornings(now = new Date(), limit = Number(process.env.
   if (!tgConfigured() || !cloud.cloudMode) return { sent: 0 };
   const db = cloud.admin!;
   const day = now.toISOString().slice(0, 10);
-  const { data: links } = await db.from("telegram_links").select("user_id,chat_id,active_analysis").is("opted_out_at", null).limit(limit);
+  // Every linked student, page by page: the old single `.limit(300)` returned the same first 300 every run,
+  // so (all already claimed) students after them never got a morning message. `limit` now caps NEW sends per run.
+  const { data: links } = await cloud.allRows<{ user_id: string; chat_id: string; active_analysis: string | null }>((a, b) => db.from("telegram_links").select("user_id,chat_id,active_analysis").is("opted_out_at", null).order("user_id").range(a, b), 200_000);
   let sent = 0;
-  for (const l of (links ?? []) as { user_id: string; chat_id: string; active_analysis: string | null }[]) {
+  let tried = 0;
+  for (const l of links) {
+    if (tried >= limit) break;
     // Claim first: a retried cron never sends twice.
     const { error: claimed } = await db.from("telegram_events").insert({ id: `morning:${l.user_id}:${day}`, direction: "out", chat_id: l.chat_id, user_id: l.user_id, kind: "morning", status: "queued" });
     if (claimed) continue;
+    tried++;
     try {
       let q = db.from("analyses").select("id,result,mastery,exam_date,goal:extras->goal,doctorSaid:extras->doctorSaid").eq("user_id", l.user_id);
       q = l.active_analysis && !l.active_analysis.startsWith("subj:") ? q.eq("id", l.active_analysis) : q.order("created_at", { ascending: false }).limit(1);

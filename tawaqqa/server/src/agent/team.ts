@@ -19,6 +19,7 @@
  */
 import * as cloud from "../cloud.js";
 import { PRICES, type PlanCode } from "../paymob.js";
+import { notAFailure } from "../jobCodes.js";
 import { announcementEmail, sendEmail } from "../reminders.js";
 import type { OutMsg } from "./whatsapp.js";
 import { cairoDay, tellStudent, tellStudentVia } from "./automation.js";
@@ -323,7 +324,7 @@ export async function runTeam(appUrl: string, now = new Date(), opts: { force?: 
   const [profiles, analyses, jobs, touchesQ, starts, rescues, visits, walls, payments, exams, week, settings] = await Promise.all([
     db.from("profiles").select("id,full_name,created_at,last_seen,paid_until,role").gte("created_at", new Date(now.getTime() - 60 * D).toISOString()).limit(3000),
     db.from("analyses").select("user_id,subject,created_at,top:result->topics->0->>name").gte("created_at", new Date(now.getTime() - 60 * D).toISOString()).limit(5000),
-    db.from("analysis_jobs").select("user_id,status,created_at").eq("status", "failed").gte("created_at", since30).limit(3000),
+    db.from("analysis_jobs").select("user_id,status,error,created_at").eq("status", "failed").gte("created_at", since30).limit(3000),
     db.from("ops_actions").select("kind,code,user_id,created_at").in("kind", ["follow_up", "sales"]).gte("created_at", since30).limit(5000),
     db.from("reminders_sent").select("user_id,sent_at").like("key", "start:%").gte("sent_at", since30).limit(3000),
     db.from("reminders_sent").select("user_id,sent_at").like("key", "rescue:%").gte("sent_at", since30).limit(3000),
@@ -344,7 +345,7 @@ export async function runTeam(appUrl: string, now = new Date(), opts: { force?: 
 
   const byUser = <T extends Row>(list: T[]) => { const m = new Map<string, T[]>(); for (const r of list) { const k = r.user_id as string; (m.get(k) ?? m.set(k, []).get(k)!).push(r); } return m; };
   const an = byUser(rows<Row>(analyses));
-  const failed = byUser(rows<Row>(jobs));
+  const failed = byUser(rows<Row>(jobs).filter((j) => !notAFailure(j.error as string | null)));
   const pays = byUser(rows<Row>(payments));
   const examOf = new Map<string, { subject: string; days: number }>();
   for (const e of rows<Row>(exams)) if (!examOf.has(e.user_id as string)) examOf.set(e.user_id as string, { subject: String(e.subject), days: Math.max(0, Math.floor((t(String(e.exam_at)) - now.getTime()) / D)) });
