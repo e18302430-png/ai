@@ -19,6 +19,7 @@ import { DailyBoost } from "../ui/DailyBoost";
 import { BatchProof } from "../ui/BatchProof";
 import { RoomEntry } from "../ui/RoomEntry";
 import { InboxCard } from "../ui/InboxCard";
+import { QueuedCard, type QueuedJob } from "../ui/QueuedCard";
 import { SubscriberReview } from "../ui/SubscriberReview";
 import { HowToUse } from "../ui/HowToUse";
 import { PushCard } from "../ui/PushCard";
@@ -65,6 +66,8 @@ export function Home(props: {
   onRoom?: () => void;
   /** Saves a subject (the exam date picked in «فاضلّك كام ساعة؟»). */
   onChange?: (a: SavedAnalysis) => void;
+  /** Analyses waiting in the server's retry queue (or that gave up lately). */
+  queued?: QueuedJob[];
 }) {
   const { t, lang } = useT();
   const { quota } = props;
@@ -206,8 +209,11 @@ export function Home(props: {
       {/* ⏱️ ساعة الامتحان: the mode + the subject + the time left; everything below follows it. */}
       {HOME_V2 && (focus || clock.mode !== "none") && <ExamClockBar clock={clock} onSchedule={props.onSchedule} />}
 
+      {/* ⏳ Uploaded but still in the retry queue: say so, instead of «ارفع أول ملف» as if nothing happened. */}
+      {!!props.queued?.length && <QueuedCard jobs={props.queued} now={now} onAsk={props.onAsk ? () => props.onAsk!() : undefined} onSchedule={props.onSchedule} onUpload={props.onUpload} />}
+
       {/* No analysis yet: ONE thing first — upload. Everything else waits (experts: 239 sign-ups → 56 analyses). */}
-      {!focus && (
+      {!focus && !props.queued?.some((q) => q.status !== "failed") && (
         <section className="hm-empty">
           <span aria-hidden>📤</span>
           <h1>{lang === "ar" ? `يلا يا ${display.split(/\s+/)[0]}، نبدأ بموادك` : "Let's start with your material"}</h1>

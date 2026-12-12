@@ -29,6 +29,7 @@ import { setParentFacts } from "./lib/paywall";
 import { Watermark } from "./ui/Watermark";
 import { markStudyDay } from "./lib/streak";
 import type { StartIntent } from "./ui/StartGate";
+import type { QueuedJob } from "./ui/QueuedCard";
 import { BrandIntro } from "./ui/BrandIntro";
 import { shouldPlayIntro } from "./lib/intro";
 import { PROMISE_INTRO, PromiseIntro, markPromiseSeen, promiseSeen } from "./ui/PromiseIntro";
@@ -181,6 +182,8 @@ export default function App() {
   const [welcome, setWelcome] = useState(false);
   const [dataLoaded, setDataLoaded] = useState(false);
   const [hasBooks, setHasBooks] = useState<boolean | null>(null);
+  /** «⏳ طابور التحليل»: this student's analyses the server is still retrying (or gave up on lately). */
+  const [queued, setQueued] = useState<QueuedJob[]>([]);
   // «ارفع أول صورة» from the activation email/Telegram (?start=upload) opens the upload screen straight away.
   const [gateOpen, setGateOpen] = useState(() => {
     const q = new URLSearchParams(location.search);
@@ -330,6 +333,21 @@ export default function App() {
     if (cloud && supabase) {
       // Anything ever sent for analysis (even one that failed) means the student already started: never force the gate again.
       supabase.from("analysis_jobs").select("id", { count: "exact", head: true }).then(({ count, error }) => { if (!error && (count ?? 0) > 0) markStarted(); });
+      // Waiting in the retry queue = already started too; Home shows it instead of «ارفع أول ملف».
+      const done = new Set(fresh.map((x) => x.result.id));
+      supabase.from("analysis_queue").select("job_id,meta,status,next_at,created_at").in("status", ["pending", "running", "failed"])
+        .gte("created_at", new Date(Date.now() - 2 * 86_400_000).toISOString()).order("created_at", { ascending: false }).limit(6)
+        .then(({ data, error }) => {
+          if (error || !data) return; // older database without the queue table: nothing to show
+          const rows = (data as { job_id: string; meta: { subject?: string } | null; status: QueuedJob["status"]; next_at: string }[])
+            .filter((r) => !done.has(r.job_id))
+            .map((r) => ({ id: r.job_id, subject: r.meta?.subject ?? "", status: r.status, next_at: r.next_at }));
+          // A failed one stops mattering once that subject exists (uploaded again and done).
+          const subjects = new Set(fresh.map((x) => x.result.meta.subject));
+          const live = rows.filter((r) => r.status !== "failed" || !subjects.has(r.subject));
+          setQueued(live);
+          if (live.some((r) => r.status !== "failed")) markStarted();
+        }, () => {});
       // A student who only uploaded a whole book has materials too.
       supabase.from("book_jobs").select("id", { count: "exact", head: true }).then(({ count, error }) => setHasBooks(error ? true : (count ?? 0) > 0));
     } else setHasBooks(false);
@@ -442,6 +460,13 @@ export default function App() {
     const t = window.setTimeout(() => setSettleOver(true), 4000);
     return () => clearTimeout(t);
   }, [auth]);
+  // While something waits in the queue, look again every minute: the subject appears by itself when it's done.
+  const waitingInQueue = queued.some((q) => q.status !== "failed");
+  useEffect(() => {
+    if (!waitingInQueue || auth !== "ready") return;
+    const t = window.setInterval(() => { if (document.visibilityState === "visible") refreshData(); }, 60_000);
+    return () => clearInterval(t);
+  }, [waitingInQueue, auth, refreshData]);
   useBackLayer(gateOpen && !gateHidden, () => { setGateOpen(false); setGateError(null); });
   useBackLayer(welcome && !gateOpen, () => { setWelcome(false); setGuideGoal(undefined); });
   useBackLayer(tourOpen, endTour);
@@ -666,6 +691,7 @@ export default function App() {
         setGateOpen(false);
         setGateHidden(false);
         swap({ name: "home" });
+        refreshData(); // Home shows «⏳ في الطريق ليك» from the queue at once
         return false;
       }
       const message = (
@@ -834,6 +860,7 @@ export default function App() {
           onUpload={(subject?: string) => { setGateError(null); setGatePreset(subject); setGateOpen(true); }}
           onTour={showTour}
           onAsk={(seed) => go({ name: "ask", seed })}
+          queued={queued}
           onRoom={cloud ? () => go({ name: "room" }) : undefined}
           onChange={updateItem}
         />
