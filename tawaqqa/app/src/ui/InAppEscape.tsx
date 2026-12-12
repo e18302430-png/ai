@@ -118,10 +118,19 @@ export function InAppEscape({ startSmall = false }: { startSmall?: boolean } = {
   const minimize = () => { setSmall(true); try { sessionStorage.setItem("tw_inapp_small", "1"); } catch { /* ignore */ } };
 
   if (small) {
+    // One big bar, one tap: straight to Chrome (Android) or Safari (iPhone). If the phone doesn't move,
+    // the full card opens with the «where to tap» movie.
+    const go = () => {
+      if (android) { trackVisit("inapp_escape"); location.href = android; return; }
+      trackVisit("inapp_escape_safari");
+      window.clearTimeout(timer.current);
+      timer.current = window.setTimeout(() => { if (document.visibilityState === "visible") { setSmall(false); setMovie(true); trackVisit("inapp_movie"); } }, 1500);
+      location.href = links.safari;
+    };
     return (
       <div className="esc-strip" role="note">
-        <span>🌐 الأحسن تفتح توقّع في Chrome أو Safari</span>
-        {android ? <a href={android} onClick={() => trackVisit("inapp_escape")}>افتح ←</a> : <button onClick={() => setSmall(false)}>افتح ←</button>}
+        <span className="esc-strip-txt"><b>جوه {NAME[kind] ?? "التطبيق"} توقّع أبطأ</b><small>وجوجل مش بيدخّلك. افتحه برّه في ثانية ←</small></span>
+        <button className="esc-strip-go" onClick={go}>{android ? <ChromeLogo /> : <SafariLogo />}<span>افتح في {android ? "Chrome" : "Safari"}</span></button>
       </div>
     );
   }
