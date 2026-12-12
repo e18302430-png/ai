@@ -2,9 +2,13 @@ import { useEffect, useState } from "react";
 import { clock, currentStep, planForHours, saveExamAt, savedExamAt, stepTime, type HoursTool } from "../lib/hoursPlan";
 import { trackVisit } from "../lib/track";
 import { addExam } from "../lib/schedule";
+import { ExamRoad } from "./ExamRoad";
 import "./hours-plan.css";
 
-const CHIPS = [3, 8, 24, 48];
+const CHIPS = [3, 8, 24, 48, 168, 336];
+const CHIP_LABEL: Record<number, string> = { 24: "24 ساعة", 48: "يومين", 168: "أسبوع", 336: "أسبوعين" };
+/** Further than 3 days: the hour plan becomes a road map of days (up to 60 days). */
+const ROAD_MAX_H = 60 * 24;
 const DO: Partial<Record<HoursTool, string>> = {
   upload: "📤 ارفع محاضراتك",
   papers: "📄 الأسئلة اللي بتتكرر",
@@ -60,15 +64,15 @@ export function HoursPlan({ where, examAt: given, subject, onDo }: {
 
   const left = at ? at - now : 0;
   const hours = left / 3_600_000;
-  if (!at || left <= 0 || hours > 72) {
+  if (!at || left <= 0 || hours > ROAD_MAX_H) {
     // Home with nothing close: one quiet question. Landing: the question is the hero of the section.
     return (
       <section className={`hp hp-ask ${where}`} id="hours" aria-label="فاضلّك كام ساعة على الامتحان؟">
         <b className="hp-q">⏳ فاضلّك كام ساعة على الامتحان؟</b>
-        <small>{where === "landing" ? "اختار، وتوقّع يعملك نفس خطة الفيديوهات بالدقيقة… من ساعتك إنت." : "اختار، وتوقّع يعملك الخطة بالدقيقة لحد اللجنة."}</small>
+        <small>{where === "landing" ? "ساعات؟ خطة الفيديوهات بالدقيقة. أيام أو أسبوع؟ خريطة طريق لحد الامتحان." : "اختار، وتوقّع يعملك الخطة بالدقيقة لحد اللجنة."}</small>
         <div className="hp-chips">
           {CHIPS.map((h) => (
-            <button key={h} type="button" onClick={() => pick(Date.now() + h * 3_600_000, `${h}h`)}>{h === 48 ? "يومين" : h === 24 ? "24 ساعة" : `${h} ساعات`}</button>
+            <button key={h} type="button" onClick={() => pick(Date.now() + h * 3_600_000, `${h}h`)}>{CHIP_LABEL[h] ?? `${h} ساعات`}</button>
           ))}
           <button type="button" className="hp-exact-btn" onClick={() => setExact((x) => !x)}>🕘 بالظبط</button>
         </div>
@@ -78,6 +82,7 @@ export function HoursPlan({ where, examAt: given, subject, onDo }: {
               <option value={0}>النهارده</option>
               <option value={1}>بكرة</option>
               <option value={2}>بعد بكرة</option>
+              {Array.from({ length: 28 }, (_, i) => i + 3).map((d) => <option key={d} value={d}>بعد {d} يوم</option>)}
             </select>
             <input type="time" value={time} onChange={(e) => setTime(e.target.value)} aria-label="ساعة الامتحان" />
             <button type="button" className="btn primary" onClick={pickExact}>اعملّي الخطة</button>
@@ -85,6 +90,10 @@ export function HoursPlan({ where, examAt: given, subject, onDo }: {
         )}
       </section>
     );
+  }
+
+  if (hours > 72) {
+    return <ExamRoad where={where} examAt={at} now={now} subject={subject} onDo={onDo} onReset={() => { saveExamAt(null); setPicked(null); setReset(true); }} />;
   }
 
   const plan = planForHours(hours);
