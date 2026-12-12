@@ -1853,3 +1853,10 @@ textarea.input { min-height: 96px; resize: vertical; }
 @keyframes podPulse { 0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--brand) 40%, transparent); } 50% { box-shadow: 0 0 0 8px transparent; } }
 @media (prefers-reduced-motion: reduce) { .pod-teacher.on .pod-teacher-mic { animation: none; } }
 .pod-teacher .pod-ask { font-size: 16px; }
+
+/* Phones: small chips and text buttons keep their look but get a ~44px tap area (they were 21–36px tall).
+   :where() = zero specificity, so any element that is already positioned keeps its own position. */
+@media (pointer: coarse) {
+  :where(button.pill, button.link-btn, .ep-why-btn, .chips-row button, a.trust-ask) { position: relative; }
+  :where(button.pill, button.link-btn, .ep-why-btn, .chips-row button, a.trust-ask)::after { content: ""; position: absolute; inset: -8px -4px; }
+}
