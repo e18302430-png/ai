@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { Subject } from "../lib/library";
 import { FREE_TOPICS } from "../lib/paywall";
 import { useT } from "./context";
@@ -23,6 +23,8 @@ export function SubjectMaps({ subjects, focus, paid, colorOf, onOpen, onUpgrade 
   const { lang } = useT();
   const ar = lang === "ar";
   const [pick, setPick] = useState<string | undefined>();
+  // A subject picked on the board above wins again.
+  useEffect(() => setPick(undefined), [focus]);
   const withTopics = subjects.filter((s) => s.main.result.topics.length > 0);
   if (!withTopics.length) return null;
   const cur = withTopics.find((s) => s.key === (pick ?? focus)) ?? withTopics[0];

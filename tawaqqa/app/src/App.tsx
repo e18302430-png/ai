@@ -222,6 +222,8 @@ export default function App() {
   const tourOpen = tour;
   const [intro, setIntro] = useState(shouldPlayIntro);
   const [gateHidden, setGateHidden] = useState(false);
+  // The hold on Home for a brand-new student (below) never lasts more than a few seconds, even offline.
+  const [settleOver, setSettleOver] = useState(false);
   const [gateError, setGateError] = useState<string | null>(null);
   const guideKey = `tawaqqa.firstStudy.v1:${profile?.id ?? "local"}`;
   const [entryLink] = useState(() => {
@@ -435,6 +437,11 @@ export default function App() {
   useEffect(() => { installNav(keyFor(route), navHandlers); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (auth === "ready") rememberRoute(route); else if (auth === "signed_out") forgetRoute(); }, [route, auth]);
   // Popups close with back instead of taking the screen under them away.
+  useEffect(() => {
+    if (auth !== "ready") return;
+    const t = window.setTimeout(() => setSettleOver(true), 4000);
+    return () => clearTimeout(t);
+  }, [auth]);
   useBackLayer(gateOpen && !gateHidden, () => { setGateOpen(false); setGateError(null); });
   useBackLayer(welcome && !gateOpen, () => { setWelcome(false); setGuideGoal(undefined); });
   useBackLayer(tourOpen, endTour);
@@ -654,8 +661,8 @@ export default function App() {
         const b = launch?.batch;
         const rest = b && b.n < b.total ? (settings.lang === "ar" ? ` وباقي المواد (${b.total - b.n}) ارفعها بعد شوية.` : ` Upload the other ${b.total - b.n} subject(s) a bit later.`) : "";
         setQueuedNote((settings.lang === "ar"
-          ? `✅ استلمنا «${input.subject}» وبنجهّزه على مهلنا علشان يطلع مظبوط. مش لازم تستنى هنا: أول ما يجهز هيوصلك في «📬 صندوق توقّع» وعلى الإيميل وتيليجرام. رصيدك محفوظ.`
-          : `✅ We've got “${input.subject}” and we're preparing it carefully. No need to wait here: you'll get it in the in-app inbox, by email and Telegram as soon as it's ready. Nothing was charged.`) + rest);
+          ? `✅ استلمنا «${input.subject}» ورصيدك محفوظ. التحليل بياخد وقت أطول من المعتاد شوية، ومش لازم تستنى هنا: أول ما يخلص هيوصلك في «📬 صندوق توقّع» وعلى الإيميل وتيليجرام.`
+          : `✅ We've got “${input.subject}” and nothing was charged. The analysis is taking a bit longer than usual; no need to wait here: you'll get it in the in-app inbox, by email and Telegram as soon as it's done.`) + rest);
         setGateOpen(false);
         setGateHidden(false);
         swap({ name: "home" });
@@ -989,7 +996,7 @@ export default function App() {
       )}
       {/* A brand-new student: Home would show for a moment and then «ارفع موادك» replaces it (the
           «two pages flash» after onboarding). Hold Home back until the account's data has loaded. */}
-      {cloud && !dataLoaded && route.name === "home" && !!account && !account.started ? <div style={{ minHeight: "60vh" }} aria-busy="true" /> : screen}
+      {cloud && (!dataLoaded || hasBooks === null) && !settleOver && route.name === "home" && !!account && !account.started ? <div style={{ minHeight: "60vh", display: "grid", placeItems: "center" }} aria-busy="true"><span className="muted">{settings.lang === "ar" ? "⏳ بنجهّزلك صفحتك…" : "⏳ Getting your page ready…"}</span></div> : screen}
       {exitHint && <div className="exit-hint" role="status">{settings.lang === "ar" ? "اضغط «رجوع» تاني علشان تخرج" : "Press back again to exit"}</div>}
       {intro && <BrandIntro onDone={() => setIntro(false)} />}
       {intro ? null : promise ? (

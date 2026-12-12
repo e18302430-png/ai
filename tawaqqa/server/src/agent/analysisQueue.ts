@@ -42,7 +42,7 @@ export async function enqueue(uid: string, jobId: string, refs: StoredFileRef[],
     if (error) return false;
     const subject = subjectOf({ meta });
     const title = "✅ استلمنا موادك";
-    const text = `استلمنا «${subject}» وبنجهّزه على مهلنا علشان يطلع مظبوط، ورصيدك محفوظ ✅\n\nمش محتاج تعمل حاجة: أول ما يجهز هيوصلك على الإيميل وتيليجرام (لو مربوط) وهنا في التطبيق.\n\n${site(appUrl)}/`;
+    const text = `استلمنا «${subject}» ورصيدك محفوظ ✅ التحليل بياخد وقت أطول من المعتاد شوية.\n\nمش محتاج تعمل حاجة: أول ما يجهز هيوصلك على الإيميل وتيليجرام (لو مربوط) وهنا في التطبيق.\n\n${site(appUrl)}/`;
     const tg = await tellStudent(uid, { kind: "text", body: `${title}\n\n${text}` }).catch(() => false);
     await inbox(uid, "queued", title, text, tg);
     return true;
