@@ -70,15 +70,18 @@ export function Landing({ onLang, onLocalStart, onStudy }: { onLang: (l: Lang) =
   const tr = (a: string, e: string) => (ar ? a : e);
   const [name, setName] = useState("");
   // A video's link can carry the hours («?h=8»): the plan from that very video opens ready.
-  const [fromVideo] = useState(() => {
+  // The site continues the videos: almost every visitor comes from a Reel (through the bio link, which
+  // carries no «?h=»), so every Arabic visit opens on the videos' promise, «فاضلّك كام ساعة؟».
+  const [withHours] = useState(() => {
     try {
       const h = Number(new URLSearchParams(location.search).get("h"));
       if (h > 0 && h <= 72) { saveExamAt(Date.now() + h * 3_600_000); return true; }
     } catch { /* plain visit */ }
     return false;
   });
+  const fromVideo = true;
   const toHours = () => document.getElementById("hours")?.scrollIntoView({ behavior: prefersReduced() ? "auto" : "smooth", block: "start" });
-  useEffect(() => { if (fromVideo) setTimeout(toHours, 400); }, [fromVideo]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (withHours) setTimeout(toHours, 400); }, [withHours]); // eslint-disable-line react-hooks/exhaustive-deps
   const [sheet, setSheet] = useState(false);
   // A short page for students (one promise, one button). «?all=1» still shows every old section (nothing deleted).
   const [showAll] = useState(() => { try { return new URLSearchParams(location.search).has("all"); } catch { return false; } });
