@@ -59,13 +59,26 @@ export async function hasDue(now = new Date()): Promise<boolean> {
   return !error && (count ?? 0) > 0;
 }
 
+/** Due rows with subscribers first, oldest first within each group (stable). */
+export const paidFirst = <T extends { user_id: string }>(rows: T[], paid: Set<string>): T[] =>
+  [...rows.filter((r) => paid.has(r.user_id)), ...rows.filter((r) => !paid.has(r.user_id))];
+
 /** Takes the oldest due row (atomically: two workers never run the same one). */
 async function claimNext(now: Date): Promise<QueueRow | null> {
   const db = cloud.admin!;
   // Retries killed with their function come back.
   await db.from("analysis_queue").update({ status: "pending", updated_at: now.toISOString() }).eq("status", "running").lt("updated_at", new Date(now.getTime() - STALE_MS).toISOString()).then(() => {}, () => {});
-  const { data } = await db.from("analysis_queue").select("id,user_id,job_id,refs,meta,attempts").eq("status", "pending").lte("next_at", now.toISOString()).order("next_at").limit(3);
-  for (const r of (data as QueueRow[]) ?? []) {
+  const { data } = await db.from("analysis_queue").select("id,user_id,job_id,refs,meta,attempts").eq("status", "pending").lte("next_at", now.toISOString()).order("next_at").limit(20);
+  const rows = (data as QueueRow[]) ?? [];
+  // Subscribers first: when the AI has little room, it goes to the students who paid.
+  const paid = new Set<string>();
+  if (rows.length > 1) {
+    const ids = [...new Set(rows.map((r) => r.user_id))];
+    const { data: ps } = await db.from("profiles").select("id,paid_until").in("id", ids).then((x) => x, () => ({ data: null }));
+    for (const p of (ps as { id: string; paid_until: string | null }[] | null) ?? []) if (p.paid_until && Date.parse(p.paid_until) > now.getTime()) paid.add(p.id);
+  }
+  const ordered = paidFirst(rows, paid);
+  for (const r of ordered.slice(0, 3)) {
     const { data: got } = await db.from("analysis_queue").update({ status: "running", attempts: r.attempts + 1, updated_at: now.toISOString() }).eq("id", r.id).eq("status", "pending").select("id");
     if ((got as unknown[] | null)?.length) return { ...r, attempts: r.attempts + 1 };
   }
