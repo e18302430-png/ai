@@ -27,6 +27,8 @@ export const TERM_EGP = 20;
 /** The short passes (3 days / a week) stay in the code for students who already bought them, but aren't offered:
  *  at 20 EGP for the whole term they no longer make sense. */
 export const OFFER_SHORT_PLANS = false;
+/** «⏱️ ساعة الامتحان» Home: one clock on top, cards picked by the mode. false = the old Home, untouched. */
+export const HOME_V2 = true;
 
 export const PLAN = {
   code: "all" as const,

@@ -35,7 +35,7 @@ export function PlanLadder({ onPick, title, compact }: { onPick: () => void; tit
           </button>
         ))}
       </div>
-      {!compact && <small className="pl-foot">{tr("كل الباقات فيها كل حاجة مفتوحة · ولو كمّلت الترم، اللي دفعته في الباقة القصيرة بيتخصم", "Every plan unlocks everything · a short pass is deducted if you move to the term")}</small>}
+      {!compact && <small className="pl-foot">{OFFER_SHORT_PLANS ? tr("كل الباقات فيها كل حاجة مفتوحة · ولو كمّلت الترم، اللي دفعته في الباقة القصيرة بيتخصم", "Every plan unlocks everything · a short pass is deducted if you move to the term") : tr("مرة واحدة · كل المواد · لحد آخر امتحان · فلوسك ترجعلك خلال 7 أيام لو ما نفعكش", "One payment · every subject · to the last exam · 7-day refund")}</small>}
     </section>
   );
 }

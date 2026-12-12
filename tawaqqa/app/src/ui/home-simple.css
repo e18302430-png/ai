@@ -81,3 +81,23 @@
 .hm-door:active { transform: scale(.98); }
 .hm-empty-steps { display: block; margin-top: 14px; opacity: .85; font-size: 13px; letter-spacing: .2px; }
 @media (max-width: 360px) { .hm-doors { grid-template-columns: 1fr; } }
+
+/* ⏱️ ساعة الامتحان (ExamClockBar) */
+.ecb { display: flex; align-items: center; gap: 12px; width: 100%; padding: 12px 14px; border-radius: 16px; border: 0;
+  background: linear-gradient(135deg, #1e3a8a, #2563eb); color: #fff; text-align: start; font: inherit; }
+.ecb-none { cursor: pointer; background: linear-gradient(135deg, #334155, #475569); }
+.ecb > span:first-child, .ecb-icon { font-size: 1.6rem; line-height: 1; }
+.ecb-txt, .ecb-none > span:nth-child(2) { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
+.ecb small { opacity: .85; font-size: .82rem; }
+.ecb b { font-size: 1.05rem; }
+.ecb-go { font-size: 1.3rem; opacity: .8; }
+.ecb-week { background: linear-gradient(135deg, #7c2d12, #ea580c); }
+.ecb-night { background: linear-gradient(135deg, #0f172a, #312e81); box-shadow: 0 0 0 1px rgba(250,204,21,.35) inset; }
+.ecb-morning { background: linear-gradient(135deg, #b45309, #f59e0b); }
+.ecb-during { background: linear-gradient(135deg, #065f46, #10b981); }
+.ecb-after { background: linear-gradient(135deg, #14532d, #16a34a); }
+.hm-more { border-radius: 14px; }
+.hm-more > summary { cursor: pointer; list-style: none; padding: 12px 14px; border-radius: 14px; background: var(--card, rgba(127,127,127,.08)); font-weight: 700; text-align: center; }
+.hm-more > summary::-webkit-details-marker { display: none; }
+.hm-more[open] > summary { margin-bottom: 12px; }
+.hm-more > div { display: flex; flex-direction: column; gap: 16px; }

@@ -4,7 +4,9 @@ import type { LearnQuizHistoryItem } from "../lib/api";
 import type { QuotaStatus, SavedAnalysis } from "../lib/types";
 import { countdown, nextLecture, type Exam, type Lecture } from "../lib/schedule";
 import { Paywall } from "../ui/Paywall";
-import { OFFER_SHORT_PLANS, PLAN, SHORT_PLANS } from "../lib/config";
+import { HOME_V2, OFFER_SHORT_PLANS, PLAN, SHORT_PLANS } from "../lib/config";
+import { collectExams, examClock } from "../lib/examClock";
+import { ExamClockBar, useNow } from "../ui/ExamClockBar";
 import { lockedSummary } from "../lib/paywall";
 import { ExamPath } from "../ui/ExamPath";
 import { buildLibrary } from "../lib/library";
@@ -129,9 +131,49 @@ export function Home(props: {
     if (a && date) { rememberHoursFilledDate(a.result.id, date); props.onChange?.({ ...a, examDate: date }); }
   };
 
+  // ⏱️ One clock for the whole screen (HOME_V2): which mode, which exam, how long.
+  // The big second-by-second countdown lives in the hours plan; the bar only needs the minute.
+  const now = useNow(false);
+  const clock = useMemo(() => examClock(collectExams({
+    exams: props.exams,
+    items: items.map((x) => ({ subject: x.result.meta.subject, examDate: x.examDate || x.result.meta.examDate })),
+    hoursAt: pickedAt,
+    hoursSubject: upcoming?.subject ?? focus?.result.meta.subject,
+  }), now), [props.exams, items, pickedAt, upcoming?.subject, focus, now]);
+  const mode = HOME_V2 ? clock.mode : null;
+  /** Exam night / morning / in the exam: only what helps right now. */
+  // v2: the road reads the same exam day as the clock (a timetable exam counts even if the subject has no date).
+  const pathItem = useMemo(() => {
+    if (!HOME_V2 || !focus || focus.examDate || focus.result.meta.examDate) return null;
+    const subj = focus.result.meta.subject.trim();
+    const e = clock.upcoming.find((x) => x.subject.trim() === subj);
+    if (!e) return null;
+    const d = new Date(e.at);
+    const ymd = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    return { ...focus, examDate: ymd };
+  }, [focus, clock]);
+  const crunch = mode === "night" || mode === "morning" || mode === "during";
+  const during = mode === "during";
+
   // The hours picked here (or on the landing / from a Reel) count too: ≤ 72 h away, the countdown leads.
-  const hoursFirst = !focus || !!nearest || (pickedAt !== null && pickedAt > Date.now() && pickedAt - Date.now() <= 72 * 3_600_000);
+  const hoursFirst = (HOME_V2 && crunch) || !focus || !!nearest || (pickedAt !== null && pickedAt > Date.now() && pickedAt - Date.now() <= 72 * 3_600_000);
   const hours = <HoursPlan where="home" examAt={upcoming?.at} subject={upcoming?.subject ?? focus?.result.meta.subject} onDo={doHours} onPicked={onHoursPicked} />;
+
+  const extras = (
+    <>
+      {/* «💬 أوضة الدفعة»: the batch, live (it's why students come back). */}
+      {focus && props.onRoom && <RoomEntry onOpen={props.onRoom} />}
+      {focus && lang === "ar" && <HowToUse />}
+      {/* 📲 After the first analysis (they've seen the value): keep توقّع on the home screen; then notifications. */}
+      {items.length > 0 && <InstallApp />}
+      <PushCard />
+      {focus && <BatchProof today />}
+      {!props.isAdmin && <SubscriberReview />}
+      {focus && <UpNext lectures={props.lectures} exams={props.exams} onOpen={props.onSchedule} quiet />}
+      {focus && !quota?.paid && <InviteFriends />}
+      {(focus || props.isAdmin) && <TelegramConnect admin={props.isAdmin} />}
+    </>
+  );
 
   return (
     <main className="screen wide stack-lg home-simple">
@@ -160,6 +202,9 @@ export function Home(props: {
       <InAppEscape />
       {props.onRoom && <SupportPulse onOpen={(id) => props.onSupport(id)} />}
 
+      {/* ⏱️ ساعة الامتحان: the mode + the subject + the time left; everything below follows it. */}
+      {HOME_V2 && (focus || clock.mode !== "none") && <ExamClockBar clock={clock} onSchedule={props.onSchedule} />}
+
       {/* No analysis yet: ONE thing first — upload. Everything else waits (experts: 239 sign-ups → 56 analyses). */}
       {!focus && (
         <section className="hm-empty">
@@ -173,47 +218,31 @@ export function Home(props: {
 
       {/* ⏳ «فاضلّك كام ساعة؟» — exactly what the videos promised, first: before any subject, and whenever the
           exam is ≤ 72 h away (the minute-by-minute plan beats everything). Otherwise it comes right after the next step. */}
-      {ar && hoursFirst && hours}
+      {ar && hoursFirst && !during && hours}
 
       {/* 🚨 The 48 hours before an exam: nothing matters more. */}
-      <AfterExam items={items} onOpen={props.onOpen} />
-      {!nearest && <ExamRush items={items} exams={props.exams} onOpen={props.onOpen} paid={!quota || quota.paid || props.isAdmin} onUpgrade={props.onUpgrade} />}
+      {!during && <AfterExam items={items} onOpen={props.onOpen} />}
+      {/* v2: ExamRush's job is done by the clock + the hours plan (night) or ExamPath (week). Kept for v1. */}
+      {!HOME_V2 && !nearest && <ExamRush items={items} exams={props.exams} onOpen={props.onOpen} paid={!quota || quota.paid || props.isAdmin} onUpgrade={props.onUpgrade} />}
 
       {/* 📬 What «موظف توقّع» sent this student (fixes, delayed answers) — reaches students without Telegram. */}
-      {props.onRoom && <InboxCard onTelegram={props.onProfile} />}
+      {!during && props.onRoom && <InboxCard onTelegram={props.onProfile} />}
 
       {/* 1 · Every subject, today's priority first — everything below follows the one picked. */}
-      {subjects.length > 1 && focusSubject && <SubjectBoard subjects={subjects} focus={focusSubject.key} onFocus={setFocusKey} colorOf={colorOf} />}
+      {!crunch && subjects.length > 1 && focusSubject && <SubjectBoard subjects={subjects} focus={focusSubject.key} onFocus={setFocusKey} colorOf={colorOf} />}
 
-      {/* 2 · «النهارده»: the ONE next step, high on the screen — before tips, asks and the open box
-          (it used to sit three screens down, under the install/notifications/ask/how-to cards). */}
-      {focus && (
-        <ExamPath key={focus.result.id} home item={focus} onOpen={(tab) => props.onOpen(focus.result.id, tab)} />
+      {/* 2 · «النهارده»: the ONE next step, high on the screen. On exam night the hours plan above is the step. */}
+      {!crunch && focus && (
+        <ExamPath key={focus.result.id} home item={pathItem ?? focus} onOpen={(tab) => props.onOpen(focus.result.id, tab)} />
       )}
-      {ar && !hoursFirst && hours}
-
-      {/* «💬 أوضة الدفعة»: the batch, live (it's why students come back). */}
-      {focus && props.onRoom && <RoomEntry onOpen={props.onRoom} />}
+      {/* v2: the hours card stays where it isn't a second «road» (no date yet, or just after an exam). */}
+      {ar && !hoursFirst && (!HOME_V2 || mode === "none" || mode === "after") && hours}
 
       {/* The open box: any question at all, no tabs. */}
-      {props.onAsk && <HomeAsk onAsk={props.onAsk} />}
-
-      {focus && lang === "ar" && <HowToUse />}
-
-      {/* 📲 After the first analysis (they've seen the value): keep توقّع on the home screen; then notifications. */}
-      {items.length > 0 && <InstallApp />}
-      <PushCard />
-
-      {/* 2½ · «🔥 سلسلة المذاكرة» + «سؤال اليوم»: one small reason to open the app every day. */}
-      {focus && <DailyBoost key={`dy-${focus.result.id}`} item={focus} onOpen={() => props.onOpen(focus.result.id, "exam")} />}
-      {focus && <BatchProof today />}
-      {!props.isAdmin && <SubscriberReview />}
-
-      {/* The plans, where a free student sees them every day: 39 · 49 · 250 (tap = Checkout with that plan). */}
-      {focus && quota && !quota.paid && !props.isAdmin && <PlanLadder onPick={props.onUpgrade} />}
+      {!during && props.onAsk && <HomeAsk onAsk={props.onAsk} />}
 
       {/* 3 · Two doors only: the whole subject, or add files to it. */}
-      {focus && focusSubject && (
+      {!during && focus && focusSubject && (
         <div className="hm-doors">
           <button type="button" className="hm-door primary" onClick={() => props.onOpen(focus.result.id)}>
             <span aria-hidden>📚</span>
@@ -226,7 +255,12 @@ export function Home(props: {
         </div>
       )}
 
-      {focus && <UpNext lectures={props.lectures} exams={props.exams} onOpen={props.onSchedule} quiet />}
+      {/* 2½ · «🔥 سلسلة المذاكرة» + «سؤال اليوم»: one small reason to open the app every day. */}
+      {!crunch && focus && <DailyBoost key={`dy-${focus.result.id}`} item={focus} onOpen={() => props.onOpen(focus.result.id, "exam")} />}
+
+      {/* One pay moment at a time: the exam-near paywall, else the plan card. */}
+      {!during && paywall}
+      {!crunch && !(HOME_V2 && paywall) && focus && quota && !quota.paid && !props.isAdmin && <PlanLadder onPick={props.onUpgrade} />}
 
       {props.isAdmin && props.onAdmin && (
         <button className="card nafas-card admin-entry" onClick={props.onAdmin}>
@@ -234,11 +268,14 @@ export function Home(props: {
           <span><b>{lang === "ar" ? "لوحة الإدارة" : "Admin panel"}</b><span className="muted small" style={{ display: "block" }}>{lang === "ar" ? "ظاهرة ليك إنت بس." : "Visible only to you."}</span></span>
         </button>
       )}
-      {paywall}
 
-      {focus && !quota?.paid && <InviteFriends />}
-
-      {(focus || props.isAdmin) && <TelegramConnect admin={props.isAdmin} />}
+      {/* The «nice to have» cards: inline in v1; in v2 one fold, and nothing at all on exam night. */}
+      {!crunch && (HOME_V2 ? (
+        <details className="hm-more">
+          <summary>{ar ? "⋯ حاجات تانية (الدفعة، تيليجرام، التطبيق…)" : "⋯ More (batch, Telegram, app…)"}</summary>
+          <div>{extras}</div>
+        </details>
+      ) : extras)}
     </main>
   );
 }
