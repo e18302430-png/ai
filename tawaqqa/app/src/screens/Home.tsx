@@ -11,6 +11,7 @@ import { lockedSummary } from "../lib/paywall";
 import { ExamPath } from "../ui/ExamPath";
 import { buildLibrary } from "../lib/library";
 import { SubjectBoard } from "../ui/SubjectBoard";
+import { SUBJECT_MAPS, SubjectMaps } from "../ui/SubjectMaps";
 import type { Tab } from "./Result";
 import { TelegramConnect } from "../ui/TelegramConnect";
 import { InviteFriends } from "../ui/InviteFriends";
@@ -253,6 +254,11 @@ export function Home(props: {
             <span><b>{lang === "ar" ? "ضيف ملفات" : "Add files"}</b><small>{lang === "ar" ? "امتحان، محاضرة، أو مادة جديدة" : "Exam, lecture or new subject"}</small></span>
           </button>
         </div>
+      )}
+
+      {/* 🗺️ One map per uploaded subject (tabs), the same graphic as inside the subject. */}
+      {SUBJECT_MAPS && !crunch && !during && subjects.length > 0 && (
+        <SubjectMaps subjects={subjects} focus={focusSubject?.key} paid={!quota || quota.paid || !!props.isAdmin} colorOf={colorOf} onOpen={(id) => props.onOpen(id, "map")} onUpgrade={props.onUpgrade} />
       )}
 
       {/* 2½ · «🔥 سلسلة المذاكرة» + «سؤال اليوم»: one small reason to open the app every day. */}
