@@ -125,7 +125,7 @@ export function QuickTry({ initial, onSave }: { initial: "school" | "azhar" | "u
       {text && (
         <div className="qt-answer" ref={answerRef}>
           <header><b>📘 {lesson.trim()}</b><small>{subject.trim()} · {SYSTEMS.find((s) => s.id === system)!.ar}</small></header>
-          <div className="qt-text" dir="auto">{text}</div>
+          <div className="qt-text" dir="auto">{rich(text)}</div>
           <div className="qt-save">
             <b>عجبك؟ ده أول درس بس.</b>
             <ul>
@@ -140,4 +140,10 @@ export function QuickTry({ initial, onSave }: { initial: "school" | "azhar" | "u
       )}
     </div>
   );
+}
+
+/** The AI writes **bold** and ends with «ابعت الحرف» (a chat habit): show bold, and point the answer to sign-up. */
+function rich(t: string) {
+  const clean = t.replace(/ابعت(لي)? (الحرف|الإجابة|اجابتك|إجابتك)\.?/g, "فكّر في الإجابة.. وسجّل عشان تجاوب جوه وتاخد أسئلة زيه 👇");
+  return clean.split(/(\*\*[^*\n]+\*\*)/g).map((part, i) => (/^\*\*[^*]+\*\*$/.test(part) ? <b key={i}>{part.slice(2, -2)}</b> : part.replace(/\*\*/g, "")));
 }
