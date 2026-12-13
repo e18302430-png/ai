@@ -1,0 +1,53 @@
+/* «📋 السبورة» — a green chalkboard in a wooden frame; lines are written one after another. */
+.cb { margin: 0; display: grid; gap: 8px; max-width: 100%; }
+.cb-board {
+  position: relative;
+  padding: 18px 16px 22px;
+  border-radius: 12px;
+  border: 7px solid #8a5a2b;
+  box-shadow: inset 0 0 0 2px #5e3a17, inset 0 0 40px rgba(0, 0, 0, .45), 0 6px 18px rgba(0, 0, 0, .25);
+  background:
+    radial-gradient(120% 80% at 20% 10%, rgba(255, 255, 255, .06), transparent 60%),
+    radial-gradient(90% 70% at 85% 90%, rgba(255, 255, 255, .04), transparent 60%),
+    #1f3d2c;
+  color: #f3f1e7;
+  overflow-x: auto;
+  overflow-y: hidden;
+  font-size: 1.02rem;
+  line-height: 1.75;
+  text-shadow: 0 0 1px rgba(255, 255, 255, .55), 0 0 6px rgba(255, 255, 255, .12);
+}
+.cb-board::after { /* the chalk tray */
+  content: ""; position: absolute; inset-inline: 10%; bottom: -1px; height: 5px; border-radius: 3px 3px 0 0;
+  background: linear-gradient(90deg, #6b4520, #9a6a37, #6b4520);
+}
+.cb-l { margin: 0 0 8px; }
+.cb-title { font-size: 1.15rem; color: #ffe58a; border-bottom: 2px dashed rgba(255, 229, 138, .45); padding-bottom: 6px; margin-bottom: 12px; }
+.cb-step { display: flex; gap: 10px; align-items: baseline; }
+.cb-n { flex: none; display: inline-grid; place-items: center; min-width: 24px; height: 24px; border: 2px solid rgba(243, 241, 231, .8); border-radius: 50%; font-size: .85rem; }
+.cb-eq { text-align: center; padding: 4px 0; color: #fff; overflow-x: auto; overflow-y: hidden; }
+.cb-eq .katex-display { margin: .2em 0; }
+.cb-tex .katex { font-size: 1.12em; color: inherit; }
+/* Math inside an Arabic sentence is its own island: the words around it keep their order. */
+.cb-tex, .cb-src { unicode-bidi: isolate; display: inline-block; vertical-align: middle; }
+.cb-tex-d { display: block; }
+.cb-src { font-family: ui-monospace, monospace; color: #d8f3dc; background: rgba(0, 0, 0, .2); padding: 1px 6px; border-radius: 4px; white-space: pre-wrap; word-break: break-word; }
+.cb-ans { display: flex; gap: 8px; align-items: baseline; border: 2px solid #ffe58a; border-radius: 10px; padding: 6px 10px; color: #fff6c9; }
+.cb-note { display: flex; gap: 8px; align-items: baseline; color: #bfe6ff; }
+.cb-warn { color: #ffc2b3; }
+.cb-ask { display: flex; gap: 8px; align-items: baseline; margin-top: 12px; padding-top: 8px; border-top: 1px dashed rgba(243, 241, 231, .35); color: #ffe58a; }
+.cb-text { opacity: .95; }
+
+/* Writing: each line appears in turn, wiped in like chalk (start side → end side). */
+/* A line animates once, when it is put on the board (old answers are shown still). */
+.cb-live .cb-l { animation: cb-write .7s ease-out both; }
+.cb-live[dir="rtl"] .cb-l { animation-name: cb-write-rtl; }
+@keyframes cb-write { from { opacity: 0; clip-path: inset(0 100% 0 0); } to { opacity: 1; clip-path: inset(0 0 0 0); } }
+@keyframes cb-write-rtl { from { opacity: 0; clip-path: inset(0 0 0 100%); } to { opacity: 1; clip-path: inset(0 0 0 0); } }
+.cb-skip { justify-self: start; border: 0; background: none; color: var(--muted, #667); font: inherit; font-size: .85rem; cursor: pointer; padding: 2px 4px; }
+@media (prefers-reduced-motion: reduce) {
+  .cb .cb-l { animation: none !important; }
+}
+@media (max-width: 420px) {
+  .cb-board { padding: 14px 12px 18px; border-width: 5px; font-size: .98rem; }
+}

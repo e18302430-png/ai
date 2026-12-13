@@ -4,7 +4,7 @@ import { MCQ_SELF_CHECK, FREE_SYSTEM, BLIND_SYSTEM, BOOK_SYSTEM, CHECK_SYSTEM, S
 import { baseLang, langDirective, resolveMode, type Mode } from "./langmode.js";
 import { timestamped, type Transcript } from "./stt.js";
 import { geminiChat, geminiConfigured, geminiHasQuota, geminiStrongLeft, geminiStructured, GeminiError, type GPart, type GTask } from "./ai-gemini.js";
-import { polishArabic, polishDeep, strayScript } from "./arabicGuard.js";
+import { polishArabic, polishBoard, polishDeep, strayScript } from "./arabicGuard.js";
 import { keyConflict } from "./mcqCheck.js";
 import { z } from "zod";
 import { countAi } from "./aiCount.js";
@@ -748,12 +748,18 @@ export async function tutorAnswer(
 ): Promise<string> {
   const lang = baseLang(mode);
   const styleNote = TUTOR_STYLES[style] ? `\n\n${TUTOR_STYLES[style]}` : "";
+  if (isMockMode() && style === "board") {
+    return lang === "ar"
+      ? "📋 السبورة\n# قانون أوم (عرض تجريبي)\n1. المعطيات: المقاومة والتيار\n$$ R = 10\\,\\Omega,\\quad I = 2\\,\\text{A} $$\n2. القانون:\n$$ V = I \\times R $$\n3. التعويض:\n$$ V = 2 \\times 10 = 20\\,\\text{V} $$\n✅ فرق الجهد = 20 فولت\n⚠️ متنساش الوحدة في الناتج\nلو التيار اتضاعف، فرق الجهد هيبقى كام؟"
+      : "📋 Whiteboard\n# Ohm's law (demo)\n1. Given:\n$$ R = 10\\,\\Omega,\\quad I = 2\\,\\text{A} $$\n2. Law:\n$$ V = I \\times R $$\n3. Substitute:\n$$ V = 2 \\times 10 = 20\\,\\text{V} $$\n✅ V = 20 V\nIf the current doubles, what is V?";
+  }
   if (isMockMode()) {
     return lang === "ar"
       ? `(عرض تجريبي) سؤال حلو! من ملزمتك: «${question.slice(0, 60)}» مرتبط بقانون أوم V = I × R. يعني لو المقاومة 10 أوم والتيار 2 أمبير، يبقى فرق الجهد 20 فولت. تحب أديك سؤال زي بتاع الامتحان؟`
       : `(demo) Great question! From your material: "${question.slice(0, 60)}" relates to Ohm's law V = I × R. With 10 Ω and 2 A, V = 20 V. Want an exam-style question?`;
   }
   const system = `${TUTOR_SYSTEM}\n\n<course_material>\n${context}\n</course_material>\n${langDirective(mode, "chat")}${styleNote}`;
+  if (style === "board") return polishBoard(await teachingRaw(system, history, question, observe));
   return teachingChat(system, history, question, observe);
 }
 

@@ -67,3 +67,16 @@ describe("«🧹 تنضيف الكلام» — the rest of the polish", () => {
     expect(strayScript("你好 means hello", "Subject: Chinese language")).toBe(false);
   });
 });
+
+describe("polishBoard («📋 السبورة»)", () => {
+  it("keeps every equation and the title, fixes the Arabic around them", async () => {
+    const { polishBoard } = await import("./arabicGuard.js");
+    const raw = "📋 السبورة\n# قانون أوم\n1. **القانون**:\n$$ V = I \\times R $$\n2. نعوّض: $I=2$ و$R=10$\n$$\n\\frac{V}{R} = I\n$$\n✅ V = 20 V";
+    const out = polishBoard(raw);
+    expect(out).toContain("$$ V = I \\times R $$");
+    expect(out).toContain("$$\n\\frac{V}{R} = I\n$$");
+    expect(out).toContain("$I=2$");
+    expect(out).toContain("# قانون أوم");
+    expect(out).not.toContain("**");
+  });
+});

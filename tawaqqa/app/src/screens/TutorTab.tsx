@@ -1,5 +1,6 @@
 import { arCount } from "../lib/arCount";
 import { VisualText } from "../ui/VisualText";
+import { BOARD_MODE, Chalkboard, isBoard } from "../ui/Chalkboard";
 import { VoiceQuestion } from "../ui/VoiceQuestion";
 import { Typed } from "../ui/Typed";
 import { useEffect, useRef, useState } from "react";
@@ -133,6 +134,7 @@ export function TutorTab({ item, onUpgrade }: { item: SavedAnalysis; onUpgrade?:
   const STYLES: { id: TutorStyle; icon: string; t: string; d: string }[] = [
     { id: "podcast", icon: "🎙️", t: tr("مدرّس بودكاست", "Teacher podcast"), d: tr("المدرّس بيشرحلك المادة بصوته بالترتيب زي ملفك، حتة حتة. وقّفه في أي لحظة بـ «✋ اسأل» واسأله بصوتك أو بالكتابة، وبعدها قول «كمّل» يرجع مكان ما وقف.", "The teacher explains your material aloud, in file order. Stop any time with ✋ to ask, then say «continue».") },
     { id: "explain", icon: "💡", t: tr("اشرحلي", "Explain"), d: tr("شرح مباشر بأمثلة من ملزمتك.", "Direct explanations with examples from your material.") },
+    ...(BOARD_MODE ? [{ id: "board" as TutorStyle, icon: "📋", t: tr("السبورة", "Whiteboard"), d: tr("المدرّس يكتبلك الشرح على السبورة سطر سطر، والمعادلات المعقدة مكتوبة صح (كسور، جذور، أسس، تكامل…) والمسألة محلولة خطوة خطوة لحد الإجابة.", "The tutor writes it on a chalkboard line by line — real equations (fractions, roots, powers, integrals…) and problems solved step by step.") }] : []),
     { id: "socratic", icon: "🧭", t: tr("وصّلني للإجابة", "Lead me there"), d: tr("مش هيقولك الإجابة — هيسألك أسئلة صغيرة لحد ما توصلها بنفسك. (طريقة سقراط — اللي بتثبّت المعلومة أكتر بكتير من الحفظ)", "No answers — small questions until you get there yourself (Socratic method).") },
     { id: "feynman", icon: "🎓", t: tr("اشرحها إنت", "You teach it"), d: tr("إنت تشرح الدرس بكلامك، وهو يصححلك ويديك درجة من 10 ويوريك الثغرات. (تقنية فاينمان — لو عرفت تشرحها يبقى فهمتها)", "You explain, it corrects you, scores you /10 and shows the gaps (Feynman technique).") },
     { id: "drill", icon: "⚡", t: tr("مراجعة سريعة متلخبطة", "Mixed rapid review"), d: tr("أسئلة سريعة من مواضيع مختلفة ورا بعض بالعدّاد. (الاسترجاع المتداخل — أقوى طريقة مذاكرة في الأبحاث)", "Quick questions mixing topics, with a running score (interleaved retrieval).") },
@@ -142,6 +144,7 @@ export function TutorTab({ item, onUpgrade }: { item: SavedAnalysis; onUpgrade?:
     style === "podcast" ? (turns.length ? [tr("كمّل", "Continue"), tr("اشرحها تاني أبسط", "Again, simpler"), tr("هات مثال", "An example")] : [tr("ابدأ الحلقة من أول محاضرة", "Start from lecture 1"), tr(`ابدأ من «${top}»`, `Start from "${top}"`)])
     : style === "socratic" ? [tr(`وصّلني أفهم «${top}»`, `Lead me to understand "${top}"`), tr("وصّلني لحل مسألة صعبة من المادة", "Lead me through a hard problem")]
     : style === "feynman" ? [tr(`عايز أشرحلك «${top}»`, `I'll explain "${top}"`), tr("اختارلي إنت موضوع أشرحه", "Pick a topic for me to explain")]
+    : style === "board" ? [tr(`اشرحلي «${top}» على السبورة`, `Explain "${top}" on the board`), tr("حل مسألة صعبة من المادة خطوة خطوة", "Solve a hard problem step by step"), tr("اكتبلي قوانين الدرس كلها", "Write all the lesson's formulas")]
     : style === "drill" ? [tr("ابدأ المراجعة السريعة", "Start the rapid review"), tr("ركّز على المواضيع الأهم بس", "Only the most likely topics")]
     : [
         tr(`اشرحلي «${top}» من الأول`, `Explain "${top}" from scratch`),
@@ -254,7 +257,7 @@ export function TutorTab({ item, onUpgrade }: { item: SavedAnalysis; onUpgrade?:
         {turns.map((m, i) => (
           <div key={i} className={`bubble ${m.role}`}>
             {fromWa.has(i) && <span className="ch">{fromWa.get(i) === "telegram" ? `✈️ ${tr("من تيليجرام", "via Telegram")}` : `💬 ${tr("من واتساب", "via WhatsApp")}`}</span>}
-            <div className="bubble-text">{m.role === "assistant" ? <Typed text={m.content} live={i === fresh} render={(t) => <VisualText text={t} still={i !== fresh} />} /> : m.content}</div>
+            <div className="bubble-text">{m.role === "assistant" ? isBoard(m.content) ? <Chalkboard text={m.content} live={i === fresh} lang={lang} /> : <Typed text={m.content} live={i === fresh} render={(t) => <VisualText text={t} still={i !== fresh} />} /> : m.content}</div>
             {m.role === "assistant" && <WrongButton analysisId={item.result.id} content={`Q: ${turns[i - 1]?.content ?? ""}\nA: ${m.content}`} />}
           </div>
         ))}

@@ -68,6 +68,22 @@ export function polishArabic(text: string): string {
   return t.replace(/\n{4,}/g, "\n\n\n");
 }
 
+/**
+ * «📋 السبورة»: the same Arabic fixes, but the math is left exactly as written — «$$ … $$» and «$ … $» are what
+ * the board draws (polishArabic strips them), and «# title» stays (it is the board's title line).
+ */
+export function polishBoard(text: string): string {
+  if (!text) return text;
+  const fix = (s: string) => {
+    let t = fixDoubledLetters(s);
+    t = t.replace(/([\u0621-\u064A\u0640]+)(?=[A-Za-z])/g, (ar) => (CLITIC.test(ar) || ar.endsWith("\u0640") ? ar : `${ar} `));
+    t = t.replace(/([A-Za-z])(?=[\u0621-\u064A])/g, "$1 ");
+    return t.split("\n").map((line) => line.replace(/\*\*/g, "")).join("\n");
+  };
+  const parts = text.replace(/[\u200B\uFEFF]/g, "").split(/(\$\$[\s\S]*?\$\$|\\\[[\s\S]*?\\\]|\$[^$\n]{1,200}\$)/g);
+  return parts.map((p, i) => (i % 2 ? p : fix(p))).join("").replace(/\n{4,}/g, "\n\n\n");
+}
+
 /** Every string inside a generated JSON result (questions, options, explanations…). */
 export function polishDeep<T>(v: T): T {
   if (typeof v === "string") return fixDoubledLetters(v) as T;

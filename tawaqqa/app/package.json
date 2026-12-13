@@ -21,12 +21,14 @@
     "@fontsource/readex-pro": "^5.3.0",
     "@supabase/supabase-js": "^2.119.2",
     "fflate": "0.8.2",
+    "katex": "^0.16.22",
     "pdf-lib": "1.17.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
     "@capacitor/cli": "^8.6.3",
+    "@types/katex": "^0.16.7",
     "@types/node": "^26.6.6",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
