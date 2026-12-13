@@ -603,10 +603,14 @@ export const VISION = [
 /** Vision entries that failed with a quota/limit error rest a while, so the next page goes straight to one that answers. */
 const visionRest = new Map<string, number>();
 export const visionConfigured = () => VISION.some((v) => !!process.env[v.keyEnv]?.trim());
-export async function chainVisionText(a: { system: string; prompt: string; image: { mime: string; b64: string }; maxTokens: number; signal?: AbortSignal }): Promise<{ text: string; provider: string }> {
+export async function chainVisionText(a: { system: string; prompt: string; image: { mime: string; b64: string }; maxTokens: number; signal?: AbortSignal; budgetMs?: number }): Promise<{ text: string; provider: string }> {
   let last: Error = new ChainError("upstream", "no vision provider");
+  // One deadline for the whole page, not 90 s per provider: a page never waits minutes walking the list.
+  const deadline = Date.now() + (a.budgetMs ?? 120_000);
   for (const v of VISION) {
     const key = process.env[v.keyEnv]?.trim();
+    const left = deadline - Date.now();
+    if (left < 5_000) { last = new ChainError("upstream", "vision: page deadline reached"); break; }
     if (!key || a.signal?.aborted || (visionRest.get(v.name) ?? 0) > Date.now()) continue;
     let image = a.image;
     if (image.b64.length > v.maxB64) {
@@ -625,7 +629,7 @@ export async function chainVisionText(a: { system: string; prompt: string; image
           model: v.model(), temperature: 0.1, max_tokens: Math.min(a.maxTokens, 8000),
           messages: [{ role: "system", content: a.system }, { role: "user", content: [{ type: "text", text: a.prompt }, { type: "image_url", image_url: { url: `data:${image.mime};base64,${image.b64}` } }] }],
         }),
-        signal: a.signal ? AbortSignal.any([a.signal, AbortSignal.timeout(90_000)]) : AbortSignal.timeout(90_000),
+        signal: a.signal ? AbortSignal.any([a.signal, AbortSignal.timeout(Math.min(90_000, deadline - Date.now()))]) : AbortSignal.timeout(Math.min(90_000, deadline - Date.now())),
       });
       if (!r.ok) {
         // Out of today's free quota / no access to this model: rest it (10 min / 1 h) instead of asking every page.
@@ -640,6 +644,8 @@ export async function chainVisionText(a: { system: string; prompt: string; image
       last = new ChainError("bad_output", `${v.name} vision: empty`);
     } catch (e) {
       if (a.signal?.aborted) throw new ChainError("aborted", "Cancelled");
+      // A hung provider: rest it a little, so the next page doesn't wait on it too.
+      if ((e as Error)?.name === "TimeoutError") visionRest.set(v.name, Date.now() + 5 * 60_000);
       last = e as Error;
     }
   }

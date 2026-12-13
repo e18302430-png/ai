@@ -25,3 +25,15 @@ describe("👁️ free vision with no paid key", () => {
     expect(models.some((m) => m.includes("gemma"))).toBe(false); // resting: not asked again for every page
   });
 });
+
+describe("👁️ one deadline per page", () => {
+  afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
+  it("stops walking the list once the page's time is spent", async () => {
+    vi.stubEnv("GROQ_API_KEY", ""); vi.stubEnv("GITHUB_MODELS_TOKEN", ""); vi.stubEnv("NVIDIA_API_KEY", "");
+    vi.stubEnv("OPENROUTER_API_KEY", "k"); vi.stubEnv("OPENROUTER_VISION_MODELS", "a/slow1,a/slow2,a/slow3");
+    let calls = 0;
+    vi.stubGlobal("fetch", vi.fn(async () => { calls++; await new Promise((r) => setTimeout(r, 30)); return new Response("busy", { status: 500 }); }));
+    await expect(chainVisionText({ system: "s", prompt: "p", image: { mime: "image/png", b64: "aGk=" }, maxTokens: 10, budgetMs: 5_020 })).rejects.toBeTruthy();
+    expect(calls).toBeLessThan(3);
+  });
+});
