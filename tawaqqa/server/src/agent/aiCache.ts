@@ -37,3 +37,13 @@ export async function cachePut(key: string, answer: string) {
   if (!cloud.cloudMode || answer.length < 40) return;
   await cloud.admin!.from("ai_cache").upsert({ key, answer: answer.slice(0, 12000), hits: 0, created_at: new Date().toISOString() }).then(() => {}, () => {});
 }
+
+/** «⚠️ الإجابة دي غلط»: a reported answer is never served again from the subject's brain. */
+export async function forgetBrain(analysisId: string, answer: string): Promise<void> {
+  if (!cloud.cloudMode || !analysisId || !answer.trim()) return;
+  const head = answer.trim().slice(0, 120).replace(/[%_\\]/g, "_");
+  const id = normQ(analysisId);
+  for (const kind of ["bq", "bl"]) {
+    await cloud.admin!.from("ai_cache").delete().like("key", `${kind}|${id}|%`).like("answer", `${head}%`).then(() => {}, () => {});
+  }
+}

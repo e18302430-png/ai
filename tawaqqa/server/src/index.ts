@@ -38,7 +38,7 @@ import * as roomDaily from "./agent/roomDaily.js";
 import { installAiShared, probeAi, refreshAiShared } from "./aiShared.js";
 import * as aiQueue from "./agent/aiQueue.js";
 import * as analysisQueue from "./agent/analysisQueue.js";
-import { cacheable, cacheGet, cacheKey, cachePut } from "./agent/aiCache.js";
+import { cacheable, cacheGet, cacheKey, cachePut, forgetBrain } from "./agent/aiCache.js";
 import * as shared from "./agent/sharedAnalysis.js";
 
 // «🧠 ذاكرة توقّع»: files already read and questions already solved are never paid for twice.
@@ -3535,6 +3535,7 @@ app.post("/api/report", json, async (req, res, next) => {
       const who = await identify(req, res);
       if (!who) return;
       const tid = await cloud.insertTicket(who.id, "content_report", entry.reason || "—", entry);
+      if (entry.itemRef === "tutor_answer") await forgetBrain(entry.analysisId, entry.content.split("\nA: ").slice(1).join("\nA: ")).catch(() => {});
       if (tid) await ticketReceived(tid, appUrlOf(req)).catch(() => {});
     } else {
       fs.mkdirSync(path.dirname(REPORTS_FILE), { recursive: true });

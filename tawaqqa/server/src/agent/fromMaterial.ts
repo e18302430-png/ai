@@ -23,17 +23,27 @@ function score(q: Set<string>, t: RankedTopic): number {
   return hit(t.name, 4) + hit(t.chapter ?? "", 1.5) + t.key_points.reduce((n, k) => n + hit(k, 1), 0) + hit(t.why ?? "", 0.5);
 }
 
-/** The topic a question is about, when it clearly names one (score ≥ 4 = the topic's name is in it). */
-export function bestTopic(a: AnalysisResult | null, question: string): { topic: RankedTopic; score: number } | null {
-  if (!a?.topics?.length) return null;
-  const q = new Set(words(question));
-  if (!q.size) return null;
-  let best: { topic: RankedTopic; score: number } | null = null;
-  for (const t of a.topics) { const s = score(q, t); if (!best || s > best.score) best = { topic: t, score: s }; }
-  return best && best.score >= 4 ? best : null;
+const EXPLAIN = /(اشرح|إشرح|فهمني|فهّمني|وضحلي|وضّحلي|يعني (ايه|إيه)|explain|what is)/i;
+const FILLER = new Set(["لي", "ليا", "لى", "me", "please"]);
+
+/**
+ * «اشرحلي قانون أوم»: the question is EXACTLY "explain <this topic>" — every word of the topic's name, an
+ * explain verb, and nothing else. Only then is the topic's saved lesson the right answer (a practice
+ * question, an example, a summary or a detail about it are different asks and go to the tutor).
+ */
+export function topicLessonAsk(a: AnalysisResult | null, question: string): RankedTopic | null {
+  if (!a?.topics?.length || !EXPLAIN.test(question) || question.length > 120) return null;
+  const q = words(question);
+  let best: RankedTopic | null = null;
+  let bestLen = 0;
+  for (const t of a.topics) {
+    const name = new Set(words(t.name));
+    if (!name.size || ![...name].every((w) => q.includes(w))) continue;
+    if (q.some((w) => !name.has(w) && !FILLER.has(w))) continue;
+    if (name.size > bestLen) { best = t; bestLen = name.size; }
+  }
+  return best;
 }
-/** «اشرحلي X» — a short question about a whole topic (its stored lesson answers it), not a specific detail. */
-export const isTopicAsk = (question: string, hit: { score: number } | null) => !!hit && words(question).length <= 6;
 
 const TIER_AR: Record<string, string> = { very_likely: "🔥 هييجي غالبًا", likely: "⚡ محتمل", possible: "💤 احتمال أقل", unlikely: "💤 احتمال أقل" };
 

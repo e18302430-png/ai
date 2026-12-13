@@ -19,7 +19,7 @@ import { getLearningProfile, normalizeLearningKey } from "../learning.js";
 import { roomKey } from "../room.js";
 import { cacheable, cacheGet, cacheKey, cachePut } from "./aiCache.js";
 import { enqueue, queuedText } from "./aiQueue.js";
-import { bestTopic, fromMaterial, isTopicAsk } from "./fromMaterial.js";
+import { fromMaterial, topicLessonAsk } from "./fromMaterial.js";
 import * as brain from "./materialBrain.js";
 
 /** Every AI failed right now (not a refusal / bad input): worth saving the question for later. */
@@ -172,10 +172,12 @@ export async function academicTurn(input: TurnInput): Promise<TurnResult> {
   // Zero tokens and no quota: the AI is needed only for what the brain has never seen.
   const style = input.style ?? "explain";
   const lng = input.lang ?? "ar";
-  const brainOk = cloud.cloudMode && !!course && !personal; // personal evidence in the answer → never reused
-  const topicHit = brainOk ? bestTopic(material, input.text) : null;
-  const lessonKey = course && topicHit && isTopicAsk(input.text, topicHit) ? cacheKey("bl", course.id, topicHit.topic.id, style, lng) : null;
-  const askKey = brainOk && course && !past.length && cacheable(input.text) ? cacheKey("bq", course.id, style, lng, input.text) : null;
+  // Only plain explanations are remembered: in the other modes a short reply is the student's own answer
+  // (Feynman, Socratic, drill) and must be evaluated, never answered from memory.
+  const brainOk = cloud.cloudMode && !!course && !personal && style === "explain" && !past.length; // personal evidence → never reused
+  const lessonOf = brainOk ? topicLessonAsk(material, input.text) : null;
+  const lessonKey = course && lessonOf ? cacheKey("bl", course.id, lessonOf.id, style, lng) : null;
+  const askKey = brainOk && course && cacheable(input.text) ? cacheKey("bq", course.id, style, lng, input.text) : null;
   for (const k of [lessonKey, askKey]) {
     const known = k ? await cacheGet(k, 180) : null;
     if (!known) continue;
