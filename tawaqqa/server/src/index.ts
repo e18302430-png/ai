@@ -2057,7 +2057,7 @@ app.post("/api/lecture", async (req, res, next) => {
   try {
     const who = await identify(req, res, { needProfile: true });
     if (!who) return;
-    // Cost firewall: a recording → transcript → notes is the heaviest call we make; 10 a minute per student is plenty.
+    // Cost firewall: a recording → transcript → notes is the heaviest call we make; 10 an hour per student is plenty.
     if (!guard.allow(`lecture:${who.id}`, 10)) return res.status(429).json({ error: "rate_limited" });
     if (cloud.cloudMode) {
       json(req, res, async (err) => {

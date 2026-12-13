@@ -660,10 +660,13 @@ export async function createBookJob(id: string, j: Omit<BookJob, "id" | "status"
 /** The same PDF (same bytes) this student already read or is reading: reuse it instead of a new job (no new credit, no new wait). */
 export async function findSameBook(uid: string, sourceHash: string): Promise<BookJob | null> {
   const { data, error } = await admin!.from("book_jobs").select("*").eq("user_id", uid).in("status", ["running", "done"])
-    .eq("parts->0->>sourceHash", sourceHash).order("updated_at", { ascending: false }).limit(1);
+    .eq("parts->0->>sourceHash", sourceHash).order("updated_at", { ascending: false }).limit(5);
   if (error) return null;
-  return ((data as BookJob[]) ?? [])[0] ?? null;
+  // A book finished before the «complete chapter notes» prompt is read again (the student asked for more detail).
+  return ((data as BookJob[]) ?? []).find((j) => j.status === "running" || String(j.created_at ?? "") >= BOOK_NOTES_V2) ?? null;
 }
+/** Books read from this date on have the complete chapter notes; older ones are worth one fresh read. */
+export const BOOK_NOTES_V2 = "2026-12-14T00:00:00Z";
 export async function getBookJob(uid: string, id: string): Promise<BookJob | null> {
   const { data } = await admin!.from("book_jobs").select("*").eq("id", id).eq("user_id", uid).maybeSingle();
   return (data as BookJob) ?? null;

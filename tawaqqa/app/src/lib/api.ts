@@ -52,6 +52,8 @@ export function aiBusyText(code: string, ar: boolean): string | null {
 
 export class ApiError extends Error {
   code: string;
+  /** true = the app gave up waiting (the server may still be working): never re-send it automatically. */
+  client?: boolean;
   constructor(code: string) {
     super(code);
     this.name = "ApiError";
@@ -158,7 +160,7 @@ export async function fetchSaved(id: string): Promise<AnalysisResult | null> {
  * No request waits forever (a phone's connection can die silently): reads give up after 30 s, AI work after
  * 305 s (the server itself stops at 300 s and refunds). The student then sees «جرّب تاني», not an endless spinner.
  */
-export const CALL_CEILING_MS = { read: 30_000, write: 305_000 };
+export const CALL_CEILING_MS = { read: 45_000, write: 305_000, chat: 150_000 };
 function withCeiling(signal: AbortSignal | undefined, ms: number): { signal: AbortSignal; timedOut: () => boolean; done: () => void } {
   const ctl = new AbortController();
   let fired = false;
@@ -168,12 +170,12 @@ function withCeiling(signal: AbortSignal | undefined, ms: number): { signal: Abo
   return { signal: ctl.signal, timedOut: () => fired, done: () => { clearTimeout(t); signal?.removeEventListener("abort", onAbort); } };
 }
 
-async function call<T>(path: string, init: RequestInit, signal?: AbortSignal, opts: { quietNetwork?: boolean } = {}): Promise<T> {
+async function call<T>(path: string, init: RequestInit, signal?: AbortSignal, opts: { quietNetwork?: boolean; ceilingMs?: number } = {}): Promise<T> {
   let r: Response | null = null;
   // Reads are retried quietly (a weak connection or a deploy switching over is a few seconds).
   const safe = !init.method || init.method === "GET";
   for (let i = 0; ; i++) {
-    const guard = withCeiling(signal, safe ? CALL_CEILING_MS.read : CALL_CEILING_MS.write);
+    const guard = withCeiling(signal, opts.ceilingMs ?? (safe ? CALL_CEILING_MS.read : CALL_CEILING_MS.write));
     try {
       r = await fetch(`${API_URL}${path}`, { ...init, signal: guard.signal });
       // 502/503/504 while a new version starts: try a read again before giving up.
@@ -183,7 +185,7 @@ async function call<T>(path: string, init: RequestInit, signal?: AbortSignal, op
       const timedOut = guard.timedOut();
       if ((e as Error).name === "AbortError" && !timedOut) throw e;
       if (safe && i < 2) { await new Promise((ok) => setTimeout(ok, 800 * (i + 1))); continue; }
-      if (timedOut) { trackProblem("timeout", path); throw new ApiError("timeout"); }
+      if (timedOut) { trackProblem("timeout", path); const te = new ApiError("timeout"); te.client = true; throw te; }
       if (!opts.quietNetwork) trackProblem(navigator.onLine === false ? "offline" : "network", path);
       throw new ApiError("network");
     } finally {
@@ -471,19 +473,19 @@ async function onceMore<T>(run: () => Promise<T>): Promise<T> {
   try {
     return await run();
   } catch (e) {
-    if (!(e instanceof ApiError) || e.code === "aborted" || !AI_BUSY.has(e.code)) throw e;
+    if (!(e instanceof ApiError) || e.client || e.code === "aborted" || !AI_BUSY.has(e.code)) throw e;
     await new Promise((r) => setTimeout(r, 2500));
     return run();
   }
 }
 /** «✍️ اسأل أي حاجة»: the open box — essays, paragraphs, problems, translations, any subject. */
 export async function askAnything(question: string, history: ChatTurn[], lang: Mode = "ar"): Promise<{ text: string; quota?: QuotaStatus }> {
-  return onceMore(async () => call("/api/ask", { method: "POST", headers: { ...(await headers()), "content-type": "application/json" }, body: JSON.stringify({ question, history: history.slice(-10), lang }) }));
+  return onceMore(async () => call("/api/ask", { method: "POST", headers: { ...(await headers()), "content-type": "application/json" }, body: JSON.stringify({ question, history: history.slice(-10), lang }) }, undefined, { ceilingMs: CALL_CEILING_MS.chat }));
 }
 export type TutorStyle = "explain" | "socratic" | "feynman" | "drill" | "podcast" | "board";
 export async function askTutor(a: AnalysisResult, history: ChatTurn[], question: string, lang: Mode, style: TutorStyle = "explain"): Promise<{ answer: string; quota?: QuotaStatus; brain?: "memory" | "files"; sources?: string[]; quiz?: BrainQ[] }> {
   const body = { analysisId: a.id, history: history.slice(-10).map((t) => ({ role: t.role, content: t.content })), question, lang, style, context: cloud ? undefined : tutorContext(a) };
-  return onceMore(async () => call("/api/tutor", { method: "POST", headers: { ...(await headers()), "content-type": "application/json" }, body: JSON.stringify(body) }));
+  return onceMore(async () => call("/api/tutor", { method: "POST", headers: { ...(await headers()), "content-type": "application/json" }, body: JSON.stringify(body) }, undefined, { ceilingMs: CALL_CEILING_MS.chat }));
 }
 
 /** «🧠 مخ مادتك»: what the platform holds for one subject (counts only). Null when unavailable. */
