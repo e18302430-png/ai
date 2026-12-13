@@ -140,6 +140,8 @@ async function blocksToText(blocks: Anthropic.Beta.BetaContentBlockParam[]): Pro
  */
 const SCAN_MAX_PAGES = 30;
 const SCAN_MAX_NEW = 6;
+/** Pages of one scanned PDF the free vision models read (3 at a time) when Gemini is out. */
+const FREE_SCAN_PAGES = 12;
 const TranscriptOut = z.object({ text: z.string() });
 const TRANSCRIBE_SYSTEM = `You transcribe study material (lecture notes, book pages, past exam papers) from photos/scans into plain text.
 Rules: copy the text faithfully in its original language (Arabic stays Arabic) — never summarise, translate or answer.
@@ -178,13 +180,31 @@ export async function readScansOnce(files: UploadedFile[], meta: AnalyzeMeta, si
       const f = files[i];
       const isImg = /^image\/(jpeg|png|webp|gif)$/.test(f.mimetype);
       let freeTried = false;
-      // «👁️ ببلاش»: a photo read by the free vision models (Groq / GitHub). PDFs scans still need Gemini/Claude.
+      // «👁️ ببلاش»: a photo — or each page of a scanned PDF (its picture, pulled out without any AI) — read by
+      // the free vision models. Gemini is no longer the only way to read a phone-scanned lecture.
       const free = async () => {
         freeTried = true;
-        if (!isImg || !visionConfigured()) return "";
-        const r = await chainVisionText({ system: TRANSCRIBE_SYSTEM, prompt: "Transcribe this page faithfully as plain text (keep the original language and numbering).", image: { mime: f.mimetype, b64: f.buffer.toString("base64") }, maxTokens: 8000, signal }).catch((e) => { if (signal?.aborted) throw e; return null; });
-        if (r) console.info(`transcribe: photo read by free vision (${r.provider})`);
-        return r?.text.trim() ?? "";
+        if (!visionConfigured()) return "";
+        const page = (image: { mime: string; b64: string }) =>
+          chainVisionText({ system: TRANSCRIBE_SYSTEM, prompt: "Transcribe this page faithfully as plain text (keep the original language and numbering).", image, maxTokens: 8000, signal }).catch((e) => { if (signal?.aborted) throw e; return null; });
+        if (isImg) {
+          const r = await page({ mime: f.mimetype, b64: f.buffer.toString("base64") });
+          if (r) console.info(`transcribe: photo read by free vision (${r.provider})`);
+          return r?.text.trim() ?? "";
+        }
+        if (f.mimetype !== "application/pdf") return "";
+        const { pdfPageImages } = await import("./scanImages.js");
+        const pages = await pdfPageImages(f.buffer, FREE_SCAN_PAGES).catch(() => []);
+        const texts: string[] = new Array(pages.length).fill("");
+        for (let k = 0; k < pages.length; k += 3) {
+          await Promise.all(pages.slice(k, k + 3).map(async (pg, j) => {
+            const r = await page(pg.image);
+            texts[k + j] = r?.text.trim() ? `--- صفحة ${pg.page} ---\n${r.text.trim()}` : "";
+          }));
+        }
+        const done = texts.filter(Boolean);
+        if (done.length) console.info(`transcribe: scanned PDF read by free vision (${done.length}/${pages.length} pages)`);
+        return done.join("\n\n");
       };
       try {
         let text = "";

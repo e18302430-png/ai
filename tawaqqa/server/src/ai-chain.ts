@@ -592,24 +592,48 @@ export async function testChain(): Promise<{ results: { name: string; label: str
 export const VISION = [
   { name: "groq", keyEnv: "GROQ_API_KEY", base: "https://api.groq.com/openai/v1", model: () => process.env.GROQ_VISION_MODEL || "meta-llama/llama-4-scout-17b-16e-instruct", maxB64: 3_900_000 },
   { name: "github", keyEnv: "GITHUB_MODELS_TOKEN", base: "https://models.github.ai/inference", model: () => process.env.GITHUB_VISION_MODEL || "openai/gpt-4.1-mini", maxB64: 12_000_000 },
+  // More free eyes on keys the owner already has (no money): OpenRouter's free vision models, then NVIDIA.
+  // Each has its own daily limit, so when one is used up the next one reads the page. Override with *_VISION_MODEL(S).
+  ...(process.env.OPENROUTER_VISION_MODELS?.split(",").map((m) => m.trim()).filter(Boolean)
+    ?? ["google/gemma-3-27b-it:free", "mistralai/mistral-small-3.2-24b-instruct:free", "meta-llama/llama-4-maverick:free", "qwen/qwen2.5-vl-72b-instruct:free"])
+    .map((m) => ({ name: `openrouter·${m.split("/").pop()}`, keyEnv: "OPENROUTER_API_KEY", base: "https://openrouter.ai/api/v1", model: () => m, maxB64: 4_000_000 })),
+  // NVIDIA takes small inline pictures only: the page is shrunk to fit before it's sent.
+  { name: "nvidia", keyEnv: "NVIDIA_API_KEY", base: "https://integrate.api.nvidia.com/v1", model: () => process.env.NVIDIA_VISION_MODEL || "meta/llama-4-maverick-17b-128e-instruct", maxB64: 180_000 },
 ];
+/** Vision entries that failed with a quota/limit error rest a while, so the next page goes straight to one that answers. */
+const visionRest = new Map<string, number>();
 export const visionConfigured = () => VISION.some((v) => !!process.env[v.keyEnv]?.trim());
 export async function chainVisionText(a: { system: string; prompt: string; image: { mime: string; b64: string }; maxTokens: number; signal?: AbortSignal }): Promise<{ text: string; provider: string }> {
   let last: Error = new ChainError("upstream", "no vision provider");
   for (const v of VISION) {
     const key = process.env[v.keyEnv]?.trim();
-    if (!key || a.image.b64.length > v.maxB64 || a.signal?.aborted) continue;
+    if (!key || a.signal?.aborted || (visionRest.get(v.name) ?? 0) > Date.now()) continue;
+    let image = a.image;
+    if (image.b64.length > v.maxB64) {
+      // Too big for this provider: a smaller copy of the same page (JPEG photos only).
+      const { shrinkPhoto } = await import("./scanImages.js");
+      const side = v.maxB64 < 400_000 ? 900 : 1400;
+      const small = shrinkPhoto(Buffer.from(image.b64, "base64"), image.mime, side);
+      if (!small || small.b64.length > v.maxB64) continue;
+      image = small;
+    }
     try {
       const r = await fetch(`${v.base}/chat/completions`, {
         method: "POST",
         headers: { Authorization: `Bearer ${key}`, "content-type": "application/json" },
         body: JSON.stringify({
           model: v.model(), temperature: 0.1, max_tokens: Math.min(a.maxTokens, 8000),
-          messages: [{ role: "system", content: a.system }, { role: "user", content: [{ type: "text", text: a.prompt }, { type: "image_url", image_url: { url: `data:${a.image.mime};base64,${a.image.b64}` } }] }],
+          messages: [{ role: "system", content: a.system }, { role: "user", content: [{ type: "text", text: a.prompt }, { type: "image_url", image_url: { url: `data:${image.mime};base64,${image.b64}` } }] }],
         }),
         signal: a.signal ? AbortSignal.any([a.signal, AbortSignal.timeout(90_000)]) : AbortSignal.timeout(90_000),
       });
-      if (!r.ok) { last = new ChainError(r.status === 429 ? "rate_limited" : "upstream", `${v.name} vision ${r.status}`); continue; }
+      if (!r.ok) {
+        // Out of today's free quota / no access to this model: rest it (10 min / 1 h) instead of asking every page.
+        if (r.status === 429 || r.status === 402) visionRest.set(v.name, Date.now() + 10 * 60_000);
+        else if (r.status === 401 || r.status === 403 || r.status === 404) visionRest.set(v.name, Date.now() + 60 * 60_000);
+        last = new ChainError(r.status === 429 ? "rate_limited" : "upstream", `${v.name} vision ${r.status}`);
+        continue;
+      }
       const j = (await r.json()) as { choices?: { message?: { content?: string } }[] };
       const text = (j.choices?.[0]?.message?.content ?? "").trim();
       if (text.length >= 40) return { text, provider: v.name };
