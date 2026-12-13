@@ -19,7 +19,11 @@ Updated after each phase of the «Cognitive OS» directive. Rule: nothing old is
 | Vision: one time budget per page (stuck model can't hang an upload) | 03f949f | branch, not deployed |
 | First question «إيه أكتر حاجة مضايقاك في المذاكرة دلوقتي؟», 8 choices, no AI on tap | 215ea2e | branch, not deployed |
 | Student complaint fixes (book PDF): «كتبك» list, same-file reuse, auto-resume, «اشرحلي الفصل خطوة خطوة», fuller summaries | f9292ca | branch, not deployed |
-| No endless spinner: every app request has a ceiling (reads 30 s, AI work 305 s > server's 300 s) → «timeout» + «جرّب تاني»; lecture route rate-limited (10/h per student) | this commit | branch, not deployed |
+| No endless spinner: request ceilings → «timeout» + «جرّب تاني»; lecture route rate-limited (10/h per student) | 3ebe692 | branch, not deployed |
+| Fix: a client timeout is never re-sent (no double charge); chat ceiling 150 s, AI work 305 s, reads 45 s; books read before 14 Dec are read again (full notes) instead of reused | 9b9c385 | branch, not deployed |
+| P1 Model Health: success %, timeouts, 429s, p50/p95 per provider (/api/health + admin) | 7e9457f | branch, not deployed |
+| Prompt 1 · Phase 1a (link-only): Ministry sample-paper pages in Learn + «نماذج» on Telegram/WhatsApp | 53dc33a | branch, not deployed |
+| P1 Exact cache: identical in-flight «اسأل» coalesced (one call, one charge) | 8876743 | branch, not deployed |
 
 ### First question: choice → action (none calls a model)
 | Choice | Action |
@@ -52,7 +56,7 @@ Student-facing AI routes, checked in `server/src/index.ts`:
 | Route | Time budget | Saves the question on AI failure | Cache | Rate limit | Refund on failure |
 |---|---|---|---|---|---|
 | /api/ask | withBudget | ✅ aiQueue → «📬» answered later | ✅ exact cache | ✅ | ✅ |
-| /api/tutor (cloud) | chain deadline | ✅ aiQueue + offline passage answer | brain cache | ✅ | ✅ |
+| /api/tutor (cloud) | hedged: Gemini, chain joins after 9 s with a 50 s budget (no single route-level deadline) | ✅ aiQueue + offline passage answer | brain cache | ✅ | ✅ |
 | /api/analyze | function 300 s | ✅ analysis queue («⏳ في الطريق») | file read once | ✅ IP/global/concurrency | ✅ |
 | /api/book/* | per part | parts saved one by one; resume; finish with readable parts | same-file reuse (new) | ✅ | ✅ sweep refunds |
 | /api/scan, /api/learn, /api/level, /api/try, /api/podcast-audio | withBudget | n/a (not a question) | try/podcast cached | ✅ | ✅ |
@@ -62,7 +66,7 @@ Client (`app/src/lib/api.ts`): reads retried ×2; AI POSTs retried once only on 
 
 Duplicate calls: buttons disabled while busy; analyze has requestId (server answers «running»); book has operationId + same-file reuse. Cross-instance coalescing for chat is NOT done (P1 «Exact Cache / Request Coalescing»).
 
-Zero-AI (Ch.17) — exists today without a model: sign-in, stage/subject, official links + bank, saved explanations (brain/aiCache), chapter search, terms, stored quizzes + MCQ marking, mistakes notebook, flashcards SRS, plan + «فاضلّك كام ساعة» rescue plan, schedule, topic map, progress, resume last route, past papers, stored mocks, sources. When the AI is down the student gets «📬» (question saved), not a made-up answer.
+Zero-AI (Ch.17) — LISTED from code, not click-tested one by one (focus + calculator were rendered with zero subjects: OK): sign-in, stage/subject, official links + bank, saved explanations (brain/aiCache), chapter search, terms, stored quizzes + MCQ marking, mistakes notebook, flashcards SRS, plan + «فاضلّك كام ساعة» rescue plan, schedule, topic map, progress, resume last route, past papers, stored mocks, sources. When the AI is down the student gets «📬» (question saved), not a made-up answer.
 
 Measurements NOT available here: production timings/logs need the admin dashboard («🩺»/«مشاكل الطلاب») with a live login; this sandbox cannot query Supabase. New `timeout` events are now tracked via trackProblem.
 
@@ -87,6 +91,22 @@ Measurements NOT available here: production timings/logs need the admin dashboar
 - Ministry papers: does the owner upload them by hand?
 - Reword «🔮 هييجي إيه في الامتحان؟» / «🔥 هييجي غالبًا»?
 - Keys: Redeploy on Vercel with the exact names, then health re-check.
+
+### P1 map (existing module → gap → done?)
+| P1 item | Exists | Gap / action |
+|---|---|---|
+| Cognitive Gateway | `agent/orchestrator.ts` academicTurn (site + Telegram + WhatsApp), `agent/intent.ts` (commands without AI) | /api/ask is outside it; programmatic-first exists for bot commands only |
+| Student State | profile/place, analyses + mastery, learn profile, books, queue (spread over tables) | no single read-model; not built (no consumer yet) |
+| Knowledge Retrieval | material_chunks + brainFirst/materialBrain; official links (Phase 1a, link-only) | page text of official papers = Phase 1b (needs owner decision A) |
+| Exact Cache | ai_cache (first questions, lessons, try, podcast) | ✅ in-flight coalescing for «اسأل» (8876743) |
+| Model Health | breakers + shared rests | ✅ rates + p50/p95 (7e9457f) — per instance, last 100 calls |
+| Next Action | app `lib/nextStep.ts`, ExamPath, hours plan | OK |
+| Recovery | aiQueue (ask/tutor), analysisQueue, book resume | ✅ book auto-resume (f9292ca) |
+| Budget Firewall | per-kind quotas, refunds, guard (IP/global/concurrency), ai_usage capacity card | ✅ lecture limit; economy mode = queue + saved answers when providers rest (exists) |
+| Adaptive Home | empty → FirstAsk, exam ≤72 h → hours plan, books → «كتبك», queued → QueuedCard | OK |
+
+Unverified until deploy: `findSameBook` JSON-path filter (watch activity `book_same_file`), coalescing (watch `ask_coalesced`), fuller book notes (read one real book).
+Known limit: a student who gives up at 150 s may still be charged if the server answers later (the answer is then lost); rare, server chat budget is ≤ ~75 s.
 
 ### Next step
 Deploy P0 (needs «ارفعها على الموقع»). Then P1 in the directive's order: Cognitive Gateway → Student State → Knowledge Retrieval → Exact Cache → Model Health → Next Action → Recovery → Budget Firewall → adaptive Home.
