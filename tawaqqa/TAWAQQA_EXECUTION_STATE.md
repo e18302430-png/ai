@@ -18,7 +18,8 @@ Updated after each phase of the «Cognitive OS» directive. Rule: nothing old is
 | Free vision brain (OpenRouter/NVIDIA/Groq/GitHub vision, shrink photos, scanned-PDF pages) | daa79e9 | deployed |
 | Vision: one time budget per page (stuck model can't hang an upload) | 03f949f | branch, not deployed |
 | First question «إيه أكتر حاجة مضايقاك في المذاكرة دلوقتي؟», 8 choices, no AI on tap | 215ea2e | branch, not deployed |
-| Student complaint fixes (book PDF): «كتبك» list, same-file reuse, auto-resume, «اشرحلي الفصل خطوة خطوة», fuller summaries | this commit | branch, not deployed |
+| Student complaint fixes (book PDF): «كتبك» list, same-file reuse, auto-resume, «اشرحلي الفصل خطوة خطوة», fuller summaries | f9292ca | branch, not deployed |
+| No endless spinner: every app request has a ceiling (reads 30 s, AI work 305 s > server's 300 s) → «timeout» + «جرّب تاني»; lecture route rate-limited (10/h per student) | this commit | branch, not deployed |
 
 ### First question: choice → action (none calls a model)
 | Choice | Action |
@@ -45,12 +46,29 @@ Causes found in code:
 
 Fixes: «📘 كتبك» in the book screen + on empty Home (from book_jobs, no AI); server reuses a running/done job for the same file bytes (sha256) — no new credit; auto-resume on return; chapter button «💡 اشرحلي الفصل ده خطوة خطوة» (sends the chapter's own notes to «اسأل»); prompt/schema ask for complete chapter notes. Pages per part (env `BOOK_PAGES_PER_PART`, default 120) unchanged: smaller parts = more calls on a quota that runs out daily. Output quality NOT measured here (no live keys in this sandbox) — check on a real book after deploy.
 
+### P0 baseline audit (code paths, Ch.3 / Ch.43) — 14 Dec
+Student-facing AI routes, checked in `server/src/index.ts`:
+
+| Route | Time budget | Saves the question on AI failure | Cache | Rate limit | Refund on failure |
+|---|---|---|---|---|---|
+| /api/ask | withBudget | ✅ aiQueue → «📬» answered later | ✅ exact cache | ✅ | ✅ |
+| /api/tutor (cloud) | chain deadline | ✅ aiQueue + offline passage answer | brain cache | ✅ | ✅ |
+| /api/analyze | function 300 s | ✅ analysis queue («⏳ في الطريق») | file read once | ✅ IP/global/concurrency | ✅ |
+| /api/book/* | per part | parts saved one by one; resume; finish with readable parts | same-file reuse (new) | ✅ | ✅ sweep refunds |
+| /api/scan, /api/learn, /api/level, /api/try, /api/podcast-audio | withBudget | n/a (not a question) | try/podcast cached | ✅ | ✅ |
+| /api/lecture | function 300 s | n/a | — | ✅ (new) | in flow |
+
+Client (`app/src/lib/api.ts`): reads retried ×2; AI POSTs retried once only on busy codes (server refunds failures, so no double charge); **no ceiling before this commit** → fixed.
+
+Duplicate calls: buttons disabled while busy; analyze has requestId (server answers «running»); book has operationId + same-file reuse. Cross-instance coalescing for chat is NOT done (P1 «Exact Cache / Request Coalescing»).
+
+Zero-AI (Ch.17) — exists today without a model: sign-in, stage/subject, official links + bank, saved explanations (brain/aiCache), chapter search, terms, stored quizzes + MCQ marking, mistakes notebook, flashcards SRS, plan + «فاضلّك كام ساعة» rescue plan, schedule, topic map, progress, resume last route, past papers, stored mocks, sources. When the AI is down the student gets «📬» (question saved), not a made-up answer.
+
+Measurements NOT available here: production timings/logs need the admin dashboard («🩺»/«مشاكل الطلاب») with a live login; this sandbox cannot query Supabase. New `timeout` events are now tracked via trackProblem.
+
 ### Not yet audited (P0 items still open)
-- Stuck requests / duplicate calls / timeout+retry end to end (only vision has the per-page deadline so far).
-- Saving the student's question when the AI fails (check the aiQueue path for «اسأل»).
-- Zero-AI survival list (Ch.17): which of the 20 services work today with all models down.
-- Cost limits per student per day.
-- Upload fixes.
+- Real timings from production (needs admin login).
+- Cross-instance request coalescing (moved to P1).
 
 ### Tests run (this phase)
 - server: tsc clean, vitest 451 passed (vision deadline test included).
@@ -71,4 +89,4 @@ Fixes: «📘 كتبك» in the book screen + on empty Home (from book_jobs, no 
 - Keys: Redeploy on Vercel with the exact names, then health re-check.
 
 ### Next step
-Audit the «اسأل» failure path (question saved + answered later), then the Zero-AI list.
+Deploy P0 (needs «ارفعها على الموقع»). Then P1 in the directive's order: Cognitive Gateway → Student State → Knowledge Retrieval → Exact Cache → Model Health → Next Action → Recovery → Budget Firewall → adaptive Home.

@@ -154,21 +154,40 @@ export async function fetchSaved(id: string): Promise<AnalysisResult | null> {
   }
 }
 
+/**
+ * No request waits forever (a phone's connection can die silently): reads give up after 30 s, AI work after
+ * 305 s (the server itself stops at 300 s and refunds). The student then sees «جرّب تاني», not an endless spinner.
+ */
+export const CALL_CEILING_MS = { read: 30_000, write: 305_000 };
+function withCeiling(signal: AbortSignal | undefined, ms: number): { signal: AbortSignal; timedOut: () => boolean; done: () => void } {
+  const ctl = new AbortController();
+  let fired = false;
+  const t = setTimeout(() => { fired = true; ctl.abort(); }, ms);
+  const onAbort = () => ctl.abort();
+  if (signal) { if (signal.aborted) ctl.abort(); else signal.addEventListener("abort", onAbort, { once: true }); }
+  return { signal: ctl.signal, timedOut: () => fired, done: () => { clearTimeout(t); signal?.removeEventListener("abort", onAbort); } };
+}
+
 async function call<T>(path: string, init: RequestInit, signal?: AbortSignal, opts: { quietNetwork?: boolean } = {}): Promise<T> {
   let r: Response | null = null;
   // Reads are retried quietly (a weak connection or a deploy switching over is a few seconds).
   const safe = !init.method || init.method === "GET";
   for (let i = 0; ; i++) {
+    const guard = withCeiling(signal, safe ? CALL_CEILING_MS.read : CALL_CEILING_MS.write);
     try {
-      r = await fetch(`${API_URL}${path}`, { ...init, signal });
+      r = await fetch(`${API_URL}${path}`, { ...init, signal: guard.signal });
       // 502/503/504 while a new version starts: try a read again before giving up.
       if (safe && i < 2 && (r.status === 502 || r.status === 503 || r.status === 504)) { await new Promise((ok) => setTimeout(ok, 1000 * (i + 1))); continue; }
       break;
     } catch (e) {
-      if ((e as Error).name === "AbortError") throw e;
+      const timedOut = guard.timedOut();
+      if ((e as Error).name === "AbortError" && !timedOut) throw e;
       if (safe && i < 2) { await new Promise((ok) => setTimeout(ok, 800 * (i + 1))); continue; }
+      if (timedOut) { trackProblem("timeout", path); throw new ApiError("timeout"); }
       if (!opts.quietNetwork) trackProblem(navigator.onLine === false ? "offline" : "network", path);
       throw new ApiError("network");
+    } finally {
+      guard.done();
     }
   }
   if (!r) throw new ApiError("network");
