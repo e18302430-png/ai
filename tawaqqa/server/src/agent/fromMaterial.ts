@@ -23,6 +23,18 @@ function score(q: Set<string>, t: RankedTopic): number {
   return hit(t.name, 4) + hit(t.chapter ?? "", 1.5) + t.key_points.reduce((n, k) => n + hit(k, 1), 0) + hit(t.why ?? "", 0.5);
 }
 
+/** The topic a question is about, when it clearly names one (score ≥ 4 = the topic's name is in it). */
+export function bestTopic(a: AnalysisResult | null, question: string): { topic: RankedTopic; score: number } | null {
+  if (!a?.topics?.length) return null;
+  const q = new Set(words(question));
+  if (!q.size) return null;
+  let best: { topic: RankedTopic; score: number } | null = null;
+  for (const t of a.topics) { const s = score(q, t); if (!best || s > best.score) best = { topic: t, score: s }; }
+  return best && best.score >= 4 ? best : null;
+}
+/** «اشرحلي X» — a short question about a whole topic (its stored lesson answers it), not a specific detail. */
+export const isTopicAsk = (question: string, hit: { score: number } | null) => !!hit && words(question).length <= 6;
+
 const TIER_AR: Record<string, string> = { very_likely: "🔥 هييجي غالبًا", likely: "⚡ محتمل", possible: "💤 احتمال أقل", unlikely: "💤 احتمال أقل" };
 
 /** The best-matching topics of the student's own analysis as a ready answer, or null when nothing matches. */

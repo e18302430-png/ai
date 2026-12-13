@@ -21,12 +21,12 @@ export function cacheable(q: string): boolean {
 }
 export const cacheKey = (...parts: (string | null | undefined)[]) => parts.map((p) => normQ(p ?? "")).join("|").slice(0, 600);
 
-export async function cacheGet(key: string): Promise<string | null> {
+export async function cacheGet(key: string, maxDays = 30): Promise<string | null> {
   if (!cloud.cloudMode) return null;
   try {
     const { data } = await cloud.admin!.from("ai_cache").select("answer,hits,created_at").eq("key", key).maybeSingle();
     const row = data as { answer: string; hits: number; created_at: string } | null;
-    if (!row || Date.now() - new Date(row.created_at).getTime() > 30 * 86_400_000) return null;
+    if (!row || Date.now() - new Date(row.created_at).getTime() > maxDays * 86_400_000) return null;
     void cloud.admin!.from("ai_cache").update({ hits: row.hits + 1 }).eq("key", key).then(() => {}, () => {});
     return row.answer;
   } catch {

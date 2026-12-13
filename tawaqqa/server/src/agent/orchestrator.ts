@@ -19,7 +19,7 @@ import { getLearningProfile, normalizeLearningKey } from "../learning.js";
 import { roomKey } from "../room.js";
 import { cacheable, cacheGet, cacheKey, cachePut } from "./aiCache.js";
 import { enqueue, queuedText } from "./aiQueue.js";
-import { fromMaterial } from "./fromMaterial.js";
+import { bestTopic, fromMaterial, isTopicAsk } from "./fromMaterial.js";
 import * as brain from "./materialBrain.js";
 
 /** Every AI failed right now (not a refusal / bad input): worth saving the question for later. */
@@ -167,6 +167,25 @@ export async function academicTurn(input: TurnInput): Promise<TurnResult> {
     return { ok: true, reply: hit, conversationId: conv?.id ?? "", analysisId: conv?.analysis_id ?? course?.id ?? input.analysisId ?? null, course, cached: true };
   }
 
+  // «🧠 مخ المادة»: what this subject's brain already explained once is answered again from memory —
+  // a whole topic («اشرحلي قانون أوم») by its saved lesson, a repeated question by its saved answer.
+  // Zero tokens and no quota: the AI is needed only for what the brain has never seen.
+  const style = input.style ?? "explain";
+  const lng = input.lang ?? "ar";
+  const brainOk = cloud.cloudMode && !!course && !personal; // personal evidence in the answer → never reused
+  const topicHit = brainOk ? bestTopic(material, input.text) : null;
+  const lessonKey = course && topicHit && isTopicAsk(input.text, topicHit) ? cacheKey("bl", course.id, topicHit.topic.id, style, lng) : null;
+  const askKey = brainOk && course && !past.length && cacheable(input.text) ? cacheKey("bq", course.id, style, lng, input.text) : null;
+  for (const k of [lessonKey, askKey]) {
+    const known = k ? await cacheGet(k, 180) : null;
+    if (!known) continue;
+    if (conv) {
+      await append(conv, { role: "user", channel: input.channel, content: input.text, provider_id: input.providerId ?? null }).catch(() => {});
+      await append(conv, { role: "assistant", channel: input.channel, content: known }).catch(() => {});
+    }
+    return { ok: true, reply: known, conversationId: conv?.id ?? "", analysisId: conv?.analysis_id ?? course?.id ?? input.analysisId ?? null, course, cached: true };
+  }
+
   // Quota (shared by every channel)
   let kind: "tutor" | "tutor_daily" = "tutor";
   if (!input.free) {
@@ -183,6 +202,9 @@ export async function academicTurn(input: TurnInput): Promise<TurnResult> {
   try {
     const reply = await tutorAnswer(context, past, input.text, input.lang ?? "ar", input.style ?? "explain");
     if (ck && !ck.startsWith("t||")) void cachePut(ck, reply);
+    // The brain learns it: next time this topic / this question is answered from memory.
+    if (lessonKey) void cachePut(lessonKey, reply);
+    if (askKey) void cachePut(askKey, reply);
     if (conv) {
       try {
         await append(conv, { role: "user", channel: input.channel, content: input.text, provider_id: input.providerId ?? null });
