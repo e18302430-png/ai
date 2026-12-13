@@ -35,6 +35,7 @@ import "./landing/landing.css";
 import { FightPrivate } from "../ui/FightPrivate";
 import { PROMISE_BAND, PromiseBand } from "./landing/PromiseBand";
 import { TECH_BAND, TechBand } from "./landing/TechBand";
+import { BacGuide } from "../ui/BacGuide";
 
 type Stage = "school" | "azhar" | "uni";
 const STAGE_KEY = "tawaqqa.landingStage";
@@ -84,6 +85,13 @@ export function Landing({ onLang, onLocalStart, onStudy }: { onLang: (l: Lang) =
   });
   const fromVideo = true;
   const toHours = () => document.getElementById("hours")?.scrollIntoView({ behavior: prefersReduced() ? "auto" : "smooth", block: "start" });
+  // A video's «اللينك في البايو» can point at /#bac: open straight on the Baccalaureate guide.
+  useEffect(() => {
+    if (location.hash !== "#bac") return;
+    trackVisit("bac_link");
+    const id = window.setTimeout(() => document.getElementById("bac")?.scrollIntoView({ block: "start" }), 700);
+    return () => clearTimeout(id);
+  }, []);
   useEffect(() => { if (withHours) setTimeout(toHours, 400); }, [withHours]); // eslint-disable-line react-hooks/exhaustive-deps
   // The fast boot shell (index.html) already showed the hero words: no second entrance, then hand over.
   const [booted] = useState(bootShown);
@@ -308,6 +316,8 @@ export function Landing({ onLang, onLocalStart, onStudy }: { onLang: (l: Lang) =
 
       {/* ✨ Value before the wall: a real explanation first, sign-up after (to keep it). */}
       {ar && fromVideo && <div className="wx-hours"><HoursPlan where="landing" onDo={start} /></div>}
+      {/* 🎓 The Baccalaureate in a minute: what counts, the 60% rule, how to gather the syllabus (#bac links here). */}
+      {ar && <BacGuide onStart={start} />}
       {ar && <section className="wx-quick" id="quick"><QuickTry initial={stage} onSave={saveAndSignIn} /></section>}
 
       {/* ⏳ What the videos promise: «ادخل على توقّع واكتبله: فاضلّي كام ساعة؟» — no account needed to see it. */}
