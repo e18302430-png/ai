@@ -89,7 +89,19 @@ export function EmailLogin() {
     if (error) {
       const m = error.message || "";
       if (!/rate|seconds|too many/i.test(m)) trackProblem("login_email_send", "signin", m);
-      if (why) { setErr(tr("الإيميل ده متسجل قبل كده بالكود، والإيميلات زحمة دلوقتي فمقدرناش نبعت كود. جرّب كمان شوية، أو اعمل حساب بإيميل تاني.", "This email already has an account and we couldn't send a code right now. Try later or use another email.")); return; }
+      if (why) {
+        // An older code-only account and the email can't go out: Google with the same address opens the same account.
+        setErr(inApp
+          ? tr("الإيميل ده متسجل قبل كده بالكود، والإيميلات واقفة دلوقتي. افتح الموقع في Chrome ودوس «Continue with Google» بنفس الإيميل، هيدخلك على حسابك نفسه.", "This email has an older account and email is down right now. Open the site in Chrome and use Google with the same email: it opens the same account.")
+          : tr("الإيميل ده متسجل قبل كده بالكود، والإيميلات واقفة دلوقتي. دوس «Continue with Google» فوق بنفس الإيميل، هيدخلك على حسابك نفسه من غير كود.", "This email has an older account and email is down right now. Use «Continue with Google» above with the same email: it opens the same account."));
+        return;
+      }
+      if (PASSWORD_LOGIN && !/rate|seconds|too many/i.test(m) && !/invalid.*email|email.*invalid/i.test(m)) {
+        // The code can't be sent: a password account needs no email at all, so don't leave the student stuck here.
+        setStep("password");
+        setErr(tr("الكود مش قادر يتبعت دلوقتي. ادخل بكلمة سر بدل الكود: اكتب إيميلك وكلمة سر جديدة ودوس «ادخل»، من غير أي إيميل.", "We can't send codes right now. Use a password instead: no email needed."));
+        return;
+      }
       setErr(
         /rate|seconds|too many/i.test(m)
           ? (PASSWORD_LOGIN ? tr("الإيميلات زحمة دلوقتي. ادخل بكلمة سر بدل الكود: دوس «🔑 ادخل بكلمة سر» تحت.", "Email is busy right now: use a password instead (below).") : tr("استنى دقيقة وجرّب تاني. لو فضلت، افتح الموقع في Chrome وادخل من هناك.", "Wait a minute and try again, or open the site in Chrome."))
