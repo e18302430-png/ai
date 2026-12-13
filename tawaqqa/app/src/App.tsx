@@ -78,7 +78,7 @@ const TAB_FOR: Record<StartIntent, Tab | undefined> = {
 };
 
 type Route =
-  | { name: MainTab; post?: string; ask?: { subject: string; topic: string }; draft?: StudyDraft; bookJobId?: string; bookFile?: File; resumeReading?: boolean; attemptId?: string; ticket?: string; tool?: "scan" | "nafas" | "parent" | "focus" | "book" }
+  | { name: MainTab; post?: string; ask?: { subject: string; topic: string }; draft?: StudyDraft; bookJobId?: string; bookFile?: File; resumeReading?: boolean; attemptId?: string; ticket?: string; tool?: "scan" | "nafas" | "parent" | "focus" | "book" | "calc" }
   | { name: "reading"; id: string }
   | { name: "ask"; seed?: string }
   | { name: "new" }
@@ -867,6 +867,8 @@ export default function App() {
           queued={queued}
           onQueueSeen={(id) => { markQueueSeen(id); setQueued((q) => q.filter((x) => x.id !== id)); }}
           onRoom={cloud ? () => go({ name: "room" }) : undefined}
+          firstAsk={(() => { const p = decodePlace(profile?.track); return p?.kind === "school" && p.system === "thanaweya"; })()}
+          onTool={(tool) => go({ name: "tools", tool })}
           onChange={updateItem}
         />
       );

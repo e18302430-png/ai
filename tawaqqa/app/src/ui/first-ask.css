@@ -1,0 +1,13 @@
+.fa { display: grid; gap: 12px; padding: 22px 16px; border-radius: var(--r-lg); color: #fff; background: radial-gradient(120% 80% at 100% 0%, #5b7bff66, transparent 60%), linear-gradient(150deg, var(--hero-a), var(--hero-b)); }
+.fa h1 { margin: 0; font: 800 clamp(21px, 5.6vw, 27px)/1.35 var(--f-display); text-align: center; }
+.fa h2 { margin: 0; font: 800 clamp(18px, 5vw, 23px)/1.4 var(--f-display); text-align: center; }
+.fa-hi { margin: 0; text-align: center; opacity: .9; font-weight: 700; }
+.fa-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.fa-opt { display: flex; align-items: center; gap: 8px; min-height: 56px; padding: 10px 12px; border: 1px solid #ffffff40; border-radius: 14px; background: #ffffff1f; color: #fff; font: inherit; text-align: start; cursor: pointer; }
+.fa-opt:active, .fa-opt:hover { background: #ffffff38; }
+.fa-opt > span { font-size: 22px; flex: none; }
+.fa-opt b { font-size: 15px; line-height: 1.35; }
+.fa-back { justify-self: start; border: 0; background: none; color: #fff; opacity: .85; font: inherit; cursor: pointer; padding: 0; }
+.fa-chip { justify-self: center; padding: 4px 12px; border-radius: 99px; background: #ffffff2a; font-weight: 700; }
+.fa-go { justify-self: center; min-width: 220px; font-size: 17px; }
+@media (max-width: 340px) { .fa-grid { grid-template-columns: 1fr; } }

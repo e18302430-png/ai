@@ -28,6 +28,7 @@ import { ExamRush } from "../ui/ExamRush";
 import { AfterExam } from "../ui/AfterExam";
 import { PlanLadder } from "../ui/PlanLadder";
 import { HoursPlan } from "../ui/HoursPlan";
+import { FirstAsk } from "../ui/FirstAsk";
 import { examDateFromHours, hoursFilledDate, rememberHoursFilledDate, saveExamAt, savedExamAt, type HoursTool } from "../lib/hoursPlan";
 import { useMemo, useState } from "react";
 import { ASK_STARTS } from "./AskAnything";
@@ -40,6 +41,8 @@ import { subjectColor, useT } from "../ui/context";
  * (and isn't repeated under the queue card, which has its own). false = the old Home.
  */
 const HOME_EMPTY_ONE = true;
+/** «إيه أكتر حاجة مضايقاك؟» replaces the upload-only empty state (Thanaweya/Bac, Arabic). false = the old empty state. */
+const FIRST_ASK = true;
 
 export function Home(props: {
   name: string;
@@ -76,6 +79,9 @@ export function Home(props: {
   /** Analyses waiting in the server's retry queue (or that gave up lately). */
   queued?: QueuedJob[];
   onQueueSeen?: (id: string) => void;
+  /** Thanaweya/Bac student: the empty Home asks «إيه أكتر حاجة مضايقاك؟» first. */
+  firstAsk?: boolean;
+  onTool?: (tool: "focus" | "calc") => void;
 }) {
   const { t, lang } = useT();
   const { quota } = props;
@@ -92,6 +98,7 @@ export function Home(props: {
   const focusSubject = subjects.find((x) => x.key === focusKey) ?? subjects[0];
   const focus = focusSubject?.main;
   const ar = lang === "ar";
+  const firstAskOn = FIRST_ASK && !!props.firstAsk && ar && !!props.onTool && !focus && !props.queued?.length;
   const paywall = quota && !quota.paid ? (() => {
     // Paywall moment 4: the nearest exam (own schedule or the date typed on a subject) is ≤ 10 days away.
     const dates = [...props.exams.map((e) => ({ subject: e.subject, exam_at: e.exam_at })), ...props.items.map((x) => ({ subject: x.result.meta.subject, exam_at: x.examDate || x.result.meta.examDate }))]
@@ -221,7 +228,14 @@ export function Home(props: {
       {!!props.queued?.length && <QueuedCard jobs={props.queued} now={now} onOpen={(id) => { props.onQueueSeen?.(id); props.onOpen(id); }} onSeen={props.onQueueSeen} onAsk={props.onAsk ? () => props.onAsk!() : undefined} onSchedule={props.onSchedule} onUpload={props.onUpload} />}
 
       {/* No analysis yet: ONE thing first — upload. Everything else waits (experts: 239 sign-ups → 56 analyses). */}
-      {!focus && !props.queued?.some((q) => q.status === "pending" || q.status === "running") && (
+      {firstAskOn && (
+        <FirstAsk
+          name={display.split(/\s+/)[0]}
+          hours={<HoursPlan where="home" subject={undefined} onDo={doHours} onPicked={onHoursPicked} />}
+          onAction={(a) => (a === "upload" ? props.onUpload() : a === "bank" ? props.onBank() : props.onTool!(a))}
+        />
+      )}
+      {!focus && !props.queued?.some((q) => q.status === "pending" || q.status === "running") && !firstAskOn && (
         <section className="hm-empty">
           <span aria-hidden>📤</span>
           <h1>{lang === "ar" ? `يلا يا ${display.split(/\s+/)[0]}، نبدأ بموادك` : "Let's start with your material"}</h1>
@@ -233,7 +247,7 @@ export function Home(props: {
 
       {/* ⏳ «فاضلّك كام ساعة؟» — exactly what the videos promised, first: before any subject, and whenever the
           exam is ≤ 72 h away (the minute-by-minute plan beats everything). Otherwise it comes right after the next step. */}
-      {ar && hoursFirst && !during && (!HOME_EMPTY_ONE || focus || pickedAt !== null) && hours}
+      {ar && hoursFirst && !during && !firstAskOn && (!HOME_EMPTY_ONE || focus || pickedAt !== null) && hours}
 
       {/* 🚨 The 48 hours before an exam: nothing matters more. */}
       {!during && <AfterExam items={items} onOpen={props.onOpen} />}
