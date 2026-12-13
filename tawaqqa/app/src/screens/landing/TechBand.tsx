@@ -81,7 +81,7 @@ export function TechBand({ ar, onStart }: { ar: boolean; onStart: () => void }) 
             <small>{tr("مثال توضيحي", "Illustration")}</small>
           </div>
           <div className="tch-board">
-            {seen ? <Suspense fallback={<div className="tch-ph" />}><Chalkboard text={ar ? DEMO_AR : DEMO_EN} live lang={ar ? "ar" : "en"} /></Suspense> : <div className="tch-ph" />}
+            {seen ? <Suspense fallback={<div className="tch-ph" />}><Chalkboard text={ar ? DEMO_AR : DEMO_EN} live follow={false} lang={ar ? "ar" : "en"} /></Suspense> : <div className="tch-ph" />}
           </div>
         </div>
 

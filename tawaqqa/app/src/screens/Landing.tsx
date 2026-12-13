@@ -11,7 +11,7 @@ import { brandRise, brandSting } from "../lib/brandSound";
 import { prefersReduced } from "./landing/fx";
 import { perDay } from "../lib/paywall";
 import { cloud } from "../lib/supabase";
-import { GoogleButton } from "../ui/GoogleButton";
+import { GoogleButton, OneTap } from "../ui/GoogleButton";
 import { inAppBrowser, openInBrowserUrl } from "../lib/inApp";
 import { EmailLogin } from "../ui/EmailLogin";
 import { trackVisit } from "../lib/track";
@@ -231,6 +231,7 @@ export function Landing({ onLang, onLocalStart, onStudy }: { onLang: (l: Lang) =
   return (
     <div className="landing lp wx">
       <InAppEscape startSmall />
+      {cloud && GOOGLE_LOGIN && !inApp && <OneTap />}
       <header className={`wx-nav ${scrolled ? "scrolled" : ""}`} ref={navRef}>
         <div className="lp-wrap wx-nav-row">
           <a className="lp-brand wx-brand" href="#top" aria-label={tr("توقّع", "Tawaqqa")}>

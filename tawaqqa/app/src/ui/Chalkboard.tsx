@@ -89,7 +89,7 @@ function Chalk({ text, k }: { text: string; k: Katex | null }) {
  * The student drives it: ▶ play / ⏸ pause, ⏮ ⏭ a step, «اعرض الكل»; the current line is in focus.
  * `live` = the answer just arrived → it plays; otherwise (old answers) it is shown complete.
  */
-export function Chalkboard({ text, live, lang = "ar", onAsk }: { text: string; live?: boolean; lang?: string; onAsk?: (text: string, send: boolean) => void }) {
+export function Chalkboard({ text, live, lang = "ar", onAsk, follow = true }: { text: string; live?: boolean; lang?: string; onAsk?: (text: string, send: boolean) => void; follow?: boolean }) {
   const lines = useMemo(() => parseBoard(text), [text]);
   const [k, setK] = useState<Katex | null>(null);
   const total = lines.length;
@@ -108,10 +108,14 @@ export function Chalkboard({ text, live, lang = "ar", onAsk }: { text: string; l
   }, [all, playing, shown, total, lines]);
   useEffect(() => { if (all) setPlaying(false); }, [all]);
   useEffect(() => {
-    if (!live) return;
+    // Follow the line being written only in a lesson the student is looking at; a demo (landing) never
+    // moves the page (it used to pull the home page down by itself).
+    if (!live || !follow) return;
+    const box = board.current?.getBoundingClientRect();
+    if (!box || box.bottom < 0 || box.top > window.innerHeight) return;
     const el = board.current?.querySelector<HTMLElement>(".cb-cur");
     el?.scrollIntoView?.({ block: "nearest", behavior: "smooth" });
-  }, [shown, live]);
+  }, [shown, live, follow]);
   const ar = lang !== "en";
   const tr = (a: string, e: string) => (ar ? a : e);
   const step = (d: number) => { setPlaying(false); setShown((n) => Math.max(1, Math.min(total, n + d))); };

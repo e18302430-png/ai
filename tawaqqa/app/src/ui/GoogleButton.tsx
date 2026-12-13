@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { supabase } from "../lib/supabase";
 import { GOOGLE_CLIENT_ID } from "../lib/config";
 import { useT } from "./context";
-import { trackProblem } from "../lib/track";
+import { trackProblem, trackVisit } from "../lib/track";
 import { canNativeGoogle, sha256hex, startNativeGoogle } from "../lib/nativeLogin";
 
 type Gis = {
@@ -127,4 +127,46 @@ function GisButton({ nonceHash, onCredential }: { nonceHash?: string; onCredenti
       {err && <span className="small" style={{ color: "var(--bad)" }}>{err}</span>}
     </div>
   );
+}
+
+/**
+ * «كمّل باسم أحمد» — Google One Tap on the landing: the student's Google account on this device is offered
+ * by itself, one tap and they're in (no typing). Off inside Instagram/TikTok (Google refuses there) and in the
+ * Android app (its own Google flow). Shown at most once a day if dismissed (Google's own cool-down too).
+ */
+export function OneTap() {
+  useEffect(() => {
+    if (canNativeGoogle() || !supabase) return;
+    try { if (Date.now() - Number(localStorage.getItem("tq_onetap") || 0) < 86_400_000) return; } catch { /* private mode */ }
+    let alive = true;
+    const timer = window.setTimeout(async () => {
+      try {
+        await loadGis();
+        if (!alive || !window.google) return;
+        const raw = crypto.randomUUID() + crypto.randomUUID();
+        const g = window.google.accounts.id as Gis["accounts"]["id"] & { prompt: (cb?: (n: unknown) => void) => void };
+        g.initialize({
+          client_id: GOOGLE_CLIENT_ID,
+          nonce: await sha256hex(raw),
+          use_fedcm_for_prompt: true,
+          auto_select: false,
+          cancel_on_tap_outside: true,
+          context: "signup",
+          itp_support: true,
+          callback: async (resp: { credential?: string }) => {
+            if (!resp.credential || !supabase) return;
+            const { error } = await supabase.auth.signInWithIdToken({ provider: "google", token: resp.credential, nonce: raw });
+            if (error) trackProblem("login_google", "signin", `one_tap: ${error.message}`);
+            else trackVisit("one_tap_login");
+          },
+        });
+        g.prompt();
+        try { localStorage.setItem("tq_onetap", String(Date.now())); } catch { /* private mode */ }
+      } catch {
+        /* no One Tap: the buttons below still work */
+      }
+    }, 2500);
+    return () => { alive = false; clearTimeout(timer); };
+  }, []);
+  return null;
 }

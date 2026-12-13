@@ -4,6 +4,7 @@ import { inAppBrowser } from "../lib/inApp";
 import { isEmail, passwordSignIn, sendEmailCode, supabase, verifyEmailCode } from "../lib/supabase";
 import { passwordSignUp } from "../lib/api";
 import { useT } from "./context";
+import { EmailField } from "./EmailField";
 
 /**
  * The code was sent and we wait for it. Kept for 50 minutes: inside Instagram/TikTok the page reloads when
@@ -126,7 +127,7 @@ export function EmailLogin() {
   if (step === "password")
     return (
       <form className="email-login pw" onSubmit={(e) => { e.preventDefault(); if (isEmail(email) && password.length >= 6) withPassword(); }}>
-        <input className="input" type="email" inputMode="email" autoComplete="email" dir="ltr" placeholder={tr("إيميلك (Gmail أو أي إيميل)", "Your email")} value={email} onChange={(e) => setEmail(e.target.value)} style={{ gridColumn: "1 / -1" }} />
+        <EmailField value={email} onChange={setEmail} style={{ gridColumn: "1 / -1" }} />
         <span className="pw-field" style={{ gridColumn: "1 / -1", position: "relative", display: "block" }}>
           <input className="input" type={show ? "text" : "password"} autoComplete="current-password" dir="ltr" placeholder={tr("كلمة سر (6 حروف أو أرقام على الأقل)", "Password (6+ characters)")} value={password} onChange={(e) => setPassword(e.target.value)} style={{ width: "100%", paddingRight: 44 }} />
           <button type="button" className="link-btn" onClick={() => setShow((x) => !x)} style={{ position: "absolute", right: 10, top: "50%", transform: "translateY(-50%)" }} aria-label={tr("اظهر كلمة السر", "Show password")}>{show ? "🙈" : "👁️"}</button>
@@ -140,7 +141,7 @@ export function EmailLogin() {
   if (step === "email")
     return (
       <form className="email-login" onSubmit={(e) => { e.preventDefault(); if (isEmail(email)) send(); }}>
-        <input className="input" type="email" inputMode="email" autoComplete="email" dir="ltr" placeholder={tr("إيميلك (Gmail أو أي إيميل)", "Your email")} value={email} onChange={(e) => setEmail(e.target.value)} />
+        <EmailField value={email} onChange={setEmail} />
         <button className="btn" disabled={!isEmail(email) || busy}>{busy ? "…" : tr("ابعتلي كود", "Send code")}</button>
         {err && <span className="small" style={{ color: "var(--bad)", gridColumn: "1 / -1" }}>{err}</span>}
         {PASSWORD_LOGIN && <button type="button" className="link-btn" style={{ gridColumn: "1 / -1", justifySelf: "start" }} onClick={() => { setErr(null); setStep("password"); }}>{tr("🔑 ادخل بكلمة سر (من غير ما تستنى إيميل)", "🔑 Use a password instead (no email wait)")}</button>}

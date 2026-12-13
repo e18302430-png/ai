@@ -1868,3 +1868,10 @@ textarea.input { min-height: 96px; resize: vertical; }
 }
 /* «ℹ️ تفاصيل التحليل» / «ليه رتبناها كده؟» rows: a full 44px tap row (they were 21–30px). */
 .rh-more > summary, .map-why > summary { min-height: 44px; display: flex; align-items: center; }
+
+/* «إيميل بأقل كتابة»: one-tap domains + typo catch */
+.email-field { display: grid; gap: 8px; }
+.email-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.email-chip { padding: 8px 12px; min-height: 40px; border-radius: 999px; border: 1px solid var(--line); background: var(--card, #fff); color: inherit; font: 700 14px/1 inherit; cursor: pointer; }
+.email-chip:first-child { border-color: var(--brand, #3A5BE0); color: var(--brand, #3A5BE0); }
+.email-fix { justify-self: start; padding: 6px 12px; border-radius: 10px; border: 0; background: #FFF4D6; color: #6B4A00; font: inherit; font-size: 14px; cursor: pointer; }
