@@ -1,0 +1,516 @@
+{
+ "source": "https://mtrl.azhar.gov.eg/education/expexams/index.htm",
+ "checked": "2026-12-13",
+ "grade": "الصف الأول الثانوي الأزهري",
+ "term": "الفصل الدراسي الأول 2026/2027",
+ "groups": [
+  {
+   "section": "مواد شرعية",
+   "subject": "القرآن الكريم",
+   "models": [
+    {
+     "n": 1,
+     "url": "https://mtrl.azhar.gov.eg/education/expexams/exp-exams/مواد%20شرعية/القرآن%20الكريم/القرآن%20الكريم%20نموذج%201.pdf"
+    },
+    {
+     "n": 2,
+     "url": "https://mtrl.azhar.gov.eg/education/expexams/exp-exams/مواد%20شرعية/القرآن%20الكريم/القرآن%20الكريم%20نموذج%202.pdf"
+    },
+    {
+     "n": 3,
+     "url": "https://mtrl.azhar.gov.eg/education/expexams/exp-exams/مواد%20شرعية/القرآن%20الكريم/القرآن%20الكريم%20نموذج%203.pdf"
+    },
+    {
+     "n": 4,
+     "url": "https://mtrl.azhar.gov.eg/education/expexams/exp-exams/مواد%20شرعية/القرآن%20الكريم/القرآن%20الكريم%20نموذج%204.pdf"
+    },
+    {
+     "n": 5,
+     "url": "https://mtrl.azhar.gov.eg/education/expexams/exp-exams/مواد%20شرعية/القرآن%20الكريم/القرآن%20الكريم%20نموذج%205.pdf"
+    }
+   ]
+  },
+  {
+   "section": "مواد شرعية",
+   "subject": "الثقافة الإسلامية",
+   "models": [
+    {
+     "n": 1,
+     "url": "https://mtrl.azhar.gov.eg/education/expexams/exp-exams/مواد%20شرعية/الثقافة%20الإسلامية/نموذج%201.pdf"
+    },
+    {
+     "n": 2,
+     "url": "https://mtrl.azhar.gov.eg/education/expexams/exp-exams/مواد%20شرعية/الثقافة%20الإسلامية/نموذج%202.pdf"
+    },
+    {
+     "n": 3,
+     "url": "https://mtrl.azhar.gov.eg/education/expexams/exp-exams/مواد%20شرعية/الثقافة%20الإسلامية/نموذج%203.pdf"
+    },
+    {
+     "n": 4,
+     "url": "https://mtrl.azhar.gov.eg/education/expexams/exp-exams/مواد%20شرعية/الثقافة%20الإسلامية/نموذج%204.pdf"
+    },
+    {
+     "n": 5,
+     "url": "https://mtrl.azhar.gov.eg/education/expexams/exp-exams/مواد%20شرعية/الثقافة%20الإسلامية/نموذج%205.pdf"
+    }
+   ]
+  },
+  {
+   "section": "مواد شرعية",
+   "subject": "التفسير",
+   "models": [
+    {
+     "n": 1,
+     "url": "https://mtrl.azhar.gov.eg/education/expexams/exp-exams/مواد%20شرعية/التفسير/نموذج%201.pdf"
+    },
+    {
+     "n": 2,
+     "url": "https://mtrl.azhar.gov.eg/education/expexams/exp-exams/مواد%20شرعية/التفسير/نموذج%202.pdf"
+    },
+    {
+     "n": 3,
+     "url": "https://mtrl.azhar.gov.eg/education/expexams/exp-exams/مواد%20شرعية/التفسير/نموذج%203.pdf"
+    },
+    {
+     "n": 4,
+     "url": "https://mtrl.azhar.gov.eg/education/expexams/exp-exams/مواد%20شرعية/التفسير/نموذج%204.pdf"
+    },
+    {
+     "n": 5,
+     "url": "https://mtrl.azhar.gov.eg/education/expexams/exp-exams/مواد%20شرعية/التفسير/نموذج%205.pdf"
+    }
+   ]
+  },
+  {
+   "section": "مواد شرعية",
+   "subject": "التوحيد والمنطق",
+   "models": [
+    {
+     "n": 1,
+     "url": "https://mtrl.azhar.gov.eg/education/expexams/exp-exams/مواد%20شرعية/التوحيد%20والمنطق/التوحيد%20والمنطق%20نموذج%201.pdf"
+    },
+    {
+     "n": 2,
+     "url": "https://mtrl.azhar.gov.eg/education/expexams/exp-exams/مواد%20شرعية/التوحيد%20والمنطق/التوحيد%20والمنطق%20نموذج%202.pdf"
+    },
+    {
+     "n": 3,
+     "url": "https://mtrl.azhar.gov.eg/education/expexams/exp-exams/مواد%20شرعية/التوحيد%20والمنطق/التوحيد%20والمنطق%20نموذج%203.pdf"
+    },
+    {
+     "n": 4,
+     "url": "https://mtrl.azhar.gov.eg/education/expexams/exp-exams/مواد%20شرعية/التوحيد%20والمنطق/التوحيد%20والمنطق%20نموذج%204.pdf"
+    },
+    {
+     "n": 5,
+     "url": "https://mtrl.azhar.gov.eg/education/expexams/exp-exams/مواد%20شرعية/التوحيد%20والمنطق/التوحيد%20والمنطق%20نموذج%205.pdf"
+    }
+   ]
+  },
+  {
+   "section": "مواد شرعية",
+   "subject": "الحديث",
+   "models": [
+    {
+     "n": 1,
+     "url": "https://mtrl.azhar.gov.eg/education/expexams/exp-exams/مواد%20شرعية/الحديث/نموذج%201.pdf"
+    },
+    {
+     "n": 2,
+     "url": "https://mtrl.azhar.gov.eg/education/expexams/exp-exams/مواد%20شرعية/الحديث/نموذج%202.pdf"
+    },
+    {
+     "n": 3,
+     "url": "https://mtrl.azhar.gov.eg/education/expexams/exp-exams/مواد%20شرعية/الحديث/نموذج%203.pdf"
+    },
+    {
+     "n": 4,
+     "url": "https://mtrl.azhar.gov.eg/education/expexams/exp-exams/مواد%20شرعية/الحديث/نموذج%204.pdf"
+    },
+    {
+     "n": 5,
+     "url": "https://mtrl.azhar.gov.eg/education/expexams/exp-exams/مواد%20شرعية/الحديث/نموذج%205.pdf"
+    }
+   ]
+  },
+  {
+   "section": "مواد شرعية",
+   "subject": "الفقه الشافعي",
+   "models": [
+    {
+     "n": 1,
+     "url": "https://mtrl.azhar.gov.eg/education/expexams/exp-exams/مواد%20شرعية/الفقه%20الشافعي/نموذج%201.pdf"
+    },
+    {
+     "n": 2,
+     "url": "https://mtrl.azhar.gov.eg/education/expexams/exp-exams/مواد%20شرعية/الفقه%20الشافعي/نموذج%202.pdf"
+    },
+    {
+     "n": 3,
+     "url": "https://mtrl.azhar.gov.eg/education/expexams/exp-exams/مواد%20شرعية/الفقه%20الشافعي/نموذج%203.pdf"
+    },
+    {
+     "n": 4,
+     "url": "https://mtrl.azhar.gov.eg/education/expexams/exp-exams/مواد%20شرعية/الفقه%20الشافعي/نموذج%204.pdf"
+    },
+    {
+     "n": 5,
+     "url": "https://mtrl.azhar.gov.eg/education/expexams/exp-exams/مواد%20شرعية/الفقه%20الشافعي/نموذج%205.pdf"
+    }
+   ]
+  },
+  {
+   "section": "مواد شرعية",
+   "subject": "الفقه الحنفي",
+   "models": [
+    {
+     "n": 1,
+     "url": "https://mtrl.azhar.gov.eg/education/expexams/exp-exams/مواد%20شرعية/الفقه%20الحنفي/الفقه%20الحنفي%20نموذج%201.pdf"
+    },
+    {
+     "n": 2,
+     "url": "https://mtrl.azhar.gov.eg/education/expexams/exp-exams/مواد%20شرعية/الفقه%20الحنفي/الفقه%20الحنفي%20نموذج%202.pdf"
+    },
+    {
+     "n": 3,
+     "url": "https://mtrl.azhar.gov.eg/education/expexams/exp-exams/مواد%20شرعية/الفقه%20الحنفي/الفقه%20الحنفي%20نموذج%203.pdf"
+    },
+    {
+     "n": 4,
+     "url": "https://mtrl.azhar.gov.eg/education/expexams/exp-exams/مواد%20شرعية/الفقه%20الحنفي/الفقه%20الحنفي%20نموذج%204.pdf"
+    },
+    {
+     "n": 5,
+     "url": "https://mtrl.azhar.gov.eg/education/expexams/exp-exams/مواد%20شرعية/الفقه%20الحنفي/الفقه%20الحنفي%20نموذج%205.pdf"
+    }
+   ]
+  },
+  {
+   "section": "مواد شرعية",
+   "subject": "الفقه الحنبلي",
+   "models": [
+    {
+     "n": 1,
+     "url": "https://mtrl.azhar.gov.eg/education/expexams/exp-exams/مواد%20شرعية/الفقه%20الحنبلي/الفقه%20الحنبلي%20نموذج%201.pdf"
+    },
+    {
+     "n": 2,
+     "url": "https://mtrl.azhar.gov.eg/education/expexams/exp-exams/مواد%20شرعية/الفقه%20الحنبلي/الفقه%20الحنبلي%20نموذج%202.pdf"
+    }
+   ]
+  },
+  {
+   "section": "مواد شرعية",
+   "subject": "الفقه المالكي",
+   "models": [
+    {
+     "n": 1,
+     "url": "https://mtrl.azhar.gov.eg/education/expexams/exp-exams/مواد%20شرعية/الفقه%20المالكي/الفقه%20المالكي%20نموذج%201.pdf"
+    },
+    {
+     "n": 2,
+     "url": "https://mtrl.azhar.gov.eg/education/expexams/exp-exams/مواد%20شرعية/الفقه%20المالكي/الفقه%20المالكي%20نموذج%202.pdf"
+    },
+    {
+     "n": 3,
+     "url": "https://mtrl.azhar.gov.eg/education/expexams/exp-exams/مواد%20شرعية/الفقه%20المالكي/الفقه%20المالكي%20نموذج%203.pdf"
+    },
+    {
+     "n": 4,
+     "url": "https://mtrl.azhar.gov.eg/education/expexams/exp-exams/مواد%20شرعية/الفقه%20المالكي/الفقه%20المالكي%20نموذج%204.pdf"
+    },
+    {
+     "n": 5,
+     "url": "https://mtrl.azhar.gov.eg/education/expexams/exp-exams/مواد%20شرعية/الفقه%20المالكي/الفقه%20المالكي%20نموذج%205.pdf"
+    }
+   ]
+  },
+  {
+   "section": "مواد عربية",
+   "subject": "نحو",
+   "models": [
+    {
+     "n": 1,
+     "url": "https://mtrl.azhar.gov.eg/education/expexams/exp-exams/مواد%20عربية/نحو/نحو%20نموذج%201.pdf"
+    },
+    {
+     "n": 2,
+     "url": "https://mtrl.azhar.gov.eg/education/expexams/exp-exams/مواد%20عربية/نحو/نحو%20نموذج%202.pdf"
+    },
+    {
+     "n": 3,
+     "url": "https://mtrl.azhar.gov.eg/education/expexams/exp-exams/مواد%20عربية/نحو/نحو%20نموذج%203.pdf"
+    },
+    {
+     "n": 4,
+     "url": "https://mtrl.azhar.gov.eg/education/expexams/exp-exams/مواد%20عربية/نحو/نحو%20نموذج%204.pdf"
+    },
+    {
+     "n": 5,
+     "url": "https://mtrl.azhar.gov.eg/education/expexams/exp-exams/مواد%20عربية/نحو/نحو%20نموذج%205.pdf"
+    }
+   ]
+  },
+  {
+   "section": "مواد عربية",
+   "subject": "أدب",
+   "models": [
+    {
+     "n": 1,
+     "url": "https://mtrl.azhar.gov.eg/education/expexams/exp-exams/مواد%20عربية/أدب/أدب%20نموذج%201.pdf"
+    },
+    {
+     "n": 2,
+     "url": "https://mtrl.azhar.gov.eg/education/expexams/exp-exams/مواد%20عربية/أدب/أدب%20نموذج%202.pdf"
+    },
+    {
+     "n": 3,
+     "url": "https://mtrl.azhar.gov.eg/education/expexams/exp-exams/مواد%20عربية/أدب/أدب%20نموذج%203.pdf"
+    },
+    {
+     "n": 4,
+     "url": "https://mtrl.azhar.gov.eg/education/expexams/exp-exams/مواد%20عربية/أدب/أدب%20نموذج%204.pdf"
+    },
+    {
+     "n": 5,
+     "url": "https://mtrl.azhar.gov.eg/education/expexams/exp-exams/مواد%20عربية/أدب/أدب%20نموذج%205.pdf"
+    }
+   ]
+  },
+  {
+   "section": "مواد عربية",
+   "subject": "بلاغة",
+   "models": [
+    {
+     "n": 1,
+     "url": "https://mtrl.azhar.gov.eg/education/expexams/exp-exams/مواد%20عربية/بلاغة/بلاغة%20نموذج%201.pdf"
+    },
+    {
+     "n": 2,
+     "url": "https://mtrl.azhar.gov.eg/education/expexams/exp-exams/مواد%20عربية/بلاغة/بلاغة%20نموذج%202.pdf"
+    },
+    {
+     "n": 3,
+     "url": "https://mtrl.azhar.gov.eg/education/expexams/exp-exams/مواد%20عربية/بلاغة/بلاغة%20نموذج%203.pdf"
+    },
+    {
+     "n": 4,
+     "url": "https://mtrl.azhar.gov.eg/education/expexams/exp-exams/مواد%20عربية/بلاغة/بلاغة%20نموذج%204.pdf"
+    },
+    {
+     "n": 5,
+     "url": "https://mtrl.azhar.gov.eg/education/expexams/exp-exams/مواد%20عربية/بلاغة/بلاغة%20نموذج%205.pdf"
+    }
+   ]
+  },
+  {
+   "section": "مواد عربية",
+   "subject": "صرف",
+   "models": [
+    {
+     "n": 1,
+     "url": "https://mtrl.azhar.gov.eg/education/expexams/exp-exams/مواد%20عربية/صرف/صرف%20نموذج%201.pdf"
+    },
+    {
+     "n": 2,
+     "url": "https://mtrl.azhar.gov.eg/education/expexams/exp-exams/مواد%20عربية/صرف/صرف%20نموذج%202.pdf"
+    },
+    {
+     "n": 3,
+     "url": "https://mtrl.azhar.gov.eg/education/expexams/exp-exams/مواد%20عربية/صرف/صرف%20نموذج%203.pdf"
+    },
+    {
+     "n": 4,
+     "url": "https://mtrl.azhar.gov.eg/education/expexams/exp-exams/مواد%20عربية/صرف/صرف%20نموذج%204.pdf"
+    },
+    {
+     "n": 5,
+     "url": "https://mtrl.azhar.gov.eg/education/expexams/exp-exams/مواد%20عربية/صرف/صرف%20نموذج%205.pdf"
+    }
+   ]
+  },
+  {
+   "section": "اللغة الانجليزية",
+   "subject": "اللغة الانجليزية",
+   "models": [
+    {
+     "n": 1,
+     "url": "https://mtrl.azhar.gov.eg/education/expexams/exp-exams/اللغة%20الانجليزية/لغة%20انجليزية%201ث%20تجريبي%20ترم%20أول%20ن1.pdf"
+    },
+    {
+     "n": 2,
+     "url": "https://mtrl.azhar.gov.eg/education/expexams/exp-exams/اللغة%20الانجليزية/لغة%20انجليزية%201ث%20تجريبي%20ترم%20أول%20ن2.pdf"
+    },
+    {
+     "n": 3,
+     "url": "https://mtrl.azhar.gov.eg/education/expexams/exp-exams/اللغة%20الانجليزية/لغة%20انجليزية%201ث%20تجريبي%20ترم%20أول%20ن3.pdf"
+    },
+    {
+     "n": 4,
+     "url": "https://mtrl.azhar.gov.eg/education/expexams/exp-exams/اللغة%20الانجليزية/لغة%20انجليزية%201ث%20تجريبي%20ترم%20أول%20ن4.pdf"
+    },
+    {
+     "n": 5,
+     "url": "https://mtrl.azhar.gov.eg/education/expexams/exp-exams/اللغة%20الانجليزية/لغة%20انجليزية%201ث%20تجريبي%20ترم%20أول%20ن5.pdf"
+    }
+   ]
+  },
+  {
+   "section": "تاريخ",
+   "subject": "تاريخ",
+   "models": [
+    {
+     "n": 1,
+     "url": "https://mtrl.azhar.gov.eg/education/expexams/exp-exams/تاريخ/تاريخ%20نموذج%201.pdf"
+    },
+    {
+     "n": 2,
+     "url": "https://mtrl.azhar.gov.eg/education/expexams/exp-exams/تاريخ/تاريخ%20نموذج%202.pdf"
+    },
+    {
+     "n": 3,
+     "url": "https://mtrl.azhar.gov.eg/education/expexams/exp-exams/تاريخ/تاريخ%20نموذج%203.pdf"
+    },
+    {
+     "n": 4,
+     "url": "https://mtrl.azhar.gov.eg/education/expexams/exp-exams/تاريخ/تاريخ%20نموذج%204.pdf"
+    },
+    {
+     "n": 5,
+     "url": "https://mtrl.azhar.gov.eg/education/expexams/exp-exams/تاريخ/تاريخ%20نموذج%205.pdf"
+    }
+   ]
+  },
+  {
+   "section": "فلسفة ومنطق",
+   "subject": "فلسفة ومنطق",
+   "models": [
+    {
+     "n": 1,
+     "url": "https://mtrl.azhar.gov.eg/education/expexams/exp-exams/فلسفة%20ومنطق/فلسفة%20نموذج%201.pdf"
+    },
+    {
+     "n": 2,
+     "url": "https://mtrl.azhar.gov.eg/education/expexams/exp-exams/فلسفة%20ومنطق/فلسفة%20نموذج%202.pdf"
+    },
+    {
+     "n": 3,
+     "url": "https://mtrl.azhar.gov.eg/education/expexams/exp-exams/فلسفة%20ومنطق/فلسفة%20نموذج%203.pdf"
+    },
+    {
+     "n": 4,
+     "url": "https://mtrl.azhar.gov.eg/education/expexams/exp-exams/فلسفة%20ومنطق/فلسفة%20نموذج%204.pdf"
+    },
+    {
+     "n": 5,
+     "url": "https://mtrl.azhar.gov.eg/education/expexams/exp-exams/فلسفة%20ومنطق/فلسفة%20نموذج%205.pdf"
+    }
+   ]
+  },
+  {
+   "section": "الرياضيات",
+   "subject": "الجبر",
+   "models": [
+    {
+     "n": 1,
+     "url": "https://mtrl.azhar.gov.eg/education/expexams/exp-exams/الرياضيات/الجبر/الجبر%20وحساب%20المثلثات%201ث%20تجريبي%20ترم%20أول%20ن1.pdf"
+    },
+    {
+     "n": 2,
+     "url": "https://mtrl.azhar.gov.eg/education/expexams/exp-exams/الرياضيات/الجبر/لجبر%20وحساب%20المثلثات1ث%20تجريبي%20ترم%20أول%20ن2.pdf"
+    },
+    {
+     "n": 3,
+     "url": "https://mtrl.azhar.gov.eg/education/expexams/exp-exams/الرياضيات/الجبر/لجبر%20وحساب%20المثلثات%201ث%20تجريبي%20ترم%20أول%20ن3.pdf"
+    },
+    {
+     "n": 4,
+     "url": "https://mtrl.azhar.gov.eg/education/expexams/exp-exams/الرياضيات/الجبر/لجبر%20وحساب%20المثلثات1ث%20تجريبي%20ترم%20أول%20ن4.pdf"
+    },
+    {
+     "n": 5,
+     "url": "https://mtrl.azhar.gov.eg/education/expexams/exp-exams/الرياضيات/الجبر/لجبر%20وحساب%20المثلثات%201ث%20تجريبي%20ترم%20أول%20ن5.pdf"
+    }
+   ]
+  },
+  {
+   "section": "الرياضيات",
+   "subject": "الهندسة",
+   "models": [
+    {
+     "n": 1,
+     "url": "https://mtrl.azhar.gov.eg/education/expexams/exp-exams/الرياضيات/الهندسة/الهندسة%201ث%20تجريبي%20ترم%20أول%20ن1.pdf"
+    },
+    {
+     "n": 2,
+     "url": "https://mtrl.azhar.gov.eg/education/expexams/exp-exams/الرياضيات/الهندسة/الهندسة%201ث%20تجريبي%20ترم%20أول%20ن2.pdf"
+    },
+    {
+     "n": 3,
+     "url": "https://mtrl.azhar.gov.eg/education/expexams/exp-exams/الرياضيات/الهندسة/الهندسة%201ث%20تجريبي%20ترم%20أول%20ن3.pdf"
+    },
+    {
+     "n": 4,
+     "url": "https://mtrl.azhar.gov.eg/education/expexams/exp-exams/الرياضيات/الهندسة/الهندسة%201ث%20تجريبي%20ترم%20أول%20ن4.pdf"
+    },
+    {
+     "n": 5,
+     "url": "https://mtrl.azhar.gov.eg/education/expexams/exp-exams/الرياضيات/الهندسة/الهندسة%201ث%20تجريبي%20ترم%20أول%20ن5.pdf"
+    }
+   ]
+  },
+  {
+   "section": "العلوم المتكاملة",
+   "subject": "العلوم المتكاملة",
+   "models": [
+    {
+     "n": 1,
+     "url": "https://mtrl.azhar.gov.eg/education/expexams/exp-exams/العلوم%20المتكاملة/علوم%20متكاملة%201ث%20تجريبي%20ترم%20أول%20ن1.pdf"
+    },
+    {
+     "n": 2,
+     "url": "https://mtrl.azhar.gov.eg/education/expexams/exp-exams/العلوم%20المتكاملة/علوم%20متكاملة%201ث%20تجريبي%20ترم%20أول%20ن2.pdf"
+    },
+    {
+     "n": 3,
+     "url": "https://mtrl.azhar.gov.eg/education/expexams/exp-exams/العلوم%20المتكاملة/علوم%20متكاملة%201ث%20تجريبي%20ترم%20أول%20ن3.pdf"
+    },
+    {
+     "n": 4,
+     "url": "https://mtrl.azhar.gov.eg/education/expexams/exp-exams/العلوم%20المتكاملة/علوم%20متكاملة%201ث%20تجريبي%20ترم%20أول%20ن4.pdf"
+    },
+    {
+     "n": 5,
+     "url": "https://mtrl.azhar.gov.eg/education/expexams/exp-exams/العلوم%20المتكاملة/علوم%20متكاملة%201ث%20تجريبي%20ترم%20أول%20ن5.pdf"
+    }
+   ]
+  },
+  {
+   "section": "البرمجة والذكاء الاصطناعي",
+   "subject": "البرمجة والذكاء الاصطناعي",
+   "models": [
+    {
+     "n": 1,
+     "url": "https://mtrl.azhar.gov.eg/education/expexams/exp-exams/البرمجة%20والذكاء%20الاصطناعي/البرمجة%20والذكاء%20الاصطناعي%20-%20النموذج%20التجريبي%201.pdf"
+    },
+    {
+     "n": 2,
+     "url": "https://mtrl.azhar.gov.eg/education/expexams/exp-exams/البرمجة%20والذكاء%20الاصطناعي/البرمجة%20والذكاء%20الاصطناعي%20%20-%20النموذج%20التجريبي%202.pdf"
+    },
+    {
+     "n": 3,
+     "url": "https://mtrl.azhar.gov.eg/education/expexams/exp-exams/البرمجة%20والذكاء%20الاصطناعي/البرمجة%20والذكاء%20الاصطناعي%20-%20النموذج%20التجريبي%203.pdf"
+    },
+    {
+     "n": 4,
+     "url": "https://mtrl.azhar.gov.eg/education/expexams/exp-exams/البرمجة%20والذكاء%20الاصطناعي/البرمجة%20والذكاء%20الاصطناعي%20%20-%20النموذج%20التجريبي%204.pdf"
+    },
+    {
+     "n": 5,
+     "url": "https://mtrl.azhar.gov.eg/education/expexams/exp-exams/البرمجة%20والذكاء%20الاصطناعي/البرمجة%20والذكاء%20الاصطناعي%20%20-%20النموذج%20التجريبي%205.pdf"
+    }
+   ]
+  }
+ ]
+}

@@ -7,6 +7,7 @@ import { useState } from "react";
 import data from "../lib/catalog-data.json";
 import { assessCheck, BAC_CHECKED, daysUntil, MODELS, SOURCES, TERM1_FROM } from "../lib/bacFacts";
 import { trackVisit } from "../lib/track";
+import azhar from "../lib/azharModels.json";
 import "./bac-guide.css";
 
 const ar = (n: number | string) => String(n).replace(/\d/g, (d) => "٠١٢٣٤٥٦٧٨٩"[Number(d)]);
@@ -107,6 +108,19 @@ export function BacGuide({ onStart }: { onStart: () => void }) {
             {AI_DOES.map(([i, t, d]) => <div key={t} className="bacg-ai-tile"><span aria-hidden>{i}</span><b>{t}</b><small>{d}</small></div>)}
           </div>
           <button className="btn primary bacg-cta" onClick={() => { trackVisit("bac_models"); onStart(); }}>صوّر وابدأ دلوقتي ←</button>
+          <details className="bacg-more bacg-official" onToggle={(e) => { if ((e.target as HTMLDetailsElement).open) trackVisit("azhar_models_open"); }}>
+            <summary>📥 النماذج الرسمية لأولى ثانوي أزهري ({ar(azhar.groups.reduce((n, g) => n + g.models.length, 0))} نموذج)</summary>
+            <p className="bacg-tip">من موقع قطاع المعاهد الأزهرية نفسه ({azhar.term}). حمّل النموذج، وبعدين ارفعه هنا وتوقّع يحلّهولك ويشرحه.</p>
+            <ul className="bacg-subjects">
+              {azhar.groups.map((g) => (
+                <li key={g.section + g.subject}>
+                  <b>{g.subject}</b>
+                  <span>{g.models.map((m) => <a key={m.url} href={m.url} target="_blank" rel="noopener noreferrer" onClick={() => trackVisit("azhar_model_dl")}>{ar(m.n)}</a>)}</span>
+                </li>
+              ))}
+            </ul>
+            <small className="bacg-srcline">المصدر: <a href={azhar.source} target="_blank" rel="noopener noreferrer">بوابة قطاع المعاهد الأزهرية</a></small>
+          </details>
           <details className="bacg-more">
             <summary>النماذج الاسترشادية نزلت ولا لسه؟</summary>
             <ul className="bacg-status">

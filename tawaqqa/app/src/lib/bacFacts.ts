@@ -45,6 +45,6 @@ export const SOURCES: { label: string; url: string }[] = [
 export type ModelStatus = "ready" | "partial" | "soon";
 export const MODELS: { who: string; status: ModelStatus; note: string }[] = [
   { who: "تانية ثانوي بكالوريا (الوزارة)", status: "soon", note: "الوزارة بتجهّزها ولسه ما اتنشرتش. أول ما تنزل على موقع الوزارة هنكتبها هنا." },
-  { who: "أولى ثانوي بكالوريا أزهري", status: "ready", note: "قطاع المعاهد الأزهرية نشر نماذج الترم الأول لكل المواد PDF على بوابته الرسمية." },
+  { who: "أولى ثانوي بكالوريا أزهري", status: "ready", note: "قطاع المعاهد الأزهرية نشر ٩٧ نموذج للترم الأول في ٢٠ مادة، PDF على بوابته الرسمية. تلاقيهم فوق." },
   { who: "أولى ثانوي (الوزارة)", status: "partial", note: "نماذج البرمجة والذكاء الاصطناعي نزلت. باقي المواد: نماذج المديرية والمدرسة." },
 ];
