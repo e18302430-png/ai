@@ -1046,6 +1046,8 @@ export interface AiUsage {
 
 /** «📈 الزيارات ومشاكل الطلاب» (server: agent/insights.ts). */
 export interface AdminInsights {
+  /** Ch.19: sign-up → first analysis (minutes), and the first-question answers. */
+  firstValue?: { newcomers: number; reached: number; medianMin: number | null; within10: number; choices: { id: string; n: number }[]; asked: number };
   ready: boolean;
   funnel?: { since: string; visitors: number; opened: number; signups: number; analysed: number; checkout?: number; requested?: number; paid?: number; returned?: number; cohort?: boolean };
   exits?: { code: string; ar: string; n: number }[];

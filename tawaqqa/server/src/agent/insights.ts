@@ -125,6 +125,7 @@ export function problemLife(times: number[], now: number, fixedInLive: boolean):
 
 export interface Insights {
   ready: boolean;
+  firstValue?: { newcomers: number; reached: number; medianMin: number | null; within10: number; choices: { id: string; n: number }[]; asked: number };
   funnel: { since: string; visitors: number; opened: number; signups: number; analysed: number; checkout?: number; requested?: number; paid?: number; returned?: number; cohort?: boolean };
   exits?: { code: string; ar: string; n: number }[];
   exitNotes?: { text: string; at: string }[];
@@ -260,6 +261,15 @@ export function buildInsights(input: {
     paid: new Set(sentPayments.filter((p) => p.status === "approved" && inCohort(p.user_id)).map((p) => p.user_id)).size,
     cohort: !!cohort,
   };
+  // Ch.19 «First Value»: minutes from sign-up to the first real study result (an analysis), for this window's
+  // newcomers; plus what they answered on «إيه أكتر حاجة مضايقاك؟». Account creation is not value.
+  const firstValue = (() => {
+    const firstAt = new Map<string, string>();
+    for (const a of analyses) if (a.user_id && (!firstAt.has(a.user_id) || a.created_at < firstAt.get(a.user_id)!)) firstAt.set(a.user_id, a.created_at);
+    const mins = newcomers.filter((u) => u.id && firstAt.has(u.id)).map((u) => Math.max(0, Math.round((new Date(firstAt.get(u.id!)!).getTime() - new Date(u.created_at).getTime()) / 60_000))).sort((a, b) => a - b);
+    const choices = count(visits.filter((v) => /^first_ask_(?!shown|go_)/.test(v.path)), (v) => v.path.replace("first_ask_", "")).map((x) => ({ id: x.name, n: x.n }));
+    return { newcomers: newcomers.length, reached: mins.length, medianMin: mins.length ? mins[Math.floor(mins.length / 2)] : null, within10: mins.filter((m) => m <= 10).length, choices, asked: new Set(visits.filter((v) => v.path === "first_ask_shown").map((v) => v.visitor)).size };
+  })();
   const exitRows = events.filter(isExit);
   // One answer per student (their latest).
   const lastExit = new Map<string, (typeof exitRows)[number]>();
@@ -269,6 +279,7 @@ export function buildInsights(input: {
   return {
     ready: input.ready,
     funnel,
+    firstValue,
     exits,
     exitNotes,
     days: [...series.values()].map((s) => ({ day: s.day, visits: s.visits, visitors: s.visitors.size, signups: s.signups, analyses: s.analyses })),

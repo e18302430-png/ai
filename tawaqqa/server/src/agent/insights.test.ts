@@ -30,6 +30,18 @@ describe("📈 الزيارات ومشاكل الطلاب", () => {
     expect(ins.tickets).toEqual([{ category: "bug", open: 2 }]);
     expect(ins.pages[0]).toEqual({ name: "landing", n: 3 });
   });
+  it("⏱️ first value (Ch.19): minutes from sign-up to the first analysis + the first-question answers", () => {
+    const v = (who: string, path: string, min: number) => ({ kind: "visit", visitor: who, user_id: who, path, code: "", detail: null, device: "mobile", created_at: at(min) });
+    const ins = buildInsights({
+      events: [v("n1", "first_ask_shown", 100), v("n1", "first_ask_exam_close", 99), v("n2", "first_ask_shown", 90), v("n2", "first_ask_have_file", 89), v("n2", "first_ask_go_have_file", 88)],
+      jobs: [], tickets: [],
+      signups: [{ id: "n1", created_at: at(100) }, { id: "n2", created_at: at(90) }, { id: "n3", created_at: at(80) }],
+      analyses: [{ user_id: "n1", created_at: at(95) }, { user_id: "n2", created_at: at(60) }, { user_id: "n2", created_at: at(10) }],
+      days: 7, now, ready: true,
+    } as never);
+    expect(ins.firstValue).toMatchObject({ newcomers: 3, reached: 2, medianMin: 30, within10: 1, asked: 2 });
+    expect(ins.firstValue!.choices.map((c) => c.id).sort()).toEqual(["exam_close", "have_file"]);
+  });
   it("🚪 why they leave: the funnel after the analysis and the students' own reasons (latest per student)", () => {
     const v = (who: string, path: string, min: number) => ({ kind: "visit", visitor: who, user_id: who, path, code: "", detail: null, device: "mobile", created_at: at(min) });
     const x = (who: string, code: string, min: number, note?: string) => ({ kind: "exit", visitor: who, user_id: who, path: "checkout", code, detail: note ? { note } : null, device: "mobile", created_at: at(min) });

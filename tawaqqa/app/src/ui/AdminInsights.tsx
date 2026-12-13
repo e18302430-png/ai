@@ -3,6 +3,9 @@ import { adminApi, type AdminInsights } from "../lib/api";
 import type { AdminSection } from "../screens/AdminHome";
 import { adminErrorText } from "../lib/adminText";
 import { funnelSteps } from "../lib/adminPulse";
+import { FIRST_CHOICES } from "../lib/firstAsk";
+
+const FIRST_LABEL: Record<string, string> = Object.fromEntries(FIRST_CHOICES.map((c) => [c.id, c.label]));
 import "./admin-insights.css";
 
 export const PAGE: Record<string, string> = {
@@ -87,6 +90,23 @@ export function AdminInsightsCard({ go }: { go: (s: AdminSection) => void }) {
             <div className="ai-tile"><b>{d.ready ? d.today.signedIn : "—"}</b><small>🔑 طلاب دخلوا النهارده</small></div>
             <div className="ai-tile"><b>{d.ready ? d.range.visitors : "—"}</b><small>👥 زوار آخر {days} يوم</small></div>
           </div>
+
+          {/* Ch.19 «أول قيمة»: how fast a new student gets a real result, and what bothers them most. */}
+          {d.firstValue && d.firstValue.newcomers > 0 && (
+            <div className="card stack" style={{ gap: 6 }}>
+              <h4 className="ai-h">⏱️ أول قيمة حقيقية <small>من التسجيل لأول تحليل — آخر {days} يوم</small></h4>
+              <p className="small" style={{ margin: 0 }}>
+                {d.firstValue.reached} من {d.firstValue.newcomers} طالب جديد وصلوا لأول نتيجة
+                {d.firstValue.medianMin !== null ? ` · نص الطلاب في ${d.firstValue.medianMin} دقيقة أو أقل` : ""}
+                {` · ${d.firstValue.within10} في أول ١٠ دقايق`}
+              </p>
+              {d.firstValue.choices.length > 0 && (
+                <p className="small muted" style={{ margin: 0 }}>
+                  «إيه أكتر حاجة مضايقاك؟» ({d.firstValue.asked} شافوا السؤال): {d.firstValue.choices.map((c) => `${FIRST_LABEL[c.id] ?? c.id} ${c.n}`).join(" · ")}
+                </p>
+              )}
+            </div>
+          )}
 
           {/* Funnel: visitors → opened sign-in → sign-ups → analysed → paid, all over the same period */}
           {(() => {
