@@ -29,6 +29,7 @@ Updated after each phase of the «Cognitive OS» directive. Rule: nothing old is
 | Ch.23 Anti-frustration + safety: «أنا غبي / مش هلحق / زهقت» → short warm reply + one small step; self-harm words → safe answer (trusted adult, school social worker, ambulance 123). No AI, no quota. Site «اسأل» + tutor + Telegram/WhatsApp (text only, before any other command). «مش فاهم / غبي» mid-conversation (history, or a course open in the bot) = «explain again»: only the safety reply applies there. Not covered: an unlinked or opted-out bot number gets the usual «اربط رقمك» / silence | 2469674 + fix | committed, not deployed |
 | Ch.26 Rescue modes: ≤4 h / 5–12 h / ≤30 h = the video plans (unchanged). 31–72 h = «خطة اليومين / الـ ٣ أيام»: with the exam date, every night is a real night (11 pm → 7 am) with a 15-min look back each morning; no study step starts inside a night (tested for 5 exam hours × every half hour 30.5–72); the exam night = sleep at 11 pm + breakfast, and a late exam (evening) ends with 3 h of rest. The plan is now drawn once per exam (from when it was first shown), so steps no longer drift each second (this also fixes the older 8 h plan drift). Road of days (4–60) gets a daily rest/sleep line. No model call | 9fc6910 + fix | committed, not deployed |
 | Ch.27 Official vs generated: Bank files carry `official` (DB default false; no API route sets it on `exam_bank`, upload rows are `pending` until an admin approves) and show «✔ رسمي». Fixed: the «بنك الأسئلة» practice sets (QBankTab) say «🧪 أسئلة تدريب كتبها توقّع… مش أسئلة وزارة ولا امتحانات سابقة», and the qbank prompt forbids claiming an exam origin. NOT labelled yet: other generated quizzes (analysis quiz / QuizFocus, lecture-studio quiz, bot quizzes). Not built: per-question metadata (unit/lesson/skill/marks/curriculum version/verification) — needs a DB table | 8ba1461 | committed, not deployed |
+| 🔴 Owner report «كل طالب يشوف استلمنا موادك»: live /api/health shows Gemini free tier = 20 requests/day per model, all 5 models spent early in the day. With Gemini out, an analysis with >6 photos, a scanned PDF >30 pages, or ONE photo the free vision fails on could not use the free text chain at all → `rate_limited` → retry queue → «✅ استلمنا موادك». Fix: Gemini out → up to 10 photos and the first 12 pages of any big scan are read by the free vision models; and as a last resort the analysis runs on everything that WAS read (≥600 characters) with a visible note «ملف/صور ماتقروش… ارفعهم تاني بكرة» (`readNote` on Ready + Result). Partial readings are never remembered as complete. Tests: partialRead.test.ts | (this commit) | committed, not deployed |
 
 ### First question: choice → action (none calls a model)
 | Choice | Action |
@@ -80,7 +81,7 @@ Measurements NOT available here: production timings/logs need the admin dashboar
 - Cross-instance request coalescing (moved to P1).
 
 ### Tests run (this phase)
-- server: tsc clean, vitest 465 passed (care + bot care + follow-up tests).
+- server: tsc clean, vitest 467 passed (care, bot care, follow-up, partial reading).
 - app: tsc clean, vitest 205 passed (firstAsk + multi-day plan tests). Phone screenshot of the 72 h plan: nights at 11 pm, mornings at 7 am, no errors.
 - Phone screenshots (mock harness): 8 choices render; «امتحاني قرب» → 24 h plan renders with no subject and no errors.
 

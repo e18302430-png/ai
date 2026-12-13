@@ -46,6 +46,8 @@ export interface AnalysisResult {
   /** «🔎 بحث الدفعة»: past exams of the same subject from the batch bank that were added as evidence. */
   bankUsed?: { year: string; professor: string | null; official: boolean; sameProfessor: boolean; sameFaculty: boolean }[];
   /** What the AI recognised each uploaded file to be. */
+  /** Some photos/scans couldn't be read this time: the analysis is from the rest of the files. */
+  readNote?: string;
   detectedFiles?: { name: string; kind: "past_exam" | "lecture" | "notes" | "book" | "solutions" | "other"; title: string }[];
   id: string;
   created_at: string;

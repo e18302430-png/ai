@@ -140,6 +140,8 @@ async function blocksToText(blocks: Anthropic.Beta.BetaContentBlockParam[]): Pro
  */
 const SCAN_MAX_PAGES = 30;
 const SCAN_MAX_NEW = 6;
+/** Photos/scans read per analysis when Gemini is out (the free vision models). */
+const SCAN_MAX_NEW_FREE = 10;
 /** Pages of one scanned PDF the free vision models read (3 at a time) when Gemini is out. */
 const FREE_SCAN_PAGES = 12;
 const TranscriptOut = z.object({ text: z.string() });
@@ -161,8 +163,11 @@ export const readKey = (f: { buffer: Buffer }) => `rd|${hashOf(f.buffer)}`;
 export async function readScansOnce(files: UploadedFile[], meta: AnalyzeMeta, signal?: AbortSignal): Promise<UploadedFile[]> {
   // Without memory this only pays off when Gemini is out for today (then the free vision models read the photos).
   if (!memory.store && (!geminiConfigured() || geminiHasQuota())) return files;
-  const pages = await Promise.all(files.map(scanPages));
-  const idx = files.map((_, i) => i).filter((i) => pages[i] > 0 && pages[i] <= SCAN_MAX_PAGES);
+  const pageCounts = await Promise.all(files.map(scanPages));
+  const geminiOut = !(geminiConfigured() && geminiHasQuota());
+  // Gemini out for today: a big scan is still read (its first pages by the free vision models) instead of blocking
+  // the whole analysis, and up to 10 photos are read instead of 6.
+  const idx = files.map((_, i) => i).filter((i) => pageCounts[i] > 0 && (pageCounts[i] <= SCAN_MAX_PAGES || geminiOut));
   if (!idx.length) return files;
   const known = await recall(idx.map((i) => readKey(files[i])));
   const asText = (f: UploadedFile, text: string): UploadedFile => ({ ...f, buffer: Buffer.from(text, "utf8"), mimetype: "text/plain" });
@@ -176,7 +181,7 @@ export async function readScansOnce(files: UploadedFile[], meta: AnalyzeMeta, si
   const geminiOk = geminiConfigured() && geminiHasQuota();
   const canSee = geminiOk || claudeReady() || visionConfigured();
   if (canSee) {
-    await Promise.all(fresh.slice(0, SCAN_MAX_NEW).map(async (i) => {
+    await Promise.all(fresh.slice(0, geminiOut ? SCAN_MAX_NEW_FREE : SCAN_MAX_NEW).map(async (i) => {
       const f = files[i];
       const isImg = /^image\/(jpeg|png|webp|gif)$/.test(f.mimetype);
       let freeTried = false;
@@ -204,7 +209,9 @@ export async function readScansOnce(files: UploadedFile[], meta: AnalyzeMeta, si
         }
         const done = texts.filter(Boolean);
         if (done.length) console.info(`transcribe: scanned PDF read by free vision (${done.length}/${pages.length} pages)`);
-        return done.join("\n\n");
+        const total = pageCounts[i];
+        const head = done.length && total > pages.length ? `[ملاحظة: اتقرا أول ${pages.length} صفحة بس من ${total} صفحة في الملف ده]\n\n` : "";
+        return head + done.join("\n\n");
       };
       try {
         let text = "";
@@ -284,27 +291,36 @@ async function callStructured<T>(args: {
   rawFiles?: UploadedFile[];
   /** Which free-chain order to use (default json; "check" = the answer-key checker, another model family first). */
   chainTask?: ChainTask;
-}): Promise<{ data: T; usage: Anthropic.Beta.BetaUsage }> {
+}): Promise<{ data: T; usage: Anthropic.Beta.BetaUsage; partial?: number }> {
   // The chain: Gemini (strong models) → every free provider set in Vercel (ai-chain.ts) → Gemini «flash-lite»
   // (late fallback) → Claude (paid, last). Audio lectures stay on Gemini (only it reads raw audio). A cancelled
   // request is never retried.
   let failure: AnalysisError | null = null;
   const canChain = () => chainConfigured() && !args.rawFiles?.length && !args.signal?.aborted;
   let chainTried = false;
-  const viaChain = async (onlyIfFits = false) => {
-    const { text, lost } = await blocksToText(args.content);
-    if (lost > 0 || text.trim().length < 40) { chainTried = true; return null; } // pages only a vision AI can read
+  let lostBlocked = false;
+  const viaChain = async (onlyIfFits = false, allowPartial = false) => {
+    const read = await blocksToText(args.content);
+    const { lost } = read;
+    let text = read.text;
+    if (text.trim().length < 40) { chainTried = true; return null; }
+    if (lost > 0) {
+      // Pages only a vision AI can read. Last resort (nobody left who reads them): go on with what WAS read.
+      lostBlocked = true;
+      if (!allowPartial || text.trim().length < 600) { chainTried = true; return null; }
+      text = `NOTE: ${lost} uploaded file(s)/page(s) were photos or scans that could not be read right now. Work only from the text below, and add one "unclear" note saying some pages were not read.\n\n${text}`;
+    }
     // Long material that no awake free provider can read whole: a strong-less Gemini (lite) reading ALL of it
     // beats a free model reading a clipped part — try the chain after it instead.
     if (onlyIfFits && !chainFits(text.length + args.system.length + 4000)) return null;
     chainTried = true;
     const r = await chainStructured({ system: args.system, text, schema: args.schema, jsonSchema: args.jsonSchema, maxTokens: args.maxTokens, signal: args.signal, task: args.chainTask });
-    console.info(`chain served ${args.task ?? "smart"} via ${r.provider}`);
-    return { data: r.data, usage: { input_tokens: r.input, output_tokens: r.output, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 } as Anthropic.Beta.BetaUsage };
+    console.info(`chain served ${args.task ?? "smart"} via ${r.provider}${lost ? ` (partial: ${lost} unread)` : ""}`);
+    return { data: r.data, usage: { input_tokens: r.input, output_tokens: r.output, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 } as Anthropic.Beta.BetaUsage, ...(lost ? { partial: lost } : {}) };
   };
-  const chainStep = async (onlyIfFits = false) => {
+  const chainStep = async (onlyIfFits = false, allowPartial = false) => {
     try {
-      return await viaChain(onlyIfFits);
+      return await viaChain(onlyIfFits, allowPartial);
     } catch (e) {
       if (e instanceof ChainError && e.code === "aborted") throw new AnalysisError("aborted", "Cancelled");
       failure = new AnalysisError(e instanceof ChainError && e.code === "rate_limited" ? "rate_limited" : (failure?.code ?? "upstream"), (e as Error).message);
@@ -359,6 +375,12 @@ async function callStructured<T>(args: {
   }
   if (canChain() && !chainTried) {
     const r = await chainStep();
+    if (r) return r;
+  }
+  // «ماتوقفش الطالب»: Gemini is out and some pages are photos nobody can read now. Before sending the student to
+  // the retry queue, analyse everything that WAS read (the result says which pages weren't).
+  if (lostBlocked && !claudeReady() && canChain() && !args.signal?.aborted) {
+    const r = await chainStep(false, true);
     if (r) return r;
   }
   if (args.signal?.aborted) throw new AnalysisError("aborted", "Cancelled");
@@ -419,6 +441,7 @@ export async function analyze(files: UploadedFile[], meta: AnalyzeMeta, signal?:
 
   // ---- Step 1: read the material ----
   let extraction: Extraction;
+  let readNote: string | undefined;
   if (mock) {
     extraction = mockExtraction(meta);
   } else {
@@ -449,7 +472,9 @@ export async function analyze(files: UploadedFile[], meta: AnalyzeMeta, signal?:
       });
       extraction = res.data;
       log("extract", res.usage);
-      if (extraction.topics.length) remember(exKey, extraction);
+      // A partial reading is never remembered as «these files, fully read»: the next try (Gemini back) reads them all.
+      if (res.partial) readNote = `⚠️ ${res.partial === 1 ? "ملف واحد من ملفاتك (صورة أو سكان) ماتقراش" : `${res.partial} من ملفاتك (صور أو سكان) ماتقروش`} دلوقتي عشان قارئ الصور عليه ضغط — التحليل ده من باقي ملفاتك. ارفعهم تاني بكرة عشان يدخلوا في التحليل.`;
+      else if (extraction.topics.length) remember(exKey, extraction);
     }
   }
   extraction = sanitizeExtraction(extraction);
@@ -564,6 +589,7 @@ export async function analyze(files: UploadedFile[], meta: AnalyzeMeta, signal?:
         level: meta.level,
       }).map(({ id }, position) => ({ id, rank: position + 1 })),
     })),
+    ...(readNote ? { readNote } : {}),
     detectedFiles: (extraction.files ?? []).filter((f) => Number.isInteger(f.index) && files[f.index - 1]).slice(0, 40).map((f) => ({ name: files[f.index - 1].originalname, kind: f.kind, title: f.title.slice(0, 120) })),
     mock_exam: generation.mock_exam,
     last_night_summary: generation.last_night_summary,
@@ -1202,3 +1228,6 @@ export async function solveExamUpload(files: UploadedFile[], note: string, conte
   log("solve_upload", res.usage);
   return res.data;
 }
+
+/** Tests only: the provider ladder behind every structured AI step. */
+export const _callStructuredForTest = callStructured;

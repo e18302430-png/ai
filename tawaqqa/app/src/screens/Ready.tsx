@@ -67,6 +67,7 @@ export function Ready({ item, preferred, others, onOpen, onHome }: {
       <section className="rd-hero">
         <span className="rd-burst" aria-hidden>🎉</span>
         <h1>{tr(`خلّصنا «${subject}»!`, `“${subject}” is ready!`)}</h1>
+        {r.readNote && <p className="banner" role="note">{r.readNote}</p>}
         {files.length > 0 && (
           <p className="rd-found">
             {tr("اتعرّفنا على: ", "We recognised: ")}

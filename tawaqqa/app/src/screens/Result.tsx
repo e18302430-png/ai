@@ -170,6 +170,7 @@ export function Result(props: {
           {!!r.detectedFiles?.length && <DetectedFiles files={r.detectedFiles} />}
         </details>
         {props.demo && <div className="banner">{t.demo_banner}</div>}
+        {r.readNote && <div className="banner" role="note">{r.readNote}</div>}
       </section>
 
       {/* Four doors that always fit on a phone; a tool opened from «ابدأ هنا» lights «ابدأ هنا» and shows the way back. */}

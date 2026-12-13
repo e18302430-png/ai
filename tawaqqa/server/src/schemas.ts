@@ -215,6 +215,8 @@ export interface ExamPaperEvidence {
 }
 
 export interface AnalysisResult {
+  /** Some photos/scans couldn't be read (Gemini out, free vision failed): the analysis is from the rest. */
+  readNote?: string;
   examPapers?: ExamPaperEvidence[];
   /** «🔎 بحث الدفعة»: approved past exams of the same subject from the batch bank that were added as evidence. */
   bankUsed?: { year: string; professor: string | null; official: boolean; sameProfessor: boolean; sameFaculty: boolean }[];
