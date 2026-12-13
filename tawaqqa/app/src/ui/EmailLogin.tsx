@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { trackProblem, trackVisit } from "../lib/track";
 import { inAppBrowser } from "../lib/inApp";
-import { isEmail, passwordSignIn, sendEmailCode, verifyEmailCode } from "../lib/supabase";
+import { isEmail, passwordSignIn, sendEmailCode, supabase, verifyEmailCode } from "../lib/supabase";
 import { passwordSignUp } from "../lib/api";
 import { useT } from "./context";
 
@@ -35,6 +35,9 @@ export function EmailLogin() {
   const [step, setStep] = useState<"password" | "email" | "code">(pending ? "code" : PASSWORD_LOGIN ? "password" : "email");
   const [password, setPassword] = useState("");
   const [show, setShow] = useState(false);
+  /** Set the typed password once the code is verified (an account that had none, or a forgotten one). */
+  const [keepPassword, setKeepPassword] = useState(false);
+  const [note, setNote] = useState<string | null>(null);
   const [email, setEmail] = useState(pending?.email ?? "");
   const [canPaste] = useState(() => typeof navigator !== "undefined" && !!navigator.clipboard?.readText);
   const inApp = !!inAppBrowser();
@@ -65,13 +68,19 @@ export function EmailLogin() {
       return;
     }
     setBusy(false);
-    if (made === "exists") setErr(tr("الإيميل ده عنده حساب وكلمة السر مش مظبوطة. لو كنت بتدخل قبل كده بالكود (أو نسيت كلمة السر) دوس «ادخل بكود على الإيميل» تحت.", "This email has an account and the password is wrong. Used a code before, or forgot it? Use «sign in with a code» below."));
+    if (made === "exists") {
+      // An older account (made with a code, no password) or a forgotten password: send the code right away;
+      // once it's entered, the password just typed becomes this account's password (next time: no email).
+      setKeepPassword(true);
+      await send(tr("الإيميل ده متسجل عندنا قبل كده. بعتنالك كود عليه مرة واحدة، وبعدها تدخل بكلمة السر اللي كتبتها على طول.", "This email already has an account. We sent a one-time code; after it, your password works."));
+    }
     else if (made === "off") { setStep("email"); }
     else if (made === "rate_limited") setErr(tr("اتعمل حسابات كتير من نفس الشبكة. استنى شوية أو جرّب من نت تاني.", "Too many sign-ups from this network. Try a bit later."));
     else { trackProblem("login_password", "signin", first.error.message); setErr(tr("محصلش دخول. اتأكد من النت وجرّب تاني.", "Couldn't sign in. Check your connection and try again.")); }
   }
 
-  async function send() {
+  async function send(why?: string) {
+    setNote(why ?? null);
     setBusy(true);
     setErr(null);
     const { error } = await sendEmailCode(email);
@@ -79,6 +88,7 @@ export function EmailLogin() {
     if (error) {
       const m = error.message || "";
       if (!/rate|seconds|too many/i.test(m)) trackProblem("login_email_send", "signin", m);
+      if (why) { setErr(tr("الإيميل ده متسجل قبل كده بالكود، والإيميلات زحمة دلوقتي فمقدرناش نبعت كود. جرّب كمان شوية، أو اعمل حساب بإيميل تاني.", "This email already has an account and we couldn't send a code right now. Try later or use another email.")); return; }
       setErr(
         /rate|seconds|too many/i.test(m)
           ? (PASSWORD_LOGIN ? tr("الإيميلات زحمة دلوقتي. ادخل بكلمة سر بدل الكود: دوس «🔑 ادخل بكلمة سر» تحت.", "Email is busy right now: use a password instead (below).") : tr("استنى دقيقة وجرّب تاني. لو فضلت، افتح الموقع في Chrome وادخل من هناك.", "Wait a minute and try again, or open the site in Chrome."))
@@ -105,7 +115,11 @@ export function EmailLogin() {
     if (error) setErr(/expired|invalid/i.test(error.message)
       ? tr(`الكود ده مش شغال. اكتب آخر كود وصلك (كل ما تطلب كود جديد، القديم بيبطل).${inApp ? " ولو دوست على الزرار اللي في الإيميل، توقّع اتفتح في المتصفح وإنت داخل هناك خلاص — كمّل من هناك." : ""} لو لسه مش شغال دوس «ابعت الكود تاني».`, "That code doesn't work — use the latest one (a new code cancels the old), or resend.")
       : tr("محصلش دخول. جرّب تاني، أو افتح الموقع في Chrome.", "Sign-in failed. Try again, or open the site in Chrome."));
-    else { savePending(null); trackVisit("otp_ok"); }
+    else {
+      savePending(null);
+      trackVisit("otp_ok");
+      if (keepPassword && password.length >= 6) void supabase?.auth.updateUser({ password }).then(({ error: e }) => { if (!e) trackVisit("pw_set"); }, () => {});
+    }
     // On success, onAuthStateChange in App takes over.
   }
 
@@ -135,6 +149,7 @@ export function EmailLogin() {
 
   return (
     <div className="email-login code">
+      {note && <span className="small" style={{ gridColumn: "1 / -1", fontWeight: 700 }}>{note}</span>}
       <span className="small" style={{ gridColumn: "1 / -1" }}>
         {tr(`بعتنالك كود من 6 أرقام على `, "We sent a 6-digit code to ")}<b dir="ltr">{email}</b>
         {tr(" — لو مش لاقيه بُص في Spam أو Promotions.", " — check Spam/Promotions if you don't see it.")}
@@ -169,7 +184,7 @@ export function EmailLogin() {
       )}
       <span className="row between wrap" style={{ gridColumn: "1 / -1" }}>
         <button className="link-btn muted-link" onClick={() => { savePending(null); setStep("email"); setCode(""); }}>{tr("غيّر الإيميل", "Change email")}</button>
-        <button className="link-btn" disabled={wait > 0 || busy} onClick={send}>{wait > 0 ? tr(`ابعت تاني بعد ${wait} ث`, `Resend in ${wait}s`) : tr("ابعت الكود تاني", "Resend code")}</button>
+        <button className="link-btn" disabled={wait > 0 || busy} onClick={() => send()}>{wait > 0 ? tr(`ابعت تاني بعد ${wait} ث`, `Resend in ${wait}s`) : tr("ابعت الكود تاني", "Resend code")}</button>
       </span>
       {err && <span className="small" style={{ color: "var(--bad)", gridColumn: "1 / -1" }}>{err}</span>}
     </div>

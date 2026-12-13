@@ -524,7 +524,7 @@ export function Landing({ onLang, onLocalStart, onStudy }: { onLang: (l: Lang) =
             <button className="lp-sheet-x" onClick={closeSheet} aria-label={tr("قفل", "Close")}>×</button>
             <span className="logo lp-sheet-logo"><IconLogo /></span>
             <h2>{kept ? `💾 احفظ شرح «${kept.length > 40 ? kept.slice(0, 38) + "…" : kept}»` : tr("ابدأ مجانًا", "Start free")}</h2>
-            <p className="lp-sub">{kept ? "سجّل بالإيميل في ثانية، والشرح هيفتحلك جوه مع ٦ أسئلة عليه." : tr("ادخل في ثانية — من غير باسورد ومن غير فيزا.", "Sign in in seconds — no password, no card.")}</p>
+            <p className="lp-sub">{kept ? "سجّل بإيميل وكلمة سر في ثانية، والشرح هيفتحلك جوه مع ٦ أسئلة عليه." : tr("ادخل بإيميل وكلمة سر في ثانية ومن غير فيزا.", "Email + password, in seconds. No card.")}</p>
             {/* No prices at sign-in: one job on this screen (prices stay in «السعر» below). */}
             {cloud ? (
               <div className="lp-sheet-body" id="start">
