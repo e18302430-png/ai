@@ -2,10 +2,11 @@ import { arCount } from "../lib/arCount";
 import { VisualText } from "../ui/VisualText";
 import { BOARD_MODE, Chalkboard, isBoard } from "../ui/Chalkboard";
 import { BrainNote, BrainPanel } from "../ui/BrainPanel";
+import { BrainQuiz } from "../ui/BrainQuiz";
 import { VoiceQuestion } from "../ui/VoiceQuestion";
 import { Typed } from "../ui/Typed";
 import { useEffect, useRef, useState } from "react";
-import { aiBusyText, askTutor, teacherVoice, clearConversation, conversation, getQuota, modeOf, report, ApiError, type ChatTurn, type TutorStyle } from "../lib/api";
+import { aiBusyText, askTutor, brainLesson, teacherVoice, clearConversation, conversation, getQuota, modeOf, report, ApiError, type ChatTurn, type TutorStyle } from "../lib/api";
 import type { SavedAnalysis } from "../lib/types";
 import { Mascot } from "../ui/art";
 import { Paywall } from "../ui/Paywall";
@@ -155,6 +156,18 @@ export function TutorTab({ item, onUpgrade }: { item: SavedAnalysis; onUpgrade?:
         tr("لخّصلي المادة في 5 نقط", "Summarise the subject in 5 points"),
       ];
 
+  /** «🧠 المخ بيذاكر»: a studied topic's lesson from the brain, on the smart board + its quiz (zero AI). */
+  async function openLesson(t: { id: string; name: string }) {
+    if (busy) return;
+    setErr(null);
+    setBusy(true);
+    const r = await brainLesson(item.result.id, t.id, modeOf(item.result, lang));
+    setBusy(false);
+    if (!r) { void send(tr(`اشرحلي ${t.name}`, `Explain ${t.name}`)); return; }
+    setFresh(turns.length + 1);
+    setTurns((x) => [...x, { role: "user", content: tr(`📋 درس «${r.topic}» من المخ`, `📋 "${r.topic}" lesson from the brain`) }, { role: "assistant", content: r.board, brain: "memory", quiz: r.questions }]);
+  }
+
   async function send(text: string) {
     const question = text.trim();
     if (!question || busy || walled) return;
@@ -166,7 +179,7 @@ export function TutorTab({ item, onUpgrade }: { item: SavedAnalysis; onUpgrade?:
     try {
       const r = await askTutor(item.result, turns, question, modeOf(item.result, lang), style);
       setFresh(turns.length + 1);
-      setTurns((t) => [...t, { role: "assistant", content: r.answer, brain: r.brain, sources: r.sources }]);
+      setTurns((t) => [...t, { role: "assistant", content: r.answer, brain: r.brain, sources: r.sources, quiz: r.quiz }]);
       if (style === "podcast" && canSpeak) say(r.answer);
       const tutorLeft = r.quota?.tutor?.remaining;
       if (typeof tutorLeft === "number") setLeft(tutorLeft);
@@ -207,7 +220,7 @@ export function TutorTab({ item, onUpgrade }: { item: SavedAnalysis; onUpgrade?:
         </span>
       </div>
 
-      <BrainPanel analysisId={item.result.id} subject={item.result.meta?.subject || item.result.course_title || ""} topics={item.result.topics.length} lang={lang} />
+      <BrainPanel analysisId={item.result.id} subject={item.result.meta?.subject || item.result.course_title || ""} topics={item.result.topics.length} lang={lang} mode={modeOf(item.result, lang)} onLesson={openLesson} />
 
       <div className="tutor-modes" role="radiogroup" aria-label={tr("طريقة المذاكرة", "Study mode")}>
         {STYLES.map((x) => (
@@ -261,6 +274,7 @@ export function TutorTab({ item, onUpgrade }: { item: SavedAnalysis; onUpgrade?:
           <div key={i} className={`bubble ${m.role}`}>
             {fromWa.has(i) && <span className="ch">{fromWa.get(i) === "telegram" ? `✈️ ${tr("من تيليجرام", "via Telegram")}` : `💬 ${tr("من واتساب", "via WhatsApp")}`}</span>}
             <div className="bubble-text">{m.role === "assistant" ? isBoard(m.content) ? <Chalkboard text={m.content} live={i === fresh} lang={lang} onAsk={(t, go) => (go ? void send(t) : (setQ(t), box.current?.focus()))} /> : <Typed text={m.content} live={i === fresh} render={(t) => <VisualText text={t} still={i !== fresh} />} /> : m.content}</div>
+            {m.role === "assistant" && m.quiz?.length ? <BrainQuiz questions={m.quiz} lang={lang} /> : null}
             {m.role === "assistant" && <BrainNote brain={m.brain} sources={m.sources} lang={lang} />}
             {m.role === "assistant" && <WrongButton analysisId={item.result.id} content={`Q: ${turns[i - 1]?.content ?? ""}\nA: ${m.content}`} />}
           </div>

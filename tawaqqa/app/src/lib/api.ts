@@ -426,7 +426,10 @@ export interface ChatTurn {
   brain?: "memory" | "files";
   /** The student's files the answer drew on. */
   sources?: string[];
+  /** «🧠 المخ بيذاكر»: the studied topic's checked questions (answered in the app, zero AI). */
+  quiz?: BrainQ[];
 }
+export interface BrainQ { stem: string; options: string[]; answer: string; correct_option: number; why: string }
 /** Same shape as server/src/tutor.ts — used in local mode where the analysis lives on the device. */
 export function tutorContext(a: AnalysisResult): string {
   const lines: string[] = [`Course: ${a.meta.subject} (${a.meta.track})`];
@@ -459,17 +462,36 @@ export async function askAnything(question: string, history: ChatTurn[], lang: M
   return onceMore(async () => call("/api/ask", { method: "POST", headers: { ...(await headers()), "content-type": "application/json" }, body: JSON.stringify({ question, history: history.slice(-10), lang }) }));
 }
 export type TutorStyle = "explain" | "socratic" | "feynman" | "drill" | "podcast" | "board";
-export async function askTutor(a: AnalysisResult, history: ChatTurn[], question: string, lang: Mode, style: TutorStyle = "explain"): Promise<{ answer: string; quota?: QuotaStatus; brain?: "memory" | "files"; sources?: string[] }> {
+export async function askTutor(a: AnalysisResult, history: ChatTurn[], question: string, lang: Mode, style: TutorStyle = "explain"): Promise<{ answer: string; quota?: QuotaStatus; brain?: "memory" | "files"; sources?: string[]; quiz?: BrainQ[] }> {
   const body = { analysisId: a.id, history: history.slice(-10).map((t) => ({ role: t.role, content: t.content })), question, lang, style, context: cloud ? undefined : tutorContext(a) };
   return onceMore(async () => call("/api/tutor", { method: "POST", headers: { ...(await headers()), "content-type": "application/json" }, body: JSON.stringify(body) }));
 }
 
 /** «🧠 مخ مادتك»: what the platform holds for one subject (counts only). Null when unavailable. */
-export interface BrainStats { passages: number; files: string[]; lessons: number; answers: number }
-export async function brainStats(analysisId: string): Promise<BrainStats | null> {
+export interface BrainTopic { id: string; name: string; ready: boolean }
+export interface BrainStats { passages: number; files: string[]; lessons: number; answers: number; topics?: BrainTopic[] }
+export async function brainStats(analysisId: string, lang = "ar"): Promise<BrainStats | null> {
   if (!cloud) return null;
   try {
-    return await call<BrainStats>(`/api/brain?analysisId=${encodeURIComponent(analysisId)}`, { headers: await headers() }, undefined, { quietNetwork: true });
+    return await call<BrainStats>(`/api/brain?analysisId=${encodeURIComponent(analysisId)}&lang=${lang}`, { headers: await headers() }, undefined, { quietNetwork: true });
+  } catch {
+    return null;
+  }
+}
+/** «🧠 المخ بيذاكر»: the brain studies the next important topic (once per material). Null when it can't now. */
+export async function brainStudy(analysisId: string, lang = "ar"): Promise<{ studied: string | null; done: number; total: number; topics: BrainTopic[] } | null> {
+  if (!cloud) return null;
+  try {
+    return await call(`/api/brain/study`, { method: "POST", headers: { ...(await headers()), "content-type": "application/json" }, body: JSON.stringify({ analysisId, lang }) }, undefined, { quietNetwork: true });
+  } catch {
+    return null;
+  }
+}
+/** A studied topic's smart-board lesson + questions, straight from the brain (zero AI). */
+export async function brainLesson(analysisId: string, topicId: string, lang = "ar"): Promise<{ topic: string; board: string; questions: BrainQ[] } | null> {
+  if (!cloud) return null;
+  try {
+    return await call(`/api/brain/lesson?analysisId=${encodeURIComponent(analysisId)}&topicId=${encodeURIComponent(topicId)}&lang=${lang}`, { headers: await headers() }, undefined, { quietNetwork: true });
   } catch {
     return null;
   }

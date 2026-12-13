@@ -1,0 +1,16 @@
+.bq-start { margin-top: 8px; border: 0; border-radius: 999px; padding: 7px 14px; font: inherit; font-size: .88rem; font-weight: 700; cursor: pointer; color: #0d1330; background: linear-gradient(135deg, #5ee7ff, #b8a8ff); }
+.bq { margin-top: 8px; display: grid; gap: 8px; padding: 12px; border-radius: 14px; background: var(--card, #fff); border: 1px solid rgba(124, 92, 255, .25); }
+.bq-head { display: flex; justify-content: space-between; font-size: .8rem; color: var(--muted, #667); }
+.bq-stem { margin: 0; font-weight: 700; }
+.bq-opts { display: grid; gap: 6px; }
+.bq-opt { text-align: start; border: 1px solid rgba(0, 0, 0, .12); background: transparent; color: inherit; border-radius: 10px; padding: 8px 10px; font: inherit; cursor: pointer; transition: background .2s ease, border-color .2s ease; }
+.bq-opt:hover:not(:disabled) { border-color: #7c5cff; }
+.bq-opt.ok { border-color: #1aa86b; background: rgba(26, 168, 107, .12); }
+.bq-opt.no { border-color: #e5484d; background: rgba(229, 72, 77, .1); }
+.bq-opt.dim { opacity: .55; }
+.bq-why { display: grid; gap: 8px; padding: 8px 10px; border-radius: 10px; font-size: .9rem; }
+.bq-why.ok { background: rgba(26, 168, 107, .1); }
+.bq-why.no { background: rgba(229, 72, 77, .08); }
+.bq-why button, .bq-end button { justify-self: start; border: 0; border-radius: 999px; padding: 5px 12px; font: inherit; cursor: pointer; background: #7c5cff; color: #fff; }
+.bq-end { justify-items: start; }
+.bq-end b { font-size: 1.2rem; }

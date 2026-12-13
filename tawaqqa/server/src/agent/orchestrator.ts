@@ -20,6 +20,8 @@ import { roomKey } from "../room.js";
 import { cacheable, cacheGet, cacheKey, cachePut } from "./aiCache.js";
 import { enqueue, queuedText } from "./aiQueue.js";
 import { fromMaterial, topicLessonAsk } from "./fromMaterial.js";
+import { getPack, packToBoard } from "./brainStudy.js";
+import type { Stage } from "../schemas.js";
 import * as brain from "./materialBrain.js";
 
 /** Every AI failed right now (not a refusal / bad input): worth saving the question for later. */
@@ -48,7 +50,7 @@ export interface TurnInput {
   free?: boolean;
 }
 export type TurnResult =
-  | { ok: true; reply: string; conversationId: string; analysisId: string | null; course?: Course; general?: boolean; queued?: boolean; cached?: boolean; /** «🧠»: answered from the subject's memory or straight from the files */ brain?: "memory" | "files"; /** the student's files the answer drew on */ sources?: string[] }
+  | { ok: true; reply: string; conversationId: string; analysisId: string | null; course?: Course; general?: boolean; queued?: boolean; cached?: boolean; /** «🧠»: answered from the subject's memory or straight from the files */ brain?: "memory" | "files"; /** the student's files the answer drew on */ sources?: string[]; /** «🧠 المخ بيذاكر»: the studied topic's checked questions (zero AI) */ quiz?: Stage["questions"] }
   | { ok: false; error: TurnError; courses?: Course[]; message?: string };
 
 /** Human-readable stage from the encoded profile place (uni|… / school|thanaweya|g3:sci / school|azhar|…). */
@@ -175,10 +177,26 @@ export async function academicTurn(input: TurnInput): Promise<TurnResult> {
   const sources = [...new Set(passages.map((p) => p.file).filter(Boolean))].slice(0, 3);
   // Only plain explanations are remembered: in the other modes a short reply is the student's own answer
   // (Feynman, Socratic, drill) and must be evaluated, never answered from memory.
-  const brainOk = cloud.cloudMode && !!course && !personal && style === "explain" && !past.length; // personal evidence → never reused
+  const brainOk = cloud.cloudMode && !!course && !personal && (style === "explain" || style === "board") && !past.length; // personal evidence → never reused
   const lessonOf = brainOk ? topicLessonAsk(material, input.text) : null;
   const lessonKey = course && lessonOf ? cacheKey("bl", course.id, lessonOf.id, style, lng) : null;
   const askKey = brainOk && course && cacheable(input.text) ? cacheKey("bq", course.id, style, lng, input.text) : null;
+  // «🧠 المخ بيذاكر»: the topic was studied once after the analysis → its lesson on the smart board + its
+  // checked questions, straight from the brain (any style that asks to be taught; zero AI, no quota).
+  // (A pack is the topic's own lesson, nothing personal in it: served even when the tutor context is personal.)
+  const packTopic = cloud.cloudMode && course && material && (style === "explain" || style === "board") && !past.length ? topicLessonAsk(material, input.text) : null;
+  if (packTopic && material) {
+    const lessonOf = packTopic;
+    const pack = await getPack(material, lessonOf, lng).catch(() => null);
+    if (pack) {
+      const reply = packToBoard(lessonOf, pack, lng);
+      if (conv) {
+        await append(conv, { role: "user", channel: input.channel, content: input.text, provider_id: input.providerId ?? null }).catch(() => {});
+        await append(conv, { role: "assistant", channel: input.channel, content: reply }).catch(() => {});
+      }
+      return { ok: true, reply, conversationId: conv?.id ?? "", analysisId: conv?.analysis_id ?? course?.id ?? input.analysisId ?? null, course, cached: true, brain: "memory", sources, quiz: pack.questions };
+    }
+  }
   for (const k of [lessonKey, askKey]) {
     const known = k ? await cacheGet(k, 180) : null;
     if (!known) continue;

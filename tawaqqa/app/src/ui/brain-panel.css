@@ -1,9 +1,10 @@
 .brp {
-  display: flex; gap: 12px; align-items: center;
+  display: grid; gap: 10px;
   padding: 12px 14px; border-radius: 16px;
   background: radial-gradient(120% 140% at 0% 0%, rgba(124, 92, 255, .18), transparent 60%), linear-gradient(135deg, #14122b, #1d1840);
   color: #ecebff; box-shadow: 0 8px 24px rgba(40, 20, 120, .25);
 }
+.brp-top { display: flex; gap: 12px; align-items: center; }
 .brp-orb { flex: none; width: 64px; height: 64px; border-radius: 50%; background: radial-gradient(circle, rgba(140, 110, 255, .35), transparent 70%); }
 .brp-orb svg { width: 100%; height: 100%; }
 .brp-orb line { stroke: #9d8bff; stroke-width: 1; opacity: .25; animation: bp-fire 2.4s ease-in-out infinite; animation-delay: var(--d); }
@@ -20,3 +21,14 @@
 .brn-mem { padding: 2px 8px; border-radius: 999px; background: linear-gradient(90deg, rgba(124, 92, 255, .16), rgba(56, 214, 255, .16)); color: var(--text, #222); }
 .brn-src { padding: 2px 8px; border-radius: 999px; background: rgba(0, 0, 0, .05); color: var(--muted, #556); max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (prefers-reduced-motion: reduce) { .brp-orb line, .brp-orb circle { animation: none; } }
+
+/* «🧠 المخ بيذاكر» */
+.brp-busy .brp-orb line, .brp-busy .brp-orb circle { animation-duration: .9s; }
+.brp-study { display: grid; gap: 6px; padding-top: 8px; border-top: 1px solid rgba(255, 255, 255, .08); }
+.brp-line { display: flex; justify-content: space-between; gap: 8px; font-size: .84rem; }
+.brp-line small { opacity: .7; font-variant-numeric: tabular-nums; }
+.brp-bar { height: 4px; border-radius: 4px; background: rgba(255, 255, 255, .1); overflow: hidden; }
+.brp-bar i { display: block; height: 100%; background: linear-gradient(90deg, #9b87ff, #5ee7ff); box-shadow: 0 0 10px #5ee7ff; transition: width .6s ease; }
+.brp-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 2px; }
+.brp-chips button { border: 1px solid rgba(94, 231, 255, .35); background: rgba(94, 231, 255, .08); color: #eaf6ff; border-radius: 999px; padding: 4px 10px; font: inherit; font-size: .8rem; cursor: pointer; }
+.brp-chips button:hover { background: rgba(94, 231, 255, .18); }

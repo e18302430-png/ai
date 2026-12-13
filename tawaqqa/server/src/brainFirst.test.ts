@@ -28,6 +28,7 @@ vi.mock("./tutor.js", () => ({ tutorContext: () => "material" }));
 vi.mock("./engine.js", async (orig) => ({ ...(await orig<typeof import("./engine.js")>()), tutorAnswer: m.tutor }));
 
 import { academicTurn } from "./agent/orchestrator.js";
+import { putPack } from "./agent/brainStudy.js";
 
 const ask = (text: string, style: "explain" | "feynman" = "explain", uid = "u1") => academicTurn({ uid, channel: "website", text, analysisId: "A1", style });
 
@@ -64,5 +65,16 @@ describe("brain-first tutor", () => {
     await ask("قانون أوم يعني الجهد على المقاومة", "feynman");
     await ask("قانون أوم يعني الجهد على المقاومة", "feynman");
     expect(m.tutor).toHaveBeenCalledTimes(2);
+  });
+
+  it("a topic the brain studied after the analysis is taught from the brain: smart board + quiz, no AI, no charge", async () => {
+    const a = { id: "A1", topics: [topic("t1", "قانون أوم"), topic("t2", "قانون فاراداي")] } as never;
+    await putPack(a, topic("t1", "قانون أوم") as never, "ar", { explain: "الجهد بيساوي التيار في المقاومة.", example: "10 أوم و2 أمبير = 20 فولت", visual: { kind: "steps", title: "", left: "", right: "", rows: [], steps: [], everyday: "", pairs: [], cards: [] }, questions: [{ stem: "س؟", options: ["1", "2", "3", "4"], answer: "1", correct_option: 0, why: "لأن" }] });
+    const r = await ask("اشرحلي قانون أوم");
+    expect(r).toMatchObject({ ok: true, brain: "memory" });
+    expect((r as { reply: string }).reply.startsWith("📋")).toBe(true);
+    expect((r as { quiz?: unknown[] }).quiz).toHaveLength(1);
+    expect(m.tutor).not.toHaveBeenCalled();
+    expect(m.consume).not.toHaveBeenCalled();
   });
 });

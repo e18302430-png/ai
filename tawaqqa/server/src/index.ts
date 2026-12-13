@@ -5,10 +5,11 @@ import multer from "multer";
 import fs from "node:fs";
 import path from "node:path";
 import { z } from "zod";
-import { AnalyzeMeta, Generation, type BookMerge, type BookSummary } from "./schemas.js";
+import { AnalyzeMeta, Generation, type AnalysisResult, type BookMerge, type BookSummary } from "./schemas.js";
 import { aiProvider, analyze, checkRecall, generalLabel, generalLearn, trialLesson, generalQuiz, freeAnswer, mergeBook, SHARIA_RE, gradeAnswer, generateQBank, generateLevel, lectureNotes, scanNotes, summarizeBook, tutorAnswer, solveQuestions, AnalysisError, isMockMode, memory, type UploadedFile } from "./engine.js";
 import { supabaseMemory } from "./agent/memory.js";
 import * as brain from "./agent/materialBrain.js";
+import { getPack, packToBoard, STUDY_TOPICS, studied, studyNext } from "./agent/brainStudy.js";
 import { chapterRecall, editionParts, fingerprintPages, relocatedChapters, extractPages, pdfPageCount, planParts } from "./books.js";
 import { geminiAudioMime, geminiConfigured, geminiHasQuota, geminiModel, geminiPing, lastAi, setAiListener, spentModels } from "./ai-gemini.js";
 import { mockTranscript, sttConfigured, transcribe, SttError, type Transcript } from "./stt.js";
@@ -661,7 +662,7 @@ app.post("/api/tutor", json, async (req, res, next) => {
         const st: Record<string, number> = { exam_blackout: 423, rate_limited: 429, quota_exceeded: 402, no_material: 400, choose_course: 400, not_found: 404, ai_error: 502 };
         return res.status(st[r.error] ?? 500).json({ error: r.error === "ai_error" ? (r.message ?? "upstream") : r.error });
       }
-      return res.json({ answer: r.reply, conversationId: r.conversationId, quota: await cloud.quotaStatus(who.id), brain: r.brain, sources: r.sources });
+      return res.json({ answer: r.reply, conversationId: r.conversationId, quota: await cloud.quotaStatus(who.id), brain: r.brain, sources: r.sources, quiz: r.quiz });
     }
     const context = body.data.context ?? "";
     if (!context) return res.status(400).json({ error: "no_material" });
@@ -700,7 +701,59 @@ app.get("/api/brain", async (req, res, next) => {
       cloud.admin!.from("ai_cache").select("key", { count: "exact", head: true }).like("key", `bq|${normQ(id)}|%`),
     ]);
     const rows = (chunks.data as { file: string }[] | null) ?? [];
-    res.json({ passages: rows.length, files: [...new Set(rows.map((r) => r.file).filter(Boolean))].slice(0, 12), lessons: lessons.count ?? 0, answers: answers.count ?? 0 });
+    // «🧠 المخ بيذاكر»: which important topics the brain has already studied (lesson + questions kept).
+    const a = (await cloud.loadAnalysis(who.id, id).catch(() => null)) as AnalysisResult | null;
+    const lang = ["ar", "en", "mixed"].includes(String(req.query.lang)) ? String(req.query.lang) : "ar";
+    const max = (await cloud.isPaid(who.id).catch(() => false)) ? STUDY_TOPICS.paid : STUDY_TOPICS.free;
+    const state = a ? await studied(a, lang, max).catch(() => []) : [];
+    res.json({ passages: rows.length, files: [...new Set(rows.map((r) => r.file).filter(Boolean))].slice(0, 12), lessons: lessons.count ?? 0, answers: answers.count ?? 0, topics: state.map((x) => ({ id: x.topic.id, name: x.topic.name, ready: x.ready })) });
+  } catch (e) {
+    next(e);
+  }
+});
+
+/** «🧠 المخ بيذاكر»: one call = the brain studies the next important topic of this material (one AI call, kept
+ *  for every student with the same material). Not charged to the student: it is what makes everything after it
+ *  free. Paid: the top 8 topics; free: the top 3. */
+const BrainStudyBody = z.object({ analysisId: z.string().max(64), lang: z.enum(["ar", "en", "mixed"]).default("ar") });
+app.post("/api/brain/study", json, async (req, res, next) => {
+  try {
+    const who = await identify(req, res, { needProfile: true });
+    if (!who) return;
+    const body = BrainStudyBody.safeParse(req.body);
+    if (!body.success) return res.status(400).json({ error: "bad_meta" });
+    if (!cloud.cloudMode) return res.json({ studied: null, done: 0, total: 0, topics: [] });
+    if (!guard.allow(`brainstudy:${who.id}`, 12)) return res.status(429).json({ error: "rate_limited" });
+    const a = (await cloud.loadAnalysis(who.id, body.data.analysisId)) as AnalysisResult | null;
+    if (!a) return res.status(404).json({ error: "not_found" });
+    const max = (await cloud.isPaid(who.id).catch(() => false)) ? STUDY_TOPICS.paid : STUDY_TOPICS.free;
+    const lang = body.data.lang;
+    const context = tutorContext(a, await cloud.doctorSaidFor(who.id, a.id).catch(() => []));
+    const r = await withBudget(
+      studyNext(a, lang, max, (t) => generateLevel({ context, topic: t.name, keyPoints: t.key_points.slice(0, 6), level: a.meta.level, track: a.meta.track, lang })),
+      left(res),
+    );
+    const state = await studied(a, lang, max);
+    res.json({ ...r, topics: state.map((x) => ({ id: x.topic.id, name: x.topic.name, ready: x.ready })) });
+  } catch (e) {
+    if (e instanceof AnalysisError) return res.status(errorStatus(e)).json({ error: e.code });
+    next(e);
+  }
+});
+
+/** A studied topic's lesson (smart board) + its checked questions, from the brain: zero AI, no quota. */
+app.get("/api/brain/lesson", async (req, res, next) => {
+  try {
+    const who = await identify(req, res);
+    if (!who) return;
+    if (!cloud.cloudMode) return res.status(404).json({ error: "not_found" });
+    const lang = ["ar", "en", "mixed"].includes(String(req.query.lang)) ? String(req.query.lang) : "ar";
+    const a = (await cloud.loadAnalysis(who.id, String(req.query.analysisId ?? "").slice(0, 64))) as AnalysisResult | null;
+    const t = a?.topics.find((x) => x.id === String(req.query.topicId ?? ""));
+    if (!a || !t) return res.status(404).json({ error: "not_found" });
+    const pack = await getPack(a, t, lang);
+    if (!pack) return res.status(404).json({ error: "not_studied" });
+    res.json({ topic: t.name, board: packToBoard(t, pack, lang), questions: pack.questions, visual: pack.visual });
   } catch (e) {
     next(e);
   }
