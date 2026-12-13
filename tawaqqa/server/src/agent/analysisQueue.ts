@@ -17,7 +17,9 @@ export const MAX_ATTEMPTS = BACKOFF_MIN.length;
 /** A running retry older than this was killed with its function: put it back. */
 const STALE_MS = 8 * 60_000;
 
-export type QueueRow = { id: string; user_id: string; job_id: string; refs: StoredFileRef[]; meta: Record<string, unknown> & { subject?: string; examDate?: string }; attempts: number };
+export type QueueRow = { id: string; user_id: string; job_id: string; refs: StoredFileRef[]; meta: Record<string, unknown> & { subject?: string; examDate?: string }; attempts: number; last_error?: string | null };
+/** A retry whose function was killed this many times (huge files) stops: it would loop forever otherwise. */
+export const MAX_KILLS = 3;
 /** What one retry ended as. `retry`: still busy, try again later. */
 export type RunOutcome = { ok: true } | { ok: false; code: string; retry: boolean };
 
@@ -66,9 +68,12 @@ export const paidFirst = <T extends { user_id: string }>(rows: T[], paid: Set<st
 /** Takes the oldest due row (atomically: two workers never run the same one). */
 async function claimNext(now: Date): Promise<QueueRow | null> {
   const db = cloud.admin!;
-  // Retries killed with their function come back.
-  await db.from("analysis_queue").update({ status: "pending", updated_at: now.toISOString() }).eq("status", "running").lt("updated_at", new Date(now.getTime() - STALE_MS).toISOString()).then(() => {}, () => {});
-  const { data } = await db.from("analysis_queue").select("id,user_id,job_id,refs,meta,attempts").eq("status", "pending").lte("next_at", now.toISOString()).order("next_at").limit(20);
+  // Retries killed with their function come back, after the normal wait (not at once: that looped every few minutes).
+  const { data: stale } = await db.from("analysis_queue").select("id,attempts").eq("status", "running").lt("updated_at", new Date(now.getTime() - STALE_MS).toISOString()).then((x) => x, () => ({ data: null }));
+  for (const r of (stale as { id: string; attempts: number }[] | null) ?? []) {
+    await db.from("analysis_queue").update({ status: "pending", last_error: "killed", next_at: new Date(now.getTime() + nextDelayMs(r.attempts)).toISOString(), updated_at: now.toISOString() }).eq("id", r.id).eq("status", "running").then(() => {}, () => {});
+  }
+  const { data } = await db.from("analysis_queue").select("id,user_id,job_id,refs,meta,attempts,last_error").eq("status", "pending").lte("next_at", now.toISOString()).order("next_at").limit(20);
   const rows = (data as QueueRow[]) ?? [];
   // Subscribers first: when the AI has little room, it goes to the students who paid.
   const paid = new Set<string>();
@@ -94,6 +99,11 @@ export async function processNext(appUrl: string, run: (row: QueueRow) => Promis
   const row = await claimNext(now).catch(() => null);
   if (!row) return { ran: false };
   const db = cloud.admin!;
+  const url = site(appUrl);
+  // Killed again and again (the files are too big for one run), or past the last attempt: stop and say so,
+  // instead of «المحاولة الجاية خلال ٣٠ دقيقة» forever.
+  const killed = String(row.last_error ?? "").startsWith("killed");
+  if ((killed && row.attempts > MAX_KILLS) || row.attempts > MAX_ATTEMPTS) return stopForGood(row, killed ? "too_big" : "rate_limited", url);
   let out: RunOutcome;
   try {
     out = await run(row);
@@ -101,7 +111,6 @@ export async function processNext(appUrl: string, run: (row: QueueRow) => Promis
     out = { ok: false, code: `internal: ${(e as Error).message}`.slice(0, 200), retry: true };
   }
   const subject = subjectOf(row);
-  const url = site(appUrl);
   if (out.ok) {
     await db.from("analysis_queue").update({ status: "done", last_error: null, updated_at: new Date().toISOString() }).eq("id", row.id);
     await cloud.removeUploads(row.user_id, row.refs).catch(() => {});
@@ -116,18 +125,26 @@ export async function processNext(appUrl: string, run: (row: QueueRow) => Promis
     await db.from("analysis_queue").update({ status: "pending", last_error: out.code.slice(0, 200), next_at: new Date(Date.now() + nextDelayMs(row.attempts)).toISOString(), updated_at: new Date().toISOString() }).eq("id", row.id);
     return { ran: true, outcome: `retry: ${out.code}` };
   }
-  await db.from("analysis_queue").update({ status: "failed", last_error: out.code.slice(0, 200), updated_at: new Date().toISOString() }).eq("id", row.id);
+  return stopForGood(row, out.code, url);
+}
+
+/** The retry stops for good: failed, files deleted, the student told why and what to do (charge never kept). */
+async function stopForGood(row: QueueRow, codeFull: string, url: string): Promise<{ ran: boolean; outcome: string }> {
+  const db = cloud.admin!;
+  await db.from("analysis_queue").update({ status: "failed", last_error: codeFull.slice(0, 200), updated_at: new Date().toISOString() }).eq("id", row.id);
   await cloud.removeUploads(row.user_id, row.refs).catch(() => {});
-  const code = out.code.split(":")[0];
+  const code = codeFull.split(":")[0];
+  const subject = subjectOf(row);
   const title = `😔 تحليل «${subject}» ماكملش`;
   const why =
     code === "quota_exceeded" ? "رصيد التحليلات بتاعك خلص قبل ما نعيده — جدّد الاشتراك وارفع الملفات تاني."
     : code === "missing_file" || code === "upload_fetch" ? "الملفات ماعادتش موجودة عندنا — ارفعها تاني."
+    : code === "too_big" || code === "timeout" ? "الملفات أكبر من إنها تتحلل مرة واحدة. لو ده كتاب كامل، ارفعه من «📖 الكتاب» في الأدوات (بيتقري جزء جزء)، أو قسّم الملفات على دفعتين."
     : "جرّبنا أكتر من مرة على مدار اليوم والذكاء الاصطناعي لسه عليه ضغط. ارفع الملفات تاني (ولو كتير قسّمها على دفعتين).";
   const text = `${why}\nرصيدك ماتخصمش ✅\n\n${url}/?start=upload`;
   const sent = await tellStudentEverywhere(row.user_id, { subject: title, text, appUrl: url }).catch(() => ({ tg: false, email: false }));
   await inbox(row.user_id, "failed", title, text, sent.tg);
-  return { ran: true, outcome: `failed: ${out.code}` };
+  return { ran: true, outcome: `failed: ${codeFull}` };
 }
 
 /** Wakes the worker in its own function call (an analysis needs the full time budget, not a heartbeat's). */

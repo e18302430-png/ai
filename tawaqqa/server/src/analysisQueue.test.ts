@@ -28,7 +28,7 @@ const everywhere = vi.fn(async () => ({ tg: true, email: true }));
 vi.mock("./agent/notify.js", () => ({ tellStudentEverywhere: (...a: unknown[]) => everywhere(...(a as [])) }));
 vi.mock("./agent/automation.js", () => ({ tellStudent: vi.fn(async () => false) }));
 
-const { processNext, nextDelayMs, MAX_ATTEMPTS, QUEUEABLE } = await import("./agent/analysisQueue.js");
+const { processNext, nextDelayMs, MAX_ATTEMPTS, MAX_KILLS, QUEUEABLE } = await import("./agent/analysisQueue.js");
 const row = (attempts = 0) => ({ id: "q1", user_id: "u1", job_id: "job-1", refs: [{ path: "u1/a.pdf", mimetype: "application/pdf", name: "a.pdf" }], meta: { subject: "فسيولوجي" }, attempts });
 const updates = () => calls.filter((c) => c.table === "analysis_queue" && c.op === "update").map((c) => c.value as Record<string, unknown>);
 
@@ -68,6 +68,16 @@ describe("⏳ analysis queue", () => {
     expect(updates().some((u) => u.status === "failed")).toBe(true);
     expect(removeUploads).toHaveBeenCalled();
     expect(everywhere).toHaveBeenCalledWith("u1", expect.objectContaining({ subject: "😔 تحليل «فسيولوجي» ماكملش" }));
+  });
+
+  it("killed again and again (huge files): stops without running, tells the student to use the book tool", async () => {
+    pending = [{ ...row(MAX_KILLS), last_error: "killed" }];
+    const run = vi.fn(async () => ({ ok: true as const }));
+    const out = await processNext("https://x.test", run);
+    expect(run).not.toHaveBeenCalled();
+    expect(out.outcome).toMatch(/^failed: too_big/);
+    expect(updates().some((u) => u.status === "failed")).toBe(true);
+    expect(everywhere).toHaveBeenCalledWith("u1", expect.objectContaining({ text: expect.stringContaining("الكتاب") }));
   });
 
   it("nothing due: does nothing", async () => {

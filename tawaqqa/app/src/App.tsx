@@ -29,7 +29,7 @@ import { setParentFacts } from "./lib/paywall";
 import { Watermark } from "./ui/Watermark";
 import { markStudyDay } from "./lib/streak";
 import type { StartIntent } from "./ui/StartGate";
-import type { QueuedJob } from "./ui/QueuedCard";
+import { markQueueSeen, seenQueue, type QueuedJob } from "./ui/QueuedCard";
 import { BrandIntro } from "./ui/BrandIntro";
 import { shouldPlayIntro } from "./lib/intro";
 import { PROMISE_INTRO, PromiseIntro, markPromiseSeen, promiseSeen } from "./ui/PromiseIntro";
@@ -335,13 +335,17 @@ export default function App() {
       supabase.from("analysis_jobs").select("id", { count: "exact", head: true }).then(({ count, error }) => { if (!error && (count ?? 0) > 0) markStarted(); });
       // Waiting in the retry queue = already started too; Home shows it instead of «ارفع أول ملف».
       const done = new Set(fresh.map((x) => x.result.id));
-      supabase.from("analysis_queue").select("job_id,meta,status,next_at,created_at").in("status", ["pending", "running", "failed"])
-        .gte("created_at", new Date(Date.now() - 2 * 86_400_000).toISOString()).order("created_at", { ascending: false }).limit(6)
+      supabase.from("analysis_queue").select("job_id,meta,status,next_at,created_at,updated_at").in("status", ["pending", "running", "failed", "done"])
+        .gte("created_at", new Date(Date.now() - 2 * 86_400_000).toISOString()).order("created_at", { ascending: false }).limit(8)
         .then(({ data, error }) => {
           if (error || !data) return; // older database without the queue table: nothing to show
-          const rows = (data as { job_id: string; meta: { subject?: string } | null; status: QueuedJob["status"]; next_at: string }[])
-            .filter((r) => !done.has(r.job_id))
-            .map((r) => ({ id: r.job_id, subject: r.meta?.subject ?? "", status: r.status, next_at: r.next_at }));
+          const seen = seenQueue();
+          const recent = (r: { updated_at?: string | null; created_at: string }) => Date.now() - Date.parse(r.updated_at || r.created_at) < 86_400_000;
+          const rows = (data as { job_id: string; meta: { subject?: string } | null; status: QueuedJob["status"] | "done"; next_at: string; created_at: string; updated_at?: string | null }[])
+            // «✅ جهز»: a queued one that finished shows once (until opened or dismissed); the rest leave when done.
+            .filter((r) => (r.status === "done" ? done.has(r.job_id) && recent(r) : !done.has(r.job_id)) && !seen.has(r.job_id))
+            .filter((r) => r.status !== "failed" || recent(r)) // a failure notice clears by itself after a day
+            .map((r) => ({ id: r.job_id, subject: r.meta?.subject ?? "", status: (r.status === "done" ? "ready" : r.status) as QueuedJob["status"], next_at: r.next_at }));
           // A failed one stops mattering once that subject exists (uploaded again and done).
           const subjects = new Set(fresh.map((x) => x.result.meta.subject));
           const live = rows.filter((r) => r.status !== "failed" || !subjects.has(r.subject));
@@ -461,7 +465,7 @@ export default function App() {
     return () => clearTimeout(t);
   }, [auth]);
   // While something waits in the queue, look again every minute: the subject appears by itself when it's done.
-  const waitingInQueue = queued.some((q) => q.status !== "failed");
+  const waitingInQueue = queued.some((q) => q.status === "pending" || q.status === "running");
   useEffect(() => {
     if (!waitingInQueue || auth !== "ready") return;
     const t = window.setInterval(() => { if (document.visibilityState === "visible") refreshData(); }, 60_000);
@@ -861,6 +865,7 @@ export default function App() {
           onTour={showTour}
           onAsk={(seed) => go({ name: "ask", seed })}
           queued={queued}
+          onQueueSeen={(id) => { markQueueSeen(id); setQueued((q) => q.filter((x) => x.id !== id)); }}
           onRoom={cloud ? () => go({ name: "room" }) : undefined}
           onChange={updateItem}
         />
