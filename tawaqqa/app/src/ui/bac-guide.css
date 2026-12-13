@@ -49,7 +49,11 @@
 .bacg-models h3 em { font-style: normal; color: var(--brand); }
 .bacg-models-lede { margin: 0; color: var(--ink-2); line-height: 1.75; font-size: 15.5px; }
 .bacg-models-lede b { color: var(--ink); }
-.bacg-ai { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.bacg-ai { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.bacg-ai-tile { text-align: center; justify-items: center; }
+.bacg-more summary { cursor: pointer; font-weight: 700; color: var(--brand); padding: 4px 0; }
+.bacg-more[open] summary { margin-bottom: 10px; }
+.bacg-more .bacg-tip { margin-top: 10px; }
 .bacg-ai-tile { border-radius: 16px; padding: 12px; background: var(--bg, #fff); display: grid; gap: 2px; align-content: start; box-shadow: 0 2px 10px rgba(0, 0, 0, .06); }
 .bacg-ai-tile span { font-size: 24px; }
 .bacg-ai-tile b { color: var(--ink); font-size: 15px; line-height: 1.4; }
