@@ -19,6 +19,7 @@ import { getLearningProfile, normalizeLearningKey } from "../learning.js";
 import { roomKey } from "../room.js";
 import { cacheable, cacheGet, cacheKey, cachePut } from "./aiCache.js";
 import { enqueue, queuedText } from "./aiQueue.js";
+import { fromMaterial } from "./fromMaterial.js";
 
 /** Every AI failed right now (not a refusal / bad input): worth saving the question for later. */
 const busyCode = (e: unknown) => !(e instanceof AnalysisError) || ["rate_limited", "upstream", "aborted", "bad_output", "internal"].includes(e.code);
@@ -116,6 +117,7 @@ export async function academicTurn(input: TurnInput): Promise<TurnResult> {
   // Course context
   let context = input.localContext ?? "";
   let course: Course | undefined;
+  let material: AnalysisResult | null = null; // for «📖 من ملفاتك على طول» when every AI is busy
   let personal = false; // the context carries the student's own learning evidence → never shared via the cache
   if (cloud.cloudMode) {
     const courses = await listCourses(input.uid);
@@ -126,6 +128,7 @@ export async function academicTurn(input: TurnInput): Promise<TurnResult> {
     course = r.course;
     const a = (await cloud.loadAnalysis(input.uid, course.id)) as AnalysisResult | null;
     if (!a) return { ok: false, error: "not_found" };
+    material = a;
     context = tutorContext(a, await cloud.doctorSaidFor(input.uid, course.id).catch(() => []));
     const evidence = await learningEvidence(input.uid, course.subject);
     if (evidence) context += `\n\n<student_learning_evidence>\n${evidence}\n</student_learning_evidence>`;
@@ -183,8 +186,13 @@ export async function academicTurn(input: TurnInput): Promise<TurnResult> {
     if (!input.free) await refund(input.uid, kind);
     // «📬 مفيش سؤال يضيع»: saved and answered later instead of an error.
     if (!input.free && cloud.cloudMode && busyCode(e) && await enqueue(input.uid, "tutor", input.text, { channel: input.channel, analysisId: course?.id ?? input.analysisId ?? null, lang: input.lang ?? "ar", style: input.style ?? "explain", subject: input.subject, lesson: input.lesson, curriculumKey: input.curriculumKey, subjectKey: input.subjectKey }).catch(() => false)) {
-      return { ok: true, reply: queuedText(input.lang ?? "ar"), conversationId: conv?.id ?? "", analysisId: course?.id ?? input.analysisId ?? null, course, queued: true };
+      const quick = material ? fromMaterial(material, input.text, input.lang ?? "ar") : null;
+      const note = queuedText(input.lang ?? "ar");
+      return { ok: true, reply: quick ? `${quick}\n\n---\n${note}` : note, conversationId: conv?.id ?? "", analysisId: course?.id ?? input.analysisId ?? null, course, queued: true };
     }
+    // Not queued (free plan, or the queue is full): still answer from the student's own files when we can.
+    const quick = material ? fromMaterial(material, input.text, input.lang ?? "ar") : null;
+    if (quick && busyCode(e)) return { ok: true, reply: quick, conversationId: conv?.id ?? "", analysisId: course?.id ?? input.analysisId ?? null, course };
     return { ok: false, error: "ai_error", message: e instanceof AnalysisError ? e.code : "upstream" };
   }
 }
