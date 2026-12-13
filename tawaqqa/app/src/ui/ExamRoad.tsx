@@ -126,6 +126,7 @@ export function ExamRoad({ where, examAt, now, subject, onDo, onReset }: {
       </div>
 
       <p className="er-twist">💡 {road.twist}</p>
+      <p className="er-twist">😴 {road.rest}</p>
       {where === "landing" && (
         <button type="button" className="btn er-main" onClick={() => { trackVisit("road_landing_start"); onDo("upload"); }}>
           ارسم الطريق ده على ملفاتي إنت — ببلاش

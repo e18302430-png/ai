@@ -28,6 +28,8 @@ export interface Road {
   name: string;
   stops: RoadStop[];
   twist: string;
+  /** Ch.26: rest and sleep are part of the plan, every day. */
+  rest: string;
 }
 
 const AR = "٠١٢٣٤٥٦٧٨٩";
@@ -76,6 +78,9 @@ export function roadForDays(daysLeft: number): Road {
     name: D === 7 ? "طريقك في أسبوع" : D === 14 ? "طريقك في أسبوعين" : `طريقك في ${arNum(D)} يوم`,
     stops: out,
     twist: "كل جزء بتخلّصه بتختبر نفسك فيه على طول. ده اللي بيفرق بين اللي قرا واللي فاهم.",
+    rest: D >= 7
+      ? "كل يوم: ٥٠ دقيقة مذاكرة ← ١٠ دقايق راحة، ونوم ٧–٨ ساعات. ونص يوم خفيف كل أسبوع."
+      : "كل يوم: ٥٠ دقيقة مذاكرة ← ١٠ دقايق راحة، ونوم ٧–٨ ساعات كل ليلة.",
   };
 }
 

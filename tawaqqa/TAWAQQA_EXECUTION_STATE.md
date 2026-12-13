@@ -27,6 +27,7 @@ Updated after each phase of the «Cognitive OS» directive. Rule: nothing old is
 | Ch.25 wording: «🔥 هييجي غالبًا» → «🔥 الأكتر تكرارًا» (frequency, not a promise); lecturer quotes kept | 142158e | committed, not deployed |
 | Ch.19 First Value metric in admin insights (signup → first analysis: reached, median minutes, within 10 min, by first choice) | 74cc454 | committed, not deployed |
 | Ch.23 Anti-frustration + safety: «أنا غبي / مش هلحق / زهقت» → short warm reply + one small step; self-harm words → safe answer (trusted adult, school social worker, ambulance 123). No AI, no quota. Site «اسأل» + tutor + Telegram/WhatsApp (text only, before any other command) | (this commit) | committed, not deployed |
+| Ch.26 Rescue modes audit: ≤4 h / 5–12 h / ≤30 h (video plans) → 31–72 h now named by real days («خطة اليومين / الـ ٣ أيام») with a 7 h night of sleep every 24 h and a 15-min look back each morning; road of days (4–60) gets a daily rest/sleep line; «لو الوقت مش هيكفّي المنهج كله، الأهم الأول». No model call (pure functions, tested) | (this commit) | committed, not deployed |
 
 ### First question: choice → action (none calls a model)
 | Choice | Action |
@@ -79,7 +80,7 @@ Measurements NOT available here: production timings/logs need the admin dashboar
 
 ### Tests run (this phase)
 - server: tsc clean, vitest 464 passed (care + bot care tests included).
-- app: tsc clean, vitest 201 passed (firstAsk tests), vite build OK.
+- app: tsc clean, vitest 203 passed (firstAsk + 3-day plan tests). Phone screenshot of the 72 h plan: 3 nights, no errors.
 - Phone screenshots (mock harness): 8 choices render; «امتحاني قرب» → 24 h plan renders with no subject and no errors.
 
 ### DB changes

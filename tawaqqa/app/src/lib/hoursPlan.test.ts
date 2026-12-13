@@ -24,6 +24,15 @@ describe("«فاضلّك كام ساعة؟» plans match the videos", () => {
       for (let i = 1; i < at.length; i++) expect(at[i]).toBeLessThan(at[i - 1]);
     }
   });
+  it("Ch.26: 3 days = the real days, a night of sleep every 24 h, a look back each morning", () => {
+    const p = planForHours(72);
+    expect(p.name).toBe("خطة الـ ٣ أيام");
+    expect(p.steps.filter((s) => s.tool === "sleep").map((s) => s.at)).toEqual([55, 31, 7]);
+    expect(p.steps.filter((s) => s.tool === "quiz").map((s) => s.at)).toEqual([48, 24]);
+    expect(planForHours(48).name).toBe("خطة اليومين");
+    expect(planForHours(48).steps.filter((s) => s.tool === "sleep").map((s) => s.at)).toEqual([31, 7]);
+    expect(planForHours(24).name).toBe("خطة الـ ٢٤ ساعة"); // the video plan stays as is
+  });
   it("knows which step is now", () => {
     const p = planForHours(8);
     expect(currentStep(p, 8)).toBe(0);

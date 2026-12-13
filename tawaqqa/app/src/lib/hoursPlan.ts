@@ -63,6 +63,9 @@ function rawPlan(hoursLeft: number): HoursPlan {
       ],
     };
   }
+  // Ch.26: more than ~a day and a night → the real number of days, with a real night of sleep every 24 h
+  // (same clock hour as the last sleep) and a short look back at yesterday the morning after.
+  if (H > 30) return daysPlan(H);
   // ep5: the first steps stretch with the time you have; the last three are fixed before the exam.
   const k = (H - 12) / 12;
   return {
@@ -77,6 +80,35 @@ function rawPlan(hoursLeft: number): HoursPlan {
       { at: 8, tool: "mistakes", title: "راجع اللي غلطت فيه بس", body: "مش المنهج كله." },
       { at: 7, tool: "sleep", title: "نام", body: "مخك بيثبّت كل اللي ذاكرته وإنت نايم." },
     ],
+  };
+}
+
+const AR_DIGITS = "٠١٢٣٤٥٦٧٨٩";
+const arN = (n: number) => String(n).replace(/\d/g, (d) => AR_DIGITS[Number(d)]);
+
+function daysPlan(H: number): HoursPlan {
+  const days = Math.ceil(H / 24);
+  const nights: HoursStep[] = [];
+  const mornings: HoursStep[] = [];
+  for (let n = 1; 7 + 24 * n < H - 1; n++) {
+    nights.push({ at: 7 + 24 * n, tool: "sleep", title: "نام ٧ ساعات", body: "أيوه، في نص الخطة. النوم هو اللي بيثبّت اللي ذاكرته النهارده، والسهر بيمسحه." });
+    mornings.push({ at: 24 * n, tool: "quiz", title: "صباح الخير: ارجع للي فات ١٥ دقيقة… وكمّل الأهم", body: "أسئلة سريعة على اللي ذاكرته امبارح، وبعدين كمّل الأجزاء اللي عليها درجات أكتر. خد ١٠ دقايق راحة كل ساعة." });
+  }
+  const main: HoursStep[] = [
+    { at: q(H), tool: "upload", title: "ارفع محاضراتك", body: "توقّع يرتّبلك المنهج من الأهم للأقل. ماتبدأش من الصفحة الأولى." },
+    { at: q(H - 1.5), tool: "papers", title: "امتحانات السنين اللي فاتت", body: "الأسئلة اللي بتتكرر كل سنة تطلعلك فوق. دي اللي هتبدأ بيها." },
+    { at: q(H - 3), tool: "top", title: "ذاكر الأهم بس", body: "كل جزء تخلّصه، توقّع يسألك عليه على طول. لو الوقت مش هيكفّي المنهج كله، الأهم الأول… والباقي لو لحقت." },
+    { at: 12, tool: "mock", title: "اقفل الكتاب… وحل امتحان كامل", body: "من محاضراتك إنت. هنا أغلب الناس بتكمّل مذاكرة جديدة… إنت لأ." },
+    { at: 8, tool: "mistakes", title: "راجع اللي غلطت فيه بس", body: "مش المنهج كله." },
+    { at: 7, tool: "sleep", title: "نام", body: "مخك بيثبّت كل اللي ذاكرته وإنت نايم." },
+  ];
+  // Nights first so a night wins a tie; the stable sort + planForHours' dedupe keep one step per start.
+  const steps = [...nights, ...main, ...mornings].sort((a, b) => b.at - a.at);
+  return {
+    video: "ep5",
+    name: days === 2 ? "خطة اليومين" : `خطة الـ ${arN(days)} أيام`,
+    twist: "كل ليلة: نام ٧ ساعات. مذاكرة من غير نوم بتضيع.",
+    steps,
   };
 }
 
