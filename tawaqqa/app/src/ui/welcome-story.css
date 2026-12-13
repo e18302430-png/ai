@@ -1,0 +1,93 @@
+/* «حكاية توقّع» — the welcome story after signup. Full screen, dark, one scene at a time. */
+.ws {
+  position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; padding: 0; border: 0;
+  color: #fff; background: radial-gradient(120% 70% at 50% 0%, #3b3fd8 0%, #1a1766 45%, #0c0a2e 100%);
+  overflow: hidden; user-select: none; -webkit-user-select: none; cursor: pointer;
+}
+.ws::backdrop { background: #0c0a2e; }
+.ws[open] { display: flex; flex-direction: column; }
+.ws-top { display: flex; align-items: center; gap: 10px; padding: max(14px, env(safe-area-inset-top)) 16px 6px; }
+.ws-segs { flex: 1; display: flex; gap: 4px; }
+.ws-segs span { flex: 1; height: 4px; border-radius: 4px; background: rgba(255,255,255,.22); overflow: hidden; }
+.ws-segs span.done i { width: 100%; }
+.ws-segs i { display: block; height: 100%; width: 0; background: #ffd84d; border-radius: inherit; }
+.ws-segs span.now i { animation: ws-seg linear forwards; }
+@keyframes ws-seg { to { width: 100%; } }
+.ws-skip { border: 0; background: rgba(255,255,255,.14); color: #fff; font: inherit; font-weight: 700; font-size: .85rem; padding: 6px 12px; border-radius: 999px; cursor: pointer; }
+
+.ws-scene { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 14px; padding: 8px 22px 40px; max-width: 520px; width: 100%; margin: 0 auto; text-align: center; animation: ws-in .45s cubic-bezier(.2,.8,.2,1) both; }
+@keyframes ws-in { from { opacity: 0; transform: translateY(14px) scale(.98); } to { opacity: 1; transform: none; } }
+.ws-kicker { align-self: center; padding: 5px 14px; border-radius: 999px; background: rgba(255,255,255,.12); font-weight: 800; font-size: .9rem; }
+.ws-scene h1 { margin: 0; font-size: clamp(1.45rem, 6.4vw, 2.1rem); line-height: 1.35; font-weight: 900; }
+.ws-scene p { margin: 0; opacity: .86; line-height: 1.7; font-size: 1rem; }
+.ws-hint { position: absolute; bottom: max(14px, env(safe-area-inset-bottom)); inset-inline: 0; text-align: center; font-size: .8rem; opacity: .55; animation: ws-blink 1.6s ease-in-out infinite; }
+@keyframes ws-blink { 50% { opacity: .2; } }
+
+/* 1 · a pile of papers falling, a clock shaking */
+.ws-pile { position: relative; height: 170px; }
+.ws-pile span { position: absolute; left: 50%; bottom: calc(var(--k) * 14px); font-size: 44px; transform: translateX(calc(-50% + (var(--k) - 3) * 16px)) rotate(calc((var(--k) - 3) * 9deg)); animation: ws-fall .6s cubic-bezier(.3,1.4,.5,1) both; animation-delay: calc(var(--k) * 110ms); }
+@keyframes ws-fall { from { opacity: 0; translate: 0 -160px; } to { opacity: 1; translate: 0 0; } }
+.ws-clock { position: absolute; top: 0; inset-inline-end: 12%; font-style: normal; font-size: 40px; animation: ws-shake .5s ease-in-out 1s 4; }
+@keyframes ws-shake { 25% { rotate: -14deg; } 75% { rotate: 14deg; } }
+
+/* 2 · files fly into the glowing core */
+.ws-core { position: relative; height: 200px; display: grid; place-items: center; }
+.ws-orb { position: relative; z-index: 2; width: 110px; height: 110px; border-radius: 50%; display: grid; place-items: center; background: radial-gradient(circle at 35% 30%, #fff6c2, #ffd84d 40%, #f59e0b); color: #1e1b4b; box-shadow: 0 0 60px 10px rgba(255, 216, 77, .45); animation: ws-pulse 1.4s ease-in-out infinite; }
+.ws-orb em { font-style: normal; font-weight: 900; font-size: 1.3rem; }
+@keyframes ws-pulse { 50% { transform: scale(1.07); box-shadow: 0 0 80px 18px rgba(255, 216, 77, .55); } }
+.ws-ring { position: absolute; width: 150px; height: 150px; border-radius: 50%; border: 2px solid rgba(255, 216, 77, .5); animation: ws-ring 1.8s ease-out infinite; }
+.ws-ring.r2 { animation-delay: .9s; }
+@keyframes ws-ring { from { transform: scale(.7); opacity: 1; } to { transform: scale(1.6); opacity: 0; } }
+.ws-fly { position: absolute; z-index: 3; font-size: 32px; left: 50%; top: 50%; --a: calc(var(--k) * 60deg); animation: ws-fly 1.1s cubic-bezier(.5,0,.8,.4) both; animation-delay: calc(var(--k) * 180ms + 150ms); }
+@keyframes ws-fly {
+  from { transform: translate(-50%, -50%) rotate(var(--a)) translateY(-150px) rotate(calc(var(--a) * -1)); opacity: 1; }
+  to { transform: translate(-50%, -50%) rotate(var(--a)) translateY(0) rotate(calc(var(--a) * -1)) scale(.2); opacity: 0; }
+}
+
+/* 3 · ranked bars fill up */
+.ws-bars { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; text-align: start; }
+.ws-bars li { display: grid; grid-template-columns: 1fr auto; gap: 4px 10px; align-items: center; padding: 10px 12px; border-radius: 14px; background: rgba(255,255,255,.08); animation: ws-in .4s ease both; animation-delay: calc(var(--k) * 160ms + 100ms); }
+.ws-bars li span { font-weight: 800; }
+.ws-bars li i { grid-column: 1 / -1; grid-row: 2; height: 8px; border-radius: 8px; background: rgba(255,255,255,.15); overflow: hidden; }
+.ws-bars li b { display: block; height: 100%; width: 0; border-radius: inherit; background: linear-gradient(90deg, #f97316, #ffd84d); animation: ws-fill 1s cubic-bezier(.2,.8,.2,1) forwards; animation-delay: calc(var(--k) * 160ms + 350ms); }
+.ws-bars li:first-child { background: rgba(249, 115, 22, .18); box-shadow: 0 0 0 1.5px rgba(255, 216, 77, .6) inset; }
+.ws-bars li em { font-style: normal; font-weight: 900; color: #ffd84d; }
+@keyframes ws-fill { to { width: var(--p); } }
+
+/* 4 · chat + the board */
+.ws-chat { display: grid; gap: 8px; text-align: start; }
+.ws-chat p { margin: 0; padding: 10px 14px; border-radius: 18px; max-width: 85%; opacity: 1; animation: ws-in .35s ease both; }
+.ws-chat .me { justify-self: start; background: #fff; color: #1e1b4b; border-end-start-radius: 4px; }
+.ws-chat .bot { justify-self: end; background: #4338ca; border-end-end-radius: 4px; animation-delay: .7s; }
+.ws-board { justify-self: center; display: grid; gap: 4px; padding: 16px 26px; border-radius: 14px; background: #0f3d2e; border: 6px solid #8b5a2b; box-shadow: 0 12px 30px -12px #000; animation: ws-in .4s ease both; animation-delay: 1.3s; }
+.ws-board b { font-family: "Comic Sans MS", "Segoe Print", cursive; font-size: 1.7rem; color: #f8fafc; clip-path: inset(0 100% 0 0); animation: ws-write 1.2s steps(14) forwards; animation-delay: 1.6s; }
+.ws-board small { color: #bbf7d0; opacity: 0; animation: ws-in .4s ease forwards; animation-delay: 2.8s; }
+@keyframes ws-write { to { clip-path: inset(0 0 0 0); } }
+
+/* 5 · the road to exam day */
+.ws-road { list-style: none; margin: 0 auto; padding: 0; display: grid; gap: 0; width: min(280px, 100%); text-align: start; }
+.ws-road li { position: relative; display: flex; align-items: center; gap: 12px; padding: 10px 0; }
+.ws-road li:not(:last-child)::after { content: ""; position: absolute; inset-inline-start: 17px; top: 44px; height: calc(100% - 34px); width: 3px; background: rgba(255,255,255,.2); }
+.ws-road i { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; font-style: normal; font-weight: 900; background: rgba(255,255,255,.12); color: transparent; animation: ws-light .4s ease forwards; animation-delay: calc(var(--k) * 500ms + 300ms); }
+.ws-road li:last-child i { animation-name: ws-goal; }
+.ws-road span { font-weight: 800; opacity: .5; animation: ws-on .3s ease forwards; animation-delay: calc(var(--k) * 500ms + 300ms); }
+@keyframes ws-light { to { background: #22c55e; color: #fff; transform: scale(1.08); } }
+@keyframes ws-goal { to { background: #ffd84d; color: #1e1b4b; transform: scale(1.2); } }
+@keyframes ws-on { to { opacity: 1; } }
+
+/* 6 · promise + price */
+.ws-final h1 { font-size: clamp(1.25rem, 5.4vw, 1.7rem); }
+.ws-ticket { display: grid; gap: 8px; justify-items: center; padding: 18px 14px; border-radius: 20px; background: #fff; color: #1e1b4b; animation: ws-in .5s ease both; animation-delay: .25s; }
+.ws-price { display: flex; align-items: flex-end; gap: 8px; line-height: 1; }
+.ws-price s { color: #9ca3af; font-size: 1.3rem; font-weight: 700; margin-bottom: 8px; }
+.ws-price b { font-size: 4rem; font-weight: 900; color: #4338ca; animation: ws-pop .6s cubic-bezier(.3,1.6,.5,1) both; animation-delay: .5s; }
+.ws-price span { display: grid; text-align: start; font-weight: 800; margin-bottom: 8px; }
+.ws-price small { font-weight: 600; color: #6b7280; font-size: .78rem; }
+@keyframes ws-pop { from { transform: scale(.3); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+.ws-ticket > small { color: #4b5563; font-weight: 600; }
+.ws-refund { color: #15803d; font-weight: 800; font-size: .88rem; }
+.ws-go { font-size: 1.05rem; padding: 14px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .ws *, .ws *::before, .ws *::after { animation-duration: 1ms !important; animation-delay: 0ms !important; animation-iteration-count: 1 !important; }
+}

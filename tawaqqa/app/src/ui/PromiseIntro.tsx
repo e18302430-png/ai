@@ -2,6 +2,10 @@ import { useEffect, useRef, useState } from "react";
 import { useT } from "./context";
 import { PLAN } from "../lib/config";
 import "./welcome-tour.css";
+import { WelcomeStory } from "./WelcomeStory";
+
+/** The animated story (on) or the older four slides (off). */
+export const WELCOME_STORY = true;
 
 /** Turn off to go back to the old flow (straight to «ارفع موادك»). Nothing else depends on it. */
 export const PROMISE_INTRO = true;
@@ -20,6 +24,10 @@ export function markPromiseSeen(id: string | null | undefined): void {
  * Claims stay honest: no grade promises, the refund matches the landing page (7 days, once per student).
  */
 export function PromiseIntro({ name, onDone }: { name: string; onDone: () => void }) {
+  return WELCOME_STORY ? <WelcomeStory name={name} onDone={onDone} /> : <PromiseSlides name={name} onDone={onDone} />;
+}
+
+function PromiseSlides({ name, onDone }: { name: string; onDone: () => void }) {
   const { lang } = useT();
   const ar = lang === "ar";
   const tr = (a: string, e: string) => (ar ? a : e);
