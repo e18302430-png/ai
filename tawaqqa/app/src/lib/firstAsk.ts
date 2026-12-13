@@ -19,7 +19,7 @@ export const FIRST_CHOICES: FirstChoice[] = [
   { id: "not_getting_it", icon: "🤯", label: "بذاكر ومش بفهم", action: "upload", cta: "صوّر الحتة اللي مش فاهمها… ونشرحهالك" },
   { id: "forget", icon: "🧠", label: "بنسى اللي بذاكره", action: "focus", cta: "٢٥ دقيقة تركيز… وبعدها اكتب اللي فاكره من غير ما تبص" },
   { id: "my_level", icon: "📊", label: "عايز أعرف مستوايا", action: "calc", cta: "احسب درجاتك وناقصك كام لهدفك" },
-  { id: "review", icon: "🔁", label: "عايز أراجع مادة", action: "bank", cta: "افتح امتحانات وملفات مادتك وراجع منها" },
+  { id: "review", icon: "🔁", label: "عايز أراجع مادة", action: "upload", cta: "صوّر الدرس اللي عايز تراجعه… ونمتحنك فيه سؤال سؤال" },
   { id: "have_file", icon: "📎", label: "معايا ملف عايز أذاكره", action: "upload", cta: "ارفعه دلوقتي" },
 ];
 

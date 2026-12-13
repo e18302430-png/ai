@@ -3,25 +3,14 @@ import { readBookmark } from "../lib/readingBookmark";
 import { useEffect, useState } from "react";
 import { fetchLearnQuizHistory, type LearnQuizHistoryItem } from "../lib/api";
 import { nextStep, type StepTab } from "../lib/nextStep";
-import { getSession, supabase } from "../lib/supabase";
+import { ownBookActivity, type BookActivity } from "../lib/myBooks";
 import { isSample } from "../lib/store";
 import type { SavedAnalysis } from "../lib/types";
 import { useT } from "../ui/context";
 
-type BookActivity = { id: string; name: string; pages: number; status: "running" | "done"; updated_at: string };
 type Stage = { name: string; state: "done" | "current" | "waiting" };
 type Activity = { key: string; title: string; type: string; at: string; pending: boolean; summary: string; action: string; open: () => void; stages: Stage[] };
 
-async function ownBookActivity(): Promise<BookActivity[]> {
-  if (!supabase) return [];
-  const session = await getSession();
-  if (!session) return [];
-  const { data, error } = await supabase.from("book_jobs")
-    .select("id,name,pages,status,updated_at").eq("user_id", session.user.id)
-    .in("status", ["running", "done"]).order("updated_at", { ascending: false }).limit(30);
-  if (error) throw new Error("book_activity_unavailable");
-  return data as BookActivity[];
-}
 
 export function StudyJourney({ items, onOpen, onBook, onQuiz }: {
   items: SavedAnalysis[];

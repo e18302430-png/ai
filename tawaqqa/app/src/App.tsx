@@ -913,6 +913,7 @@ export default function App() {
           onOpen={(id, tab) => go({ name: "result", id, tab })}
           onChange={updateItem}
           onNav={(to) => go(to === "ask" ? { name: "ask" } : { name: to })}
+          onAsk={(seed) => go({ name: "ask", seed })}
           onTour={showTour}
         />
       );

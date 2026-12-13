@@ -36,6 +36,8 @@ export function Tools(props: {
   bookFile?: File;
   resumeReading?: boolean;
   onAttempt?: (id: string) => void;
+  /** «💡 اشرحلي الفصل ده خطوة خطوة» (book chapters). */
+  onAsk?: (seed: string) => void;
 }) {
   const { lang } = useT();
   const tr = (ar: string, en: string) => (lang === "ar" ? ar : en);
@@ -43,7 +45,7 @@ export function Tools(props: {
   const [tool, setTool] = useNavState<ToolId>(props.initial ?? null);
 
   if (tool === "scan") return <ScanTool onBack={() => setTool(null)} />;
-  if (tool === "book") return <main className="screen stack-lg"><BookTool resumeReading={props.resumeReading} onAttempt={props.onAttempt} jobId={props.bookJobId} initialFile={props.bookFile} onBack={() => setTool(null)} /></main>;
+  if (tool === "book") return <main className="screen stack-lg"><BookTool onAsk={props.onAsk} resumeReading={props.resumeReading} onAttempt={props.onAttempt} jobId={props.bookJobId} initialFile={props.bookFile} onBack={() => setTool(null)} /></main>;
   if (tool === "grade")
     return (
       <main className="screen stack-lg">

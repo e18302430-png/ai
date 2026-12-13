@@ -17,7 +17,8 @@ Updated after each phase of the «Cognitive OS» directive. Rule: nothing old is
 | First-run fixes: in-app escape, no promise intro, password "exists" path, one thing on empty Home | 1256e73 | deployed |
 | Free vision brain (OpenRouter/NVIDIA/Groq/GitHub vision, shrink photos, scanned-PDF pages) | daa79e9 | deployed |
 | Vision: one time budget per page (stuck model can't hang an upload) | 03f949f | branch, not deployed |
-| First question «إيه أكتر حاجة مضايقاك في المذاكرة دلوقتي؟», 8 choices, no AI on tap | this commit | branch, not deployed |
+| First question «إيه أكتر حاجة مضايقاك في المذاكرة دلوقتي؟», 8 choices, no AI on tap | 215ea2e | branch, not deployed |
+| Student complaint fixes (book PDF): «كتبك» list, same-file reuse, auto-resume, «اشرحلي الفصل خطوة خطوة», fuller summaries | this commit | branch, not deployed |
 
 ### First question: choice → action (none calls a model)
 | Choice | Action |
@@ -26,11 +27,23 @@ Updated after each phase of the «Cognitive OS» directive. Rule: nothing old is
 | امتحاني قرب / متراكم عليا المنهج | countdown plan «فاضلّك كام ساعة؟» (rule-based, lib/hoursPlan) |
 | بنسى اللي بذاكره | focus timer 25 min + recall from memory |
 | عايز أعرف مستوايا | grade calculator |
-| عايز أراجع مادة | files/exams bank (browse) |
+| عايز أراجع مادة | open upload («صوّر الدرس… ونمتحنك فيه»). Moved off the bank: unverified that it has files for every student |
 
 - Shown only to: a Thanaweya/Bac student, in Arabic, with no material and nothing queued. Azhar and university students keep the old empty state.
 - Measured with: `first_ask_shown`, `first_ask_<id>`, `first_ask_go_<id>` (visits table).
 - Off switch: `FIRST_ASK = false` in `app/src/screens/Home.tsx`.
+
+### Real student evidence (14 Dec, 00:55)
+> «برفع الملف مش بحسه بيجمعلي كل المعلومات… المعلومات مختصرة جدا… لو دوست ع اي حاجة بالغلط كله بيتمسح وبرجع ارفع… المفروض برفع pdf هو يقسمه معايا خطوة خطوة وبالشرح»
+
+Causes found in code:
+1. A book read from «الأدوات» (no subject attached) was kept only on the open screen; the list of saved books (`StudyJourney`) was not shown anywhere → a back tap = lost (the book was in the DB, unreachable).
+2. Re-uploading the same PDF made a new job: new wait, new credit.
+3. Leaving the screen stopped the reading; coming back needed a «كمّل» button.
+4. Summaries: one AI call per up to 120 pages, schema asked «5-8 sentences» per chapter.
+5. No «explain step by step» from a book chapter.
+
+Fixes: «📘 كتبك» in the book screen + on empty Home (from book_jobs, no AI); server reuses a running/done job for the same file bytes (sha256) — no new credit; auto-resume on return; chapter button «💡 اشرحلي الفصل ده خطوة خطوة» (sends the chapter's own notes to «اسأل»); prompt/schema ask for complete chapter notes. Pages per part (env `BOOK_PAGES_PER_PART`, default 120) unchanged: smaller parts = more calls on a quota that runs out daily. Output quality NOT measured here (no live keys in this sandbox) — check on a real book after deploy.
 
 ### Not yet audited (P0 items still open)
 - Stuck requests / duplicate calls / timeout+retry end to end (only vision has the per-page deadline so far).

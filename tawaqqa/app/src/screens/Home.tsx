@@ -29,6 +29,7 @@ import { AfterExam } from "../ui/AfterExam";
 import { PlanLadder } from "../ui/PlanLadder";
 import { HoursPlan } from "../ui/HoursPlan";
 import { FirstAsk } from "../ui/FirstAsk";
+import { MyBooksCard } from "../ui/MyBooksCard";
 import { examDateFromHours, hoursFilledDate, rememberHoursFilledDate, saveExamAt, savedExamAt, type HoursTool } from "../lib/hoursPlan";
 import { useMemo, useState } from "react";
 import { ASK_STARTS } from "./AskAnything";
@@ -228,6 +229,7 @@ export function Home(props: {
       {!!props.queued?.length && <QueuedCard jobs={props.queued} now={now} onOpen={(id) => { props.onQueueSeen?.(id); props.onOpen(id); }} onSeen={props.onQueueSeen} onAsk={props.onAsk ? () => props.onAsk!() : undefined} onSchedule={props.onSchedule} onUpload={props.onUpload} />}
 
       {/* No analysis yet: ONE thing first — upload. Everything else waits (experts: 239 sign-ups → 56 analyses). */}
+      {!focus && ar && <MyBooksCard onOpen={(id) => props.onBook(id)} />}
       {firstAskOn && (
         <FirstAsk
           name={display.split(/\s+/)[0]}

@@ -1868,7 +1868,10 @@ app.post("/api/book/start", json, async (req, res, next) => {
     parts[0].sourceHash = createHash("sha256").update(buf).digest("hex");
     let job: Awaited<ReturnType<typeof cloud.createBookJob>>;
     try {
-      job = await cloud.createBookJob(b.data.operationId ?? randomUUID(), { user_id: who.id, path: b.data.file.path,
+      // Same file uploaded again (a mis-tap, a reload): open the book already read / being read.
+      const same = parent ? null : await cloud.findSameBook(who.id, parts[0].sourceHash).catch(() => null);
+      if (same) cloud.logActivity(who.id, "book_same_file", { job: same.id, status: same.status });
+      job = same ?? await cloud.createBookJob(b.data.operationId ?? randomUUID(), { user_id: who.id, path: b.data.file.path,
         name: b.data.file.name.replace(/\.pdf$/i, ""), pages, parts, lang: parent?.lang ?? b.data.lang,
         topic_names: parent?.topic_names ?? b.data.topicNames, analysis_id: parent ? parent.analysis_id : b.data.analysisId ?? null });
     } catch (e) {

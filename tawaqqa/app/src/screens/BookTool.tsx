@@ -1,4 +1,5 @@
 import { bookmarkKey, readBookmark, type ReadingBookmark } from "../lib/readingBookmark";
+import { ownBookActivity, type BookActivity } from "../lib/myBooks";
 import { ChapterWorkspace } from "../ui/ChapterWorkspace";
 import { BookEditions } from "../ui/BookEditions";
 import { ReadingListEditor } from "../ui/ReadingList";
@@ -22,7 +23,7 @@ import { useT } from "../ui/context";
 const JOB_KEY = "tq-bookjob";
 /** Page ranges read at the same time. Each range is one AI call of up to 120 pages. */
 const BOOK_LANES = 3;
-export function BookTool({ item, onChange, onUpgrade, onBack, jobId, onAttempt, resumeReading, initialFile }: { initialFile?: File; resumeReading?: boolean; onAttempt?: (id: string) => void; jobId?: string; item?: SavedAnalysis; onChange?: (a: SavedAnalysis) => void; onUpgrade?: () => void; onBack?: () => void }) {
+export function BookTool({ item, onChange, onUpgrade, onBack, jobId, onAttempt, resumeReading, initialFile, onAsk }: { onAsk?: (seed: string) => void; initialFile?: File; resumeReading?: boolean; onAttempt?: (id: string) => void; jobId?: string; item?: SavedAnalysis; onChange?: (a: SavedAnalysis) => void; onUpgrade?: () => void; onBack?: () => void }) {
   const { lang } = useT();
   const tr = (a: string, e: string) => (lang === "ar" ? a : e);
   const [ranges, setRanges] = useState<BookJob["parts"]>([]);
@@ -44,6 +45,31 @@ export function BookTool({ item, onChange, onUpgrade, onBack, jobId, onAttempt, 
   });
   const pick = useRef<HTMLInputElement>(null);
   const cam = useRef<HTMLInputElement>(null);
+  // «📘 كتبك»: every book this student already read stays one tap away (nothing is lost by a mis-tap).
+  const [mine, setMine] = useState<BookActivity[]>([]);
+  useEffect(() => {
+    if (!cloud || initialFile) return;
+    let alive = true;
+    void ownBookActivity().then((list) => { if (alive) setMine(list); }).catch(() => {});
+    return () => { alive = false; };
+  }, [guide?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const openMine = async (id: string) => {
+    setBusy(true); setErr(null);
+    try {
+      const job = await bookJob(id);
+      if (job.status === "done" && job.book) { setGuide({ ...job.book, id: job.id }); setPending(null); setRanges([]); }
+      else if (job.status === "running") {
+        const p = { id: job.id, name: job.name ?? "" };
+        try { localStorage.setItem(JOB_KEY, JSON.stringify(p)); } catch { /* state is enough */ }
+        setPending(p); setGuide(null);
+        await drive(job);
+      }
+    } catch {
+      setErr(tr("مقدرناش نفتح الكتاب دلوقتي. جرّب تاني بعد شوية — هو محفوظ.", "Couldn't open the book now. Try again shortly — it's saved."));
+    } finally { setBusy(false); setProg(null); }
+  };
+  // Came back to an unfinished book: keep reading on its own (no «كمّل» button to find).
+  const autoResumed = useRef(false);
 
   useEffect(() => {
     if (!jobId) return;
@@ -179,6 +205,12 @@ export function BookTool({ item, onChange, onUpgrade, onBack, jobId, onAttempt, 
     void runWhole(initialFile);
   }, [initialFile]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  useEffect(() => {
+    if (autoResumed.current || !pending || busy || initialFile || !cloud) return;
+    autoResumed.current = true;
+    void resume();
+  }, [pending]); // eslint-disable-line react-hooks/exhaustive-deps
+
   async function resume() {
     if (!pending) return;
     setBusy(true);
@@ -228,6 +260,17 @@ export function BookTool({ item, onChange, onUpgrade, onBack, jobId, onAttempt, 
   return (
     <div className="stack">
       {onBack && <button className="link-btn" style={{ justifySelf: "start" }} onClick={onBack}>{tr("← الأدوات", "← Tools")}</button>}
+      {!guide && !busy && mine.length > 0 && (
+        <section className="card stack" style={{ gap: 8 }}>
+          <b>📘 {tr("كتبك — محفوظة، مش محتاج ترفعها تاني", "Your books — saved, no need to upload again")}</b>
+          {mine.slice(0, 8).map((b) => (
+            <button key={b.id} className="btn" style={{ justifyContent: "space-between" }} onClick={() => void openMine(b.id)}>
+              <span>{b.name || tr("كتاب PDF", "PDF book")} · {b.pages} {tr("صفحة", "pages")}</span>
+              <span>{b.status === "done" ? tr("افتح ←", "Open →") : tr("كمّل ←", "Resume →")}</span>
+            </button>
+          ))}
+        </section>
+      )}
       <section className="card stack book-intake">
         <h3>{tr("حوّل كتابك لخريطة مذاكرة", "Turn your book into a study map")}</h3>
         <p className="muted small">
@@ -319,7 +362,7 @@ export function BookTool({ item, onChange, onUpgrade, onBack, jobId, onAttempt, 
               setGuide({ ...version.book, id });
             }} />}
           {guide.id && <ReadingListEditor key={guide.id} guide={guide} bookId={guide.id} />}
-          <ChapterReader resumeReading={resumeReading && guide.id === jobId} key={guide.id ?? guide.title} guide={guide} storageId={guide.id} onAttempt={cloud && guide.pages ? onAttempt : undefined} />
+          <ChapterReader onAsk={onAsk} resumeReading={resumeReading && guide.id === jobId} key={guide.id ?? guide.title} guide={guide} storageId={guide.id} onAttempt={cloud && guide.pages ? onAttempt : undefined} />
           {guide.unclear.length > 0 && <div className="banner small">{tr("أجزاء مش واضحة: ", "Unclear: ")}{guide.unclear.join(" · ")}</div>}
         </section>
       )}
@@ -327,7 +370,7 @@ export function BookTool({ item, onChange, onUpgrade, onBack, jobId, onAttempt, 
   );
 }
 
-function ChapterReader({ guide, storageId, onAttempt, resumeReading }: { resumeReading?: boolean; onAttempt?: (id: string) => void; guide: BookGuide; storageId?: string }) {
+function ChapterReader({ guide, storageId, onAttempt, resumeReading, onAsk }: { onAsk?: (seed: string) => void; resumeReading?: boolean; onAttempt?: (id: string) => void; guide: BookGuide; storageId?: string }) {
   const { lang } = useT();
   const tr = (ar: string, en: string) => lang === "ar" ? ar : en;
   const key = storageId ? "tawaqqa.book.reading.v1:" + storageId : "";
@@ -415,6 +458,7 @@ function ChapterReader({ guide, storageId, onAttempt, resumeReading }: { resumeR
               {snippet && <p className="small">{tr("مطابقة من الفصل", "Matching passage")} · {snippet}</p>}
               {open === i && (
                 <div className="stack">
+                  {onAsk && <button className="btn primary no-print" onClick={() => onAsk(explainSeed(c))}>💡 {tr("اشرحلي الفصل ده خطوة خطوة", "Explain this chapter step by step")}</button>}
                   <button className="btn no-print" aria-pressed={workspace} onClick={() => { setWorkspace(!workspace); setSourcePanel(false); }}>{workspace ? tr("اقفل مساحة الحل", "Close workspace") : tr("افتح مساحة الحل", "Open answer workspace")}</button>
                   {workspace && <button className="btn chapter-panel-switch" onClick={() => setSourcePanel(!sourcePanel)}>{sourcePanel ? tr("ارجع للحل", "Back to my work") : tr("افتح نص الفصل", "Show chapter source")}</button>}
                   <div className={workspace ? "chapter-split" : ""} data-panel={sourcePanel ? "source" : "work"}>
@@ -497,4 +541,10 @@ function PassageBookmark({ chapter, index, saved, save }: {
     <button className="btn" disabled={!position || !passages[position]} onClick={() => save({ chapter: index, title: chapter.title, pages: chapter.pages, passage: position, quote: passages[position], note: note.trim(), updated: new Date().toISOString() })}>{tr("احفظ العلامة على الجهاز", "Save bookmark on this device")}</button>
     {saved && <button className="link-btn" onClick={() => { save(null); setNote(""); }}>{tr("امسح العلامة", "Remove bookmark")}</button>}
   </details>;
+}
+
+/** What «💡 اشرحلي الفصل ده خطوة خطوة» sends to «اسأل»: the chapter's own notes, so the answer stays on the book. */
+export function explainSeed(c: { title: string; pages?: string; summary: string; key_points: string[] }): string {
+  const points = c.key_points.slice(0, 12).map((p) => `- ${p}`).join("\n");
+  return `اشرحلي الفصل ده خطوة خطوة بالمصري، جزء جزء وبمثال لكل جزء، ومن غير ما تزوّد معلومات مش موجودة فيه. وبعد كل جزء اسألني سؤال صغير أتأكد إني فهمت.\n\nالفصل: ${c.title}${c.pages ? ` (ص ${c.pages})` : ""}\n\nالملخص:\n${c.summary}\n\nالنقط المهمة:\n${points}`.slice(0, 3500);
 }

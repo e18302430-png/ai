@@ -657,6 +657,13 @@ export async function createBookJob(id: string, j: Omit<BookJob, "id" | "status"
   if (error) throw error;
   return data as BookJob | null;
 }
+/** The same PDF (same bytes) this student already read or is reading: reuse it instead of a new job (no new credit, no new wait). */
+export async function findSameBook(uid: string, sourceHash: string): Promise<BookJob | null> {
+  const { data, error } = await admin!.from("book_jobs").select("*").eq("user_id", uid).in("status", ["running", "done"])
+    .eq("parts->0->>sourceHash", sourceHash).order("updated_at", { ascending: false }).limit(1);
+  if (error) return null;
+  return ((data as BookJob[]) ?? [])[0] ?? null;
+}
 export async function getBookJob(uid: string, id: string): Promise<BookJob | null> {
   const { data } = await admin!.from("book_jobs").select("*").eq("id", id).eq("user_id", uid).maybeSingle();
   return (data as BookJob) ?? null;

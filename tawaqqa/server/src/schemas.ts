@@ -282,7 +282,7 @@ export const BookSummary = z.object({
     z.object({
       title: z.string(),
       pages: z.string().describe("page range if visible, else empty"),
-      summary: z.string().describe("5-8 sentence summary"),
+      summary: z.string().describe("complete study notes for this chapter in teaching order: every definition, rule, step and example on these pages (as long as needed)"),
       key_points: z.array(z.string()),
       terms: z.array(z.object({ term: z.string(), meaning: z.string() })),
       likely_questions: z.array(z.object({ question: z.string(), type: z.enum(["essay", "short", "mcq", "problem"]), why: z.string() })),
