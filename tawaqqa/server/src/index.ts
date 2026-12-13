@@ -420,7 +420,9 @@ async function runAndRespond(
       throw new Error("cancelled");
     }
     await hooks.save?.(result);
-    if (!reused) await hooks.share?.(result).catch(() => {});
+    // A partial reading (some photos couldn't be read today) is free and never shared as the batch's analysis.
+    if (result.readNote && charged) { await Promise.resolve(hooks.refund()).catch(() => {}); charged = false; }
+    if (!reused && !result.readNote) await hooks.share?.(result).catch(() => {});
     await Promise.resolve(hooks.finish?.("done")).catch((e) => console.error("analysis finish failed", (e as Error)?.message));
     res.json({ result, quota: await hooks.quota() });
   } catch (err) {
@@ -543,7 +545,7 @@ app.post("/api/analyze", async (req, res, next) => {
             claim: tracked ? (m) => cloud.claimJob(jobId!, m) : undefined,
             onFail: async (err) => {
               if (!tracked || !(err instanceof AnalysisError) || !analysisQueue.QUEUEABLE.has(err.code)) return null;
-              queued = await analysisQueue.enqueue(who.id, jobId!, refs, parsed.data.meta, appUrlOf(req));
+              queued = await analysisQueue.enqueue(who.id, jobId!, refs, parsed.data.meta, appUrlOf(req), `${err.code}: ${err.message}`);
               return queued ? "queued" : null;
             },
           }, startedAt);
@@ -3069,6 +3071,7 @@ async function runQueuedAnalysis(row: analysisQueue.QueueRow, startedAt = Date.n
     if (!(await cloud.claimJob(row.job_id, "saving"))) return { ok: false, code: "cancelled", retry: false }; // the cancel refunded it
     await cloud.saveAnalysis(row.user_id, result, meta.examDate);
     await brain.remember(row.user_id, result.id, files);
+    if (result.readNote) await cloud.refund(row.user_id, "analysis").catch(() => {}); // partial = free
     await cloud.finishJob(row.job_id, "done");
     return { ok: true };
   } catch (err) {

@@ -29,12 +29,12 @@ const subjectOf = (r: { meta: { subject?: unknown } }) => String(r.meta.subject 
 export const nextDelayMs = (attempts: number) => BACKOFF_MIN[Math.min(attempts, BACKOFF_MIN.length - 1)] * 60_000;
 
 /** A card in «📬 صندوق توقّع» (kept even when Telegram/email reached the student). */
-async function inbox(uid: string, code: string, title: string, text: string, tg: boolean) {
-  await cloud.admin!.from("ops_actions").insert({ kind: "analysis_queue", code, user_id: uid, action: title.slice(0, 300), ok: true, detail: { title, text, tg } }).then(() => {}, () => {});
+async function inbox(uid: string, code: string, title: string, text: string, tg: boolean, reason?: string) {
+  await cloud.admin!.from("ops_actions").insert({ kind: "analysis_queue", code, user_id: uid, action: title.slice(0, 300), ok: true, detail: { title, text, tg, ...(reason ? { reason } : {}) } }).then(() => {}, () => {});
 }
 
 /** Saves the failed analysis for a later retry. false = couldn't (table missing, too many waiting): the old behaviour applies. */
-export async function enqueue(uid: string, jobId: string, refs: StoredFileRef[], meta: Record<string, unknown>, appUrl: string): Promise<boolean> {
+export async function enqueue(uid: string, jobId: string, refs: StoredFileRef[], meta: Record<string, unknown>, appUrl: string, reason?: string): Promise<boolean> {
   if (!cloud.cloudMode || !refs.length) return false;
   try {
     const db = cloud.admin!;
@@ -46,7 +46,8 @@ export async function enqueue(uid: string, jobId: string, refs: StoredFileRef[],
     const title = "✅ استلمنا موادك";
     const text = `استلمنا «${subject}» ورصيدك محفوظ ✅ التحليل بياخد وقت أطول من المعتاد شوية.\n\nمش محتاج تعمل حاجة: أول ما يجهز هيوصلك على الإيميل وتيليجرام (لو مربوط) وهنا في التطبيق.\n\n${site(appUrl)}/`;
     const tg = await tellStudent(uid, { kind: "text", body: `${title}\n\n${text}` }).catch(() => false);
-    await inbox(uid, "queued", title, text, tg);
+    // Why it was queued (error code + message head), so the owner can measure what sends students here.
+    await inbox(uid, "queued", title, text, tg, reason?.slice(0, 200));
     return true;
   } catch (e) {
     console.error("analysis queue enqueue", (e as Error).message);

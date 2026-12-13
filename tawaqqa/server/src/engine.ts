@@ -142,6 +142,25 @@ const SCAN_MAX_PAGES = 30;
 const SCAN_MAX_NEW = 6;
 /** Photos/scans read per analysis when Gemini is out (the free vision models). */
 const SCAN_MAX_NEW_FREE = 10;
+/** Starts the text of a scan the free vision models read only partly (never remembered as the full file). */
+const PARTIAL_SCAN_MARK = "[ملاحظة: اتقرا";
+/** Real material (not labels) needed before an analysis may go on without the photos nobody could read. */
+const PARTIAL_MIN_MATERIAL = 1500;
+/** Characters of actual course material in these files: text files and the text layer of text PDFs. */
+async function materialChars(files: UploadedFile[]): Promise<number> {
+  let n = 0;
+  for (const f of files) {
+    if (f.mimetype.startsWith("text/")) n += f.buffer.toString("utf8").replace(/\s+/g, "").length;
+    else if (f.mimetype === "application/pdf" && (await scanPages(f)) === 0) {
+      try {
+        const { extractText, getDocumentProxy } = await import("unpdf");
+        const { text } = await extractText(await getDocumentProxy(new Uint8Array(f.buffer)), { mergePages: true });
+        n += String(text).replace(/\s+/g, "").length;
+      } catch { /* unreadable: counts as nothing */ }
+    }
+  }
+  return n;
+}
 /** Pages of one scanned PDF the free vision models read (3 at a time) when Gemini is out. */
 const FREE_SCAN_PAGES = 12;
 const TranscriptOut = z.object({ text: z.string() });
@@ -210,7 +229,7 @@ export async function readScansOnce(files: UploadedFile[], meta: AnalyzeMeta, si
         const done = texts.filter(Boolean);
         if (done.length) console.info(`transcribe: scanned PDF read by free vision (${done.length}/${pages.length} pages)`);
         const total = pageCounts[i];
-        const head = done.length && total > pages.length ? `[ملاحظة: اتقرا أول ${pages.length} صفحة بس من ${total} صفحة في الملف ده]\n\n` : "";
+        const head = done.length && total > pages.length ? `${PARTIAL_SCAN_MARK} أول ${pages.length} صفحة بس من ${total} صفحة في الملف ده]\n\n` : "";
         return head + done.join("\n\n");
       };
       try {
@@ -229,7 +248,11 @@ export async function readScansOnce(files: UploadedFile[], meta: AnalyzeMeta, si
           }
         }
         if (text.length < 200 && !freeTried) text = await free();
-        if (text.length >= 200) { out[i] = asText(f, text); remember(readKey(f), { text }); }
+        if (text.length >= 200) {
+          out[i] = asText(f, text);
+          // Only a COMPLETE reading is remembered: the first pages of a big scan are read again in full later.
+          if (!text.startsWith(PARTIAL_SCAN_MARK)) remember(readKey(f), { text });
+        }
       } catch (e) {
         if (signal?.aborted) throw e;
         /* this file goes to the joint reading as it is, like before */
@@ -291,6 +314,11 @@ async function callStructured<T>(args: {
   rawFiles?: UploadedFile[];
   /** Which free-chain order to use (default json; "check" = the answer-key checker, another model family first). */
   chainTask?: ChainTask;
+  /**
+   * Analysis reading only: when nobody can read some photos now, go on with the files that WERE read, if they hold at
+   * least this many characters of real material (labels and instructions don't count). Off for grading/solving.
+   */
+  partialMaterial?: number;
 }): Promise<{ data: T; usage: Anthropic.Beta.BetaUsage; partial?: number }> {
   // The chain: Gemini (strong models) → every free provider set in Vercel (ai-chain.ts) → Gemini «flash-lite»
   // (late fallback) → Claude (paid, last). Audio lectures stay on Gemini (only it reads raw audio). A cancelled
@@ -307,7 +335,7 @@ async function callStructured<T>(args: {
     if (lost > 0) {
       // Pages only a vision AI can read. Last resort (nobody left who reads them): go on with what WAS read.
       lostBlocked = true;
-      if (!allowPartial || text.trim().length < 600) { chainTried = true; return null; }
+      if (!allowPartial || (args.partialMaterial ?? 0) < PARTIAL_MIN_MATERIAL) { chainTried = true; return null; }
       text = `NOTE: ${lost} uploaded file(s)/page(s) were photos or scans that could not be read right now. Work only from the text below, and add one "unclear" note saying some pages were not read.\n\n${text}`;
     }
     // Long material that no awake free provider can read whole: a strong-less Gemini (lite) reading ALL of it
@@ -379,7 +407,7 @@ async function callStructured<T>(args: {
   }
   // «ماتوقفش الطالب»: Gemini is out and some pages are photos nobody can read now. Before sending the student to
   // the retry queue, analyse everything that WAS read (the result says which pages weren't).
-  if (lostBlocked && !claudeReady() && canChain() && !args.signal?.aborted) {
+  if (lostBlocked && args.partialMaterial !== undefined && !claudeReady() && canChain() && !args.signal?.aborted) {
     const r = await chainStep(false, true);
     if (r) return r;
   }
@@ -455,7 +483,10 @@ export async function analyze(files: UploadedFile[], meta: AnalyzeMeta, signal?:
       extraction = known.data;
       console.info("analyze: files already read before — reading skipped (memory)");
     } else {
-      const content = toContentBlocks(await readScansOnce(files, meta, signal), meta);
+      const readable = await readScansOnce(files, meta, signal);
+      const truncated = readable.filter((f) => f.mimetype === "text/plain" && f.buffer.subarray(0, 64).toString("utf8").startsWith(PARTIAL_SCAN_MARK)).length;
+      const material = await materialChars(readable);
+      const content = toContentBlocks(readable, meta);
       content.push({
         type: "text",
         text: extractUserText({ ...meta, fileList }),
@@ -469,11 +500,15 @@ export async function analyze(files: UploadedFile[], meta: AnalyzeMeta, signal?:
         effort: "low",
         maxTokens: 40000,
         signal,
+        partialMaterial: material,
       });
       extraction = res.data;
       log("extract", res.usage);
       // A partial reading is never remembered as «these files, fully read»: the next try (Gemini back) reads them all.
-      if (res.partial) readNote = `⚠️ ${res.partial === 1 ? "ملف واحد من ملفاتك (صورة أو سكان) ماتقراش" : `${res.partial} من ملفاتك (صور أو سكان) ماتقروش`} دلوقتي عشان قارئ الصور عليه ضغط — التحليل ده من باقي ملفاتك. ارفعهم تاني بكرة عشان يدخلوا في التحليل.`;
+      const notes: string[] = [];
+      if (res.partial) notes.push(res.partial === 1 ? "ملف واحد من ملفاتك (صورة أو سكان) ماتقراش" : `${res.partial} من ملفاتك (صور أو سكان) ماتقروش`);
+      if (truncated) notes.push(truncated === 1 ? "ملف سكان كبير اتقرا أوله بس" : `${truncated} ملفات سكان كبيرة اتقرا أولها بس`);
+      if (notes.length) readNote = `⚠️ ${notes.join("، و")} عشان قارئ الصور عليه ضغط النهارده — التحليل ده من اللي اتقرا، ومن غير ما يتخصم من رصيدك. ارفعهم تاني بكرة عشان يدخلوا كاملين.`;
       else if (extraction.topics.length) remember(exKey, extraction);
     }
   }
