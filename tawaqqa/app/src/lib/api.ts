@@ -751,7 +751,7 @@ export function lectureAsFile(l: LectureResult): File {
 }
 
 /* ---------- «حالة الربط» (admin checklist) ---------- */
-export type ChainRow = { name: string; model: string; resting: boolean; restSeconds: number; lastError: string | null };
+export type ChainRow = { name: string; model: string; resting: boolean; restSeconds: number; lastError: string | null ; health?: { calls: number; successRate: number | null; timeouts: number; rateLimited: number; errors: number; p50Ms: number | null; p95Ms: number | null } };
 export type Services = { supabase: boolean; claude: boolean; email: boolean; cron: boolean; stt: boolean; voice: boolean; ai_chain?: ChainRow[] };
 export async function serviceStatus(): Promise<Services | null> {
   try {

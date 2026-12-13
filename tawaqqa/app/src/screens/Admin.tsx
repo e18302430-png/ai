@@ -781,7 +781,7 @@ function SetupStatus() {
             {!!s.ai_chain?.length && (
               <ol className="tiny" style={{ margin: "6px 0 0", paddingInlineStart: 18 }}>
                 {s.ai_chain.map((c) => (
-                  <li key={c.name}>{c.resting ? "😴" : "🟢"} <b>{c.name}</b> <span className="muted" dir="ltr">{c.model}</span>{c.resting ? tr(` · مرتاح ${c.restSeconds} ثانية (${c.lastError ?? ""})`, ` · resting ${c.restSeconds}s (${c.lastError ?? ""})`) : ""}</li>
+                  <li key={c.name}>{c.resting ? "😴" : "🟢"} <b>{c.name}</b> <span className="muted" dir="ltr">{c.model}</span>{c.resting ? tr(` · مرتاح ${c.restSeconds} ثانية (${c.lastError ?? ""})`, ` · resting ${c.restSeconds}s (${c.lastError ?? ""})`) : ""}{c.health && c.health.calls > 0 ? <span className="muted small" dir="ltr"> · ✅ {c.health.successRate}% of {c.health.calls}{c.health.p50Ms !== null ? ` · p50 ${(c.health.p50Ms / 1000).toFixed(1)}s · p95 ${((c.health.p95Ms ?? 0) / 1000).toFixed(1)}s` : ""}{c.health.timeouts ? ` · ⏱️ ${c.health.timeouts}` : ""}{c.health.rateLimited ? ` · 429×${c.health.rateLimited}` : ""}</span> : null}</li>
                 ))}
               </ol>
             )}

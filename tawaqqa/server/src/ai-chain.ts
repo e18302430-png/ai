@@ -237,7 +237,7 @@ export function importRests(rows: Record<string, { until: number; why: string }>
 /** For the admin page: which providers are up right now. */
 export function chainStatus() {
   const now = Date.now();
-  return chainProviders().map((p) => ({ name: p.name, label: p.label, model: p.model, paid: PROVIDERS[p.base_name ?? p.name]?.free === false, resting: resting(p.name, now), restSeconds: Math.max(0, Math.round(((restUntil.get(p.name) ?? 0) - now) / 1000)), lastError: lastError.get(p.name) ?? null }));
+  return chainProviders().map((p) => ({ name: p.name, label: p.label, model: p.model, paid: PROVIDERS[p.base_name ?? p.name]?.free === false, resting: resting(p.name, now), restSeconds: Math.max(0, Math.round(((restUntil.get(p.name) ?? 0) - now) / 1000)), lastError: lastError.get(p.name) ?? null, health: modelHealth(p.name) }));
 }
 export function _resetBreakers() {
   restUntil.clear();
@@ -306,7 +306,51 @@ function fit(msgs: Msg[], max: number): Msg[] {
   return sys ? [{ role: "system", content: clip(sys.content, Math.max(2000, max - used)) }, ...kept] : kept;
 }
 
+// ---- model health (Ch.16): success / errors / timeouts / rate limits / p50 / p95 per provider ----
+type Shot = { at: number; ms: number; kind: "ok" | "rate" | "timeout" | "error" };
+const shots = new Map<string, Shot[]>();
+const SHOTS_KEPT = 100;
+export function recordShot(name: string, ms: number, kind: Shot["kind"], at = Date.now()) {
+  const list = shots.get(name) ?? [];
+  list.push({ at, ms, kind });
+  if (list.length > SHOTS_KEPT) list.splice(0, list.length - SHOTS_KEPT);
+  shots.set(name, list);
+}
+const pct = (sorted: number[], q: number) => (sorted.length ? sorted[Math.min(sorted.length - 1, Math.floor(q * sorted.length))] : null);
+/** This instance's last 100 calls per provider (serverless: each instance sees its own share). */
+export function modelHealth(name: string) {
+  const list = shots.get(name) ?? [];
+  const n = list.length;
+  const okMs = list.filter((x) => x.kind === "ok").map((x) => x.ms).sort((a, b) => a - b);
+  const count = (k: Shot["kind"]) => list.filter((x) => x.kind === k).length;
+  return {
+    calls: n,
+    successRate: n ? Math.round((okMs.length / n) * 100) : null,
+    timeouts: count("timeout"),
+    rateLimited: count("rate"),
+    errors: count("error"),
+    p50Ms: pct(okMs, 0.5),
+    p95Ms: pct(okMs, 0.95),
+  };
+}
+export const _resetShots = () => shots.clear();
+
 async function callOne(p: ChainProvider, msgs: Msg[], o: { json: boolean; maxTokens: number; timeoutMs: number; signal?: AbortSignal }): Promise<{ text: string; model: string; input: number; output: number }> {
+  const t0 = Date.now();
+  try {
+    const r = await callOneRaw(p, msgs, o);
+    recordShot(p.name, Date.now() - t0, "ok");
+    return r;
+  } catch (e) {
+    if (!(e instanceof ChainError && e.code === "aborted")) {
+      const m = String((e as Error).message ?? "");
+      recordShot(p.name, Date.now() - t0, e instanceof ChainError && e.code === "rate_limited" ? "rate" : /timeout|abort/i.test(m) || (lastError.get(p.name) ?? "") === "timeout" ? "timeout" : "error");
+    }
+    throw e;
+  }
+}
+
+async function callOneRaw(p: ChainProvider, msgs: Msg[], o: { json: boolean; maxTokens: number; timeoutMs: number; signal?: AbortSignal }): Promise<{ text: string; model: string; input: number; output: number }> {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(new Error("timeout")), o.timeoutMs);
   const onAbort = () => ctrl.abort(new Error("aborted"));
