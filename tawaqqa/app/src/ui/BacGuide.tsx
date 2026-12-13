@@ -5,7 +5,7 @@
  */
 import { useState } from "react";
 import data from "../lib/catalog-data.json";
-import { assessCheck, BAC_CHECKED, daysUntil, SOURCES, TERM1_FROM } from "../lib/bacFacts";
+import { assessCheck, BAC_CHECKED, daysUntil, MODELS, SOURCES, TERM1_FROM } from "../lib/bacFacts";
 import { trackVisit } from "../lib/track";
 import "./bac-guide.css";
 
@@ -16,6 +16,14 @@ type Grade = { id: string; tracks: { id: string; ar: string; subjects: { ar: str
 const grades = (data as unknown as { thanaweya: { grades: Grade[] } }).thanaweya.grades;
 const G1 = grades.find((g) => g.id === "g1")?.tracks[0]?.subjects ?? [];
 const BAC = grades.find((g) => g.id === "bac")?.tracks ?? [];
+const BADGE = { ready: "✅ نزلت", partial: "🟡 نزل جزء", soon: "⏳ لسه" } as const;
+/** What توقّع does with one sample paper — every one of these is a real tool in the app today. */
+const AI_DOES: [string, string, string][] = [
+  ["🧠", "يحلّه سؤال سؤال", "ويشرحلك ليه دي الإجابة، بالمصري"],
+  ["🎯", "يطلّعلك الدروس اللي جاية منها", "عشان تعرف تركّز على إيه الأول"],
+  ["✍️", "أسئلة شبهه تتدرّب عليها", "اختيار ومقالي، ويصحّحلك إجابتك"],
+  ["📅", "خطة لحد يوم الامتحان", "كل يوم تذاكر إيه، بالأهم الأول"],
+];
 
 export function BacGuide({ onStart }: { onStart: () => void }) {
   const [tab, setTab] = useState<"g1" | "g2">("g2");
@@ -92,6 +100,21 @@ export function BacGuide({ onStart }: { onStart: () => void }) {
             <p className="bacg-tip">💡 ابدأ بالمواد اللي بتتحسب. البرمجة والذكاء الاصطناعي لازم تنجح فيها، بس مش بتزوّد مجموعك.</p>
           </div>
         )}
+
+        <div className="bacg-models" id="bac-models">
+          <span className="bacg-models-tag">📝 النماذج الاسترشادية</span>
+          <h3>النموذج لوحده ورقة… <em>مع توقّع بقى مذاكرة</em></h3>
+          <p className="bacg-models-lede">الامتحان الجديد <b>{ar(50)}٪ اختيار من متعدد + {ar(50)}٪ مقالي</b>، والبكالوريا مالهاش امتحانات قديمة. يعني النماذج الاسترشادية هي أقرب حاجة لشكل امتحانك. صوّرها أو ارفعها، والذكاء الاصطناعي يعمل الباقي:</p>
+          <div className="bacg-ai">
+            {AI_DOES.map(([i, t, d]) => <div key={t} className="bacg-ai-tile"><span aria-hidden>{i}</span><b>{t}</b><small>{d}</small></div>)}
+          </div>
+          <button className="btn primary bacg-cta" onClick={() => { trackVisit("bac_models"); onStart(); }}>ارفع النموذج وخلّيه يتحل ←</button>
+          <b className="bacg-sub">نزلت ولا لسه؟</b>
+          <ul className="bacg-status">
+            {MODELS.map((m) => <li key={m.who} className={m.status}><span className="bacg-badge">{BADGE[m.status]}</span><b>{m.who}</b><small>{m.note}</small></li>)}
+          </ul>
+          <p className="bacg-tip">💡 النموذج لسه ما نزلش لصفك؟ ارفع كتاب الوزارة، وتوقّع يعملك أسئلة اختيار ومقالي من نفس الدروس لحد ما النماذج تنزل. وحمّل النماذج من المواقع الرسمية بس، مش من صفحات بتقول «امتحانات مسرّبة».</p>
+        </div>
 
         <div className="bacg-gather">
           <b>🧩 مش قادر تلمّ المنهج؟</b>

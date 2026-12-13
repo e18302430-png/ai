@@ -34,4 +34,17 @@ export const SOURCES: { label: string; url: string }[] = [
   { label: "الوطن: المواد الدراسية للبكالوريا 2026-2027 وللمسارات الأربعة", url: "https://www.elwatannews.com/news/details/8344483" },
   { label: "الدستور: الخريطة الزمنية لامتحانات نصف العام 2027", url: "https://www.dostor.org/5767555" },
   { label: "بوابة الأهرام: مواد الصف الأول الثانوي", url: "https://gate.ahram.org.eg/News/5244554.aspx" },
+  { label: "الدستور: التعليم تستعد لإتاحة نماذج استرشادية لتانية ثانوي بكالوريا 2027", url: "https://www.dostor.org/5765132" },
+  { label: "كشكول: الأزهر يتيح نماذج استرشادية لأولى ثانوي بكالوريا 2027", url: "https://www.kashqol.com/277407" },
+];
+
+/**
+ * «📝 النماذج الاسترشادية» — where each one stands (checked BAC_CHECKED). «ready» only when the publisher
+ * itself announced it; no download links here: we don't host copies or guess official URLs.
+ */
+export type ModelStatus = "ready" | "partial" | "soon";
+export const MODELS: { who: string; status: ModelStatus; note: string }[] = [
+  { who: "تانية ثانوي بكالوريا (الوزارة)", status: "soon", note: "الوزارة بتجهّزها ولسه ما اتنشرتش. أول ما تنزل على موقع الوزارة هنكتبها هنا." },
+  { who: "أولى ثانوي بكالوريا أزهري", status: "ready", note: "قطاع المعاهد الأزهرية نشر نماذج الترم الأول لكل المواد PDF على بوابته الرسمية." },
+  { who: "أولى ثانوي (الوزارة)", status: "partial", note: "نماذج البرمجة والذكاء الاصطناعي نزلت. باقي المواد: نماذج المديرية والمدرسة." },
 ];

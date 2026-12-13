@@ -60,7 +60,7 @@ const HAVE: Record<Sys, QuickItem[]> = {
   ],
   bac: [
     { id: "subject", kind: null, icon: "📚", ar: ["الكتاب أو الملزمة", "كتاب الوزارة أو ملزمة المدرس"], en: ["Book or handout", "Ministry book or handout"] },
-    { id: "exam", kind: "exam", icon: "🧭", ar: ["النماذج الاسترشادية", "النماذج الرسمية وامتحانات المدرسة"], en: ["Official sample papers", "Ministry samples and school exams"] },
+    { id: "exam", kind: "exam", icon: "🧭", ar: ["النماذج الاسترشادية", "صوّرها وإحنا نحلّها ونشرحها سؤال سؤال"], en: ["Official sample papers", "Ministry samples and school exams"] },
     { id: "lecture", kind: "notes", icon: "📝", ar: ["مذكرة الدرس", "اللي المدرس شرحه"], en: ["Lesson notes", "What the teacher covered"] },
     { id: "photo", kind: null, icon: "📸", ar: ["صوّر صفحة", "صفحة واحدة تكفي عشان تبدأ"], en: ["Snap a page", "One page is enough to start"] },
   ],

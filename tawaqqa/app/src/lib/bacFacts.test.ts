@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { assessCheck, daysUntil } from "./bacFacts";
+import { assessCheck, daysUntil, MODELS } from "./bacFacts";
 
 describe("bac assessments (60% to sit the first attempt)", () => {
   it("6 of 10 is enough, 5 of 10 needs one more", () => {
@@ -21,5 +21,16 @@ describe("daysUntil", () => {
   it("counts whole days and never goes negative", () => {
     expect(daysUntil("2027-01-09", new Date("2026-12-13T10:00:00+02:00"))).toBe(27);
     expect(daysUntil("2027-01-09", new Date("2027-02-01T10:00:00+02:00"))).toBe(0);
+  });
+});
+
+describe("MODELS", () => {
+  it("says honestly where each sample paper stands, with no download links", () => {
+    expect(MODELS.length).toBeGreaterThan(0);
+    for (const m of MODELS) {
+      expect(["ready", "partial", "soon"]).toContain(m.status);
+      expect(m.note).not.toMatch(/https?:|مسرب/);
+    }
+    expect(MODELS.find((m) => /تانية/.test(m.who))?.status).toBe("soon");
   });
 });

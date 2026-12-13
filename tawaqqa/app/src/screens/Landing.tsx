@@ -87,9 +87,10 @@ export function Landing({ onLang, onLocalStart, onStudy }: { onLang: (l: Lang) =
   const toHours = () => document.getElementById("hours")?.scrollIntoView({ behavior: prefersReduced() ? "auto" : "smooth", block: "start" });
   // A video's «اللينك في البايو» can point at /#bac: open straight on the Baccalaureate guide.
   useEffect(() => {
-    if (location.hash !== "#bac") return;
-    trackVisit("bac_link");
-    const id = window.setTimeout(() => document.getElementById("bac")?.scrollIntoView({ block: "start" }), 700);
+    const to = location.hash === "#bac" ? "bac" : location.hash === "#models" ? "bac-models" : "";
+    if (!to) return;
+    trackVisit(to === "bac" ? "bac_link" : "bac_models_link");
+    const id = window.setTimeout(() => document.getElementById(to)?.scrollIntoView({ block: "start" }), 700);
     return () => clearTimeout(id);
   }, []);
   useEffect(() => { if (withHours) setTimeout(toHours, 400); }, [withHours]); // eslint-disable-line react-hooks/exhaustive-deps
