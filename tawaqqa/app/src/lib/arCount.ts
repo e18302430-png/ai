@@ -11,6 +11,7 @@ export const NOUNS = {
   exam: ["امتحان واحد", "امتحانين", "امتحانات", "امتحان"],
   task: ["مهمة واحدة", "مهمتين", "مهام", "مهمة"],
   lesson: ["درس واحد", "درسين", "دروس", "درس"],
+  file: ["ملف واحد", "ملفين", "ملفات", "ملف"],
 } as const satisfies Record<string, Forms>;
 
 export function arCount(n: number, noun: keyof typeof NOUNS): string {

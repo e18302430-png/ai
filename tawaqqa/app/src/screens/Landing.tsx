@@ -34,6 +34,7 @@ import type { Lang } from "../lib/types";
 import "./landing/landing.css";
 import { FightPrivate } from "../ui/FightPrivate";
 import { PROMISE_BAND, PromiseBand } from "./landing/PromiseBand";
+import { TECH_BAND, TechBand } from "./landing/TechBand";
 
 type Stage = "school" | "azhar" | "uni";
 const STAGE_KEY = "tawaqqa.landingStage";
@@ -300,6 +301,9 @@ export function Landing({ onLang, onLocalStart, onStudy }: { onLang: (l: Lang) =
           <span className="wx-scroll-hint" aria-hidden><i /></span>
         </div>
       </section>
+
+      {/* 🧠 What's inside: the pipeline, a live smart board, the study methods (honest, no numbers). */}
+      {TECH_BAND && <TechBand ar={ar} onStart={start} />}
 
       {/* ✨ Value before the wall: a real explanation first, sign-up after (to keep it). */}
       {ar && fromVideo && <div className="wx-hours"><HoursPlan where="landing" onDo={start} /></div>}

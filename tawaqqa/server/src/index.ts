@@ -38,7 +38,7 @@ import * as roomDaily from "./agent/roomDaily.js";
 import { installAiShared, probeAi, refreshAiShared } from "./aiShared.js";
 import * as aiQueue from "./agent/aiQueue.js";
 import * as analysisQueue from "./agent/analysisQueue.js";
-import { cacheable, cacheGet, cacheKey, cachePut, forgetBrain } from "./agent/aiCache.js";
+import { cacheable, cacheGet, cacheKey, cachePut, forgetBrain, normQ } from "./agent/aiCache.js";
 import * as shared from "./agent/sharedAnalysis.js";
 
 // «🧠 ذاكرة توقّع»: files already read and questions already solved are never paid for twice.
@@ -661,7 +661,7 @@ app.post("/api/tutor", json, async (req, res, next) => {
         const st: Record<string, number> = { exam_blackout: 423, rate_limited: 429, quota_exceeded: 402, no_material: 400, choose_course: 400, not_found: 404, ai_error: 502 };
         return res.status(st[r.error] ?? 500).json({ error: r.error === "ai_error" ? (r.message ?? "upstream") : r.error });
       }
-      return res.json({ answer: r.reply, conversationId: r.conversationId, quota: await cloud.quotaStatus(who.id) });
+      return res.json({ answer: r.reply, conversationId: r.conversationId, quota: await cloud.quotaStatus(who.id), brain: r.brain, sources: r.sources });
     }
     const context = body.data.context ?? "";
     if (!context) return res.status(400).json({ error: "no_material" });
@@ -681,6 +681,28 @@ app.post("/api/tutor", json, async (req, res, next) => {
     if (charged && who) await (cloud.cloudMode ? cloud.refund(who.id, k) : quota.refund(who.id, k));
     if (err instanceof AnalysisError) return res.status(errorStatus(err)).json({ error: err.code });
     next(err);
+  }
+});
+
+/** «🧠 مخ مادتك»: what the platform holds for one subject — passages of the student's files, and how many
+ *  explanations it already remembers (answered again instantly, free). Counts only; nothing personal leaves. */
+app.get("/api/brain", async (req, res, next) => {
+  try {
+    const who = await identify(req, res);
+    if (!who) return;
+    const id = String(req.query.analysisId ?? "").slice(0, 64);
+    if (!cloud.cloudMode || !id) return res.json({ passages: 0, files: [], lessons: 0, answers: 0 });
+    const own = await cloud.admin!.from("analyses").select("id").eq("id", id).eq("user_id", who.id).maybeSingle();
+    if (!own.data) return res.status(404).json({ error: "not_found" });
+    const [chunks, lessons, answers] = await Promise.all([
+      cloud.admin!.from("material_chunks").select("file").eq("user_id", who.id).eq("analysis_id", id).limit(400),
+      cloud.admin!.from("ai_cache").select("key", { count: "exact", head: true }).like("key", `bl|${normQ(id)}|%`),
+      cloud.admin!.from("ai_cache").select("key", { count: "exact", head: true }).like("key", `bq|${normQ(id)}|%`),
+    ]);
+    const rows = (chunks.data as { file: string }[] | null) ?? [];
+    res.json({ passages: rows.length, files: [...new Set(rows.map((r) => r.file).filter(Boolean))].slice(0, 12), lessons: lessons.count ?? 0, answers: answers.count ?? 0 });
+  } catch (e) {
+    next(e);
   }
 });
 

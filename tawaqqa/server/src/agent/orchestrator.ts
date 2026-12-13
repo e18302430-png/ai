@@ -48,7 +48,7 @@ export interface TurnInput {
   free?: boolean;
 }
 export type TurnResult =
-  | { ok: true; reply: string; conversationId: string; analysisId: string | null; course?: Course; general?: boolean; queued?: boolean; cached?: boolean }
+  | { ok: true; reply: string; conversationId: string; analysisId: string | null; course?: Course; general?: boolean; queued?: boolean; cached?: boolean; /** «🧠»: answered from the subject's memory or straight from the files */ brain?: "memory" | "files"; /** the student's files the answer drew on */ sources?: string[] }
   | { ok: false; error: TurnError; courses?: Course[]; message?: string };
 
 /** Human-readable stage from the encoded profile place (uni|… / school|thanaweya|g3:sci / school|azhar|…). */
@@ -172,6 +172,7 @@ export async function academicTurn(input: TurnInput): Promise<TurnResult> {
   // Zero tokens and no quota: the AI is needed only for what the brain has never seen.
   const style = input.style ?? "explain";
   const lng = input.lang ?? "ar";
+  const sources = [...new Set(passages.map((p) => p.file).filter(Boolean))].slice(0, 3);
   // Only plain explanations are remembered: in the other modes a short reply is the student's own answer
   // (Feynman, Socratic, drill) and must be evaluated, never answered from memory.
   const brainOk = cloud.cloudMode && !!course && !personal && style === "explain" && !past.length; // personal evidence → never reused
@@ -185,7 +186,7 @@ export async function academicTurn(input: TurnInput): Promise<TurnResult> {
       await append(conv, { role: "user", channel: input.channel, content: input.text, provider_id: input.providerId ?? null }).catch(() => {});
       await append(conv, { role: "assistant", channel: input.channel, content: known }).catch(() => {});
     }
-    return { ok: true, reply: known, conversationId: conv?.id ?? "", analysisId: conv?.analysis_id ?? course?.id ?? input.analysisId ?? null, course, cached: true };
+    return { ok: true, reply: known, conversationId: conv?.id ?? "", analysisId: conv?.analysis_id ?? course?.id ?? input.analysisId ?? null, course, cached: true, brain: "memory", sources };
   }
 
   // Quota (shared by every channel)
@@ -215,7 +216,7 @@ export async function academicTurn(input: TurnInput): Promise<TurnResult> {
         console.error("conversation append failed", (e as Error).message);
       }
     }
-    return { ok: true, reply, conversationId: conv?.id ?? "", analysisId: conv?.analysis_id ?? course?.id ?? input.analysisId ?? null, course };
+    return { ok: true, reply, conversationId: conv?.id ?? "", analysisId: conv?.analysis_id ?? course?.id ?? input.analysisId ?? null, course, sources };
   } catch (e) {
     if (!input.free) await refund(input.uid, kind);
     // «📬 مفيش سؤال يضيع»: saved and answered later instead of an error.
@@ -226,7 +227,7 @@ export async function academicTurn(input: TurnInput): Promise<TurnResult> {
     }
     // Not queued (free plan, or the queue is full): still answer from the student's own files when we can.
     const quick = offline(material, passages, input.text, input.lang ?? "ar");
-    if (quick && busyCode(e)) return { ok: true, reply: quick, conversationId: conv?.id ?? "", analysisId: course?.id ?? input.analysisId ?? null, course };
+    if (quick && busyCode(e)) return { ok: true, reply: quick, conversationId: conv?.id ?? "", analysisId: course?.id ?? input.analysisId ?? null, course, brain: "files", sources };
     return { ok: false, error: "ai_error", message: e instanceof AnalysisError ? e.code : "upstream" };
   }
 }

@@ -1,53 +1,83 @@
-/* «📋 السبورة» — a green chalkboard in a wooden frame; lines are written one after another. */
-.cb { margin: 0; display: grid; gap: 8px; max-width: 100%; }
+/* «📋 السبورة الذكية» — a dark glass smart board: dot grid, neon ink, the current line in focus, a glowing pen. */
+.cb {
+  --ink: #eaf2ff; --neon: #5ee7ff; --vio: #9b87ff; --gold: #ffd66b;
+  margin: 0; display: grid; gap: 0; max-width: 100%;
+  border-radius: 18px; overflow: hidden;
+  background: linear-gradient(160deg, #0d1330 0%, #111a3f 55%, #161241 100%);
+  box-shadow: 0 0 0 1px rgba(126, 160, 255, .22), 0 10px 30px rgba(20, 24, 80, .35), inset 0 1px 0 rgba(255, 255, 255, .06);
+  color: var(--ink);
+}
+.cb-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 14px 8px; font-size: .82rem; }
+.cb-badge { display: inline-flex; align-items: center; gap: 6px; font-weight: 700; letter-spacing: .2px; }
+.cb-badge i { width: 8px; height: 8px; border-radius: 50%; background: var(--neon); box-shadow: 0 0 10px var(--neon); animation: cb-blink 1.6s ease-in-out infinite; }
+.cb-all .cb-badge i { animation: none; background: #6cf0a8; box-shadow: 0 0 8px #6cf0a8; }
+.cb-count { opacity: .75; font-variant-numeric: tabular-nums; }
+.cb-prog { height: 3px; background: rgba(255, 255, 255, .08); }
+.cb-prog i { display: block; height: 100%; background: linear-gradient(90deg, var(--vio), var(--neon)); box-shadow: 0 0 10px var(--neon); transition: width .5s ease; }
+
 .cb-board {
-  position: relative;
-  padding: 18px 16px 22px;
-  border-radius: 12px;
-  border: 7px solid #8a5a2b;
-  box-shadow: inset 0 0 0 2px #5e3a17, inset 0 0 40px rgba(0, 0, 0, .45), 0 6px 18px rgba(0, 0, 0, .25);
-  background:
-    radial-gradient(120% 80% at 20% 10%, rgba(255, 255, 255, .06), transparent 60%),
-    radial-gradient(90% 70% at 85% 90%, rgba(255, 255, 255, .04), transparent 60%),
-    #1f3d2c;
-  color: #f3f1e7;
-  overflow-x: auto;
-  overflow-y: hidden;
-  font-size: 1.02rem;
-  line-height: 1.75;
-  text-shadow: 0 0 1px rgba(255, 255, 255, .55), 0 0 6px rgba(255, 255, 255, .12);
+  position: relative; padding: 16px 16px 18px;
+  background-image: radial-gradient(rgba(150, 180, 255, .13) 1px, transparent 1.2px);
+  background-size: 18px 18px;
+  overflow-x: auto; overflow-y: hidden;
+  font-size: 1.02rem; line-height: 1.75;
 }
-.cb-board::after { /* the chalk tray */
-  content: ""; position: absolute; inset-inline: 10%; bottom: -1px; height: 5px; border-radius: 3px 3px 0 0;
-  background: linear-gradient(90deg, #6b4520, #9a6a37, #6b4520);
-}
-.cb-l { margin: 0 0 8px; }
-.cb-title { font-size: 1.15rem; color: #ffe58a; border-bottom: 2px dashed rgba(255, 229, 138, .45); padding-bottom: 6px; margin-bottom: 12px; }
+.cb-l { margin: 0 0 9px; transition: opacity .4s ease; }
+/* Focus: while it plays, the line being written is bright, the ones before it step back a little. */
+.cb-live:not(.cb-all) .cb-l:not(.cb-cur) { opacity: .62; }
+.cb-cur { opacity: 1; }
+.cb-title { font-size: 1.14rem; margin-bottom: 12px; padding-bottom: 8px; color: var(--gold); text-shadow: 0 0 14px rgba(255, 214, 107, .3); border-bottom: 1px solid rgba(255, 214, 107, .3); }
 .cb-step { display: flex; gap: 10px; align-items: baseline; }
-.cb-n { flex: none; display: inline-grid; place-items: center; min-width: 24px; height: 24px; border: 2px solid rgba(243, 241, 231, .8); border-radius: 50%; font-size: .85rem; }
-.cb-eq { text-align: center; padding: 4px 0; color: #fff; overflow-x: auto; overflow-y: hidden; }
-.cb-eq .katex-display { margin: .2em 0; }
+.cb-n { flex: none; display: inline-grid; place-items: center; min-width: 24px; height: 24px; border-radius: 8px; font-size: .8rem; color: #0d1330; background: linear-gradient(135deg, var(--neon), var(--vio)); box-shadow: 0 0 12px rgba(94, 231, 255, .35); }
+.cb-eq {
+  display: block; width: 100%; margin-bottom: 10px; padding: 6px 10px; border: 1px solid rgba(94, 231, 255, .22); border-radius: 12px;
+  background: rgba(94, 231, 255, .05); color: #fff; font: inherit; text-align: center; cursor: zoom-in;
+  overflow-x: auto; overflow-y: hidden; text-shadow: 0 0 12px rgba(94, 231, 255, .35);
+}
+.cb-eq.cb-cur { border-color: var(--neon); box-shadow: 0 0 0 1px rgba(94, 231, 255, .35), 0 0 22px rgba(94, 231, 255, .25); }
+.cb-eq.cb-zoom { cursor: zoom-out; font-size: 1.45em; padding: 12px; }
+.cb-eq .katex-display { margin: .15em 0; }
 .cb-tex .katex { font-size: 1.12em; color: inherit; }
 /* Math inside an Arabic sentence is its own island: the words around it keep their order. */
 .cb-tex, .cb-src { unicode-bidi: isolate; display: inline-block; vertical-align: middle; }
 .cb-tex-d { display: block; }
-.cb-src { font-family: ui-monospace, monospace; color: #d8f3dc; background: rgba(0, 0, 0, .2); padding: 1px 6px; border-radius: 4px; white-space: pre-wrap; word-break: break-word; }
-.cb-ans { display: flex; gap: 8px; align-items: baseline; border: 2px solid #ffe58a; border-radius: 10px; padding: 6px 10px; color: #fff6c9; }
-.cb-note { display: flex; gap: 8px; align-items: baseline; color: #bfe6ff; }
-.cb-warn { color: #ffc2b3; }
-.cb-ask { display: flex; gap: 8px; align-items: baseline; margin-top: 12px; padding-top: 8px; border-top: 1px dashed rgba(243, 241, 231, .35); color: #ffe58a; }
+.cb-src { font-family: ui-monospace, monospace; color: #c9f6ff; background: rgba(0, 0, 0, .25); padding: 1px 6px; border-radius: 6px; white-space: pre-wrap; word-break: break-word; }
+.cb-ans { display: flex; gap: 8px; align-items: center; width: 100%; padding: 8px 12px; border-radius: 12px; font: inherit; text-align: start; }
+.cb-open { border: 1px solid rgba(108, 240, 168, .55); background: rgba(108, 240, 168, .1); color: #d9ffe9; animation: cb-pop .45s ease-out; }
+.cb-hide { border: 1px dashed rgba(255, 214, 107, .6); background: rgba(255, 214, 107, .08); color: var(--gold); cursor: pointer; }
+.cb-hide:hover { background: rgba(255, 214, 107, .14); }
+.cb-note { display: flex; gap: 8px; align-items: baseline; color: #b9e2ff; }
+.cb-warn { color: #ffbfae; }
+.cb-ask { margin-top: 14px; padding: 10px 12px; border-radius: 12px; background: linear-gradient(135deg, rgba(155, 135, 255, .16), rgba(94, 231, 255, .1)); }
+.cb-ask p { display: flex; gap: 8px; align-items: baseline; margin: 0; color: #fff; }
+.cb-ask-go { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
+.cb-ask-go button { border: 0; border-radius: 999px; padding: 5px 12px; font: inherit; font-size: .84rem; cursor: pointer; color: #0d1330; background: var(--neon); }
+.cb-ask-go button + button { background: rgba(255, 255, 255, .14); color: var(--ink); }
 .cb-text { opacity: .95; }
 
-/* Writing: each line appears in turn, wiped in like chalk (start side → end side). */
-/* A line animates once, when it is put on the board (old answers are shown still). */
-.cb-live .cb-l { animation: cb-write .7s ease-out both; }
+/* The glowing pen under the line being written. */
+.cb-pen { display: block; height: 2px; width: 46px; margin-top: -4px; border-radius: 2px; background: linear-gradient(90deg, transparent, var(--neon), transparent); box-shadow: 0 0 12px var(--neon); animation: cb-pen 1s ease-in-out infinite alternate; }
+
+/* Each line is written in once, when it lands on the board (old answers are shown still). */
+.cb-live .cb-l { animation: cb-write .65s ease-out both; }
 .cb-live[dir="rtl"] .cb-l { animation-name: cb-write-rtl; }
-@keyframes cb-write { from { opacity: 0; clip-path: inset(0 100% 0 0); } to { opacity: 1; clip-path: inset(0 0 0 0); } }
-@keyframes cb-write-rtl { from { opacity: 0; clip-path: inset(0 0 0 100%); } to { opacity: 1; clip-path: inset(0 0 0 0); } }
-.cb-skip { justify-self: start; border: 0; background: none; color: var(--muted, #667); font: inherit; font-size: .85rem; cursor: pointer; padding: 2px 4px; }
+@keyframes cb-write { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+@keyframes cb-write-rtl { from { clip-path: inset(0 0 0 100%); } to { clip-path: inset(0 0 0 0); } }
+@keyframes cb-pen { from { transform: translateX(0); } to { transform: translateX(120px); } }
+[dir="rtl"] .cb-pen { margin-inline-start: auto; animation-name: cb-pen-rtl; }
+@keyframes cb-pen-rtl { from { transform: translateX(0); } to { transform: translateX(-120px); } }
+@keyframes cb-blink { 50% { opacity: .35; } }
+@keyframes cb-pop { from { transform: scale(.96); } to { transform: none; } }
+
+.cb-ctl { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 8px 12px 12px; border-top: 1px solid rgba(255, 255, 255, .07); }
+.cb-ctl button { border: 1px solid rgba(255, 255, 255, .16); background: rgba(255, 255, 255, .06); color: var(--ink); border-radius: 999px; min-width: 38px; height: 34px; padding: 0 12px; font: inherit; font-size: .86rem; cursor: pointer; }
+.cb-ctl button:disabled { opacity: .35; cursor: default; }
+.cb-ctl .cb-play { background: linear-gradient(135deg, var(--vio), var(--neon)); color: #0d1330; border: 0; font-weight: 700; }
+.cb-ctl .cb-allbtn { border-style: dashed; }
+
 @media (prefers-reduced-motion: reduce) {
-  .cb .cb-l { animation: none !important; }
+  .cb .cb-l, .cb-pen, .cb-badge i, .cb-open { animation: none !important; }
 }
 @media (max-width: 420px) {
-  .cb-board { padding: 14px 12px 18px; border-width: 5px; font-size: .98rem; }
+  .cb-board { padding: 12px 12px 14px; font-size: .98rem; }
 }

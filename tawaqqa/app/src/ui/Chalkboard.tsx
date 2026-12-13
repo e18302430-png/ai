@@ -82,48 +82,87 @@ function Chalk({ text, k }: { text: string; k: Katex | null }) {
 }
 
 /**
- * «📋 السبورة»: the explanation written on a chalkboard, line after line like a teacher at the board —
- * a title, numbered steps, each equation on its own line (real math: fractions, roots, powers, sums,
- * integrals, matrices), the final answer boxed, and the check question at the bottom.
- * `live` = the answer just arrived → the lines are written one by one; otherwise shown at once.
+ * «📋 السبورة الذكية»: the explanation built on a smart board, step by step like a teacher at the board —
+ * a title, numbered steps, each equation on its own glowing line (real math: fractions, roots, powers, sums,
+ * integrals, matrices), the final answer hidden until the student tries, and the check question with
+ * «✍️ أجاوب» / «💡 تلميح» that talk back to the tutor.
+ * The student drives it: ▶ play / ⏸ pause, ⏮ ⏭ a step, «اعرض الكل»; the current line is in focus.
+ * `live` = the answer just arrived → it plays; otherwise (old answers) it is shown complete.
  */
-export function Chalkboard({ text, live, lang = "ar" }: { text: string; live?: boolean; lang?: string }) {
+export function Chalkboard({ text, live, lang = "ar", onAsk }: { text: string; live?: boolean; lang?: string; onAsk?: (text: string, send: boolean) => void }) {
   const lines = useMemo(() => parseBoard(text), [text]);
   const [k, setK] = useState<Katex | null>(null);
-  // Written line by line: only the lines written so far are on the board, the newest one kept in view.
-  const [shown, setShown] = useState(live ? 1 : Number.MAX_SAFE_INTEGER);
-  const all = shown >= lines.length;
-  const setAll = (v: boolean) => v && setShown(Number.MAX_SAFE_INTEGER);
+  const total = lines.length;
+  const [shown, setShown] = useState(live ? 1 : total);
+  const [playing, setPlaying] = useState(!!live);
+  const [revealed, setRevealed] = useState(!live);
+  const [zoom, setZoom] = useState<number | null>(null);
+  const all = shown >= total;
   const board = useRef<HTMLDivElement>(null);
   useEffect(() => { let on = true; loadKatex().then((x) => on && setK(() => x)).catch(() => {}); return () => { on = false; }; }, []);
   useEffect(() => {
-    if (all) return;
-    const t = window.setTimeout(() => setShown((n) => n + 1), 900);
+    if (all || !playing) return;
+    // Equations get a little longer on the board than a sentence.
+    const t = window.setTimeout(() => setShown((n) => Math.min(total, n + 1)), lines[shown - 1]?.kind === "eq" ? 1400 : 1000);
     return () => window.clearTimeout(t);
-  }, [all, shown]);
+  }, [all, playing, shown, total, lines]);
+  useEffect(() => { if (all) setPlaying(false); }, [all]);
   useEffect(() => {
-    if (!live || shown > lines.length) return;
-    const el = board.current?.lastElementChild?.previousElementSibling as HTMLElement | null | undefined;
+    if (!live) return;
+    const el = board.current?.querySelector<HTMLElement>(".cb-cur");
     el?.scrollIntoView?.({ block: "nearest", behavior: "smooth" });
-  }, [shown, live, lines.length]);
+  }, [shown, live]);
   const ar = lang !== "en";
+  const tr = (a: string, e: string) => (ar ? a : e);
+  const step = (d: number) => { setPlaying(false); setShown((n) => Math.max(1, Math.min(total, n + d))); };
+  const cls = (i: number, c: string) => `cb-l ${c}${live && !all && i === shown - 1 ? " cb-cur" : ""}`;
   return (
-    <figure className={`cb${live ? " cb-live" : ""}`} dir={ar ? "rtl" : "ltr"}>
-      <div ref={board} className="cb-board" aria-label={ar ? "السبورة" : "Whiteboard"}>
+    <figure className={`cb${live ? " cb-live" : ""}${all ? " cb-all" : ""}`} dir={ar ? "rtl" : "ltr"}>
+      <header className="cb-bar">
+        <span className="cb-badge"><i aria-hidden />📋 {tr("السبورة الذكية", "Smart board")}</span>
+        <span className="cb-count" aria-live="polite">{all ? tr("✓ اكتملت", "✓ Complete") : tr(`خطوة ${shown} من ${total}`, `Step ${shown} of ${total}`)}</span>
+      </header>
+      <div className="cb-prog" aria-hidden><i style={{ width: `${(Math.min(shown, total) / Math.max(1, total)) * 100}%` }} /></div>
+      <div ref={board} className="cb-board" aria-label={tr("السبورة", "Whiteboard")}>
         {lines.slice(0, shown).map((l, i) => {
           switch (l.kind) {
-            case "title": return <h4 key={i} className="cb-l cb-title" dir="auto"><Chalk text={l.text} k={k} /></h4>;
-            case "step": return <p key={i} className="cb-l cb-step" dir="auto"><b className="cb-n">{l.n}</b><span><Chalk text={l.text} k={k} /></span></p>;
-            case "eq": return <div key={i} className="cb-l cb-eq"><Tex tex={l.tex} display k={k} /></div>;
-            case "answer": return <p key={i} className="cb-l cb-ans" dir="auto"><span aria-hidden>✅</span><span><Chalk text={l.text} k={k} /></span></p>;
-            case "note": return <p key={i} className={`cb-l cb-note cb-${l.tone}`} dir="auto"><span aria-hidden>{l.tone === "tip" ? "💡" : "⚠️"}</span><span><Chalk text={l.text} k={k} /></span></p>;
-            case "ask": return <p key={i} className="cb-l cb-ask" dir="auto"><span aria-hidden>🎯</span><span><Chalk text={l.text} k={k} /></span></p>;
-            default: return <p key={i} className="cb-l cb-text" dir="auto"><Chalk text={l.text} k={k} /></p>;
+            case "title": return <h4 key={i} className={cls(i, "cb-title")} dir="auto"><Chalk text={l.text} k={k} /></h4>;
+            case "step": return <p key={i} className={cls(i, "cb-step")} dir="auto"><b className="cb-n">{l.n}</b><span><Chalk text={l.text} k={k} /></span></p>;
+            case "eq": return (
+              <button type="button" key={i} className={cls(i, `cb-eq${zoom === i ? " cb-zoom" : ""}`)} onClick={() => setZoom(zoom === i ? null : i)} aria-label={tr("كبّر المعادلة", "Zoom equation")}>
+                <Tex tex={l.tex} display k={k} />
+              </button>
+            );
+            case "answer": return revealed
+              ? <p key={i} className={cls(i, "cb-ans cb-open")} dir="auto"><span aria-hidden>✅</span><span><Chalk text={l.text} k={k} /></span></p>
+              : <button type="button" key={i} className={cls(i, "cb-ans cb-hide")} onClick={() => setRevealed(true)}><span aria-hidden>👀</span><span>{tr("فكّر فيها ثانية الأول… وبعدين دوس واكشف الإجابة", "Think for a second… then tap to reveal")}</span></button>;
+            case "note": return <p key={i} className={cls(i, `cb-note cb-${l.tone}`)} dir="auto"><span aria-hidden>{l.tone === "tip" ? "💡" : "⚠️"}</span><span><Chalk text={l.text} k={k} /></span></p>;
+            case "ask": return (
+              <div key={i} className={cls(i, "cb-ask")} dir="auto">
+                <p><span aria-hidden>🎯</span><span><Chalk text={l.text} k={k} /></span></p>
+                {onAsk && (
+                  <span className="cb-ask-go">
+                    <button type="button" onClick={() => onAsk(tr("إجابتي على سؤال السبورة: ", "My answer to the board question: "), false)}>✍️ {tr("أجاوب", "Answer")}</button>
+                    <button type="button" onClick={() => onAsk(tr(`اديني تلميح بس (من غير الإجابة) للسؤال ده: ${l.text}`, `Just a hint (not the answer) for: ${l.text}`), true)}>💡 {tr("تلميح", "Hint")}</button>
+                  </span>
+                )}
+              </div>
+            );
+            default: return <p key={i} className={cls(i, "cb-text")} dir="auto"><Chalk text={l.text} k={k} /></p>;
           }
         })}
-        <i className="cb-chalk" aria-hidden />
+        {live && !all && <i className="cb-pen" aria-hidden />}
       </div>
-      {!all && <button type="button" className="cb-skip" onClick={() => setAll(true)}>{ar ? "⏭ اعرض السبورة كلها" : "⏭ Show it all"}</button>}
+      {live && total > 1 && (
+        <nav className="cb-ctl" aria-label={tr("التحكم في السبورة", "Board controls")}>
+          <button type="button" onClick={() => step(-1)} disabled={shown <= 1} aria-label={tr("الخطوة اللي فاتت", "Previous step")}>{ar ? "⏭" : "⏮"}</button>
+          <button type="button" className="cb-play" onClick={() => (all ? (setShown(1), setPlaying(true)) : setPlaying((p) => !p))}>
+            {all ? `↺ ${tr("من الأول", "Replay")}` : playing ? `⏸ ${tr("وقّف", "Pause")}` : `▶ ${tr("كمّل", "Play")}`}
+          </button>
+          <button type="button" onClick={() => step(1)} disabled={all} aria-label={tr("الخطوة الجاية", "Next step")}>{ar ? "⏮" : "⏭"}</button>
+          {!all && <button type="button" className="cb-allbtn" onClick={() => { setPlaying(false); setShown(total); }}>{tr("اعرض الكل", "Show all")}</button>}
+        </nav>
+      )}
     </figure>
   );
 }

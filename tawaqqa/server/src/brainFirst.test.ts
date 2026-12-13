@@ -40,7 +40,7 @@ describe("brain-first tutor", () => {
     expect(m.tutor).toHaveBeenCalledTimes(1);
     expect(m.consume).toHaveBeenCalledTimes(1);
     const again = await ask("فهّمني قانون أوم", "explain", "u1");
-    expect(again).toMatchObject({ ok: true, cached: true });
+    expect(again).toMatchObject({ ok: true, cached: true, brain: "memory" });
     expect(m.tutor).toHaveBeenCalledTimes(1);
     expect(m.consume).toHaveBeenCalledTimes(1);
   });

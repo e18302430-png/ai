@@ -1,6 +1,7 @@
 import { arCount } from "../lib/arCount";
 import { VisualText } from "../ui/VisualText";
 import { BOARD_MODE, Chalkboard, isBoard } from "../ui/Chalkboard";
+import { BrainNote, BrainPanel } from "../ui/BrainPanel";
 import { VoiceQuestion } from "../ui/VoiceQuestion";
 import { Typed } from "../ui/Typed";
 import { useEffect, useRef, useState } from "react";
@@ -165,7 +166,7 @@ export function TutorTab({ item, onUpgrade }: { item: SavedAnalysis; onUpgrade?:
     try {
       const r = await askTutor(item.result, turns, question, modeOf(item.result, lang), style);
       setFresh(turns.length + 1);
-      setTurns((t) => [...t, { role: "assistant", content: r.answer }]);
+      setTurns((t) => [...t, { role: "assistant", content: r.answer, brain: r.brain, sources: r.sources }]);
       if (style === "podcast" && canSpeak) say(r.answer);
       const tutorLeft = r.quota?.tutor?.remaining;
       if (typeof tutorLeft === "number") setLeft(tutorLeft);
@@ -205,6 +206,8 @@ export function TutorTab({ item, onUpgrade }: { item: SavedAnalysis; onUpgrade?:
           <span className="muted small">{tr("بيرد من ملخص مادتك أنت وبأسلوب الممتحن. لو حاجة مش في ملزمتك هيقولك.", "Answers from your own material in your examiner's style — and tells you when something isn't in it.")}</span>
         </span>
       </div>
+
+      <BrainPanel analysisId={item.result.id} subject={item.result.meta?.subject || item.result.course_title || ""} topics={item.result.topics.length} lang={lang} />
 
       <div className="tutor-modes" role="radiogroup" aria-label={tr("طريقة المذاكرة", "Study mode")}>
         {STYLES.map((x) => (
@@ -257,7 +260,8 @@ export function TutorTab({ item, onUpgrade }: { item: SavedAnalysis; onUpgrade?:
         {turns.map((m, i) => (
           <div key={i} className={`bubble ${m.role}`}>
             {fromWa.has(i) && <span className="ch">{fromWa.get(i) === "telegram" ? `✈️ ${tr("من تيليجرام", "via Telegram")}` : `💬 ${tr("من واتساب", "via WhatsApp")}`}</span>}
-            <div className="bubble-text">{m.role === "assistant" ? isBoard(m.content) ? <Chalkboard text={m.content} live={i === fresh} lang={lang} /> : <Typed text={m.content} live={i === fresh} render={(t) => <VisualText text={t} still={i !== fresh} />} /> : m.content}</div>
+            <div className="bubble-text">{m.role === "assistant" ? isBoard(m.content) ? <Chalkboard text={m.content} live={i === fresh} lang={lang} onAsk={(t, go) => (go ? void send(t) : (setQ(t), box.current?.focus()))} /> : <Typed text={m.content} live={i === fresh} render={(t) => <VisualText text={t} still={i !== fresh} />} /> : m.content}</div>
+            {m.role === "assistant" && <BrainNote brain={m.brain} sources={m.sources} lang={lang} />}
             {m.role === "assistant" && <WrongButton analysisId={item.result.id} content={`Q: ${turns[i - 1]?.content ?? ""}\nA: ${m.content}`} />}
           </div>
         ))}

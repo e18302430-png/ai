@@ -422,6 +422,10 @@ export async function report(analysisId: string, itemRef: string, reason: string
 export interface ChatTurn {
   role: "user" | "assistant";
   content: string;
+  /** «🧠»: the answer came from the subject's memory (instant, free) or straight from the student's files. */
+  brain?: "memory" | "files";
+  /** The student's files the answer drew on. */
+  sources?: string[];
 }
 /** Same shape as server/src/tutor.ts — used in local mode where the analysis lives on the device. */
 export function tutorContext(a: AnalysisResult): string {
@@ -455,9 +459,20 @@ export async function askAnything(question: string, history: ChatTurn[], lang: M
   return onceMore(async () => call("/api/ask", { method: "POST", headers: { ...(await headers()), "content-type": "application/json" }, body: JSON.stringify({ question, history: history.slice(-10), lang }) }));
 }
 export type TutorStyle = "explain" | "socratic" | "feynman" | "drill" | "podcast" | "board";
-export async function askTutor(a: AnalysisResult, history: ChatTurn[], question: string, lang: Mode, style: TutorStyle = "explain"): Promise<{ answer: string; quota?: QuotaStatus }> {
-  const body = { analysisId: a.id, history: history.slice(-10), question, lang, style, context: cloud ? undefined : tutorContext(a) };
+export async function askTutor(a: AnalysisResult, history: ChatTurn[], question: string, lang: Mode, style: TutorStyle = "explain"): Promise<{ answer: string; quota?: QuotaStatus; brain?: "memory" | "files"; sources?: string[] }> {
+  const body = { analysisId: a.id, history: history.slice(-10).map((t) => ({ role: t.role, content: t.content })), question, lang, style, context: cloud ? undefined : tutorContext(a) };
   return onceMore(async () => call("/api/tutor", { method: "POST", headers: { ...(await headers()), "content-type": "application/json" }, body: JSON.stringify(body) }));
+}
+
+/** «🧠 مخ مادتك»: what the platform holds for one subject (counts only). Null when unavailable. */
+export interface BrainStats { passages: number; files: string[]; lessons: number; answers: number }
+export async function brainStats(analysisId: string): Promise<BrainStats | null> {
+  if (!cloud) return null;
+  try {
+    return await call<BrainStats>(`/api/brain?analysisId=${encodeURIComponent(analysisId)}`, { headers: await headers() }, undefined, { quietNetwork: true });
+  } catch {
+    return null;
+  }
 }
 
 /* ---------- «صوتك بيفرق» suggestions ---------- */

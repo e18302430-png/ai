@@ -1,0 +1,56 @@
+/* «🧠 جوّه توقّع» — the landing intro on what the platform does, dark and alive. */
+.tch {
+  position: relative; overflow: hidden; padding: 56px 16px;
+  background: radial-gradient(80% 60% at 85% 0%, rgba(94, 231, 255, .14), transparent 60%),
+              radial-gradient(70% 60% at 0% 100%, rgba(155, 135, 255, .2), transparent 60%),
+              linear-gradient(170deg, #0b1029, #141039 60%, #0f1733);
+  color: #eaf0ff;
+}
+.tch-wrap { max-width: 1040px; margin: 0 auto; display: grid; gap: 22px; }
+.tch-kicker { justify-self: start; display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 999px; font-size: .86rem; font-weight: 700; background: rgba(94, 231, 255, .1); border: 1px solid rgba(94, 231, 255, .3); }
+.tch-kicker i { width: 8px; height: 8px; border-radius: 50%; background: #5ee7ff; box-shadow: 0 0 10px #5ee7ff; animation: tch-blink 1.6s infinite; }
+.tch-h { margin: 0; font-size: clamp(1.5rem, 4.6vw, 2.4rem); line-height: 1.35; }
+.tch-h em { display: block; font-style: normal; background: linear-gradient(90deg, #5ee7ff, #b8a8ff 60%, #ffd66b); -webkit-background-clip: text; background-clip: text; color: transparent; }
+
+/* The pipeline: four nodes joined by a flowing line. */
+.tch-flow { list-style: none; margin: 6px 0 0; padding: 0; display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; position: relative; }
+.tch-flow::before { content: ""; position: absolute; top: 28px; inset-inline: 12%; height: 2px; background: linear-gradient(90deg, transparent, rgba(94, 231, 255, .6), rgba(155, 135, 255, .6), transparent); background-size: 200% 100%; animation: tch-flowline 3s linear infinite; }
+.tch-flow li { position: relative; display: grid; justify-items: center; text-align: center; gap: 6px; opacity: 0; transform: translateY(16px); transition: opacity .6s ease, transform .6s ease; transition-delay: calc(var(--k) * .18s); }
+.tch-flow.in li { opacity: 1; transform: none; }
+.tch-node { display: grid; place-items: center; width: 56px; height: 56px; border-radius: 18px; font-size: 1.6rem; background: rgba(255, 255, 255, .06); border: 1px solid rgba(94, 231, 255, .35); box-shadow: 0 0 24px rgba(94, 231, 255, .18); animation: tch-pulse 3.2s ease-in-out infinite; animation-delay: calc(var(--k) * .8s); }
+.tch-flow b { font-size: 1rem; }
+.tch-flow small { font-size: .82rem; opacity: .75; max-width: 22ch; }
+
+.tch-demo { display: grid; grid-template-columns: 1fr 1.2fr; gap: 18px; align-items: center; }
+.tch-demo-copy { display: grid; gap: 6px; }
+.tch-demo-copy b { font-size: 1.1rem; }
+.tch-demo-copy span { opacity: .85; }
+.tch-demo-copy small { opacity: .5; font-size: .75rem; }
+.tch-board { min-height: 300px; }
+.tch-ph { height: 300px; border-radius: 18px; background: rgba(255, 255, 255, .04); }
+
+.tch-h3 { margin: 6px 0 0; font-size: 1.15rem; }
+.tch-methods { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+.tch-methods li { display: grid; gap: 4px; padding: 14px; border-radius: 16px; background: rgba(255, 255, 255, .05); border: 1px solid rgba(255, 255, 255, .09); transition: transform .25s ease, border-color .25s ease; }
+.tch-methods li:hover { transform: translateY(-3px); border-color: rgba(94, 231, 255, .45); }
+.tch-methods span { font-size: 1.4rem; }
+.tch-methods small { opacity: .78; font-size: .84rem; line-height: 1.6; }
+.tch-honest { margin: 0; padding: 12px 14px; border-radius: 14px; background: rgba(255, 214, 107, .08); border: 1px solid rgba(255, 214, 107, .3); color: #ffe6a6; }
+.tch-go { justify-self: start; border: 0; border-radius: 999px; padding: 12px 22px; font: inherit; font-weight: 800; cursor: pointer; color: #0b1029; background: linear-gradient(135deg, #5ee7ff, #b8a8ff); box-shadow: 0 8px 24px rgba(94, 231, 255, .25); }
+
+@keyframes tch-flowline { to { background-position: -200% 0; } }
+@keyframes tch-pulse { 0%, 100% { box-shadow: 0 0 18px rgba(94, 231, 255, .14); } 50% { box-shadow: 0 0 32px rgba(94, 231, 255, .45); } }
+@keyframes tch-blink { 50% { opacity: .35; } }
+
+@media (max-width: 760px) {
+  .tch { padding: 40px 16px; }
+  .tch-flow { grid-template-columns: 1fr 1fr; }
+  .tch-flow::before { display: none; }
+  .tch-demo { grid-template-columns: 1fr; }
+  .tch-methods { grid-template-columns: 1fr 1fr; }
+}
+@media (max-width: 400px) { .tch-methods { grid-template-columns: 1fr; } }
+@media (prefers-reduced-motion: reduce) {
+  .tch-flow::before, .tch-node, .tch-kicker i { animation: none; }
+  .tch-flow li { opacity: 1; transform: none; transition: none; }
+}
