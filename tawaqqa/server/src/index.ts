@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
+import { coalesce } from "./coalesce.js";
 import express from "express";
 import cors from "cors";
 import multer from "multer";
@@ -1535,25 +1536,31 @@ app.post("/api/ask", json, async (req, res, next) => {
     const ck = cloud.cloudMode && !b.data.history.length && cacheable(b.data.question) ? cacheKey("a", stage, b.data.lang, b.data.question) : null;
     const hit = ck ? await cacheGet(ck) : null;
     if (hit) return res.json({ text: polishArabic(hit), cached: true, quota: await cloud.quotaStatus(who.id) });
-    let kind: Kind = "tutor";
-    if (!(await charge(who, "tutor"))) {
-      kind = "tutor_daily";
-      if (!(await charge(who, "tutor_daily"))) return res.status(402).json({ error: "quota_exceeded" });
-    }
-    try {
-      const text = await withBudget(freeAnswer({ stage, question: b.data.question, history: b.data.history, lang: b.data.lang }), left(res));
-      if (ck) void cachePut(ck, text);
-      return res.json({ text, quota: cloud.cloudMode ? await cloud.quotaStatus(who.id) : quota.status(who.id) });
-    } catch (err) {
-      await refundKind(who, kind);
-      const busy = !(err instanceof AnalysisError) || ["rate_limited", "upstream", "aborted", "bad_output", "internal"].includes(err.code);
-      // «📬 مفيش سؤال يضيع»: saved, answered by «🤖 موظف توقّع» within minutes.
-      if (cloud.cloudMode && busy && (await aiQueue.enqueue(who.id, "ask", b.data.question, { stage, lang: b.data.lang }).catch(() => false))) {
-        return res.json({ text: aiQueue.queuedText(b.data.lang), queued: true, quota: await cloud.quotaStatus(who.id) });
+    // Same question from the same student while the first is still running (double tap / retry): one call, one charge.
+    const once = `ask|${who.id}|${b.data.lang}|${b.data.history.length}|${createHash("sha1").update(b.data.question).digest("hex")}`;
+    const out = await coalesce(once, async (): Promise<{ status: number; body: Record<string, unknown> }> => {
+      let kind: Kind = "tutor";
+      if (!(await charge(who, "tutor"))) {
+        kind = "tutor_daily";
+        if (!(await charge(who, "tutor_daily"))) return { status: 402, body: { error: "quota_exceeded" } };
       }
-      if (err instanceof AnalysisError) return res.status(errorStatus(err)).json({ error: err.code });
-      throw err;
-    }
+      try {
+        const text = await withBudget(freeAnswer({ stage, question: b.data.question, history: b.data.history, lang: b.data.lang }), left(res));
+        if (ck) void cachePut(ck, text);
+        return { status: 200, body: { text, quota: cloud.cloudMode ? await cloud.quotaStatus(who.id) : quota.status(who.id) } };
+      } catch (err) {
+        await refundKind(who, kind);
+        const busy = !(err instanceof AnalysisError) || ["rate_limited", "upstream", "aborted", "bad_output", "internal"].includes(err.code);
+        // «📬 مفيش سؤال يضيع»: saved, answered by «🤖 موظف توقّع» within minutes.
+        if (cloud.cloudMode && busy && (await aiQueue.enqueue(who.id, "ask", b.data.question, { stage, lang: b.data.lang }).catch(() => false))) {
+          return { status: 200, body: { text: aiQueue.queuedText(b.data.lang), queued: true, quota: await cloud.quotaStatus(who.id) } };
+        }
+        if (err instanceof AnalysisError) return { status: errorStatus(err), body: { error: err.code } };
+        throw err;
+      }
+    });
+    if (out.shared && cloud.cloudMode) cloud.logActivity(who.id, "ask_coalesced", {});
+    return res.status(out.value.status).json(out.value.body);
   } catch (e) {
     next(e);
   }
