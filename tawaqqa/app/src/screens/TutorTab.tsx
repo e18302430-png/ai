@@ -161,9 +161,8 @@ export function TutorTab({ item, onUpgrade }: { item: SavedAnalysis; onUpgrade?:
     if (busy) return;
     setErr(null);
     setBusy(true);
-    const r = await brainLesson(item.result.id, t.id, modeOf(item.result, lang));
-    setBusy(false);
-    if (!r) { void send(tr(`اشرحلي ${t.name}`, `Explain ${t.name}`)); return; }
+    const r = await brainLesson(item.result.id, t.id, modeOf(item.result, lang)).catch(() => null).finally(() => setBusy(false));
+    if (!r) { setErr(tr(`الدرس ده مش جاهز دلوقتي. جرّب تاني بعد شوية، أو اسأل عنه عادي.`, `That lesson isn't ready right now. Try again shortly, or just ask about it.`)); return; }
     setFresh(turns.length + 1);
     setTurns((x) => [...x, { role: "user", content: tr(`📋 درس «${r.topic}» من المخ`, `📋 "${r.topic}" lesson from the brain`) }, { role: "assistant", content: r.board, brain: "memory", quiz: r.questions }]);
   }

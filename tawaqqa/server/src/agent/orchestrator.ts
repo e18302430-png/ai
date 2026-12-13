@@ -184,7 +184,7 @@ export async function academicTurn(input: TurnInput): Promise<TurnResult> {
   // «🧠 المخ بيذاكر»: the topic was studied once after the analysis → its lesson on the smart board + its
   // checked questions, straight from the brain (any style that asks to be taught; zero AI, no quota).
   // (A pack is the topic's own lesson, nothing personal in it: served even when the tutor context is personal.)
-  const packTopic = cloud.cloudMode && course && material && (style === "explain" || style === "board") && !past.length ? topicLessonAsk(material, input.text) : null;
+  const packTopic = cloud.cloudMode && course && material && (style === "explain" || style === "board") ? topicLessonAsk(material, input.text) : null;
   if (packTopic && material) {
     const lessonOf = packTopic;
     const pack = await getPack(material, lessonOf, lng).catch(() => null);

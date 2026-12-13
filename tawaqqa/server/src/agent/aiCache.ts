@@ -39,6 +39,12 @@ export async function cachePut(key: string, answer: string) {
 }
 
 /** «⚠️ الإجابة دي غلط»: a reported answer is never served again from the subject's brain. */
+/** Drop one cached entry (a wrong lesson pack the student reported). */
+export async function cacheDrop(key: string): Promise<void> {
+  if (!cloud.cloudMode) return;
+  await cloud.admin!.from("ai_cache").delete().eq("key", key).then(() => {}, () => {});
+}
+
 export async function forgetBrain(analysisId: string, answer: string): Promise<void> {
   if (!cloud.cloudMode || !analysisId || !answer.trim()) return;
   const head = answer.trim().slice(0, 120).replace(/[%_\\]/g, "_");

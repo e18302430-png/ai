@@ -77,4 +77,13 @@ describe("brain-first tutor", () => {
     expect(m.tutor).not.toHaveBeenCalled();
     expect(m.consume).not.toHaveBeenCalled();
   });
+
+  it("the studied pack is served even mid-conversation (history sent by the client)", async () => {
+    const a = { id: "A1", topics: [topic("t1", "قانون أوم")] } as never;
+    await putPack(a, topic("t1", "قانون أوم") as never, "ar", { explain: "الجهد بيساوي التيار في المقاومة.", example: "", visual: { kind: "steps", title: "", left: "", right: "", rows: [], steps: [], everyday: "", pairs: [], cards: [] }, questions: [] });
+    const r = await academicTurn({ uid: "u1", channel: "website", text: "اشرحلي قانون أوم", analysisId: "A1", style: "explain", history: [{ role: "user", content: "سؤال قبل كده" }, { role: "assistant", content: "رد قبل كده" }] } as never);
+    expect(r).toMatchObject({ ok: true, brain: "memory" });
+    expect(m.tutor).not.toHaveBeenCalled();
+    expect(m.consume).not.toHaveBeenCalled();
+  });
 });

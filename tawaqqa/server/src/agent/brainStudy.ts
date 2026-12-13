@@ -12,7 +12,7 @@
  */
 import { createHash } from "node:crypto";
 import type { AnalysisResult, RankedTopic, Stage } from "../schemas.js";
-import { cacheGet, cachePut } from "./aiCache.js";
+import { cacheDrop, cacheGet, cachePut } from "./aiCache.js";
 
 /** How many topics the brain studies per material (paid / free). */
 export const STUDY_TOPICS = { paid: 8, free: 3 } as const;
@@ -45,8 +45,38 @@ export async function getPack(a: AnalysisResult, t: RankedTopic, lang: string): 
   }
 }
 
+/** The cache keeps ≤ 12000 chars: shrink a pack so its JSON always fits (a cut JSON would never parse). */
+export function packJson(p: Stage): string {
+  const q = { ...p, questions: p.questions.slice(0, 5) };
+  let j = JSON.stringify(q);
+  if (j.length <= 11500) return j;
+  q.visual = { ...q.visual, rows: q.visual.rows.slice(0, 3), steps: q.visual.steps.slice(0, 4), pairs: q.visual.pairs.slice(0, 2), cards: q.visual.cards.slice(0, 3) };
+  j = JSON.stringify(q);
+  if (j.length <= 11500) return j;
+  q.questions = q.questions.slice(0, 3).map((x) => ({ ...x, why: x.why.slice(0, 300), stem: x.stem.slice(0, 600) }));
+  q.explain = q.explain.slice(0, 2500);
+  q.example = q.example.slice(0, 800);
+  return JSON.stringify(q).slice(0, 11900);
+}
+
 export async function putPack(a: AnalysisResult, t: RankedTopic, lang: string, p: Stage): Promise<void> {
-  await cachePut(packKey(a, t, lang), JSON.stringify(p));
+  await cachePut(packKey(a, t, lang), packJson(p));
+}
+
+/** A student reported a lesson from the brain as wrong: forget that pack (for everyone) so it gets studied again. */
+export async function forgetPack(a: AnalysisResult, answer: string): Promise<boolean> {
+  const head = answer.trim().slice(0, 160);
+  if (!head.startsWith("📋")) return false;
+  for (const lang of ["ar", "en", "mixed"]) {
+    for (const t of studyList(a, STUDY_TOPICS.paid)) {
+      const p = await getPack(a, t, lang).catch(() => null);
+      if (p && packToBoard(t, p, lang).slice(0, 160) === head) {
+        await cacheDrop(packKey(a, t, lang));
+        return true;
+      }
+    }
+  }
+  return false;
 }
 
 /** Which of the study topics are already in the brain. */

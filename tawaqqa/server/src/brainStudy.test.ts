@@ -3,9 +3,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const store = vi.hoisted(() => new Map<string, string>());
 vi.mock("./agent/aiCache.js", () => ({
   cacheGet: async (k: string) => store.get(k) ?? null,
-  cachePut: async (k: string, v: string) => { store.set(k, v); },
+  cachePut: async (k: string, v: string) => { store.set(k, v.slice(0, 12000)); },
+  cacheDrop: async (k: string) => { store.delete(k); },
 }));
-import { packKey, packToBoard, studyNext, studyList } from "./agent/brainStudy.js";
+import { forgetPack, getPack, packJson, packKey, packToBoard, studyNext, studyList } from "./agent/brainStudy.js";
 import type { AnalysisResult, Stage } from "./schemas.js";
 
 const topic = (id: string, name: string, p: number) => ({ id, name, probability: p, key_points: [`${name} نقطة`] });
@@ -40,5 +41,29 @@ describe("المخ بيذاكر (brain study)", () => {
     expect(b).toContain("💡 مثال: مثال محلول.");
     expect(b).toContain("✅ الخلاصة: قانون أوم نقطة");
     expect(b.trim().endsWith("؟")).toBe(true);
+  });
+
+  it("a huge pack still fits the cache and reads back (no endless re-study)", async () => {
+    const a = mk("A");
+    const big = stage("قانون أوم");
+    big.explain = "شرح طويل جدا. ".repeat(900);
+    big.questions = Array.from({ length: 8 }, () => ({ stem: "س طويل ".repeat(200), options: ["أ", "ب", "ج", "د"], answer: "أ", correct_option: 0, why: "سبب ".repeat(300) }));
+    expect(packJson(big).length).toBeLessThanOrEqual(12000);
+    const learn = vi.fn(async () => big);
+    await studyNext(a, "ar", 1, learn);
+    expect(await getPack(a, a.topics[1], "ar")).not.toBeNull();
+    expect(await studyNext(a, "ar", 1, learn)).toMatchObject({ studied: null });
+    expect(learn).toHaveBeenCalledTimes(1);
+  });
+
+  it("a reported wrong lesson is forgotten so the brain studies it again", async () => {
+    const a = mk("A");
+    const learn = vi.fn(async (t: { name: string }) => stage(t.name));
+    await studyNext(a, "ar", 1, learn);
+    const t = a.topics[1];
+    const board = packToBoard(t, (await getPack(a, t, "ar"))!, "ar");
+    expect(await forgetPack(a, "إجابة عادية مش من السبورة")).toBe(false);
+    expect(await forgetPack(a, board)).toBe(true);
+    expect(await getPack(a, t, "ar")).toBeNull();
   });
 });

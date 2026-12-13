@@ -9,7 +9,7 @@ import { AnalyzeMeta, Generation, type AnalysisResult, type BookMerge, type Book
 import { aiProvider, analyze, checkRecall, generalLabel, generalLearn, trialLesson, generalQuiz, freeAnswer, mergeBook, SHARIA_RE, gradeAnswer, generateQBank, generateLevel, lectureNotes, scanNotes, summarizeBook, tutorAnswer, solveQuestions, AnalysisError, isMockMode, memory, type UploadedFile } from "./engine.js";
 import { supabaseMemory } from "./agent/memory.js";
 import * as brain from "./agent/materialBrain.js";
-import { getPack, packToBoard, STUDY_TOPICS, studied, studyNext } from "./agent/brainStudy.js";
+import { forgetPack, getPack, packToBoard, STUDY_TOPICS, studied, studyNext } from "./agent/brainStudy.js";
 import { chapterRecall, editionParts, fingerprintPages, relocatedChapters, extractPages, pdfPageCount, planParts } from "./books.js";
 import { geminiAudioMime, geminiConfigured, geminiHasQuota, geminiModel, geminiPing, lastAi, setAiListener, spentModels } from "./ai-gemini.js";
 import { mockTranscript, sttConfigured, transcribe, SttError, type Transcript } from "./stt.js";
@@ -728,6 +728,11 @@ app.post("/api/brain/study", json, async (req, res, next) => {
     if (!a) return res.status(404).json({ error: "not_found" });
     const max = (await cloud.isPaid(who.id).catch(() => false)) ? STUDY_TOPICS.paid : STUDY_TOPICS.free;
     const lang = body.data.lang;
+    // Kill switch: BRAIN_STUDY=off stops new study calls (already-studied lessons keep working).
+    if (process.env.BRAIN_STUDY === "off") {
+      const state = await studied(a, lang, max);
+      return res.json({ studied: null, done: state.filter((x) => x.ready).length, total: state.length, topics: state.map((x) => ({ id: x.topic.id, name: x.topic.name, ready: x.ready })), paused: true });
+    }
     const context = tutorContext(a, await cloud.doctorSaidFor(who.id, a.id).catch(() => []));
     const r = await withBudget(
       studyNext(a, lang, max, (t) => generateLevel({ context, topic: t.name, keyPoints: t.key_points.slice(0, 6), level: a.meta.level, track: a.meta.track, lang })),
@@ -3610,6 +3615,11 @@ app.post("/api/report", json, async (req, res, next) => {
       const who = await identify(req, res);
       if (!who) return;
       const tid = await cloud.insertTicket(who.id, "content_report", entry.reason || "—", entry);
+      if (entry.itemRef === "tutor_answer") {
+        const ans = entry.content.split("\nA: ").slice(1).join("\nA: ");
+        const an = (await cloud.loadAnalysis(who.id, entry.analysisId).catch(() => null)) as AnalysisResult | null;
+        if (an) await forgetPack(an, ans).catch(() => false);
+      }
       if (entry.itemRef === "tutor_answer") await forgetBrain(entry.analysisId, entry.content.split("\nA: ").slice(1).join("\nA: ")).catch(() => {});
       if (tid) await ticketReceived(tid, appUrlOf(req)).catch(() => {});
     } else {
