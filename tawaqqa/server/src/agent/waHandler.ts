@@ -13,6 +13,7 @@ import { downloadTgFile } from "./telegram.js";
 import { solveExamUpload } from "../engine.js";
 import { tutorContext } from "../tutor.js";
 import { QUICK, understand } from "./intent.js";
+import { careReply } from "./care.js";
 import type { SolvedUploadT } from "../schemas.js";
 import { extractCode, hashCode, isOptIn, isOptOut, sendWhatsApp, type Inbound, type OutMsg } from "./whatsapp.js";
 
@@ -135,6 +136,12 @@ export async function handleInbound(d: Deps, m: Inbound): Promise<string> {
     return "ignored_opted_out";
   }
 
+  // Ch.23: safety first, then «أنا غبي / مش هلحق» → one small warm step. No AI, no quota.
+  const care = m.type === "text" ? careReply(m.text ?? "") : null;
+  if (care) {
+    await reply(d, m.from, link.user_id, { kind: "text", body: care.text });
+    return care.kind === "safety" ? "care_safety" : "care_frustrated";
+  }
   if (d.canStudy && !await d.canStudy(link.user_id)) {
     await reply(d, m.from, link.user_id, { kind: "text", body: "افتح حسابك في توقّع لمراجعة حالة الدخول." });
     return "account_unavailable";

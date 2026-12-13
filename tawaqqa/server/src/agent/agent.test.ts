@@ -185,3 +185,19 @@ describe("zero-upload general mode (local, demo AI)", () => {
     if (!r.ok) expect(r.message).toBe("sharia_needs_book");
   });
 });
+
+describe("Ch.23 care in the bots", () => {
+  it("answers safety words first, without any AI turn", async () => {
+    const turn = async () => { throw new Error("must not be called"); };
+    const { d, sent } = fakeDeps({ turn });
+    await handleInbound(d, msg("1", "TQ-111111"));
+    expect(await handleInbound(d, msg("2", "انا عايز اموت"))).toBe("care_safety");
+    expect(sent.at(-1)?.body).toContain("١٢٣");
+    expect(await handleInbound(d, msg("3", "انا غبي"))).toBe("care_frustrated");
+  });
+  it("a caption on a photo never hijacks the solve", async () => {
+    const { d } = fakeDeps({ solveMedia: async () => "حل" });
+    await handleInbound(d, msg("1", "TQ-111111"));
+    expect(await handleInbound(d, msg("2", "زهقت", "201001234567", { type: "image", file: { id: "f", mime: "image/jpeg", size: 10 } }))).toBe("media_solved");
+  });
+});

@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import { coalesce } from "./coalesce.js";
+import { careReply } from "./agent/care.js";
 import express from "express";
 import cors from "cors";
 import multer from "multer";
@@ -652,10 +653,15 @@ app.post("/api/tutor", json, async (req, res, next) => {
   try {
     who = await identify(req, res, { needProfile: true });
     if (!who) return;
-    if (inExamBlackout()) return res.status(423).json({ error: "exam_blackout" });
-    if (!guard.allow(`tutor:${who.id}`, 60)) return res.status(429).json({ error: "rate_limited" });
     const body = TutorBody.safeParse(req.body);
     if (!body.success) return res.status(400).json({ error: "bad_meta" });
+    const care = careReply(body.data.question);
+    if (care) {
+      if (cloud.cloudMode) cloud.logActivity(who.id, care.kind === "safety" ? "care_safety" : "care_frustrated", {});
+      return res.json({ answer: care.text, care: care.kind });
+    }
+    if (inExamBlackout()) return res.status(423).json({ error: "exam_blackout" });
+    if (!guard.allow(`tutor:${who.id}`, 60)) return res.status(429).json({ error: "rate_limited" });
     if (cloud.cloudMode) {
       // «عقل واحد»: the same orchestrator WhatsApp uses — shared guards, quota and conversation history.
       const r = await academicTurn({ uid: who.id, channel: "website", text: body.data.question, analysisId: body.data.analysisId, lang: body.data.lang, style: body.data.style, history: body.data.history });
@@ -1527,6 +1533,12 @@ app.post("/api/ask", json, async (req, res, next) => {
     if (!who) return;
     const b = FreeBody.safeParse(req.body);
     if (!b.success) return res.status(400).json({ error: "bad_meta" });
+    // Ch.23: «أنا غبي / مش هلحق» → a short warm step, and words about self-harm → a safe answer. No AI, no quota.
+    const care = careReply(b.data.question);
+    if (care) {
+      if (cloud.cloudMode) cloud.logActivity(who.id, care.kind === "safety" ? "care_safety" : "care_frustrated", {});
+      return res.json({ text: care.text, care: care.kind, quota: cloud.cloudMode ? await cloud.quotaStatus(who.id) : quota.status(who.id) });
+    }
     if (inExamBlackout()) return res.status(423).json({ error: "exam_blackout" });
     if (!guard.allow(`ask:${who.id}`, 40)) return res.status(429).json({ error: "rate_limited" });
     const prof = cloud.cloudMode ? ((await cloud.profileOf(who.id)) as { track?: string } | null) : null;

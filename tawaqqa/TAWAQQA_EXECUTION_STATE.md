@@ -24,6 +24,9 @@ Updated after each phase of the «Cognitive OS» directive. Rule: nothing old is
 | P1 Model Health: success %, timeouts, 429s, p50/p95 per provider (/api/health + admin) | 7e9457f | deployed (a04531a, 14 Dec) |
 | Prompt 1 · Phase 1a (link-only): Ministry sample-paper pages in Learn + «نماذج» on Telegram/WhatsApp | 53dc33a | deployed (a04531a, 14 Dec) |
 | P1 Exact cache: identical in-flight «اسأل» coalesced (one call, one charge) | 8876743 | deployed (a04531a, 14 Dec) |
+| Ch.25 wording: «🔥 هييجي غالبًا» → «🔥 الأكتر تكرارًا» (frequency, not a promise); lecturer quotes kept | 142158e | committed, not deployed |
+| Ch.19 First Value metric in admin insights (signup → first analysis: reached, median minutes, within 10 min, by first choice) | 74cc454 | committed, not deployed |
+| Ch.23 Anti-frustration + safety: «أنا غبي / مش هلحق / زهقت» → short warm reply + one small step; self-harm words → safe answer (trusted adult, school social worker, ambulance 123). No AI, no quota. Site «اسأل» + tutor + Telegram/WhatsApp (text only, before any other command) | (this commit) | committed, not deployed |
 
 ### First question: choice → action (none calls a model)
 | Choice | Action |
@@ -75,7 +78,7 @@ Measurements NOT available here: production timings/logs need the admin dashboar
 - Cross-instance request coalescing (moved to P1).
 
 ### Tests run (this phase)
-- server: tsc clean, vitest 451 passed (vision deadline test included).
+- server: tsc clean, vitest 464 passed (care + bot care tests included).
 - app: tsc clean, vitest 201 passed (firstAsk tests), vite build OK.
 - Phone screenshots (mock harness): 8 choices render; «امتحاني قرب» → 24 h plan renders with no subject and no errors.
 
@@ -83,7 +86,7 @@ Measurements NOT available here: production timings/logs need the admin dashboar
 - None in this phase.
 
 ### Rollback
-- First question: `FIRST_ASK = false`. Vision budget: revert 03f949f.
+- First question: `FIRST_ASK = false`. Care: revert the care commit (one module + 3 hooks). Vision budget: revert 03f949f.
 
 ### Open owner decisions
 - Store sample-paper text, or links only?
@@ -105,7 +108,7 @@ Measurements NOT available here: production timings/logs need the admin dashboar
 | Budget Firewall | per-kind quotas, refunds, guard (IP/global/concurrency), ai_usage capacity card | ✅ lecture limit; economy mode = queue + saved answers when providers rest (exists) |
 | Adaptive Home | empty → FirstAsk, exam ≤72 h → hours plan, books → «كتبك», queued → QueuedCard | OK |
 
-Unverified until deploy: `findSameBook` JSON-path filter (watch activity `book_same_file`), coalescing (watch `ask_coalesced`), fuller book notes (read one real book).
+Unverified until deploy: care replies (watch activity `care_safety` / `care_frustrated`), `findSameBook` JSON-path filter (watch activity `book_same_file`), coalescing (watch `ask_coalesced`), fuller book notes (read one real book).
 Known limit: a student who gives up at 150 s may still be charged if the server answers later (the answer is then lost); rare, server chat budget is ≤ ~75 s.
 
 ### Next step
