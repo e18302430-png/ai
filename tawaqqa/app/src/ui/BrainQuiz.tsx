@@ -15,7 +15,7 @@ export function BrainQuiz({ questions, lang }: { questions: BrainQ[]; lang: stri
   const [score, setScore] = useState(0);
   const [open, setOpen] = useState(false);
   if (!qs.length) return null;
-  if (!open) return <button type="button" className="bq-start" onClick={() => setOpen(true)}>🎯 {tr(`اختبر نفسك (${qs.length} أسئلة) · من غير ما يتخصم`, `Test yourself (${qs.length}) · free`)}</button>;
+  if (!open) return <button type="button" className="bq-start" onClick={() => setOpen(true)}>🎯 {tr(`اختبر نفسك (${qs.length} أسئلة)`, `Test yourself (${qs.length})`)}</button>;
   const done = i >= qs.length;
   if (done) {
     return (

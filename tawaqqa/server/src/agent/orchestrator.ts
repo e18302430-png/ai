@@ -20,7 +20,7 @@ import { roomKey } from "../room.js";
 import { cacheable, cacheGet, cacheKey, cachePut } from "./aiCache.js";
 import { enqueue, queuedText } from "./aiQueue.js";
 import { fromMaterial, topicLessonAsk } from "./fromMaterial.js";
-import { getPack, packToBoard } from "./brainStudy.js";
+import { askedOn, getPack, packToBoard } from "./brainStudy.js";
 import type { Stage } from "../schemas.js";
 import * as brain from "./materialBrain.js";
 
@@ -189,7 +189,7 @@ export async function academicTurn(input: TurnInput): Promise<TurnResult> {
     const lessonOf = packTopic;
     const pack = await getPack(material, lessonOf, lng).catch(() => null);
     if (pack) {
-      const reply = packToBoard(lessonOf, pack, lng);
+      const reply = packToBoard(lessonOf, pack, lng, askedOn(material, lessonOf));
       if (conv) {
         await append(conv, { role: "user", channel: input.channel, content: input.text, provider_id: input.providerId ?? null }).catch(() => {});
         await append(conv, { role: "assistant", channel: input.channel, content: reply }).catch(() => {});

@@ -6,7 +6,7 @@ vi.mock("./agent/aiCache.js", () => ({
   cachePut: async (k: string, v: string) => { store.set(k, v.slice(0, 12000)); },
   cacheDrop: async (k: string) => { store.delete(k); },
 }));
-import { forgetPack, getPack, packJson, packKey, packToBoard, studyNext, studyList } from "./agent/brainStudy.js";
+import { askedOn, forgetPack, getPack, packJson, packKey, packToBoard, studyNext, studyList } from "./agent/brainStudy.js";
 import type { AnalysisResult, Stage } from "./schemas.js";
 
 const topic = (id: string, name: string, p: number) => ({ id, name, probability: p, key_points: [`${name} نقطة`] });
@@ -65,5 +65,19 @@ describe("المخ بيذاكر (brain study)", () => {
     expect(await forgetPack(a, "إجابة عادية مش من السبورة")).toBe(false);
     expect(await forgetPack(a, board)).toBe(true);
     expect(await getPack(a, t, "ar")).toBeNull();
+  });
+
+  it("studies what the doctor repeats first, around his own questions", async () => {
+    const a = mk("A");
+    (a.topics[0] as { times_asked: number }).times_asked = 4; // «الحث»: probability 0.4 but asked in 4 exams
+    (a as { examPapers: unknown }).examPapers = [
+      { label: "2023", withoutPaper: [], questions: [{ summary: "احسب القوة الدافعة المستحثة", topic_ids: ["t1"], type: "problem", marks: 5 }] },
+      { label: "2024", withoutPaper: [], questions: [{ summary: "احسب القوة الدافعة المستحثة", topic_ids: ["t1"], type: "problem", marks: 5 }, { summary: "عرّف الحث الذاتي", topic_ids: ["t1"], type: "short", marks: 2 }] },
+    ];
+    expect(studyList(a, 3)[0].name).toBe("الحث");
+    expect(askedOn(a, { id: "t1" })).toEqual(["احسب القوة الدافعة المستحثة (×2)", "عرّف الحث الذاتي"]);
+    expect(askedOn(a, { id: "t2" })).toEqual([]);
+    const b = packToBoard(a.topics[0], stage("الحث"), "ar", askedOn(a, a.topics[0]));
+    expect(b).toContain("⚠️ الدكتور سأل فيها قبل كده: «احسب القوة الدافعة المستحثة (×2)»");
   });
 });

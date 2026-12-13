@@ -9,7 +9,7 @@ import { AnalyzeMeta, Generation, type AnalysisResult, type BookMerge, type Book
 import { aiProvider, analyze, checkRecall, generalLabel, generalLearn, trialLesson, generalQuiz, freeAnswer, mergeBook, SHARIA_RE, gradeAnswer, generateQBank, generateLevel, lectureNotes, scanNotes, summarizeBook, tutorAnswer, solveQuestions, AnalysisError, isMockMode, memory, type UploadedFile } from "./engine.js";
 import { supabaseMemory } from "./agent/memory.js";
 import * as brain from "./agent/materialBrain.js";
-import { forgetPack, getPack, packToBoard, STUDY_TOPICS, studied, studyNext } from "./agent/brainStudy.js";
+import { askedOn, forgetPack, getPack, packToBoard, STUDY_TOPICS, studied, studyNext } from "./agent/brainStudy.js";
 import { chapterRecall, editionParts, fingerprintPages, relocatedChapters, extractPages, pdfPageCount, planParts } from "./books.js";
 import { geminiAudioMime, geminiConfigured, geminiHasQuota, geminiModel, geminiPing, lastAi, setAiListener, spentModels } from "./ai-gemini.js";
 import { mockTranscript, sttConfigured, transcribe, SttError, type Transcript } from "./stt.js";
@@ -735,7 +735,7 @@ app.post("/api/brain/study", json, async (req, res, next) => {
     }
     const context = tutorContext(a, await cloud.doctorSaidFor(who.id, a.id).catch(() => []));
     const r = await withBudget(
-      studyNext(a, lang, max, (t) => generateLevel({ context, topic: t.name, keyPoints: t.key_points.slice(0, 6), level: a.meta.level, track: a.meta.track, lang })),
+      studyNext(a, lang, max, (t) => generateLevel({ context, topic: t.name, keyPoints: t.key_points.slice(0, 6), level: a.meta.level, track: a.meta.track, lang, asked: askedOn(a, t) })),
       left(res),
     );
     const state = await studied(a, lang, max);
@@ -758,7 +758,7 @@ app.get("/api/brain/lesson", async (req, res, next) => {
     if (!a || !t) return res.status(404).json({ error: "not_found" });
     const pack = await getPack(a, t, lang);
     if (!pack) return res.status(404).json({ error: "not_studied" });
-    res.json({ topic: t.name, board: packToBoard(t, pack, lang), questions: pack.questions, visual: pack.visual });
+    res.json({ topic: t.name, board: packToBoard(t, pack, lang, askedOn(a, t)), questions: pack.questions, visual: pack.visual });
   } catch (e) {
     next(e);
   }

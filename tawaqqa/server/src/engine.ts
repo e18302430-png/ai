@@ -916,7 +916,7 @@ export async function generateQBank(args: { context: string; level: string; trac
 }
 
 /** «مراحل المهم»: one important topic of the student's material → a stage (lesson, picture, 5 checked MCQs). */
-export async function generateLevel(args: { context: string; topic: string; keyPoints: string[]; level: string; track: string; lang: Mode }): Promise<Stage> {
+export async function generateLevel(args: { context: string; topic: string; keyPoints: string[]; level: string; track: string; lang: Mode; asked?: string[] }): Promise<Stage> {
   if (isMockMode()) return mockStage(baseLang(args.lang), args.topic);
   const style = facultyStyle(args.level, args.track);
   const res = await callStructured({
@@ -925,7 +925,7 @@ export async function generateLevel(args: { context: string; topic: string; keyP
     system: LEVEL_SYSTEM,
     content: [{
       type: "text",
-      text: `Faculty style (${style.family}): ${style.instructions}\n${langDirective(args.lang, "notes")}\nThe topic for this stage: ${args.topic}${args.keyPoints.length ? `\nIts key points: ${args.keyPoints.join(" | ")}` : ""}\n\n<course_material>\n${args.context}\n</course_material>`,
+      text: `Faculty style (${style.family}): ${style.instructions}\n${langDirective(args.lang, "notes")}\nThe topic for this stage: ${args.topic}${args.keyPoints.length ? `\nIts key points: ${args.keyPoints.join(" | ")}` : ""}${args.asked?.length ? `\nThe doctor ALREADY asked these on this topic in past exams (×n = repeated; repeated ones matter most):\n- ${args.asked.join("\n- ")}\nCenter the lesson on exactly what these questions test, solve the most repeated one as the example, and write at least 2 of the 5 MCQs in the same style (not copies).` : ""}\n\n<course_material>\n${args.context}\n</course_material>`,
     }],
     schema: Stage,
     jsonSchema: toOutputSchema(Stage),

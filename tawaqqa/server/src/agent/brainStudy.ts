@@ -15,7 +15,7 @@ import type { AnalysisResult, RankedTopic, Stage } from "../schemas.js";
 import { cacheDrop, cacheGet, cachePut } from "./aiCache.js";
 
 /** How many topics the brain studies per material (paid / free). */
-export const STUDY_TOPICS = { paid: 8, free: 3 } as const;
+export const STUDY_TOPICS = { paid: 10, free: 3 } as const;
 const DAYS = 180;
 
 export function packKey(a: Pick<AnalysisResult, "meta" | "course_title">, t: Pick<RankedTopic, "name" | "key_points">, lang: string): string {
@@ -26,12 +26,40 @@ export function packKey(a: Pick<AnalysisResult, "meta" | "course_title">, t: Pic
   return `lp|${h}`;
 }
 
-/** The topics the brain studies, most likely first (pure). */
+/**
+ * How important a topic is for the exam (pure): its predicted probability, plus how often the doctor already
+ * asked it (repeats count most), the exams it showed up in, and whether the lecturer stressed it.
+ */
+export function importance(t: RankedTopic): number {
+  return (t.probability ?? 0) + 0.15 * Math.min(t.times_asked ?? 0, 4) + 0.05 * Math.min(t.exams_seen ?? 0, 4) + (t.emphasis_evidence?.length ? 0.08 : 0);
+}
+
+/** The topics the brain studies, most important first (pure). */
 export function studyList(a: AnalysisResult, max: number): RankedTopic[] {
   return [...(a.topics ?? [])]
     .filter((t) => t.name?.trim())
-    .sort((x, y) => (y.probability ?? 0) - (x.probability ?? 0))
+    .sort((x, y) => importance(y) - importance(x))
     .slice(0, max);
+}
+
+/**
+ * The doctor's own questions on a topic from the uploaded past exams (pure, no AI), the most repeated first.
+ * These are what the brain studies the topic around.
+ */
+export function askedOn(a: AnalysisResult, t: Pick<RankedTopic, "id">, n = 4): string[] {
+  const seen = new Map<string, { text: string; count: number }>();
+  for (const paper of a.examPapers ?? []) {
+    for (const q of paper.questions ?? []) {
+      if (!q.topic_ids?.includes(t.id)) continue;
+      const text = (q.text || q.summary || "").replace(/\s+/g, " ").trim().slice(0, 220);
+      if (!text) continue;
+      const k = text.replace(/[^\p{L}\p{N}]+/gu, " ").trim().toLowerCase().slice(0, 80);
+      const cur = seen.get(k);
+      if (cur) cur.count++;
+      else seen.set(k, { text, count: 1 });
+    }
+  }
+  return [...seen.values()].sort((x, y) => y.count - x.count).slice(0, n).map((x) => (x.count > 1 ? `${x.text} (×${x.count})` : x.text));
 }
 
 export async function getPack(a: AnalysisResult, t: RankedTopic, lang: string): Promise<Stage | null> {
@@ -70,7 +98,7 @@ export async function forgetPack(a: AnalysisResult, answer: string): Promise<boo
   for (const lang of ["ar", "en", "mixed"]) {
     for (const t of studyList(a, STUDY_TOPICS.paid)) {
       const p = await getPack(a, t, lang).catch(() => null);
-      if (p && packToBoard(t, p, lang).slice(0, 160) === head) {
+      if (p && packToBoard(t, p, lang, askedOn(a, t)).slice(0, 160) === head) {
         await cacheDrop(packKey(a, t, lang));
         return true;
       }
@@ -108,7 +136,7 @@ export async function studyNext(
  * A pack as a «📋 السبورة» answer — deterministic, zero AI: title, the lesson in short numbered lines, the
  * picture's steps, the example, the first question as the check question.
  */
-export function packToBoard(t: Pick<RankedTopic, "name" | "key_points">, p: Stage, lang = "ar"): string {
+export function packToBoard(t: Pick<RankedTopic, "name" | "key_points">, p: Stage, lang = "ar", asked: string[] = []): string {
   const ar = lang !== "en";
   const topic = t.name;
   const sentences = p.explain.split(/(?<=[.!؟?])\s+|\n+/).map((s) => s.trim()).filter(Boolean).slice(0, 6);
@@ -119,6 +147,7 @@ export function packToBoard(t: Pick<RankedTopic, "name" | "key_points">, p: Stag
   if (v?.kind === "compare" && v.rows?.length) v.rows.slice(0, 4).forEach((r) => lines.push(`- ${r.aspect}: ${v.left} ← ${r.left} · ${v.right} ← ${r.right}`));
   if (v?.kind === "analogy" && v.pairs?.length) v.pairs.slice(0, 3).forEach((x) => lines.push(`- ${x.idea} = ${x.like}`));
   if (v?.kind === "poster" && v.cards?.length) v.cards.slice(0, 4).forEach((c) => lines.push(`- ${c.name}: ${c.note}`));
+  for (const q of asked.slice(0, 2)) lines.push(`⚠️ ${ar ? "الدكتور سأل فيها قبل كده: " : "The doctor asked: "}«${q}»`);
   if (p.example?.trim()) lines.push(`💡 ${ar ? "مثال: " : "Example: "}${p.example.trim()}`);
   const key = t.key_points?.[0]?.trim();
   if (key) lines.push(`✅ ${ar ? "الخلاصة: " : "Key point: "}${key}`);

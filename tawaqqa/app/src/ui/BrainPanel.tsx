@@ -49,7 +49,7 @@ export function BrainPanel({ analysisId, subject, topics, lang, mode, onLesson }
     ["🧩", tr(`فاهم ${arCount(topics, "topic")} مترتبين بالأهم`, `${topics} topics, ranked`)],
   ];
   if (s && s.passages > 0) facts.unshift(["📄", tr(`حافظ ${s.passages} فقرة من ${arCount(s.files.length || 1, "file")} بتوعك`, `${s.passages} passages from ${s.files.length || 1} of your files`)]);
-  if (s && s.lessons + s.answers > 0) facts.push(["⚡", tr(`فاكر ${s.lessons + s.answers} شرح — بيرجعوا فورًا ومن غير ما يتخصم من رصيدك`, `${s.lessons + s.answers} explanations remembered — instant and free`)]);
+  if (s && s.lessons + s.answers > 0) facts.push(["⚡", tr(`فاكر ${s.lessons + s.answers} شرح — بيرجعوا فورًا`, `${s.lessons + s.answers} explanations remembered — instant`)]);
   return (
     <section className={`brp${now ? " brp-busy" : ""}`} dir={ar ? "rtl" : "ltr"} aria-label={tr("مخ مادتك", "Your subject's brain")}>
       <div className="brp-top">
@@ -68,7 +68,7 @@ export function BrainPanel({ analysisId, subject, topics, lang, mode, onLesson }
       {list.length > 0 && (
         <div className="brp-study">
           <div className="brp-line">
-            <span>{now ? tr(`🧠 المخ بيذاكر «${now}» دلوقتي…`, `🧠 Studying "${now}"…`) : ready.length === list.length ? tr("✅ المخ ذاكر أهم المواضيع: افتح أي درس، فوري ومن غير ما يتخصم", "✅ Studied the key topics: open any lesson, instant & free") : tr("🧠 المخ بيكمّل مذاكرة أول ما يقدر", "🧠 Will keep studying shortly")}</span>
+            <span>{now ? tr(`🧠 المخ بيذاكر «${now}» وأسئلة الدكتور عليه…`, `🧠 Studying "${now}" and the doctor's questions on it…`) : ready.length === list.length ? tr("✅ المخ ذاكر أهم المواضيع واللي الدكتور كرره: افتح أي درس", "✅ Studied the key topics and what the doctor repeats: open any lesson") : tr("🧠 المخ بيكمّل مذاكرة أول ما يقدر", "🧠 Will keep studying shortly")}</span>
             <small>{ready.length}/{list.length}</small>
           </div>
           <div className="brp-bar" aria-hidden><i style={{ width: `${(ready.length / list.length) * 100}%` }} /></div>
@@ -89,7 +89,7 @@ export function BrainNote({ brain, sources, lang }: { brain?: "memory" | "files"
   const ar = lang !== "en";
   return (
     <div className="brn" dir={ar ? "rtl" : "ltr"}>
-      {brain === "memory" && <span className="brn-mem">🧠 {ar ? "من مخ توقّع: اتشرحت قبل كده لمادتك · فورًا ومن غير ما يتخصم" : "From the brain: explained before · instant & free"}</span>}
+      {brain === "memory" && <span className="brn-mem">🧠 {ar ? "من مخ توقّع: متذاكر قبل كده لمادتك · فوري" : "From the brain: studied for your material · instant"}</span>}
       {brain === "files" && <span className="brn-mem">📄 {ar ? "من ملفاتك مباشرة" : "Straight from your files"}</span>}
       {sources?.map((f) => <span key={f} className="brn-src" dir="auto">📎 {f}</span>)}
     </div>
