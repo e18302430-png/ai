@@ -91,6 +91,8 @@ export function QBankTab({ item, onChange, onUpgrade, paid = true }: { item: Sav
 
       {set && (
         <>
+          {/* Ch.27: a generated question is never shown as a Ministry one. */}
+          <p className="muted small" style={{ margin: 0 }}>{tr("🧪 أسئلة تدريب كتبها توقّع من مادتك — بأسلوب الامتحان، لكنها مش أسئلة وزارة ولا امتحانات سابقة.", "🧪 Practice questions Tawaqqa wrote from your material — exam style, but not official or past-exam questions.")}</p>
           {answeredObj.length > 0 && (
             <div className="card row between wrap">
               <b>{tr(`نتيجتك: ${correct} من ${answeredObj.length}`, `Score: ${correct}/${answeredObj.length}`)}</b>
