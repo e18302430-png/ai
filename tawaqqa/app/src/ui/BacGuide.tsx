@@ -108,6 +108,13 @@ export function BacGuide({ onStart }: { onStart: () => void }) {
             {AI_DOES.map(([i, t, d]) => <div key={t} className="bacg-ai-tile"><span aria-hidden>{i}</span><b>{t}</b><small>{d}</small></div>)}
           </div>
           <button className="btn primary bacg-cta" onClick={() => { trackVisit("bac_models"); onStart(); }}>صوّر وابدأ دلوقتي ←</button>
+          <details className="bacg-more">
+            <summary>🏛️ نماذج الوزارة والأزهر: نزلت ولا لسه؟</summary>
+            <ul className="bacg-status">
+              {MODELS.map((m) => <li key={m.who} className={m.status}><span className="bacg-badge">{BADGE[m.status]}</span><b>{m.who}</b><small>{m.note}</small>{m.url && <a className="bacg-moe" href={m.url} target="_blank" rel="noopener noreferrer" onClick={() => trackVisit("moe_models_open")}>🏛️ {m.urlLabel} ←</a>}</li>)}
+            </ul>
+            <p className="bacg-tip">💡 حمّل النماذج من المواقع الرسمية بس. ولو نموذج صفك لسه ما نزلش، صوّر الكتاب وتوقّع يعملك أسئلة من نفس الدروس.</p>
+          </details>
           <details className="bacg-more bacg-official" onToggle={(e) => { if ((e.target as HTMLDetailsElement).open) trackVisit("azhar_models_open"); }}>
             <summary>📥 النماذج الرسمية لأولى ثانوي أزهري ({ar(azhar.groups.reduce((n, g) => n + g.models.length, 0))} نموذج)</summary>
             <p className="bacg-tip">من موقع قطاع المعاهد الأزهرية نفسه ({azhar.term}). حمّل النموذج، وبعدين ارفعه هنا وتوقّع يحلّهولك ويشرحه.</p>
@@ -120,13 +127,6 @@ export function BacGuide({ onStart }: { onStart: () => void }) {
               ))}
             </ul>
             <small className="bacg-srcline">المصدر: <a href={azhar.source} target="_blank" rel="noopener noreferrer">بوابة قطاع المعاهد الأزهرية</a></small>
-          </details>
-          <details className="bacg-more">
-            <summary>النماذج الاسترشادية نزلت ولا لسه؟</summary>
-            <ul className="bacg-status">
-              {MODELS.map((m) => <li key={m.who} className={m.status}><span className="bacg-badge">{BADGE[m.status]}</span><b>{m.who}</b><small>{m.note}</small></li>)}
-            </ul>
-            <p className="bacg-tip">💡 حمّل النماذج من المواقع الرسمية بس. ولو نموذج صفك لسه ما نزلش، صوّر الكتاب وتوقّع يعملك أسئلة من نفس الدروس.</p>
           </details>
         </div>
 

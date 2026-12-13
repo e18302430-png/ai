@@ -73,3 +73,4 @@
 .bacg-subjects a { min-width: 34px; height: 34px; display: inline-grid; place-items: center; border-radius: 10px; background: var(--brand-soft); color: var(--brand); font-weight: 800; text-decoration: none; }
 .bacg-srcline { display: block; margin-top: 8px; color: var(--muted); font-size: 12.5px; }
 .bacg-srcline a { color: var(--brand); }
+.bacg-moe { justify-self: start; margin-top: 4px; font-weight: 800; font-size: 14px; color: var(--brand); text-decoration: none; }

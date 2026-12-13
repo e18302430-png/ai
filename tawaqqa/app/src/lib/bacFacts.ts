@@ -43,8 +43,8 @@ export const SOURCES: { label: string; url: string }[] = [
  * itself announced it; no download links here: we don't host copies or guess official URLs.
  */
 export type ModelStatus = "ready" | "partial" | "soon";
-export const MODELS: { who: string; status: ModelStatus; note: string }[] = [
-  { who: "تانية ثانوي بكالوريا (الوزارة)", status: "soon", note: "الوزارة بتجهّزها ولسه ما اتنشرتش. أول ما تنزل على موقع الوزارة هنكتبها هنا." },
+export const MODELS: { who: string; status: ModelStatus; note: string; url?: string; urlLabel?: string }[] = [
+  { who: "تانية ثانوي بكالوريا (الوزارة)", status: "soon", note: "الوزارة بتجهّزها ولسه ما اتنشرتش. بتنزل على صفحة النماذج في موقع الوزارة.", url: "https://moe.gov.eg/ar/guide_models1_2sec", urlLabel: "صفحة نماذج أولى وتانية ثانوي — موقع الوزارة" },
   { who: "أولى ثانوي بكالوريا أزهري", status: "ready", note: "قطاع المعاهد الأزهرية نشر ٩٧ نموذج للترم الأول في ٢٠ مادة، PDF على بوابته الرسمية. تلاقيهم فوق." },
-  { who: "أولى ثانوي (الوزارة)", status: "partial", note: "نماذج البرمجة والذكاء الاصطناعي نزلت. باقي المواد: نماذج المديرية والمدرسة." },
+  { who: "أولى ثانوي (الوزارة)", status: "partial", note: "نماذج البرمجة والذكاء الاصطناعي نزلت. وصفحة نماذج أولى ثانوي الرسمية على موقع الوزارة.", url: "https://moe.gov.eg/ar/guide_models_1sec/", urlLabel: "صفحة نماذج أولى ثانوي — موقع الوزارة" },
 ];

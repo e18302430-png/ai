@@ -30,6 +30,7 @@ describe("MODELS", () => {
     for (const m of MODELS) {
       expect(["ready", "partial", "soon"]).toContain(m.status);
       expect(m.note).not.toMatch(/https?:|مسرب/);
+      if (m.url) expect(m.url).toMatch(/^https:\/\/moe\.gov\.eg\//);
     }
     expect(MODELS.find((m) => /تانية/.test(m.who))?.status).toBe("soon");
   });
