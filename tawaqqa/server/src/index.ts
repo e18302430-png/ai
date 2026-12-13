@@ -8,6 +8,7 @@ import { z } from "zod";
 import { AnalyzeMeta, Generation, type BookMerge, type BookSummary } from "./schemas.js";
 import { aiProvider, analyze, checkRecall, generalLabel, generalLearn, trialLesson, generalQuiz, freeAnswer, mergeBook, SHARIA_RE, gradeAnswer, generateQBank, generateLevel, lectureNotes, scanNotes, summarizeBook, tutorAnswer, solveQuestions, AnalysisError, isMockMode, memory, type UploadedFile } from "./engine.js";
 import { supabaseMemory } from "./agent/memory.js";
+import * as brain from "./agent/materialBrain.js";
 import { chapterRecall, editionParts, fingerprintPages, relocatedChapters, extractPages, pdfPageCount, planParts } from "./books.js";
 import { geminiAudioMime, geminiConfigured, geminiHasQuota, geminiModel, geminiPing, lastAi, setAiListener, spentModels } from "./ai-gemini.js";
 import { mockTranscript, sttConfigured, transcribe, SttError, type Transcript } from "./stt.js";
@@ -521,7 +522,12 @@ app.post("/api/analyze", async (req, res, next) => {
             share: (r) => shared.shareResult(sKey, r, files),
             charge: () => cloud.consume(who.id, "analysis"),
             refund: () => cloud.refund(who.id, "analysis"),
-            save: (r) => { if (used?.used.length) r.bankUsed = used.used; return cloud.saveAnalysis(who.id, r, meta.examDate); },
+            save: async (r) => {
+              if (used?.used.length) r.bankUsed = used.used;
+              await cloud.saveAnalysis(who.id, r, meta.examDate);
+              // «🧠 مخ المادة»: keep the files' text as searchable passages (no AI; never fails the analysis).
+              await brain.remember(who.id, r.id, files);
+            },
             quota: () => cloud.quotaStatus(who.id),
             finish: tracked ? async (status, error) => {
               await cloud.finishJob(jobId!, status, error);
@@ -2958,6 +2964,7 @@ async function runQueuedAnalysis(row: analysisQueue.QueueRow, startedAt = Date.n
     if (used?.used.length) result.bankUsed = used.used;
     if (!(await cloud.claimJob(row.job_id, "saving"))) return { ok: false, code: "cancelled", retry: false }; // the cancel refunded it
     await cloud.saveAnalysis(row.user_id, result, meta.examDate);
+    await brain.remember(row.user_id, result.id, files);
     await cloud.finishJob(row.job_id, "done");
     return { ok: true };
   } catch (err) {

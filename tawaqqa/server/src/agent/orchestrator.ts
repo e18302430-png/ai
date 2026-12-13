@@ -20,6 +20,7 @@ import { roomKey } from "../room.js";
 import { cacheable, cacheGet, cacheKey, cachePut } from "./aiCache.js";
 import { enqueue, queuedText } from "./aiQueue.js";
 import { fromMaterial } from "./fromMaterial.js";
+import * as brain from "./materialBrain.js";
 
 /** Every AI failed right now (not a refusal / bad input): worth saving the question for later. */
 const busyCode = (e: unknown) => !(e instanceof AnalysisError) || ["rate_limited", "upstream", "aborted", "bad_output", "internal"].includes(e.code);
@@ -117,6 +118,7 @@ export async function academicTurn(input: TurnInput): Promise<TurnResult> {
   // Course context
   let context = input.localContext ?? "";
   let course: Course | undefined;
+  let passages: brain.Passage[] = [];
   let material: AnalysisResult | null = null; // for «📖 من ملفاتك على طول» when every AI is busy
   let personal = false; // the context carries the student's own learning evidence → never shared via the cache
   if (cloud.cloudMode) {
@@ -133,6 +135,9 @@ export async function academicTurn(input: TurnInput): Promise<TurnResult> {
     const evidence = await learningEvidence(input.uid, course.subject);
     if (evidence) context += `\n\n<student_learning_evidence>\n${evidence}\n</student_learning_evidence>`;
     personal = !!evidence;
+    // «🧠 مخ المادة»: the passages of THEIR files that match the question (none before 0039: unchanged).
+    passages = await brain.search(input.uid, course.id, input.text);
+    context += brain.asContext(passages);
   }
   if (!context) return input.subject ? generalTurn(input) : { ok: false, error: "no_material" };
   if (input.channel === "whatsapp" || input.channel === "telegram") context += `\n\n${BOT_GUIDE}`;
@@ -167,7 +172,12 @@ export async function academicTurn(input: TurnInput): Promise<TurnResult> {
   if (!input.free) {
     if (!(await charge(input.uid, "tutor"))) {
       kind = "tutor_daily";
-      if (!(await charge(input.uid, "tutor_daily"))) return { ok: false, error: "quota_exceeded" };
+      if (!(await charge(input.uid, "tutor_daily"))) {
+        // Free questions used up: still answer from the student's own files (zero tokens), and say what more there is.
+        const quick = offline(material, passages, input.text, input.lang ?? "ar");
+        if (quick) return { ok: true, reply: `${quick}\n\n---\n${(input.lang ?? "ar") === "en" ? "🔓 For a full step-by-step explanation of anything, subscribe." : "🔓 عايز شرح كامل خطوة بخطوة لأي حاجة؟ اشترك وافتح المدرّس من غير حدود."}`, conversationId: conv?.id ?? "", analysisId: course?.id ?? input.analysisId ?? null, course };
+        return { ok: false, error: "quota_exceeded" };
+      }
     }
   }
   try {
@@ -186,12 +196,12 @@ export async function academicTurn(input: TurnInput): Promise<TurnResult> {
     if (!input.free) await refund(input.uid, kind);
     // «📬 مفيش سؤال يضيع»: saved and answered later instead of an error.
     if (!input.free && cloud.cloudMode && busyCode(e) && await enqueue(input.uid, "tutor", input.text, { channel: input.channel, analysisId: course?.id ?? input.analysisId ?? null, lang: input.lang ?? "ar", style: input.style ?? "explain", subject: input.subject, lesson: input.lesson, curriculumKey: input.curriculumKey, subjectKey: input.subjectKey }).catch(() => false)) {
-      const quick = material ? fromMaterial(material, input.text, input.lang ?? "ar") : null;
+      const quick = offline(material, passages, input.text, input.lang ?? "ar");
       const note = queuedText(input.lang ?? "ar");
       return { ok: true, reply: quick ? `${quick}\n\n---\n${note}` : note, conversationId: conv?.id ?? "", analysisId: course?.id ?? input.analysisId ?? null, course, queued: true };
     }
     // Not queued (free plan, or the queue is full): still answer from the student's own files when we can.
-    const quick = material ? fromMaterial(material, input.text, input.lang ?? "ar") : null;
+    const quick = offline(material, passages, input.text, input.lang ?? "ar");
     if (quick && busyCode(e)) return { ok: true, reply: quick, conversationId: conv?.id ?? "", analysisId: course?.id ?? input.analysisId ?? null, course };
     return { ok: false, error: "ai_error", message: e instanceof AnalysisError ? e.code : "upstream" };
   }
@@ -250,4 +260,12 @@ async function generalTurn(input: TurnInput): Promise<TurnResult> {
     }
     return { ok: false, error: "ai_error", message: e instanceof AnalysisError ? e.code : "upstream" };
   }
+}
+
+/** «📖 من ملفاتك»: the matching topics + quoted passages of the student's own files, or null. Zero tokens. */
+function offline(a: AnalysisResult | null, ps: brain.Passage[], q: string, lang: string): string | null {
+  const topics = a ? fromMaterial(a, q, lang) : null;
+  const quotes = brain.asAnswer(ps, lang);
+  if (!topics && !quotes) return null;
+  return [topics, quotes].filter(Boolean).join("\n\n");
 }

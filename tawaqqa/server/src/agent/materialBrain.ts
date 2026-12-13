@@ -1,0 +1,99 @@
+/**
+ * «🧠 مخ المادة»: the text of the files a student analysed, in small searchable passages (0039).
+ * Reading costs nothing: PDF text is extracted locally (unpdf), plain text as is, and photos only when
+ * their transcript is already remembered from the analysis. The tutor then:
+ *  - gets the passages that match the question (better, grounded answers, from THEIR file), and
+ *  - when every AI is busy or the free questions are used up, answers from them directly (zero tokens).
+ * Every failure (table missing before 0039, odd file) just means «no passages»: nothing else changes.
+ */
+import * as cloud from "../cloud.js";
+import { memory, readKey, type UploadedFile } from "../engine.js";
+import { words } from "./fromMaterial.js";
+
+const CHUNK = 900;
+const MAX_CHUNKS = 400;
+
+export type Passage = { file: string; body: string };
+
+/** The text of one file, without any AI. */
+export async function fileText(f: UploadedFile): Promise<string> {
+  try {
+    if (f.mimetype === "text/plain") return f.buffer.toString("utf8");
+    if (f.mimetype === "application/pdf") {
+      const { extractText, getDocumentProxy } = await import("unpdf");
+      const { text } = await extractText(await getDocumentProxy(new Uint8Array(f.buffer)), { mergePages: false });
+      const pages = (Array.isArray(text) ? text : [String(text)]).map((p) => p.trim());
+      // A scanned PDF has (almost) no text layer: use its transcript if the analysis already made one.
+      if (pages.join("").replace(/\s+/g, "").length < 40 * Math.max(1, pages.length)) return await remembered(f);
+      return pages.join("\n\n");
+    }
+    if (/^image\//.test(f.mimetype)) return await remembered(f);
+  } catch { /* unreadable: no passages */ }
+  return "";
+}
+async function remembered(f: UploadedFile): Promise<string> {
+  const v = (await memory.store?.getMany([readKey(f)]).catch(() => null))?.get(readKey(f)) as { text?: string } | undefined;
+  return typeof v?.text === "string" ? v.text : "";
+}
+
+/** Paragraph-aware passages of ~900 characters. */
+export function chunk(text: string, size = CHUNK): string[] {
+  const paras = text.replace(/\r/g, "").split(/\n\s*\n|(?<=[.!؟?])\s+(?=\S)/).map((p) => p.replace(/[ \t]+/g, " ").trim()).filter((p) => p.length > 2);
+  const out: string[] = [];
+  let cur = "";
+  for (const p of paras) {
+    if (cur && cur.length + p.length + 1 > size) { out.push(cur); cur = ""; }
+    if (p.length > size) { for (let i = 0; i < p.length; i += size) out.push(p.slice(i, i + size)); continue; }
+    cur = cur ? `${cur}\n${p}` : p;
+  }
+  if (cur) out.push(cur);
+  return out.filter((c) => c.replace(/\s+/g, "").length >= 30);
+}
+
+/** Saves the passages of an analysis (replacing any earlier ones). Never throws. */
+export async function remember(uid: string, analysisId: string, files: UploadedFile[]): Promise<number> {
+  if (!cloud.cloudMode || !files.length) return 0;
+  try {
+    const rows: { user_id: string; analysis_id: string; file: string; idx: number; body: string; norm: string }[] = [];
+    for (const f of files) {
+      const text = await fileText(f);
+      chunk(text).forEach((body, idx) => rows.push({ user_id: uid, analysis_id: analysisId, file: f.originalname.slice(0, 120), idx, body, norm: words(body).join(" ") }));
+      if (rows.length >= MAX_CHUNKS) break;
+    }
+    if (!rows.length) return 0;
+    const db = cloud.admin!;
+    await db.from("material_chunks").delete().eq("analysis_id", analysisId);
+    for (let i = 0; i < Math.min(rows.length, MAX_CHUNKS); i += 100) {
+      const { error } = await db.from("material_chunks").insert(rows.slice(i, Math.min(i + 100, MAX_CHUNKS)));
+      if (error) { console.error("material brain", error.message); return i; }
+    }
+    return Math.min(rows.length, MAX_CHUNKS);
+  } catch (e) {
+    console.error("material brain", (e as Error).message);
+    return 0;
+  }
+}
+
+/** The passages of the student's own analysis that best match the question. */
+export async function search(uid: string, analysisId: string | null | undefined, question: string, k = 4): Promise<Passage[]> {
+  if (!cloud.cloudMode || !analysisId) return [];
+  const w = [...new Set(words(question))].filter((x) => x.length > 1).slice(0, 12);
+  if (!w.length) return [];
+  try {
+    const { data, error } = await cloud.admin!.rpc("match_material", { p_user: uid, p_analysis: analysisId, p_words: w, p_k: k });
+    if (error || !Array.isArray(data)) return [];
+    return (data as { file: string; body: string }[]).map((r) => ({ file: r.file, body: r.body }));
+  } catch { return []; }
+}
+
+/** Passages as context for the AI (marked as data). */
+export const asContext = (ps: Passage[]) =>
+  ps.length ? `\n\n<student_file_passages>\n${ps.map((p, i) => `[${i + 1}] (${p.file})\n${p.body}`).join("\n\n")}\n</student_file_passages>` : "";
+
+/** Passages as a ready answer section (quoted from the file, nothing invented). */
+export function asAnswer(ps: Passage[], lang = "ar"): string {
+  if (!ps.length) return "";
+  const ar = lang !== "en";
+  const quote = (s: string) => (s.length > 600 ? `${s.slice(0, 600)}…` : s).split("\n").map((l) => `> ${l}`).join("\n");
+  return [ar ? "📄 **من ملفاتك بالنص:**" : "📄 **Quoted from your files:**", ...ps.slice(0, 2).map((p) => `${quote(p.body)}\n— *${p.file}*`)].join("\n\n");
+}
