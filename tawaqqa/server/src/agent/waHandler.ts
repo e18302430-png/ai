@@ -137,7 +137,7 @@ export async function handleInbound(d: Deps, m: Inbound): Promise<string> {
   }
 
   // Ch.23: safety first, then «أنا غبي / مش هلحق» → one small warm step. No AI, no quota.
-  const care = m.type === "text" ? careReply(m.text ?? "") : null;
+  const care = m.type === "text" ? careReply(m.text ?? "", { followUp: !!link.active_analysis }) : null;
   if (care) {
     await reply(d, m.from, link.user_id, { kind: "text", body: care.text });
     return care.kind === "safety" ? "care_safety" : "care_frustrated";

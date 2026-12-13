@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { clock, currentStep, planForHours, saveExamAt, savedExamAt, stepTime, type HoursTool } from "../lib/hoursPlan";
+import { useEffect, useMemo, useState } from "react";
+import { clock, currentStep, planForHours, planStart, saveExamAt, savedExamAt, stepTime, type HoursTool } from "../lib/hoursPlan";
 import { trackVisit } from "../lib/track";
 import { addExam } from "../lib/schedule";
 import { ExamRoad } from "./ExamRoad";
@@ -37,6 +37,8 @@ export function HoursPlan({ where, examAt: given, subject, onDo, onPicked }: {
   const [reset, setReset] = useState(false);
   const at = picked ?? (reset ? null : given ?? null);
   const [now, setNow] = useState(Date.now());
+  // Ch.26: the plan is built once per exam (from when it was first shown), so steps and nights don't move each second.
+  const start = useMemo(() => (at ? planStart(at, Date.now()) : 0), [at]);
   useEffect(() => {
     if (!at) return;
     const id = setInterval(() => setNow(Date.now()), 1000);
@@ -99,7 +101,7 @@ export function HoursPlan({ where, examAt: given, subject, onDo, onPicked }: {
     return <ExamRoad where={where} examAt={at} now={now} subject={subject} onDo={onDo} onReset={() => { saveExamAt(null); setPicked(null); setReset(true); }} />;
   }
 
-  const plan = planForHours(hours);
+  const plan = planForHours(Math.max(hours, (at - start) / 3_600_000), at);
   const cur = currentStep(plan, hours);
   const text = [
     `⏳ ${plan.name} — من توقّع${subject ? ` (${subject})` : ""}`,

@@ -655,7 +655,7 @@ app.post("/api/tutor", json, async (req, res, next) => {
     if (!who) return;
     const body = TutorBody.safeParse(req.body);
     if (!body.success) return res.status(400).json({ error: "bad_meta" });
-    const care = careReply(body.data.question);
+    const care = careReply(body.data.question, { followUp: (body.data.history?.length ?? 0) > 0 });
     if (care) {
       if (cloud.cloudMode) cloud.logActivity(who.id, care.kind === "safety" ? "care_safety" : "care_frustrated", {});
       return res.json({ answer: care.text, care: care.kind });
@@ -1534,7 +1534,7 @@ app.post("/api/ask", json, async (req, res, next) => {
     const b = FreeBody.safeParse(req.body);
     if (!b.success) return res.status(400).json({ error: "bad_meta" });
     // Ch.23: «أنا غبي / مش هلحق» → a short warm step, and words about self-harm → a safe answer. No AI, no quota.
-    const care = careReply(b.data.question);
+    const care = careReply(b.data.question, { followUp: b.data.history.length > 0 });
     if (care) {
       if (cloud.cloudMode) cloud.logActivity(who.id, care.kind === "safety" ? "care_safety" : "care_frustrated", {});
       return res.json({ text: care.text, care: care.kind, quota: cloud.cloudMode ? await cloud.quotaStatus(who.id) : quota.status(who.id) });

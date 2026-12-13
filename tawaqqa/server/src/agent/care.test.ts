@@ -15,4 +15,9 @@ describe("care (Ch.23)", () => {
   it("real questions are left to the tutor", () => {
     for (const t of ["مش فاهم قانون أوم", "اشرحلي الدرس الأول", "ازاي احل المسألة دي", "الموت في الأدب الجاهلي"]) expect(careReply(t)).toBeNull();
   });
+  it("mid-conversation «مش فاهم» is a follow-up (explain again), but safety still answers", () => {
+    expect(careReply("مش فاهم", { followUp: true })).toBeNull();
+    expect(careReply("انا غبي", { followUp: true })).toBeNull();
+    expect(careReply("عايز اموت", { followUp: true })?.kind).toBe("safety");
+  });
 });

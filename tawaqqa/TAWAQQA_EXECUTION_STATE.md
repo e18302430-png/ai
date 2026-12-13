@@ -26,9 +26,9 @@ Updated after each phase of the «Cognitive OS» directive. Rule: nothing old is
 | P1 Exact cache: identical in-flight «اسأل» coalesced (one call, one charge) | 8876743 | deployed (a04531a, 14 Dec) |
 | Ch.25 wording: «🔥 هييجي غالبًا» → «🔥 الأكتر تكرارًا» (frequency, not a promise); lecturer quotes kept | 142158e | committed, not deployed |
 | Ch.19 First Value metric in admin insights (signup → first analysis: reached, median minutes, within 10 min, by first choice) | 74cc454 | committed, not deployed |
-| Ch.23 Anti-frustration + safety: «أنا غبي / مش هلحق / زهقت» → short warm reply + one small step; self-harm words → safe answer (trusted adult, school social worker, ambulance 123). No AI, no quota. Site «اسأل» + tutor + Telegram/WhatsApp (text only, before any other command) | (this commit) | committed, not deployed |
-| Ch.26 Rescue modes audit: ≤4 h / 5–12 h / ≤30 h (video plans) → 31–72 h now named by real days («خطة اليومين / الـ ٣ أيام») with a 7 h night of sleep every 24 h and a 15-min look back each morning; road of days (4–60) gets a daily rest/sleep line; «لو الوقت مش هيكفّي المنهج كله، الأهم الأول». No model call (pure functions, tested) | (this commit) | committed, not deployed |
-| Ch.27 Official vs generated: audit = Bank files carry `official` (only an admin sets it; uploads are saved `official:false`) and show «✔ رسمي». Gap fixed: every generated practice set now says «🧪 أسئلة تدريب كتبها توقّع… مش أسئلة وزارة ولا امتحانات سابقة», and the qbank prompt forbids claiming an exam origin. Not done yet: per-question metadata (unit/lesson/skill/marks/curriculum version/verification state) — needs a DB table, not built | (this commit) | committed, not deployed |
+| Ch.23 Anti-frustration + safety: «أنا غبي / مش هلحق / زهقت» → short warm reply + one small step; self-harm words → safe answer (trusted adult, school social worker, ambulance 123). No AI, no quota. Site «اسأل» + tutor + Telegram/WhatsApp (text only, before any other command). «مش فاهم / غبي» mid-conversation (history, or a course open in the bot) = «explain again»: only the safety reply applies there. Not covered: an unlinked or opted-out bot number gets the usual «اربط رقمك» / silence | 2469674 + fix | committed, not deployed |
+| Ch.26 Rescue modes: ≤4 h / 5–12 h / ≤30 h = the video plans (unchanged). 31–72 h = «خطة اليومين / الـ ٣ أيام»: with the exam date, every night is a real night (11 pm → 7 am) with a 15-min look back each morning; no study step starts inside a night (tested for 5 exam hours × every half hour 30.5–72); the exam night = sleep at 11 pm + breakfast, and a late exam (evening) ends with 3 h of rest. The plan is now drawn once per exam (from when it was first shown), so steps no longer drift each second (this also fixes the older 8 h plan drift). Road of days (4–60) gets a daily rest/sleep line. No model call | 9fc6910 + fix | committed, not deployed |
+| Ch.27 Official vs generated: Bank files carry `official` (DB default false; no API route sets it on `exam_bank`, upload rows are `pending` until an admin approves) and show «✔ رسمي». Fixed: the «بنك الأسئلة» practice sets (QBankTab) say «🧪 أسئلة تدريب كتبها توقّع… مش أسئلة وزارة ولا امتحانات سابقة», and the qbank prompt forbids claiming an exam origin. NOT labelled yet: other generated quizzes (analysis quiz / QuizFocus, lecture-studio quiz, bot quizzes). Not built: per-question metadata (unit/lesson/skill/marks/curriculum version/verification) — needs a DB table | 8ba1461 | committed, not deployed |
 
 ### First question: choice → action (none calls a model)
 | Choice | Action |
@@ -80,8 +80,8 @@ Measurements NOT available here: production timings/logs need the admin dashboar
 - Cross-instance request coalescing (moved to P1).
 
 ### Tests run (this phase)
-- server: tsc clean, vitest 464 passed (care + bot care tests included).
-- app: tsc clean, vitest 203 passed (firstAsk + 3-day plan tests). Phone screenshot of the 72 h plan: 3 nights, no errors.
+- server: tsc clean, vitest 465 passed (care + bot care + follow-up tests).
+- app: tsc clean, vitest 205 passed (firstAsk + multi-day plan tests). Phone screenshot of the 72 h plan: nights at 11 pm, mornings at 7 am, no errors.
 - Phone screenshots (mock harness): 8 choices render; «امتحاني قرب» → 24 h plan renders with no subject and no errors.
 
 ### DB changes

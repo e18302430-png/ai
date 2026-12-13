@@ -28,15 +28,16 @@ export interface HoursPlan {
 /** Quarter-hour steps read better than 7.33 h. */
 const q = (h: number) => Math.round(h * 4) / 4;
 
-export function planForHours(hoursLeft: number): HoursPlan {
-  const p = rawPlan(hoursLeft);
+/** `examAt` (when known) puts the nights of a multi-day plan at real night time, 11 pm → 7 am local. */
+export function planForHours(hoursLeft: number, examAt?: number): HoursPlan {
+  const p = rawPlan(hoursLeft, examAt);
   // Rounding can make two steps start at the same quarter hour: keep the first.
   const steps: HoursStep[] = [];
   for (const s of p.steps) if (!steps.length || s.at < steps[steps.length - 1].at) steps.push(s);
   return { ...p, steps };
 }
 
-function rawPlan(hoursLeft: number): HoursPlan {
+function rawPlan(hoursLeft: number, examAt?: number): HoursPlan {
   const H = Math.max(1, Math.min(72, hoursLeft));
   if (H <= 4) {
     const steps: HoursStep[] = [
@@ -65,7 +66,7 @@ function rawPlan(hoursLeft: number): HoursPlan {
   }
   // Ch.26: more than ~a day and a night → the real number of days, with a real night of sleep every 24 h
   // (same clock hour as the last sleep) and a short look back at yesterday the morning after.
-  if (H > 30) return daysPlan(H);
+  if (H > 30) return daysPlan(H, examAt);
   // ep5: the first steps stretch with the time you have; the last three are fixed before the exam.
   const k = (H - 12) / 12;
   return {
@@ -86,30 +87,91 @@ function rawPlan(hoursLeft: number): HoursPlan {
 const AR_DIGITS = "٠١٢٣٤٥٦٧٨٩";
 const arN = (n: number) => String(n).replace(/\d/g, (d) => AR_DIGITS[Number(d)]);
 
-function daysPlan(H: number): HoursPlan {
-  const days = Math.ceil(H / 24);
-  const nights: HoursStep[] = [];
-  const mornings: HoursStep[] = [];
-  for (let n = 1; 7 + 24 * n < H - 1; n++) {
-    nights.push({ at: 7 + 24 * n, tool: "sleep", title: "نام ٧ ساعات", body: "أيوه، في نص الخطة. النوم هو اللي بيثبّت اللي ذاكرته النهارده، والسهر بيمسحه." });
-    mornings.push({ at: 24 * n, tool: "quiz", title: "صباح الخير: ارجع للي فات ١٥ دقيقة… وكمّل الأهم", body: "أسئلة سريعة على اللي ذاكرته امبارح، وبعدين كمّل الأجزاء اللي عليها درجات أكتر. خد ١٠ دقايق راحة كل ساعة." });
+const SLEEP_H = 8;
+
+/** Hours-before-exam at which each night's sleep starts (11 pm local, or every 24 h without a date). */
+export function nightsBefore(H: number, examAt?: number): number[] {
+  const out: number[] = [];
+  if (examAt && Number.isFinite(examAt)) {
+    const d = new Date(examAt - H * 3_600_000);
+    d.setHours(23, 0, 0, 0);
+    for (let t = d.getTime(); ; t += 86_400_000) {
+      const at = (examAt - t) / 3_600_000;
+      if (at < 9) break; // waking at 7 am must leave at least an hour before the exam
+      if (at < H - 0.5) out.push(at); // exact 11 pm, not rounded to a quarter hour
+    }
+  } else {
+    for (let n = 1; 7 + 24 * n < H - 1; n++) out.push(7 + 24 * n);
   }
-  const main: HoursStep[] = [
-    { at: q(H), tool: "upload", title: "ارفع محاضراتك", body: "توقّع يرتّبلك المنهج من الأهم للأقل. ماتبدأش من الصفحة الأولى." },
-    { at: q(H - 1.5), tool: "papers", title: "امتحانات السنين اللي فاتت", body: "الأسئلة اللي بتتكرر كل سنة تطلعلك فوق. دي اللي هتبدأ بيها." },
-    { at: q(H - 3), tool: "top", title: "ذاكر الأهم بس", body: "كل جزء تخلّصه، توقّع يسألك عليه على طول. لو الوقت مش هيكفّي المنهج كله، الأهم الأول… والباقي لو لحقت." },
-    { at: 12, tool: "mock", title: "اقفل الكتاب… وحل امتحان كامل", body: "من محاضراتك إنت. هنا أغلب الناس بتكمّل مذاكرة جديدة… إنت لأ." },
-    { at: 8, tool: "mistakes", title: "راجع اللي غلطت فيه بس", body: "مش المنهج كله." },
-    { at: 7, tool: "sleep", title: "نام", body: "مخك بيثبّت كل اللي ذاكرته وإنت نايم." },
-  ];
-  // Nights first so a night wins a tie; the stable sort + planForHours' dedupe keep one step per start.
-  const steps = [...nights, ...main, ...mornings].sort((a, b) => b.at - a.at);
+  return out;
+}
+
+function daysPlan(H: number, examAt?: number): HoursPlan {
+  const days = Math.ceil(H / 24);
+  const all = nightsBefore(H, examAt);
+  // With a real date, the last night before the exam is the exam-night sleep; without one, the video's fixed end.
+  // A late exam (waking 13 h+ before it) keeps that night as a normal one and ends the day with rest instead.
+  const lastNight = examAt && all.length ? all[all.length - 1] : null;
+  const lateExam = lastNight !== null && lastNight - SLEEP_H >= 13;
+  const last = lateExam ? null : lastNight;
+  const nights = last !== null ? all.slice(0, -1) : all;
+  const end: HoursStep[] = lateExam
+    ? [
+        { at: 12, tool: "mock", title: "اقفل الكتاب… وحل امتحان كامل", body: "من محاضراتك إنت. هنا أغلب الناس بتكمّل مذاكرة جديدة… إنت لأ." },
+        { at: 8, tool: "mistakes", title: "راجع اللي غلطت فيه بس", body: "مش المنهج كله." },
+        { at: 3, tool: "food", title: "آخر ٣ ساعات: كُل واستريح", body: "من غير مذاكرة جديدة. ورقة فاضية ١٠ دقايق: اكتب عناوين اللي ذاكرته، وبعدين انزل." },
+      ]
+    : last !== null
+    ? [
+        { at: last + 4, tool: "mock", title: "اقفل الكتاب… وحل امتحان كامل", body: "من محاضراتك إنت. هنا أغلب الناس بتكمّل مذاكرة جديدة… إنت لأ." },
+        { at: last + 1.5, tool: "mistakes", title: "راجع اللي غلطت فيه بس", body: "مش المنهج كله." },
+        { at: last, tool: "sleep", title: "نام بدري: من ١١ بالليل", body: "مخك بيثبّت كل اللي ذاكرته وإنت نايم. السهر للصبح بيدخّلك اللجنة مشوّش." },
+        ...(last - SLEEP_H > 0.5 ? [{ at: last - SLEEP_H, tool: "food" as const, title: "صباح الامتحان: فطار خفيف", body: "من غير مذاكرة جديدة. ورقة فاضية ١٠ دقايق: اكتب عناوين اللي ذاكرته، وبعدين انزل." }] : []),
+      ]
+    : [
+        { at: 12, tool: "mock", title: "اقفل الكتاب… وحل امتحان كامل", body: "من محاضراتك إنت. هنا أغلب الناس بتكمّل مذاكرة جديدة… إنت لأ." },
+        { at: 8, tool: "mistakes", title: "راجع اللي غلطت فيه بس", body: "مش المنهج كله." },
+        { at: 7, tool: "sleep", title: "نام", body: "مخك بيثبّت كل اللي ذاكرته وإنت نايم." },
+      ];
+  const floor = end[0].at + 0.5;
+  const asleep = (at: number) => nights.some((n) => at <= n && at > n - SLEEP_H);
+  const steps: HoursStep[] = [{ at: q(H), tool: "upload", title: "ارفع محاضراتك", body: "توقّع يرتّبلك المنهج من الأهم للأقل. ماتبدأش من الصفحة الأولى." }];
+  // The first two steps never start inside a night: they move to that morning.
+  let t = H;
+  for (const [gap, step] of [
+    [1.5, { tool: "papers", title: "امتحانات السنين اللي فاتت", body: "الأسئلة اللي بتتكرر كل سنة تطلعلك فوق. دي اللي هتبدأ بيها." }],
+    [1.5, { tool: "top", title: "ذاكر الأهم بس", body: "كل جزء تخلّصه، توقّع يسألك عليه على طول. لو الوقت مش هيكفّي المنهج كله، الأهم الأول… والباقي لو لحقت." }],
+  ] as const) {
+    let at = t - gap;
+    const n = nights.find((x) => at <= x && at > x - SLEEP_H);
+    if (n !== undefined) at = n - SLEEP_H - 0.25;
+    at = q(at);
+    if (at > floor && !asleep(at)) { steps.push({ at, ...step }); t = at; }
+  }
+  for (const n of nights) {
+    steps.push({ at: n, tool: "sleep", title: examAt ? "نام: من ١١ بالليل لـ ٧ الصبح" : "نام ٨ ساعات", body: "أيوه، في نص الخطة. النوم هو اللي بيثبّت اللي ذاكرته النهارده، والسهر بيمسحه." });
+    if (n - SLEEP_H > floor) steps.push({ at: n - SLEEP_H, tool: "quiz", title: "صباح الخير: ارجع للي فات ١٥ دقيقة… وكمّل الأهم", body: "أسئلة سريعة على اللي ذاكرته امبارح، وبعدين كمّل الأجزاء اللي عليها درجات أكتر. خد ١٠ دقايق راحة كل ساعة." });
+  }
+  steps.push(...end);
+  // Nights win a tie (the stable sort keeps them first; planForHours keeps one step per start).
+  steps.sort((a, b) => b.at - a.at || (a.tool === "sleep" ? -1 : b.tool === "sleep" ? 1 : 0));
   return {
     video: "ep5",
     name: days === 2 ? "خطة اليومين" : `خطة الـ ${arN(days)} أيام`,
-    twist: "كل ليلة: نام ٧ ساعات. مذاكرة من غير نوم بتضيع.",
+    twist: "كل ليلة: نام ٧–٨ ساعات. مذاكرة من غير نوم بتضيع.",
     steps,
   };
+}
+
+/** The plan is drawn once, from the moment the student first saw it for this exam, so steps don't drift. */
+const START_KEY = "tawaqqa.hoursStart";
+export function planStart(examAt: number, now: number): number {
+  try {
+    const [e, st] = (localStorage.getItem(START_KEY) || "").split(":").map(Number);
+    if (e === examAt && st > 0 && st <= now) return st;
+    localStorage.setItem(START_KEY, `${examAt}:${now}`);
+  } catch { /* private mode: the plan starts now */ }
+  return now;
 }
 
 /** Index of the step happening now (-1 = before the first, i.e. the plan hasn't started). */
