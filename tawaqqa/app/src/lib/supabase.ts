@@ -50,6 +50,11 @@ export async function sendEmailCode(email: string) {
   if (!supabase) return { error: new Error("no backend") };
   return supabase.auth.signInWithOtp({ email: email.trim().toLowerCase(), options: { shouldCreateUser: true, emailRedirectTo: window.location.origin } });
 }
+/** Signs in with email + password (accounts made by «حساب بكلمة سر», no email involved). */
+export async function passwordSignIn(email: string, password: string) {
+  if (!supabase) return { error: new Error("no backend") };
+  return supabase.auth.signInWithPassword({ email: email.trim().toLowerCase(), password });
+}
 export async function verifyEmailCode(email: string, token: string) {
   if (!supabase) return { error: new Error("no backend") };
   return supabase.auth.verifyOtp({ email: email.trim().toLowerCase(), token: token.trim(), type: "email" });

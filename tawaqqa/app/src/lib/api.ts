@@ -190,6 +190,16 @@ export async function payWithPaymob(plan: "exam_pass" | "monthly" | "all"): Prom
   return data.url;
 }
 
+/** «حساب بكلمة سر»: the server makes the account already confirmed (no email sent). */
+export async function passwordSignUp(email: string, password: string): Promise<"ok" | "exists" | "off" | "rate_limited" | "error"> {
+  try {
+    const r = await fetch(`${API_URL}/api/signup`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email: email.trim().toLowerCase(), password }) });
+    if (r.ok) return "ok";
+    const e = ((await r.json().catch(() => ({}))) as { error?: string }).error;
+    return e === "exists" ? "exists" : r.status === 404 ? "off" : e === "rate_limited" ? "rate_limited" : "error";
+  } catch { return "error"; }
+}
+
 export async function health(): Promise<{ ok: boolean; mock: boolean; schema?: string | null; services?: { paymob?: boolean } } | null> {
   try {
     const r = await fetch(`${API_URL}/api/health`);

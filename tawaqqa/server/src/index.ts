@@ -1576,6 +1576,30 @@ const TryBody = z.object({
   subject: z.string().transform(oneLine).pipe(z.string().min(2).max(120)),
   lesson: z.string().transform(oneLine).pipe(z.string().min(2).max(160)),
 });
+/**
+ * «حساب بكلمة سر» — sign-up that sends NO email. Supabase's mail allows ~60 a day, and every code-login
+ * spends one: once it ran out, new students saw the page but could not get in. The server creates the
+ * account already confirmed; the app then signs in with the password. Off with PASSWORD_SIGNUP=0.
+ * The code login stays for existing accounts and for a forgotten password.
+ */
+const SignupBody = z.object({ email: z.string().trim().toLowerCase().email().max(200), password: z.string().min(6).max(72) });
+app.post("/api/signup", express.json({ limit: "2kb" }), async (req, res, next) => {
+  try {
+    if (process.env.PASSWORD_SIGNUP === "0" || !cloud.cloudMode) return res.status(404).json({ error: "off" });
+    const b = SignupBody.safeParse(req.body);
+    if (!b.success) return res.status(400).json({ error: "bad_input" });
+    // Accounts per network per hour (a school or a dorm shares one IP, so not too tight).
+    if (!(await cloud.rateHit(`signup:${ipOf(req)}`, 3600, Number(process.env.SIGNUP_PER_IP_HOUR || 15)))) return res.status(429).json({ error: "rate_limited" });
+    const { error } = await cloud.admin!.auth.admin.createUser({ email: b.data.email, password: b.data.password, email_confirm: true, user_metadata: { signup: "password" } });
+    if (error) {
+      if (/already|exists|registered/i.test(error.message)) return res.status(409).json({ error: "exists" });
+      console.error("signup", error.message);
+      return res.status(502).json({ error: "signup_failed" });
+    }
+    res.json({ ok: true });
+  } catch (e) { next(e); }
+});
+
 app.post("/api/try", express.json({ limit: "4kb" }), async (req, res, next) => {
   try {
     const b = TryBody.safeParse(req.body);

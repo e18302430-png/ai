@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { trackProblem, trackVisit } from "../lib/track";
 import { inAppBrowser } from "../lib/inApp";
-import { isEmail, sendEmailCode, verifyEmailCode } from "../lib/supabase";
+import { isEmail, passwordSignIn, sendEmailCode, verifyEmailCode } from "../lib/supabase";
+import { passwordSignUp } from "../lib/api";
 import { useT } from "./context";
 
 /**
@@ -19,12 +20,21 @@ function readPending(): { email: string; at: number } | null {
 }
 const savePending = (email: string | null) => { try { if (email) localStorage.setItem(PENDING, JSON.stringify({ email, at: Date.now() })); else localStorage.removeItem(PENDING); } catch { /* private mode */ } };
 
-/** «ادخل بالإيميل»: email → 6-digit code → signed in. */
+/** Off with VITE_PASSWORD_LOGIN=0: back to the code only. */
+const PASSWORD_LOGIN = (import.meta.env.VITE_PASSWORD_LOGIN as string | undefined) !== "0";
+
+/**
+ * «ادخل بالإيميل». First: email + password, one button that signs in or creates the account (no email is
+ * sent: the mail service allows ~60 a day and new students got stuck once it ran out). The 6-digit code
+ * stays one tap away for older accounts and a forgotten password.
+ */
 export function EmailLogin() {
   const { lang } = useT();
   const tr = (a: string, e: string) => (lang === "ar" ? a : e);
   const [pending] = useState(readPending);
-  const [step, setStep] = useState<"email" | "code">(pending ? "code" : "email");
+  const [step, setStep] = useState<"password" | "email" | "code">(pending ? "code" : PASSWORD_LOGIN ? "password" : "email");
+  const [password, setPassword] = useState("");
+  const [show, setShow] = useState(false);
   const [email, setEmail] = useState(pending?.email ?? "");
   const [canPaste] = useState(() => typeof navigator !== "undefined" && !!navigator.clipboard?.readText);
   const inApp = !!inAppBrowser();
@@ -40,6 +50,27 @@ export function EmailLogin() {
     return () => clearTimeout(id);
   }, [wait]);
 
+  async function withPassword() {
+    setBusy(true);
+    setErr(null);
+    const mail = email.trim().toLowerCase();
+    const first = await passwordSignIn(mail, password);
+    if (!first.error) { setBusy(false); trackVisit("pw_login"); return; } // App's onAuthStateChange takes over
+    const made = await passwordSignUp(mail, password);
+    if (made === "ok") {
+      const again = await passwordSignIn(mail, password);
+      setBusy(false);
+      if (again.error) { trackProblem("login_password", "signin", again.error.message); setErr(tr("الحساب اتعمل بس الدخول وقف. جرّب «ادخل» تاني.", "Account made but sign-in failed. Try again.")); }
+      else trackVisit("pw_signup");
+      return;
+    }
+    setBusy(false);
+    if (made === "exists") setErr(tr("الإيميل ده عنده حساب وكلمة السر مش مظبوطة. لو كنت بتدخل قبل كده بالكود (أو نسيت كلمة السر) دوس «ادخل بكود على الإيميل» تحت.", "This email has an account and the password is wrong. Used a code before, or forgot it? Use «sign in with a code» below."));
+    else if (made === "off") { setStep("email"); }
+    else if (made === "rate_limited") setErr(tr("اتعمل حسابات كتير من نفس الشبكة. استنى شوية أو جرّب من نت تاني.", "Too many sign-ups from this network. Try a bit later."));
+    else { trackProblem("login_password", "signin", first.error.message); setErr(tr("محصلش دخول. اتأكد من النت وجرّب تاني.", "Couldn't sign in. Check your connection and try again.")); }
+  }
+
   async function send() {
     setBusy(true);
     setErr(null);
@@ -50,7 +81,7 @@ export function EmailLogin() {
       if (!/rate|seconds|too many/i.test(m)) trackProblem("login_email_send", "signin", m);
       setErr(
         /rate|seconds|too many/i.test(m)
-          ? tr("استنى دقيقة وجرّب تاني. لو فضلت، افتح الموقع في Chrome وادخل من هناك.", "Wait a minute and try again, or open the site in Chrome.")
+          ? (PASSWORD_LOGIN ? tr("الإيميلات زحمة دلوقتي. ادخل بكلمة سر بدل الكود: دوس «🔑 ادخل بكلمة سر» تحت.", "Email is busy right now: use a password instead (below).") : tr("استنى دقيقة وجرّب تاني. لو فضلت، افتح الموقع في Chrome وادخل من هناك.", "Wait a minute and try again, or open the site in Chrome."))
           : /sending|smtp|email/i.test(m) && !/invalid.*email|email.*invalid/i.test(m)
             ? tr("خدمة الإيميل مش قادرة تبعت دلوقتي — جرّب كمان شوية.", "Email service couldn't send right now.")
             : tr("مقدرناش نبعت الكود. اتأكد إن الإيميل مكتوب صح.", "Couldn't send the code. Check the email."),
@@ -78,12 +109,27 @@ export function EmailLogin() {
     // On success, onAuthStateChange in App takes over.
   }
 
+  if (step === "password")
+    return (
+      <form className="email-login pw" onSubmit={(e) => { e.preventDefault(); if (isEmail(email) && password.length >= 6) withPassword(); }}>
+        <input className="input" type="email" inputMode="email" autoComplete="email" dir="ltr" placeholder={tr("إيميلك (Gmail أو أي إيميل)", "Your email")} value={email} onChange={(e) => setEmail(e.target.value)} style={{ gridColumn: "1 / -1" }} />
+        <span className="pw-field" style={{ gridColumn: "1 / -1", position: "relative", display: "block" }}>
+          <input className="input" type={show ? "text" : "password"} autoComplete="current-password" dir="ltr" placeholder={tr("كلمة سر (6 حروف أو أرقام على الأقل)", "Password (6+ characters)")} value={password} onChange={(e) => setPassword(e.target.value)} style={{ width: "100%", paddingRight: 44 }} />
+          <button type="button" className="link-btn" onClick={() => setShow((x) => !x)} style={{ position: "absolute", right: 10, top: "50%", transform: "translateY(-50%)" }} aria-label={tr("اظهر كلمة السر", "Show password")}>{show ? "🙈" : "👁️"}</button>
+        </span>
+        <button className="btn primary" style={{ gridColumn: "1 / -1" }} disabled={!isEmail(email) || password.length < 6 || busy}>{busy ? "…" : tr("ادخل ← (لو جديد هنعملك حساب على طول)", "Continue (new? we'll create your account)")}</button>
+        {err && <span className="small" style={{ color: "var(--bad)", gridColumn: "1 / -1" }}>{err}</span>}
+        <button type="button" className="link-btn muted-link" style={{ gridColumn: "1 / -1", justifySelf: "start" }} onClick={() => { setErr(null); setStep("email"); }}>{tr("ادخل بكود على الإيميل بدل كلمة السر", "Sign in with an email code instead")}</button>
+      </form>
+    );
+
   if (step === "email")
     return (
       <form className="email-login" onSubmit={(e) => { e.preventDefault(); if (isEmail(email)) send(); }}>
         <input className="input" type="email" inputMode="email" autoComplete="email" dir="ltr" placeholder={tr("إيميلك (Gmail أو أي إيميل)", "Your email")} value={email} onChange={(e) => setEmail(e.target.value)} />
         <button className="btn" disabled={!isEmail(email) || busy}>{busy ? "…" : tr("ابعتلي كود", "Send code")}</button>
         {err && <span className="small" style={{ color: "var(--bad)", gridColumn: "1 / -1" }}>{err}</span>}
+        {PASSWORD_LOGIN && <button type="button" className="link-btn" style={{ gridColumn: "1 / -1", justifySelf: "start" }} onClick={() => { setErr(null); setStep("password"); }}>{tr("🔑 ادخل بكلمة سر (من غير ما تستنى إيميل)", "🔑 Use a password instead (no email wait)")}</button>}
       </form>
     );
 
