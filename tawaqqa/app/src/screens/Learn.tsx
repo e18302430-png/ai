@@ -1,3 +1,5 @@
+import { trackVisit } from "../lib/track";
+import { MODELS } from "../lib/bacFacts";
 import { QuizFocus, type Confidence } from "../ui/QuizFocus";
 import { VisualText } from "../ui/VisualText";
 import { VoiceQuestion } from "../ui/VoiceQuestion";
@@ -249,6 +251,19 @@ export function Learn({ place, onUpload, onLeave, draft, attemptId }: { place: S
         <h2>{tr("مساعد توقّع الذكي", "Tawaqqa AI Tutor")}</h2>
         <p className="muted small" style={{ margin: 0 }}>{tr(`${initial.track || ""} · شرح، امتحان تشخيصي، أهم المفاهيم، خطة، ومدرّس تسأله. ده شرح عام — لما ترفع كتابك أو امتحانات مدرسك، كل حاجة بتتخصص على مادتك أنت.`, "Explanations, diagnostic quiz, key concepts, a plan and a tutor. General knowledge — upload your book or past exams to make it yours.")}</p>
       </section>
+
+      {/* Prompt 1 · Phase 1a: the Ministry's own sample-paper pages (link-only, no AI). Thanaweya/Bac only for now. */}
+      {lang === "ar" && place?.kind === "school" && place.system === "thanaweya" && (
+        <details className="card">
+          <summary><b>📄 النماذج الاسترشادية الرسمية</b> <span className="muted small">· من موقع الوزارة نفسه</span></summary>
+          <div className="stack" style={{ gap: 6, marginTop: 8 }}>
+            {MODELS.filter((m) => m.url).map((m) => (
+              <a key={m.url} className="btn" href={m.url} target="_blank" rel="noopener noreferrer" onClick={() => trackVisit("learn_official_papers")}>{m.who} ↗</a>
+            ))}
+            <span className="muted small">نزّل النموذج، وصوّره وارفعه هنا، وإحنا نحلّه ونشرحه سؤال سؤال.</span>
+          </div>
+        </details>
+      )}
 
       <section className="card stack">
         <b>{tr("المادة", "Subject")}</b>

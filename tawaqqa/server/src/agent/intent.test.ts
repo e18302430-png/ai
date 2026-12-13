@@ -87,6 +87,11 @@ describe("handler: understood messages never hit the AI", () => {
     expect(await handleInbound(d, m("1", "انا الي هحط الخطه"))).toBe("understood");
     expect(sent[0].body).toContain("أعملها بنفسي");
   });
+  it("«نماذج» lists the Ministry's official pages, no AI call", async () => {
+    const { d, sent } = deps(async () => { throw new Error("AI must not be called"); });
+    expect(await handleInbound(d, m("3", "نماذج"))).toBe("official_papers");
+    expect(sent[0].body).toContain("moe.gov.eg");
+  });
   it("when the AI fails, Telegram offers buttons that work without it", async () => {
     const { d, sent } = deps(async () => ({ ok: false, error: "ai_error" }));
     expect(await handleInbound(d, m("2", "اشرحلي قانون أوم"))).toBe("ai_error");

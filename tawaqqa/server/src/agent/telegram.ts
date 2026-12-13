@@ -55,6 +55,7 @@ function normalise(text: string): string {
   if (n === "stop") return "إيقاف";
   if (n === "courses" || n === "subjects") return "مواد";
   if (n === "ready") return "جاهزيتي";
+  if (n === "models" || n === "papers") return "نماذج";
   const map: Record<string, string> = { plan: "خطة", challenge: "تحدي", predict: "توقعات", focus: "جلسة", quiz: "سؤال", card: "بطاقة", fact: "معلومة", surprise: "فاجئني", important: "مهم", sos: "طوارئ", sheet: "ورقة", goal: "طريقي" };
   if (map[n]) return map[n];
   return arg.trim() || t;

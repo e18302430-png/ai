@@ -2,6 +2,7 @@
  * What happens to one inbound WhatsApp message. All side effects go through `Deps` so the flow is
  * unit-tested with fakes; production deps (Postgres + Cloud API) are built in waDeps().
  */
+import { officialPapersText } from "../knowledge/officialPapers.js";
 import { inExamBlackout } from "../limits.js";
 import { allow } from "../guard.js";
 import { studyCommand } from "./studyCommands.js";
@@ -59,7 +60,7 @@ const TG_WELCOME = [
   "👇 القائمة تحت الشات. ابدأ بـ «📚 موادي» عشان تختار المادة.",
 ].join("\n");
 const HELP = (site: string, app = "واتساب") =>
-  `أهلًا بيك في توقّع 👋\nأنا مدرّبك على ${app}. اسألني أي سؤال في مادتك وأنا أرد من موادك إنت.\n\n${COACH_HELP}\n\n• «مواد» ← تختار المادة\n• «كويز» ← تكمّل اختبارك المفتوح\n• «الكتاب خلص؟» ← تتابع آخر كتاب\n• «إيقاف» ← توقف رسايلنا\n\nعشان أعرف موادك لازم ترفع موادك الأول على ${site}`;
+  `أهلًا بيك في توقّع 👋\nأنا مدرّبك على ${app}. اسألني أي سؤال في مادتك وأنا أرد من موادك إنت.\n\n${COACH_HELP}\n\n• «مواد» ← تختار المادة\n• «نماذج» ← النماذج الرسمية من موقع الوزارة\n• «كويز» ← تكمّل اختبارك المفتوح\n• «الكتاب خلص؟» ← تتابع آخر كتاب\n• «إيقاف» ← توقف رسايلنا\n\nعشان أعرف موادك لازم ترفع موادك الأول على ${site}`;
 
 function split(text: string, max = 3800): string[] {
   const out: string[] = [];
@@ -166,6 +167,11 @@ export async function handleInbound(d: Deps, m: Inbound): Promise<string> {
     const cs = await d.courses(link.user_id);
     await reply(d, m.from, link.user_id, cs.length ? courseList(cs) : { kind: "text", body: HELP(d.siteUrl, appName(d)), menu: true });
     return "courses";
+  }
+  // «نماذج»: the Ministry's official sample-paper pages (link-only, no AI). Then a photo of a paper is solved below.
+  if (/^\s*(نماذج|النماذج|نموذج|النماذج الاسترشادية|models?)\s*$/i.test(m.text)) {
+    await reply(d, m.from, link.user_id, { kind: "text", body: officialPapersText() });
+    return "official_papers";
   }
   if (/^\s*(مساعدة|help|\?)\s*$/i.test(m.text)) {
     await reply(d, m.from, link.user_id, { kind: "text", body: HELP(d.siteUrl, appName(d)), menu: true });
