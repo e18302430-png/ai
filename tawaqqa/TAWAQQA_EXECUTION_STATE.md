@@ -16,14 +16,14 @@ Updated after each phase of the «Cognitive OS» directive. Rule: nothing old is
 | Bac guide: one block, one button, official links | 3cee868, 69c67eb, 4153ee1 | deployed |
 | First-run fixes: in-app escape, no promise intro, password "exists" path, one thing on empty Home | 1256e73 | deployed |
 | Free vision brain (OpenRouter/NVIDIA/Groq/GitHub vision, shrink photos, scanned-PDF pages) | daa79e9 | deployed |
-| Vision: one time budget per page (stuck model can't hang an upload) | 03f949f | branch, not deployed |
-| First question «إيه أكتر حاجة مضايقاك في المذاكرة دلوقتي؟», 8 choices, no AI on tap | 215ea2e | branch, not deployed |
-| Student complaint fixes (book PDF): «كتبك» list, same-file reuse, auto-resume, «اشرحلي الفصل خطوة خطوة», fuller summaries | f9292ca | branch, not deployed |
-| No endless spinner: request ceilings → «timeout» + «جرّب تاني»; lecture route rate-limited (10/h per student) | 3ebe692 | branch, not deployed |
-| Fix: a client timeout is never re-sent (no double charge); chat ceiling 150 s, AI work 305 s, reads 45 s; books read before 14 Dec are read again (full notes) instead of reused | 9b9c385 | branch, not deployed |
-| P1 Model Health: success %, timeouts, 429s, p50/p95 per provider (/api/health + admin) | 7e9457f | branch, not deployed |
-| Prompt 1 · Phase 1a (link-only): Ministry sample-paper pages in Learn + «نماذج» on Telegram/WhatsApp | 53dc33a | branch, not deployed |
-| P1 Exact cache: identical in-flight «اسأل» coalesced (one call, one charge) | 8876743 | branch, not deployed |
+| Vision: one time budget per page (stuck model can't hang an upload) | 03f949f | deployed (a04531a, 14 Dec) |
+| First question «إيه أكتر حاجة مضايقاك في المذاكرة دلوقتي؟», 8 choices, no AI on tap | 215ea2e | deployed (a04531a, 14 Dec) |
+| Student complaint fixes (book PDF): «كتبك» list, same-file reuse, auto-resume, «اشرحلي الفصل خطوة خطوة», fuller summaries | f9292ca | deployed (a04531a, 14 Dec) |
+| No endless spinner: request ceilings → «timeout» + «جرّب تاني»; lecture route rate-limited (10/h per student) | 3ebe692 | deployed (a04531a, 14 Dec) |
+| Fix: a client timeout is never re-sent (no double charge); chat ceiling 150 s, AI work 305 s, reads 45 s; books read before 14 Dec are read again (full notes) instead of reused | 9b9c385 | deployed (a04531a, 14 Dec) |
+| P1 Model Health: success %, timeouts, 429s, p50/p95 per provider (/api/health + admin) | 7e9457f | deployed (a04531a, 14 Dec) |
+| Prompt 1 · Phase 1a (link-only): Ministry sample-paper pages in Learn + «نماذج» on Telegram/WhatsApp | 53dc33a | deployed (a04531a, 14 Dec) |
+| P1 Exact cache: identical in-flight «اسأل» coalesced (one call, one charge) | 8876743 | deployed (a04531a, 14 Dec) |
 
 ### First question: choice → action (none calls a model)
 | Choice | Action |
