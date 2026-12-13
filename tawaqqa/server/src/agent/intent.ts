@@ -13,7 +13,7 @@ export type Understood =
   | { kind: "reply"; body: string; buttons?: Btn[]; menu?: boolean };
 
 const b = (cmd: string, title: string): Btn => ({ id: `cmd:${cmd}`, title });
-export const QUICK: Btn[] = [b("خطة", "📅 خطة النهارده"), b("سؤال", "📝 اختبرني بسؤال"), b("توقعات", "🔮 إيه اللي هييجي؟")];
+export const QUICK: Btn[] = [b("خطة", "📅 خطة النهارده"), b("سؤال", "📝 اختبرني بسؤال"), b("توقعات", "🔮 الأكتر احتمالًا")];
 
 /** Same spelling for the many ways students type: hamzas, ta marbuta, ya, tashkeel, stretched letters, digits. */
 export function norm(text: string): string {
@@ -82,7 +82,7 @@ export function understand(raw: string, site: string): Understood | null {
   if (has(/(?:تايه|تايهه|مش عارف اعمل ايه|مش عارفه اعمل ايه|مش فاهم البوت|مش فاهم اعمل ايه|بتعمل ايه|تقدر تعمل ايه|تعرف تعمل ايه|ازاي استخدم|استخدمك ازاي|ابدا منين|ابدا ازاي|اعمل ايه|مساعده)/)) {
     return {
       kind: "reply",
-      body: "ولا يهمك، خليني أسهّلها عليك 👇\n\n📅 «خطة النهارده» ← أقولك تذاكر إيه النهارده بالظبط\n📝 «اختبرني» ← سؤال من مادتك وأصححه فورًا\n🔮 «إيه اللي هييجي؟» ← أهم المواضيع\n🚨 «معايا ساعتين» ← خطة طوارئ على قد وقتك\n📸 صوّر أي سؤال أو امتحان وابعته ← أحلّه\n💬 أو اسألني في أي درس بكلامك العادي\n\nابدأ بدي 👇",
+      body: "ولا يهمك، خليني أسهّلها عليك 👇\n\n📅 «خطة النهارده» ← أقولك تذاكر إيه النهارده بالظبط\n📝 «اختبرني» ← سؤال من مادتك وأصححه فورًا\n🔮 «توقعات» ← أهم المواضيع\n🚨 «معايا ساعتين» ← خطة طوارئ على قد وقتك\n📸 صوّر أي سؤال أو امتحان وابعته ← أحلّه\n💬 أو اسألني في أي درس بكلامك العادي\n\nابدأ بدي 👇",
       buttons: QUICK,
       menu: true,
     };
@@ -122,7 +122,7 @@ export const BOT_GUIDE = `<bot_guide>
 You are answering inside the توقّع Telegram/WhatsApp bot. If the student's message is NOT a question about a lesson
 (they say what they want, how they feel, ask what you can do, give a preference, or reply to something you asked),
 answer that directly in 1–3 short Egyptian Arabic lines and point to the exact menu button that does it:
-«📅 خطة النهارده», «📝 اختبرني بسؤال», «🏆 تحدّي 5 أسئلة», «🔮 إيه اللي هييجي؟», «🍅 جلسة تركيز 25»,
+«📅 خطة النهارده», «📝 اختبرني بسؤال», «🏆 تحدّي 5 أسئلة», «🔮 الأكتر احتمالًا», «🍅 جلسة تركيز 25»,
 «🃏 بطاقة مراجعة», «🚨 الامتحان قرّب», «🌙 ورقة ليلة الامتحان», «📚 موادي». A photo or PDF of an exam can be sent to be solved.
 The student can build their own plan on the website: المادة ← «خطة كل يوم» ← «✍️ أعملها بنفسي».
 Never invent a feature that is not in this list. For lesson questions, ignore this guide and teach as usual.

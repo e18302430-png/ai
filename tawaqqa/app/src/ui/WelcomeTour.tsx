@@ -42,7 +42,7 @@ export function WelcomeTour({ name, goal, onDone }: { name: string; goal: number
         <>
           <p className="wt-lead">{tr("توقّع مش موقع أسئلة — ده فريق مذاكرة كامل شغّال عشانك، ومبني على موادك إنت. ده بيشتغل كده في 4 خطوات:", "Tawaqqa is a whole study team built on your own material. Here's how it works:")}</p>
           <ol className="wt-flow">
-            {[["📤", tr("ترفع مادة، محاضرة أو امتحانات قديمة", "Upload a subject, lecture or past papers")], ["🧠", tr("الذكاء الاصطناعي يعرف كل ملف لوحده ويحلله", "The AI recognises and analyses each file")], ["🔮", tr("نطلعلك إيه اللي هييجي بنسبة احتمال", "We rank what's likely to come")], ["🧑‍🏫", tr("نذاكر معاك خطوة بخطوة لحد يوم الامتحان", "We study with you to exam day")]].map(([icon, t], n) => (
+            {[["📤", tr("ترفع مادة، محاضرة أو امتحانات قديمة", "Upload a subject, lecture or past papers")], ["🧠", tr("الذكاء الاصطناعي يعرف كل ملف لوحده ويحلله", "The AI recognises and analyses each file")], ["🔮", tr("نرتّبلك الدروس حسب تكرارها في الامتحانات اللي فاتت", "We rank what's likely to come")], ["🧑‍🏫", tr("نذاكر معاك خطوة بخطوة لحد يوم الامتحان", "We study with you to exam day")]].map(([icon, t], n) => (
               <li key={icon} style={{ ["--n" as string]: n }}><span aria-hidden>{icon}</span><b>{t}</b></li>
             ))}
           </ol>

@@ -45,7 +45,7 @@ export function topicLessonAsk(a: AnalysisResult | null, question: string): Rank
   return best;
 }
 
-const TIER_AR: Record<string, string> = { very_likely: "🔥 هييجي غالبًا", likely: "⚡ محتمل", possible: "💤 احتمال أقل", unlikely: "💤 احتمال أقل" };
+const TIER_AR: Record<string, string> = { very_likely: "🔥 الأكتر تكرارًا", likely: "⚡ محتمل", possible: "💤 احتمال أقل", unlikely: "💤 احتمال أقل" };
 
 /** The best-matching topics of the student's own analysis as a ready answer, or null when nothing matches. */
 export function fromMaterial(a: AnalysisResult, question: string, lang = "ar"): string | null {

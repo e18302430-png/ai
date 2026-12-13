@@ -97,7 +97,7 @@ export function examPath(a: SavedAnalysis, lang: "ar" | "en"): { stations: PathS
   const ready = learned && tested;
   const raw: Omit<PathStation, "state">[] = [
     { id: "upload", icon: "📤", title: tr("ارفع موادك", "Upload your material"), line: files ? tr(`${files} ملف اتقرا واتفهم`, `${files} files read`) : tr("اتقرت واتفهمت", "Read and understood") },
-    { id: "map", icon: "🔮", title: tr("اعرف هييجي إيه", "See what will come up"), line: rated ? tr("عارف كل درس ونسبته ✓", "You know every lesson's chance ✓") : tr(`${hot.length || a.result.topics.length} درس مهم — قيّم نفسك فيهم`, "Rate yourself on each lesson") },
+    { id: "map", icon: "🔮", title: tr("اعرف الأكتر احتمالًا", "See what will come up"), line: rated ? tr("عارف كل درس ونسبته ✓", "You know every lesson's chance ✓") : tr(`${hot.length || a.result.topics.length} درس مهم — قيّم نفسك فيهم`, "Rate yourself on each lesson") },
     { id: "learn", icon: "🧑‍🏫", title: tr("ذاكر الدروس الغالية", "Study the high-value lessons"), line: hot.length ? tr(`${hotStrong} من ${hot.length} درس مهم بقيت قوي فيهم`, `${hotStrong} of ${hot.length} key lessons strong`) : tr("درس درس مع المدرّس", "Lesson by lesson with the tutor") },
     { id: "test", icon: "📝", title: tr("اختبر نفسك", "Test yourself"), line: tested ? tr("اتدربت على أسئلة شبه الامتحان ✓", "Practised exam-style ✓") : tr("امتحان تجريبي بأسلوب الدكتور", "A mock in the examiner's style") },
     { id: "ready", icon: "🏁", title: tr("جاهز ليوم الامتحان", "Ready for exam day"), line: bank.days !== null && bank.days >= 0 ? tr(`فاضل ${arCount(bank.days, "day")} — ورقة ليلة الامتحان مستنياك`, `${bank.days} days left — the night-before sheet is waiting`) : tr("ورقة ليلة الامتحان", "The night-before sheet") },

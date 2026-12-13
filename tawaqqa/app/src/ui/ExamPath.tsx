@@ -55,7 +55,7 @@ export function ExamPath({ item, onOpen, home }: { item: SavedAnalysis; onOpen: 
   // Time-critical steps (exam eve, mock week, missing date, due cards once reviewing started) win; otherwise follow the path.
   const action: Action =
     ["lastnight", "mock", "date"].includes(step.id) || (step.id === "cards" && Object.keys(item.srs ?? {}).length > 0) ? fromStep()
-    : here.id === "map" ? { emoji: "🔮", title: tr("شوف هييجي إيه وقيّم نفسك", "See what's coming and rate yourself"), why: tr("دقيقتين: تعلّم على كل درس ضعيف/متوسط/قوي، وبعدها كل حاجة تتظبط عليك.", "Two minutes: mark each lesson weak/ok/strong and everything adapts to you."), cta: tr("افتح الخريطة", "Open the map"), go: () => onOpen("map") }
+    : here.id === "map" ? { emoji: "🔮", title: tr("شوف الأكتر احتمالًا وقيّم نفسك", "See what's coming and rate yourself"), why: tr("دقيقتين: تعلّم على كل درس ضعيف/متوسط/قوي، وبعدها كل حاجة تتظبط عليك.", "Two minutes: mark each lesson weak/ok/strong and everything adapts to you."), cta: tr("افتح الخريطة", "Open the map"), go: () => onOpen("map") }
     : here.id === "learn" && best ? lesson(best)
     : here.id === "test" ? { emoji: "📝", title: tr("امتحان تجريبي بأسلوب الدكتور", "A mock in the examiner's style"), why: tr("ذاكرت الدروس الغالية — دلوقتي اختبر نفسك وشوف درجتك الحقيقية.", "You've studied the key lessons — now test yourself."), cta: tr("ابدأ الامتحان", "Start the mock"), go: () => onOpen("exam") }
     : here.id === "ready" && (bank.days ?? 99) <= 2 ? { emoji: "🌙", title: tr("ورقة ليلة الامتحان", "The night-before sheet"), why: tr("كل المهم في صفحة واحدة، بالترتيب.", "Everything that matters on one page."), cta: tr("افتحها", "Open it"), go: () => onOpen("summary") }

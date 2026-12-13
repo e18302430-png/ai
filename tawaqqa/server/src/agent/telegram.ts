@@ -33,13 +33,13 @@ export interface TgInbound extends Inbound {
 export const MENU: [label: string, command: string][][] = [
   [["🎯 جاهزيتي", "جاهزيتي"], ["📅 خطة النهارده", "خطة"]],
   [["📝 اختبرني بسؤال", "سؤال"], ["🏆 تحدّي 5 أسئلة", "تحدي"]],
-  [["🔮 إيه اللي هييجي؟", "توقعات"], ["🍅 جلسة تركيز 25", "جلسة"]],
+  [["🔮 الأكتر احتمالًا", "توقعات"], ["🍅 جلسة تركيز 25", "جلسة"]],
   [["🃏 بطاقة مراجعة", "بطاقة"], ["🎲 فاجئني", "فاجئني"]],
   [["🚨 الامتحان قرّب", "طوارئ"], ["🌙 ورقة ليلة الامتحان", "ورقة"]],
   [["⭐ الدكتور قال مهم", "مهم"], ["📚 موادي", "مواد"]],
 ];
 // Labels from the older keyboard still work for students who haven't refreshed it.
-const MENU_MAP = new Map([...MENU.flat(), ["🛣️ طريقي لهدفي", "طريقي"], ["❓ مساعدة", "مساعدة"]]);
+const MENU_MAP = new Map([...MENU.flat(), ["🛣️ طريقي لهدفي", "طريقي"], ["❓ مساعدة", "مساعدة"], ["🔮 إيه اللي هييجي؟", "توقعات"] /* old keyboards still on phones */]);
 
 /** Bot commands and menu taps → the words the shared handler already understands. */
 function normalise(text: string): string {
@@ -187,7 +187,7 @@ export async function setupWebhook(siteUrl: string, fetchImpl: typeof fetch = fe
       { command: "ready", description: "🎯 جاهزيتي في المادة" },
       { command: "plan", description: "📅 خطة النهارده" },
       { command: "challenge", description: "🏆 تحدّي 5 أسئلة" },
-      { command: "predict", description: "🔮 إيه اللي هييجي في الامتحان" },
+      { command: "predict", description: "🔮 الأكتر احتمالًا حسب الامتحانات القديمة" },
       { command: "important", description: "⭐ اللي الدكتور قال عليه مهم" },
       { command: "focus", description: "🍅 جلسة تركيز 25 دقيقة" },
       { command: "quiz", description: "📝 سؤال امتحان" },

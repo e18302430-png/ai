@@ -207,7 +207,7 @@ export function Result(props: {
               ))}
             </div>
           </section>
-          <h3 className="res-map-title">🔮 {ar ? "هييجي إيه في الامتحان؟" : "What's likely to come?"}</h3>
+          <h3 className="res-map-title">🔮 {ar ? "إيه الأكتر احتمالًا في امتحانك؟" : "What's likely to come?"}</h3>
         </>
       )}
       {tab === "map" && <MapTab item={item} onChange={props.onChange} paid={props.paid ?? true} onUpgrade={props.onUpgrade} onAskBatch={props.onAskBatch} />}
@@ -240,7 +240,7 @@ export function Result(props: {
 /* ---------------- Prediction map ---------------- */
 
 const GROUPS: { tiers: RankedTopic["tier"][]; ar: [string, string]; en: [string, string]; cls: string }[] = [
-  { tiers: ["very_likely"], ar: ["🔥 هييجي غالبًا", "ابدأ بيهم — دول قلب الامتحان"], en: ["🔥 Very likely", "Start here — the core of the exam"], cls: "hot" },
+  { tiers: ["very_likely"], ar: ["🔥 الأكتر تكرارًا", "ابدأ بيهم — دول قلب الامتحان"], en: ["🔥 Very likely", "Start here — the core of the exam"], cls: "hot" },
   { tiers: ["likely"], ar: ["⚡ محتمل", "بعد ما تخلّص اللي فوق"], en: ["⚡ Likely", "Right after the ones above"], cls: "warm" },
   { tiers: ["possible", "unlikely"], ar: ["💤 احتمال أقل", "آخر حاجة لو الوقت سمح"], en: ["💤 Less likely", "Last, if time allows"], cls: "cool" },
 ];

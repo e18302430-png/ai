@@ -20,7 +20,7 @@ export function FightPrivate({ variant = "full", onStart }: { variant?: "full" |
   const rounds: [string, string, string][] = [
     ["⏰", tr("الحصة ساعة في الأسبوع… وبعدها إنت لوحدك.", "One hour a week… then you're on your own."), tr("معاك 24 ساعة — حتى 3 الفجر ليلة الامتحان.", "With you 24/7 — even at 3 a.m. the night before.")],
     ["🗣️", tr("بيشرح لـ30 طالب بنفس الطريقة.", "Explains to 30 students the same way."), tr("بيشرحلك إنت — من ملزمتك وبكلام دكتورك، لحد ما تفهم.", "Explains to YOU — from your notes, in your doctor's words, until it clicks.")],
-    ["🎲", tr("«المهم ده يا جماعة» — على حسب إحساسه.", "“This is important” — based on a hunch."), tr("بيحسب اللي هييجي من امتحانات السنين اللي فاتت — وبيقيس دقته قدامك.", "Works out what's coming from past papers — and measures its accuracy in front of you.")],
+    ["🎲", tr("«المهم ده يا جماعة» — على حسب إحساسه.", "“This is important” — based on a hunch."), tr("بيحسب الأكتر احتمالًا من امتحانات السنين اللي فاتت — وبيقيس دقته قدامك.", "Works out what's coming from past papers — and measures its accuracy in front of you.")],
     ["🚗", tr("مواصلات ومواعيد وسنتر زحمة.", "Commutes, schedules, crowded centres."), tr("من موبايلك وتيليجرام، في أي حتة.", "From your phone and Telegram, anywhere.")],
   ];
   return (

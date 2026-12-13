@@ -6,7 +6,7 @@ import "./topic-map-art.css";
 export const MAP_ART = true;
 
 const ZONES: { tiers: RankedTopic["tier"][]; cls: string; ar: string; en: string }[] = [
-  { tiers: ["very_likely"], cls: "hot", ar: "🔥 هييجي غالبًا", en: "🔥 Very likely" },
+  { tiers: ["very_likely"], cls: "hot", ar: "🔥 الأكتر تكرارًا", en: "🔥 Very likely" },
   { tiers: ["likely"], cls: "warm", ar: "⚡ محتمل", en: "⚡ Likely" },
   { tiers: ["possible", "unlikely"], cls: "cool", ar: "💤 احتمال أقل", en: "💤 Less likely" },
 ];

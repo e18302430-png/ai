@@ -196,7 +196,7 @@ export const COACH_HELP = [
   "🌙 «ورقة» ← ورقة ليلة الامتحان",
   "📅 «خطة» ← خطة النهارده في ساعة",
   "🏆 «تحدي» ← 5 أسئلة ورا بعض وشوف نتيجتك",
-  "🔮 «توقعات» ← إيه اللي هييجي في الامتحان غالبًا",
+  "🔮 «توقعات» ← الأكتر احتمالًا حسب امتحاناتك القديمة",
   "⭐ «مهم» ← كل حاجة الدكتور قال عليها مهم في محاضراتك",
   "🍅 «جلسة» ← جلسة تركيز 25 دقيقة جاهزة",
   "💡 «معلومة» ← معلومة سريعة لازم تحفظها",
@@ -413,7 +413,7 @@ export function coachCommand(message: string, course: CoachCourse, now = new Dat
     const lines = top.map((t, i) => `${i + 1}. ${fire(t.probability)} ${t.name} — ${pct(t.probability)}%${t.times_asked ? ` · اتسأل ${t.times_asked}${t.exams_seen ? ` من ${t.exams_seen}` : ""} مرة` : ""}${mastery[t.id] === 2 ? " ✅" : ""}`);
     const weakTop = top.find((t) => (mastery[t.id] ?? 0) < 2);
     return {
-      body: [`🔮 إيه اللي هييجي غالبًا في «${subject}»`, ``, ...lines, ...(course.paid === false && topics.length > top.length ? [``, lockLine(topics.length - top.length)] : []), ``, `دي احتمالات من تحليل موادك وامتحاناتك القديمة — مش ضمان.`, weakTop ? `👈 أهم حاجة تقفلها: «${weakTop.name}».` : `🔥 قفلت أهم 5 مواضيع — برافو!`].join("\n"),
+      body: [`🔮 الأكتر احتمالًا في «${subject}» (من الامتحانات اللي فاتت — مش ضمان)`, ``, ...lines, ...(course.paid === false && topics.length > top.length ? [``, lockLine(topics.length - top.length)] : []), ``, `دي احتمالات من تحليل موادك وامتحاناتك القديمة — مش ضمان.`, weakTop ? `👈 أهم حاجة تقفلها: «${weakTop.name}».` : `🔥 قفلت أهم 5 مواضيع — برافو!`].join("\n"),
       buttons: weakTop ? [cmd("جلسة", `🍅 ذاكره دلوقتي`), cmd("سؤال", "📝 سؤال عليه")] : [cmd("تحدي", "🏆 تحدّي")],
     };
   }

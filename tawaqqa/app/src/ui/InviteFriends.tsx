@@ -15,7 +15,7 @@ export function InviteFriends({ compact }: { compact?: boolean }) {
   }, []);
   if (!r) return null;
   const link = `${location.origin}/?ref=${r.code}`;
-  const msg = `بذاكر على «توقّع»: بيقولك إيه اللي هييجي في الامتحان وتذاكر إيه الأول، ومدرّس يشرحلك أي درس. ادخل من اللينك ده وجرّبه ببلاش 👇\n${link}`;
+  const msg = `بذاكر على «توقّع»: بيرتّبلك الدروس حسب تكرارها في الامتحانات اللي فاتت وتذاكر إيه الأول، ومدرّس يشرحلك أي درس. ادخل من اللينك ده وجرّبه ببلاش 👇\n${link}`;
   const done = Math.min(r.active, r.goal);
   const copy = async () => {
     try { await navigator.clipboard.writeText(link); setCopied(true); setTimeout(() => setCopied(false), 1800); } catch { /* no clipboard */ }
