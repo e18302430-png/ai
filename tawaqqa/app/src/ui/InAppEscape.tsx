@@ -19,6 +19,8 @@ export function escapeHref(kind: InAppKind, href = location.href): string {
   const u = new URL(href);
   u.searchParams.set("from", `inapp_${kind ?? "webview"}`);
   u.searchParams.set("vid", visitor());
+  // Chrome opens on the landing again: reopen the sign-in sheet there instead of making them find «ابدأ» twice.
+  u.searchParams.set("signin", "1");
   // The hours picked inside Instagram/TikTok live in that app's storage: carry them to Chrome.
   const at = savedExamAt();
   if (at && !u.searchParams.get("h")) u.searchParams.set("h", String(Math.ceil((at - Date.now()) / 3_600_000)));

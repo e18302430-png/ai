@@ -38,6 +38,8 @@ export function EmailLogin() {
   const [show, setShow] = useState(false);
   /** Set the typed password once the code is verified (an account that had none, or a forgotten one). */
   const [keepPassword, setKeepPassword] = useState(false);
+  /** The email already has an account and the password didn't match: offer the code as a choice, never send it alone. */
+  const [exists, setExists] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const [email, setEmail] = useState(pending?.email ?? "");
   const [canPaste] = useState(() => typeof navigator !== "undefined" && !!navigator.clipboard?.readText);
@@ -57,6 +59,7 @@ export function EmailLogin() {
   async function withPassword() {
     setBusy(true);
     setErr(null);
+    setExists(false);
     const mail = email.trim().toLowerCase();
     const first = await passwordSignIn(mail, password);
     if (!first.error) { setBusy(false); trackVisit("pw_login"); return; } // App's onAuthStateChange takes over
@@ -73,7 +76,10 @@ export function EmailLogin() {
       // An older account (made with a code, no password) or a forgotten password: send the code right away;
       // once it's entered, the password just typed becomes this account's password (next time: no email).
       setKeepPassword(true);
-      await send(tr("الإيميل ده متسجل عندنا قبل كده. بعتنالك كود عليه مرة واحدة، وبعدها تدخل بكلمة السر اللي كتبتها على طول.", "This email already has an account. We sent a one-time code; after it, your password works."));
+      // The email service fails often: no automatic code. Say plainly what to do, with the code as a choice.
+      trackVisit("pw_exists");
+      setErr(tr("الإيميل ده عليه حساب قبل كده. اكتب كلمة السر الصح. لو كنت داخل قبل كده بجوجل، دوس «Continue with Google» فوق بنفس الإيميل.", "This email already has an account. Type the right password, or use «Continue with Google» with the same email."));
+      setExists(true);
     }
     else if (made === "off") { setStep("email"); }
     else if (made === "rate_limited") setErr(tr("اتعمل حسابات كتير من نفس الشبكة. استنى شوية أو جرّب من نت تاني.", "Too many sign-ups from this network. Try a bit later."));
@@ -146,7 +152,8 @@ export function EmailLogin() {
         </span>
         <button className="btn primary" style={{ gridColumn: "1 / -1" }} disabled={!isEmail(email) || password.length < 6 || busy}>{busy ? "…" : tr("ادخل ← (لو جديد هنعملك حساب على طول)", "Continue (new? we'll create your account)")}</button>
         {err && <span className="small" style={{ color: "var(--bad)", gridColumn: "1 / -1" }}>{err}</span>}
-        <button type="button" className="link-btn muted-link" style={{ gridColumn: "1 / -1", justifySelf: "start" }} onClick={() => { setErr(null); setStep("email"); }}>{tr("ادخل بكود على الإيميل بدل كلمة السر", "Sign in with an email code instead")}</button>
+        {exists && <button type="button" className="btn ghost" style={{ gridColumn: "1 / -1" }} disabled={busy} onClick={() => { setExists(false); void send(tr("بعتنالك كود على الإيميل مرة واحدة، وبعده تدخل بكلمة السر اللي كتبتها على طول.", "We sent a one-time code; after it, your password works.")); }}>{tr("نسيت كلمة السر؟ ابعتلي كود على الإيميل", "Forgot it? Email me a code")}</button>}
+        {!exists && <button type="button" className="link-btn muted-link" style={{ gridColumn: "1 / -1", justifySelf: "start" }} onClick={() => { setErr(null); setStep("email"); }}>{tr("ادخل بكود على الإيميل بدل كلمة السر", "Sign in with an email code instead")}</button>}
       </form>
     );
 

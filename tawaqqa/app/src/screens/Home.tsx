@@ -34,6 +34,13 @@ import { ASK_STARTS } from "./AskAnything";
 import "../ui/home-simple.css";
 import { subjectColor, useT } from "../ui/context";
 
+/**
+ * Students said «مش عارف أستخدم المنصة» (expert 30): before the first subject, Home shows ONE card (upload).
+ * The hours plan stays for those who picked hours (the videos' promise); the ask box waits for a subject
+ * (and isn't repeated under the queue card, which has its own). false = the old Home.
+ */
+const HOME_EMPTY_ONE = true;
+
 export function Home(props: {
   name: string;
   items: SavedAnalysis[];
@@ -226,7 +233,7 @@ export function Home(props: {
 
       {/* ⏳ «فاضلّك كام ساعة؟» — exactly what the videos promised, first: before any subject, and whenever the
           exam is ≤ 72 h away (the minute-by-minute plan beats everything). Otherwise it comes right after the next step. */}
-      {ar && hoursFirst && !during && hours}
+      {ar && hoursFirst && !during && (!HOME_EMPTY_ONE || focus || pickedAt !== null) && hours}
 
       {/* 🚨 The 48 hours before an exam: nothing matters more. */}
       {!during && <AfterExam items={items} onOpen={props.onOpen} />}
@@ -247,7 +254,7 @@ export function Home(props: {
       {ar && !hoursFirst && (!HOME_V2 || mode === "none" || mode === "after") && hours}
 
       {/* The open box: any question at all, no tabs. */}
-      {!during && props.onAsk && <HomeAsk onAsk={props.onAsk} />}
+      {!during && props.onAsk && (!HOME_EMPTY_ONE || (focus && !props.queued?.length)) && <HomeAsk onAsk={props.onAsk} />}
 
       {/* 3 · Two doors only: the whole subject, or add files to it. */}
       {!during && focus && focusSubject && (

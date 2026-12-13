@@ -103,6 +103,16 @@ export function Landing({ onLang, onLocalStart, onStudy }: { onLang: (l: Lang) =
   const [kept, setKept] = useState<string | null>(() => (arrivedWithStudy ? peekStudyDraft()?.lesson ?? null : null));
   // Arrived from Instagram/TikTok with the tried lesson in the link: open the sign-in straight away.
   useEffect(() => { if (arrivedWithStudy && peekStudyDraft()) { const d = peekStudyDraft()!; onStudy(d); setSheet(true); } }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  // Jumped out of Instagram/TikTok after «ابدأ»: open the sign-in right away (once; the flag leaves the URL).
+  useEffect(() => {
+    try {
+      const u = new URL(location.href);
+      if (u.searchParams.get("signin") !== "1") return;
+      u.searchParams.delete("signin");
+      history.replaceState(history.state, "", u.toString());
+      if (!inAppBrowser()) { trackVisit("signin_reopen"); setSheet(true); }
+    } catch { /* keep the page as is */ }
+  }, []);
   const inApp = inAppBrowser();
   // Funnel step for the admin: «فتحوا التسجيل» (between «زاروا» and «سجّلوا»).
   useEffect(() => { if (sheet) trackVisit("signin_open"); }, [sheet]);

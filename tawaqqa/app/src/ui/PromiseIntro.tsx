@@ -8,7 +8,7 @@ import { WelcomeStory } from "./WelcomeStory";
 export const WELCOME_STORY = true;
 
 /** Turn off to go back to the old flow (straight to «ارفع موادك»). Nothing else depends on it. */
-export const PROMISE_INTRO = true;
+export const PROMISE_INTRO = false; // Students said «مش عارف أستخدمها»: straight to the upload (expert 30). Kept, just off.
 const KEY = "tawaqqa.promise.v1";
 
 export function promiseSeen(id: string | null | undefined): boolean {
