@@ -109,7 +109,7 @@ Legend: ✅ in code and tested · 🟡 partly in code (gap named) · ⛔ blocked
 | 4 | Central brain (rules, not one prompt) | ✅ | `agent/orchestrator.ts` + `agent/intent.ts` (commands without AI) for every course question (site, Telegram, WhatsApp). «اسأل أي حاجة» (/api/ask) has no course, so it stays its own route on purpose (rerouting live students = risk for no gain) but climbs the same ladder (Ch.6) |
 | 5 | Decision pipeline | ✅ | One documented order (`agent/ladder.ts`): rules → saved lesson → cache → own material/memory → coalesce → model → queued → clear error. academicTurn and /api/ask follow it; /api/ask answers carry `via` and log «ask_via» so the free share is measurable (tested) |
 | 6 | 8-level low-cost hierarchy | ✅ | The 8 levels are named once in `agent/ladder.ts` (`LADDER`, `FREE_STEPS`) and used as the `via` type; implementations stay where they are (careReply, fromMaterial/brainFirst, ai_cache, coalesce, callStructured hedge, aiQueue) |
-| 7 | Layered memory | 🟡 | `agent/memory.ts`, ai_cache, material_chunks, device store; no episodic table |
+| 7 | Layered memory | ✅ | working = conversation history (Postgres, `fitHistory` ≤ 16k); episodic = what happened to the student: quiz evidence (`learningEvidence`) + Ch.7 their open mistakes on this course («chose X, right is Y, missed N times», `mistakeEpisodes`, tested) in the tutor context, marked personal (never shared via cache) + the `activity` log; semantic = material passages (0039) + saved lessons/brain packs; shared = ai_cache. No new table needed |
 | 8 | Student learning twin | ✅ | `server/src/twin.ts` `buildTwin()`: one read-model per student from saved analyses (newest per subject: readiness index weighted by likelihood, new/learning/mastered, likeliest weak topics, open mistakes, next exam). No new table, no AI. Consumer: admin student page «🧬 هو واقف فين؟». Tested |
 | 9 | Material understanding pipeline | ✅ | text layer, scan reading, partial read (0e26687), sha256 for books + Ch.9 structure step: heading lines («الفصل/الباب/الوحدة/الدرس/المحاضرة…», Chapter/Unit/Lesson, «٣- …») split the file into sections and every stored passage carries its section («【الدرس الأول: قانون أوم】»), so retrieval matches lesson names and a quote says where it is (`sections()`, no AI, tested; applies to analyses saved after deploy) |
 | 10 | Curriculum graph | ✅ / ⛔ | In code: `app/src/lib/curriculumCatalog.ts` builds the graph (system → grade/track or university → faculty → year → subject, each node with its parent, marked `catalog_only`), tested. Lesson level deliberately NOT built: no lesson nodes are invented without the official syllabus files (owner: send the Ministry/Azhar syllabus PDFs to add them). A DB copy adds nothing until then |
@@ -147,7 +147,7 @@ Legend: ✅ in code and tested · 🟡 partly in code (gap named) · ⛔ blocked
 | 42–44 | Zero budget, priority, protocol | 📋 | followed |
 | 45–46 | Acceptance + final report | ⬜ | at the end |
 
-Count: ✅ 35 · 🟡 2 · ⛔ 1 · ⬜ 4 (some 📋 rows are grouped).
+Count: ✅ 36 · 🟡 1 · ⛔ 1 · ⬜ 4 (some 📋 rows are grouped).
 
 ### P1 map (existing module → gap → done?)
 | P1 item | Exists | Gap / action |

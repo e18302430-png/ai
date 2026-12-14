@@ -107,6 +107,22 @@ async function learningEvidence(uid: string, subject: string, curriculumKey?: st
   }
 }
 
+/**
+ * Ch.7 episodic memory: what happened to THIS student on this course — the questions they got wrong (the
+ * mistakes notebook saved on the analysis), as «chose X, right is Y, missed N times». Pure formatter.
+ */
+export function mistakeEpisodes(list: unknown, topics: { id: string; name: string }[], max = 5): string {
+  if (!Array.isArray(list)) return "";
+  const names = new Map(topics.map((t) => [t.id, t.name]));
+  type M = { topicId?: string; stem?: string; options?: string[]; correct?: number; chosen?: number; box?: number; wrongCount?: number };
+  return (list as M[])
+    .filter((m) => m && (m.box ?? 0) < 4 && Array.isArray(m.options) && typeof m.correct === "number" && typeof m.chosen === "number" && m.options[m.correct] !== undefined && m.options[m.chosen] !== undefined && m.correct !== m.chosen)
+    .sort((a, b) => (b.wrongCount ?? 1) - (a.wrongCount ?? 1))
+    .slice(0, max)
+    .map((m) => `- ${names.get(m.topicId ?? "") ?? "topic"}: on «${String(m.stem ?? "").slice(0, 140)}» chose «${m.options![m.chosen!].slice(0, 80)}», right is «${m.options![m.correct!].slice(0, 80)}»${(m.wrongCount ?? 1) > 1 ? ` (missed ${m.wrongCount} times)` : ""}`)
+    .join("\n");
+}
+
 export async function academicTurn(input: TurnInput): Promise<TurnResult> {
   if (inExamBlackout()) return { ok: false, error: "exam_blackout" };
   if (!allow(`tutor:${input.uid}`, 60)) return { ok: false, error: "rate_limited" };
@@ -138,6 +154,13 @@ export async function academicTurn(input: TurnInput): Promise<TurnResult> {
     const evidence = await learningEvidence(input.uid, course.subject);
     if (evidence) context += `\n\n<student_learning_evidence>\n${evidence}\n</student_learning_evidence>`;
     personal = !!evidence;
+    // Ch.7: their own open mistakes on this course → the tutor can fix the exact misconception.
+    let episodes = "";
+    try {
+      const { data: mx } = await cloud.admin!.from("analyses").select("mistakes:extras->mistakes").eq("id", course.id).eq("user_id", input.uid).maybeSingle();
+      episodes = mistakeEpisodes((mx as { mistakes?: unknown } | null)?.mistakes, a.topics);
+    } catch { /* best-effort: the answer never waits on this */ }
+    if (episodes) { context += `\n\n<student_recent_mistakes>\n${episodes}\n(When the question touches one of these, correct that exact idea gently.)\n</student_recent_mistakes>`; personal = true; }
     // «🧠 مخ المادة»: the passages of THEIR files that match the question (none before 0039: unchanged).
     passages = await brain.search(input.uid, course.id, input.text);
     context += brain.asContext(passages);
