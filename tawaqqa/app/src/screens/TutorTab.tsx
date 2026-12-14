@@ -11,7 +11,7 @@ import type { SavedAnalysis } from "../lib/types";
 import { Mascot } from "../ui/art";
 import { Paywall } from "../ui/Paywall";
 import { resetIn } from "../lib/paywall";
-import { trackProblem } from "../lib/track";
+import { trackProblem, trackStep } from "../lib/track";
 import { useT } from "../ui/context";
 import { naturalVoiceReady, playTeacher, speakAll } from "../lib/speak";
 
@@ -110,6 +110,7 @@ export function TutorTab({ item, onUpgrade }: { item: SavedAnalysis; onUpgrade?:
     if (a) { a.muted = true; a.src = SILENT; a.play().then(() => a.pause(), () => {}); }
   }
   useEffect(() => () => stopVoice.current(), []);
+  useEffect(() => { trackStep("tutor", "open"); }, []);
   useEffect(() => { if (style !== "podcast") hush(); }, [style]); // eslint-disable-line react-hooks/exhaustive-deps
   const lastAnswer = [...turns].reverse().find((t) => t.role === "assistant")?.content ?? "";
   const [fromWa, setFromWa] = useState<Map<number, string>>(new Map());
@@ -170,6 +171,7 @@ export function TutorTab({ item, onUpgrade }: { item: SavedAnalysis; onUpgrade?:
   async function send(text: string) {
     const question = text.trim();
     if (!question || busy || walled) return;
+    trackStep("tutor", "start");
     if (style === "podcast") { hush(); unlockVoice(); }
     setErr(null);
     setBusy(true);
@@ -178,6 +180,7 @@ export function TutorTab({ item, onUpgrade }: { item: SavedAnalysis; onUpgrade?:
     try {
       const r = await askTutor(item.result, turns, question, modeOf(item.result, lang), style);
       setFresh(turns.length + 1);
+      trackStep("tutor", "done"); // got a real answer
       setTurns((t) => [...t, { role: "assistant", content: r.answer, brain: r.brain, sources: r.sources, quiz: r.quiz }]);
       if (style === "podcast" && canSpeak) say(r.answer);
       const tutorLeft = r.quota?.tutor?.remaining;

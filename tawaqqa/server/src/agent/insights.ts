@@ -125,6 +125,8 @@ export function problemLife(times: number[], now: number, fixedInLive: boolean):
 
 export interface Insights {
   ready: boolean;
+  /** Ch.35: per feature, how many visitors opened it → started → finished (paths «f_<id>_<step>»). */
+  features?: { id: string; open: number; start: number; done: number }[];
   firstValue?: { newcomers: number; reached: number; medianMin: number | null; within10: number; choices: { id: string; n: number }[]; asked: number };
   funnel: { since: string; visitors: number; opened: number; signups: number; analysed: number; checkout?: number; requested?: number; paid?: number; returned?: number; cohort?: boolean };
   exits?: { code: string; ar: string; n: number }[];
@@ -143,6 +145,23 @@ export interface Insights {
     /** First time it happened in the window, when the current wave started, and where it stands. */
     first?: string; since?: string; state?: ProblemState; solvedAt?: string | null }[];
   tickets: { category: string; open: number }[];
+}
+
+/** Pure (Ch.35): unique visitors per feature step from «f_<feature>_<open|start|done>» visits, busiest first. */
+export function featureFunnel(visits: { visitor: string; path: string }[]): { id: string; open: number; start: number; done: number }[] {
+  const by = new Map<string, Record<"open" | "start" | "done", Set<string>>>();
+  for (const v of visits) {
+    const m = /^f_([a-z]+)_(open|start|done)$/.exec(v.path);
+    if (!m) continue;
+    const g = by.get(m[1]) ?? { open: new Set<string>(), start: new Set<string>(), done: new Set<string>() };
+    g[m[2] as "open"].add(v.visitor);
+    by.set(m[1], g);
+  }
+  // A student who started without an «open» event (deep link) still counts as having opened it.
+  return [...by].map(([id, g]) => {
+    const start = new Set([...g.start, ...g.done]);
+    return { id, open: new Set([...g.open, ...start]).size, start: start.size, done: g.done.size };
+  }).sort((a, b) => b.open - a.open || a.id.localeCompare(b.id));
 }
 
 /** Pure: builds the dashboard from raw rows (unit-tested). */
@@ -270,6 +289,7 @@ export function buildInsights(input: {
     const choices = count(visits.filter((v) => /^first_ask_(?!shown|go_)/.test(v.path)), (v) => v.path.replace("first_ask_", "")).map((x) => ({ id: x.name, n: x.n }));
     return { newcomers: newcomers.length, reached: mins.length, medianMin: mins.length ? mins[Math.floor(mins.length / 2)] : null, within10: mins.filter((m) => m <= 10).length, choices, asked: new Set(visits.filter((v) => v.path === "first_ask_shown").map((v) => v.visitor)).size };
   })();
+  const features = featureFunnel(visits);
   const exitRows = events.filter(isExit);
   // One answer per student (their latest).
   const lastExit = new Map<string, (typeof exitRows)[number]>();
@@ -280,6 +300,7 @@ export function buildInsights(input: {
     ready: input.ready,
     funnel,
     firstValue,
+    features,
     exits,
     exitNotes,
     days: [...series.values()].map((s) => ({ day: s.day, visits: s.visits, visitors: s.visitors.size, signups: s.signups, analyses: s.analyses })),
@@ -298,7 +319,7 @@ export function buildInsights(input: {
       }
       return [...by].map(([device, g]) => ({ device, opened: g.opened.size, done: g.done.size })).sort((a, b) => b.opened - a.opened);
     })(),
-    pages: count(visits.filter((v) => v.path !== "signin_open" && !/^(inapp_|pwa_|try_|otp_)/.test(v.path)), (v) => v.path || "—").slice(0, 8),
+    pages: count(visits.filter((v) => v.path !== "signin_open" && !/^(inapp_|pwa_|try_|otp_|f_)/.test(v.path)), (v) => v.path || "—").slice(0, 8),
     // «🌐 جايين من جوه إنستجرام»: saw the «open in browser» card → tapped → arrived in the real browser → signed in.
     escape: (() => {
       const who = (f: (p: string) => boolean) => new Set(visits.filter((v) => f(v.path)).map((v) => v.visitor));

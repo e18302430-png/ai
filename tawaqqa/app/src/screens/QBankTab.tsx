@@ -1,6 +1,7 @@
 import { arCount } from "../lib/arCount";
 import { addMistakes } from "../lib/mistakes";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { trackStep } from "../lib/track";
 import { makeQBank, modeOf, ApiError } from "../lib/api";
 import type { QItem, QSet, SavedAnalysis } from "../lib/types";
 import { Paywall } from "../ui/Paywall";
@@ -25,6 +26,7 @@ export function QBankTab({ item, onChange, onUpgrade, paid = true }: { item: Sav
   const set = sets.find((s) => s.id === active) ?? null;
   const topics = new Map(item.result.topics.map((t) => [t.id, t]));
 
+  useEffect(() => { trackStep("qbank", "open"); }, []);
   const save = (next: QSet[]) => onChange({ ...item, extras: { ...(item.extras ?? {}), qbank: next } });
 
   async function generate() {
@@ -48,6 +50,9 @@ export function QBankTab({ item, onChange, onUpgrade, paid = true }: { item: Sav
 
   const answer = (qi: number, v: number | "shown", work?: string) => {
     if (!set || set.answers[qi] !== undefined) return;
+    trackStep("qbank", "start");
+    // «كمّلوا» = answered the whole set.
+    if (Object.keys(set.answers).length + 1 >= set.questions.length) trackStep("qbank", "done");
     save(sets.map((s) => (s.id === set.id ? { ...s, work: work === undefined ? s.work : { ...s.work, [qi]: work }, answers: { ...s.answers, [qi]: v } } : s)));
   };
 

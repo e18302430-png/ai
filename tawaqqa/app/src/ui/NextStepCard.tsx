@@ -1,12 +1,16 @@
 import type { SavedAnalysis } from "../lib/types";
 import { nextStep, type StepTab } from "../lib/nextStep";
+import { useEffect } from "react";
 import { useT } from "./context";
+import { trackStep } from "../lib/track";
 
 /** «خطوتك الجاية» — the one thing to do now for this subject (no chip row of other tools: one thing, one button). */
 export function NextStepCard({ item, onGo, showSubject, hide }: { item: SavedAnalysis; onGo: (tab: StepTab) => void; showSubject?: boolean; hide?: string[] }) {
   const { lang } = useT();
   const s = nextStep(item, lang);
-  if (hide?.includes(s.id)) return null;
+  const hidden = !!hide?.includes(s.id);
+  useEffect(() => { if (!hidden) trackStep("nextstep", "open"); }, [hidden]);
+  if (hidden) return null;
   return (
     <section className="next-step" aria-label={lang === "ar" ? "خطوتك الجاية" : "Your next step"}>
       <span className="ns-emoji" aria-hidden>{s.emoji}</span>
@@ -22,7 +26,7 @@ export function NextStepCard({ item, onGo, showSubject, hide }: { item: SavedAna
           </span>
         )}
       </div>
-      <button className="btn" onClick={() => onGo(s.tab)}>{s.cta}</button>
+      <button className="btn" onClick={() => { trackStep("nextstep", "start"); onGo(s.tab); }}>{s.cta}</button>
     </section>
   );
 }

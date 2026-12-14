@@ -3,6 +3,7 @@ import type { Level } from "../lib/examMastery";
 import { STEPS, loadSession, saveSession, sessionMastery, workedExample, type SessionQ, type SessionState } from "../lib/studySession";
 import type { RankedTopic, SavedAnalysis } from "../lib/types";
 import { useT } from "./context";
+import { trackStep } from "../lib/track";
 
 /** Ch.24 — «جلسة الدرس»: ten small steps on one topic, no model call, resumes where the student left. */
 export function StudySession({ item, tp, questions, mastery, onMastery, onClose }: {
@@ -14,6 +15,11 @@ export function StudySession({ item, tp, questions, mastery, onMastery, onClose 
   const [s, setS] = useState<SessionState>(() => loadSession(id, tp.id));
   const [shown, setShown] = useState(0);
   useEffect(() => { saveSession(id, tp.id, s.step >= STEPS.length - 1 ? null : s); }, [id, tp.id, s]);
+  useEffect(() => { trackStep("session", "open"); }, []);
+  useEffect(() => {
+    if (s.step >= 1) trackStep("session", "start");
+    if (s.step >= STEPS.indexOf("mastery")) trackStep("session", "done");
+  }, [s.step]);
   const ex = useMemo(() => workedExample(item, tp), [item, tp]);
   const q1 = questions[0];
   const q2 = questions[1] ?? questions[0];

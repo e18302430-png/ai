@@ -1,3 +1,4 @@
+import { trackStep } from "../lib/track";
 import { rememberTab } from "../lib/lastRoute";
 import { GeneratedNote } from "../ui/GeneratedNote";
 import { StudySession } from "../ui/StudySession";
@@ -524,6 +525,7 @@ function ExamTab({ item, paid, onUpgrade, onChange }: { item: SavedAnalysis; pai
   const objective = exam.questions.filter((q) => q.correct_option !== null && q.options.length > 0);
   const score = objective.filter((q) => answers[q.n] === q.correct_option).length;
   const [bubble, setBubble] = useState(false);
+  useEffect(() => { trackStep("mock", "open"); }, []);
   if (bubble) return <BubbleSheet questions={exam.questions} minutesPerQuestion={item.result.meta.level === "thanaweya" ? 1.5 : 2} revealAnswers={paid} onExit={() => setBubble(false)} />;
   if (!exam.questions.length) return (
     <div className="card" style={{ textAlign: "center", padding: 24 }}>
@@ -592,7 +594,7 @@ function ExamTab({ item, paid, onUpgrade, onChange }: { item: SavedAnalysis; pai
           chosen={answers[q.n]}
           submitted={submitted}
           shown={!!shown[q.n] || submitted}
-          onChoose={(i) => !submitted && setAnswers({ ...answers, [q.n]: i })}
+          onChoose={(i) => { if (submitted) return; trackStep("mock", "start"); setAnswers({ ...answers, [q.n]: i }); }}
           sure={sure[q.n]}
           onSure={!submitted && answers[q.n] !== undefined && q.correct_option !== null ? (v) => setSure({ ...sure, [q.n]: v }) : undefined}
           onToggle={() => setShown({ ...shown, [q.n]: !shown[q.n] })}
@@ -603,6 +605,7 @@ function ExamTab({ item, paid, onUpgrade, onChange }: { item: SavedAnalysis; pai
       {!submitted ? (
         <button className="btn primary block" onClick={() => {
           setSubmitted(true);
+          trackStep("mock", "done");
           // Every wrong MCQ goes to «دفتر الأخطاء» and comes back on a spaced schedule.
           const wrong = objective.filter((q) => answers[q.n] !== undefined && answers[q.n] !== q.correct_option)
             .map((q) => ({ source: "mock" as const, topicId: q.topic_id, stem: q.prompt, options: q.options, correct: q.correct_option!, chosen: answers[q.n], explanation: q.model_answer }));

@@ -133,3 +133,17 @@ export function trackExit(code: string, note = "") {
   try { localStorage.setItem(EXIT_KEY, code); } catch { /* private mode */ }
   void send({ kind: "exit", path: "checkout", code, detail: note.trim() ? { note: note.trim().slice(0, 280) } : undefined });
 }
+
+/**
+ * Ch.35 «🧭 قمع كل ميزة»: three steps per feature — opened it, started (first real action), finished — once
+ * per session each, so the admin sees where students drop out of every tool, not just the whole app.
+ */
+export type FeatureId = "session" | "qbank" | "tutor" | "cards" | "studio" | "scan" | "nextstep" | "mock";
+export type FeatureStep = "open" | "start" | "done";
+export function trackStep(feature: FeatureId, step: FeatureStep) {
+  const path = `f_${feature}_${step}`;
+  // Not trackVisit: a step is not a page, so «أونلاين دلوقتي» keeps showing the screen the student is on.
+  if (seen.has(path)) return;
+  seen.add(path);
+  void send({ kind: "visit", path });
+}

@@ -1,4 +1,5 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { trackStep } from "../lib/track";
 import type { SavedAnalysis } from "../lib/types";
 import { dueCards, review, srsStats } from "../lib/srs";
 import { dueMistakes, openMistakes, reviewMistake } from "../lib/mistakes";
@@ -13,9 +14,13 @@ export function CardsTab({ item, onChange, visibleOnly, onUpgrade }: { item: Sav
   const [flipped, setFlipped] = useState(false);
   const [session, setSession] = useState({ knew: 0, again: 0 });
   const card = due[0];
+  useEffect(() => { trackStep("cards", "open"); }, []);
+  // «كمّلوا» = no card left due after reviewing at least one this time.
+  useEffect(() => { if (!card && session.knew + session.again > 0) trackStep("cards", "done"); }, [card, session]);
 
   const answer = (knew: boolean) => {
     if (!card) return;
+    trackStep("cards", "start");
     setSession((s) => ({ knew: s.knew + (knew ? 1 : 0), again: s.again + (knew ? 0 : 1) }));
     setFlipped(false);
     onChange(review(item, card.id, knew));

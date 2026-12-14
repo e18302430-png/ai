@@ -1,5 +1,6 @@
 import { ParentInvite } from "../ui/ParentInvite";
 import { useEffect, useRef, useState } from "react";
+import { trackStep } from "../lib/track";
 import { useNavState } from "../lib/nav";
 import { compressImage, scan, ApiError, type ScanNotes } from "../lib/api";
 import { overview, todayItems } from "../lib/stats";
@@ -128,6 +129,7 @@ function ScanTool({ onBack }: { onBack: () => void }) {
   const [err, setErr] = useState<string | null>(null);
   const cam = useRef<HTMLInputElement>(null);
   const pick = useRef<HTMLInputElement>(null);
+  useEffect(() => { trackStep("scan", "open"); }, []);
 
   const add = async (list: FileList | null) => {
     if (!list) return;
@@ -138,8 +140,10 @@ function ScanTool({ onBack }: { onBack: () => void }) {
   async function run() {
     setBusy(true);
     setErr(null);
+    trackStep("scan", "start");
     try {
       setNotes(await scan(files, lang));
+      trackStep("scan", "done");
     } catch (e) {
       const code = e instanceof ApiError ? e.code : "";
       setErr(code === "rate_limited" ? tr("استخدمت الأداة كتير الساعة دي. جرّب كمان شوية.", "Too many scans this hour. Try later.") : tr("مقدرناش نقرأ الصور. جرّب صور أوضح.", "Couldn't read the images. Try clearer photos."));

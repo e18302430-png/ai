@@ -5,6 +5,11 @@ import { adminErrorText } from "../lib/adminText";
 import { funnelSteps } from "../lib/adminPulse";
 import { FIRST_CHOICES } from "../lib/firstAsk";
 
+/** Ch.35: the features that report «فتح ← بدأ ← خلّص». */
+const FEATURE_LABEL: Record<string, string> = {
+  session: "🎯 جلسة ١٠ دقايق", qbank: "📝 بنك الأسئلة", tutor: "💬 اسأل توقّع", cards: "🃏 الكروت",
+  studio: "🎙️ استوديو المحاضرة", scan: "📸 صوّرها وخلاص", nextstep: "👉 خطوتك الجاية", mock: "⏱️ الامتحان التجريبي",
+};
 const FIRST_LABEL: Record<string, string> = Object.fromEntries(FIRST_CHOICES.map((c) => [c.id, c.label]));
 import "./admin-insights.css";
 
@@ -105,6 +110,27 @@ export function AdminInsightsCard({ go }: { go: (s: AdminSection) => void }) {
                   «إيه أكتر حاجة مضايقاك؟» ({d.firstValue.asked} شافوا السؤال): {d.firstValue.choices.map((c) => `${FIRST_LABEL[c.id] ?? c.id} ${c.n}`).join(" · ")}
                 </p>
               )}
+            </div>
+          )}
+
+          {/* Ch.35 «🧭 كل ميزة لوحدها»: where students drop inside each tool. */}
+          {d.features && d.features.length > 0 && (
+            <div className="card stack" style={{ gap: 6 }}>
+              <h4 className="ai-h">🧭 كل ميزة: فتحوها ← بدأوا ← كمّلوا <small>طلاب مختلفين — آخر {days} يوم</small></h4>
+              <table className="ai-ftable">
+                <thead><tr><th>الميزة</th><th>فتحوها</th><th>بدأوا</th><th>كمّلوا</th></tr></thead>
+                <tbody>
+                  {d.features.map((f) => (
+                    <tr key={f.id}>
+                      <td>{FEATURE_LABEL[f.id] ?? f.id}</td>
+                      <td>{f.open}</td>
+                      <td>{f.start} <small className="muted">({f.open ? `${pct(f.start, f.open)}%` : "—"})</small></td>
+                      <td>{f.done} <small className="muted">({f.open ? `${pct(f.done, f.open)}%` : "—"})</small></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              <p className="small muted" style={{ margin: 0 }}>أقل نسبة في «بدأوا» = الشاشة نفسها محيّرة. أقل نسبة في «كمّلوا» = الميزة طويلة أو بتقع في النص.</p>
             </div>
           )}
 

@@ -4,6 +4,7 @@ import { prepareDocument, lectureFromAudio, lectureFromDocs, MAX_AUDIO_MB, ApiEr
 import type { LectureResult, Mode } from "../lib/types";
 import { MindMapView, PodcastPlayer, QuizBlock, CardDeck } from "./LectureStudio";
 import { useT } from "../ui/context";
+import { trackStep } from "../lib/track";
 
 /**
  * «سجّل المحاضرة» — record the lecture on the phone (or upload a WhatsApp voice note / recorder
@@ -176,14 +177,17 @@ export function LectureRecorder(props: {
     setParts((p) => [...p, ...files].slice(0, 6));
   }
 
+  useEffect(() => { trackStep("studio", "open"); }, []);
   async function fromDocs(list: FileList | null) {
     if (!list?.length) return;
+    trackStep("studio", "start");
     setErr(null);
     setBusy(tr("بنجهّز الملفات…", "Preparing files…"));
     try {
       const files = await Promise.all(Array.from(list).slice(0, 20).map((file) => prepareDocument(file)));
       setBusy(tr("بنرفع الملفات ونحلّل المحاضرة…", "Uploading files and analysing the lecture…"));
       props.onDone(await lectureFromDocs(files, { subject: props.subject, level: props.level, track: props.track, lang: props.mode, topics: props.topics }));
+      trackStep("studio", "done");
     } catch (e) {
       const code = e instanceof ApiError ? e.code : "";
       setErr(code === "quota_exceeded" ? tr("خلص رصيد تحليل الملفات.", "Your file-analysis quota is used up.")
@@ -202,11 +206,13 @@ export function LectureRecorder(props: {
 
   async function process() {
     setErr(null);
+    trackStep("studio", "start");
     for (let i = 0; i < parts.length; i++) {
       setBusy(parts.length > 1 ? tr(`بنكتب الجزء ${i + 1} من ${parts.length}…`, `Transcribing part ${i + 1}/${parts.length}…`) : tr("بنسمع المحاضرة ونكتبها…", "Listening and transcribing…"));
       try {
         const r = await lectureFromAudio(parts[i], { subject: props.subject, level: props.level, track: props.track, lang: props.mode, consent: true, topics: props.topics });
         props.onDone(r);
+        trackStep("studio", "done");
         setParts((p) => p.slice(1));
       } catch (e) {
         const code = e instanceof ApiError ? e.code : "";

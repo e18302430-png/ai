@@ -162,3 +162,16 @@ describe("📈 funnel & pulse — numbers that add up", () => {
     expect(p.problems).toMatchObject({ kinds: 2, students: 2 });
   });
 });
+
+describe("Ch.35 featureFunnel", () => {
+  it("counts unique visitors per step, a start/done implies open, busiest first", async () => {
+    const { featureFunnel } = await import("./insights.js");
+    const v = (visitor: string, path: string) => ({ visitor, path });
+    const f = featureFunnel([
+      v("a", "f_session_open"), v("a", "f_session_start"), v("a", "f_session_done"), v("a", "f_session_open"),
+      v("b", "f_session_open"), v("c", "f_session_start"),
+      v("a", "f_qbank_open"), v("x", "home"), v("y", "f_bad_step"),
+    ]);
+    expect(f).toEqual([{ id: "session", open: 3, start: 2, done: 1 }, { id: "qbank", open: 1, start: 0, done: 0 }]);
+  });
+});
