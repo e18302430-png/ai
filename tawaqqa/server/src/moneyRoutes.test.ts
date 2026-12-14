@@ -150,7 +150,7 @@ const meta = { level: "university", track: "Engineering", subject: "Physics 101"
 const files = [{ buffer: Buffer.from("Ohm's law lecture notes"), mimetype: "text/plain", originalname: "l1.txt" }];
 function fakeExchange() {
   const req = Object.assign(new EventEmitter(), { ip: "10.0.0.1", socket: {} });
-  const res = { statusCode: 200, body: undefined as unknown, writableEnded: false, status(n: number) { this.statusCode = n; return this; }, json(b: unknown) { this.body = b; this.writableEnded = true; return this; } };
+  const res = Object.assign(new EventEmitter(), { statusCode: 200, body: undefined as unknown, writableEnded: false, status(n: number) { this.statusCode = n; return this; }, json(b: unknown) { this.body = b; this.writableEnded = true; return this; } });
   return { req, res };
 }
 const hooks = () => ({ charge: vi.fn(async () => true), refund: vi.fn(async () => true), quota: vi.fn(async () => ({})), save: vi.fn(async () => {}), finish: vi.fn(async () => true), cancelled: vi.fn(async () => false), markCharged: vi.fn(async () => true), claim: vi.fn(async () => true) });

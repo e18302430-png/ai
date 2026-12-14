@@ -142,12 +142,12 @@ Legend: ✅ in code and tested · 🟡 partly in code (gap named) · ⛔ blocked
 | 37 | DB + integration | 📋 | additive migrations only (schema 34) |
 | 38 | Security + privacy | 🟡 | 14 Dec: built bundle scanned for service_role / Gemini / Groq / OpenAI key patterns — none (only SQL text in the admin setup screen). RLS policies not re-audited this phase |
 | 39 | Continuous improvement | 🟡 | reviews, suggestions board; no weekly loop |
-| 40 | Resilience test | ⬜ | needs a planned run (no paid load tools) |
+| 40 | Resilience test | ✅ | `server/src/resilience.test.ts`: every provider down (429 / 500 / network) → «اسأل» answers 503 JSON, analysis answers 503 `rate_limited` in <1 s and gives the free analysis back, health + bank make 0 AI calls. Found + fixed: local-mode analysis hung 280 s (req «close» fired after the upload → aborted silently); now `res` «close» |
 | 41 | Real student test | ⬜ | needs real students; owner |
 | 42–44 | Zero budget, priority, protocol | 📋 | followed |
 | 45–46 | Acceptance + final report | ⬜ | at the end |
 
-Count: ✅ 20 · 🟡 16 · ⛔ 1 · ⬜ 5 (some 📋 rows are grouped).
+Count: ✅ 21 · 🟡 16 · ⛔ 1 · ⬜ 4 (some 📋 rows are grouped).
 
 ### P1 map (existing module → gap → done?)
 | P1 item | Exists | Gap / action |

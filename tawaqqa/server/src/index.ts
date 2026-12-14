@@ -371,7 +371,9 @@ async function runAndRespond(
   const abort = new AbortController();
   // Signed-in students: the result is saved, so a phone that drops the connection (screen lock, network
   // blink) still gets it — keep working and let the app pick it up. Local mode has nowhere to keep it.
-  req.on("close", () => {
+  // `res` «close» = the connection really ended (req «close» also fires as soon as the upload body is read
+  // on Node ≥ 16, which used to abort every local-mode analysis right after the upload).
+  res.on("close", () => {
     if (!res.writableEnded && !hooks.save) abort.abort();
   });
   // Vercel kills the function at 300 s — stop ourselves first so the refund + a clear error always happen.
