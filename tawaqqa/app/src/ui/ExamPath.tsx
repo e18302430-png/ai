@@ -16,7 +16,7 @@ function teach(topic: string, how: "explain" | "podcast" = "explain") {
   } catch { /* opens anyway */ }
 }
 
-interface Action { emoji: string; title: string; why: string; cta: string; marks?: number; minutes?: number; doctor?: boolean; go: () => void }
+interface Action { emoji: string; title: string; why: string; cta: string; marks?: number; minutes?: number; doctor?: boolean; go: () => void; doneWhen?: string; then?: string }
 
 /**
  * «مسار الامتحان» — the home of one subject, built to be understood in 3 seconds:
@@ -48,17 +48,19 @@ export function ExamPath({ item, onOpen, home }: { item: SavedAnalysis; onOpen: 
     why: l.doctor ? tr("الدكتور قال عليه مهم، وهو أغلى درس عندك دلوقتي.", "The doctor stressed it — your most valuable lesson now.") : tr("أغلى درس عندك دلوقتي: أكتر درجات في أقل وقت.", "Your most valuable lesson: most marks for the least time."),
     cta: tr("ابدأ الدرس", "Start the lesson"),
     marks: l.marks, minutes: l.minutes, doctor: l.doctor,
+    doneWhen: tr("تجاوب سؤال المدرّس في آخر الدرس صح", "You answer the tutor's check question right"),
+    then: tr("الدرس الغالي اللي بعده", "The next most valuable lesson"),
     go: () => { teach(l.topic.name); onOpen("tutor"); },
   });
-  const fromStep = (): Action => ({ emoji: step.emoji, title: step.title, why: step.why, cta: step.cta, go: () => onOpen(step.tab as StepTab as Tab) });
+  const fromStep = (): Action => ({ emoji: step.emoji, title: step.title, why: step.why, cta: step.cta, minutes: step.minutes, doneWhen: step.doneWhen, then: step.then, go: () => onOpen(step.tab as StepTab as Tab) });
 
   // Time-critical steps (exam eve, mock week, missing date, due cards once reviewing started) win; otherwise follow the path.
   const action: Action =
     ["lastnight", "mock", "date"].includes(step.id) || (step.id === "cards" && Object.keys(item.srs ?? {}).length > 0) ? fromStep()
-    : here.id === "map" ? { emoji: "🔮", title: tr("شوف الأكتر احتمالًا وقيّم نفسك", "See what's coming and rate yourself"), why: tr("دقيقتين: تعلّم على كل درس ضعيف/متوسط/قوي، وبعدها كل حاجة تتظبط عليك.", "Two minutes: mark each lesson weak/ok/strong and everything adapts to you."), cta: tr("افتح الخريطة", "Open the map"), go: () => onOpen("map") }
+    : here.id === "map" ? { emoji: "🔮", title: tr("شوف الأكتر احتمالًا وقيّم نفسك", "See what's coming and rate yourself"), why: tr("دقيقتين: تعلّم على كل درس ضعيف/متوسط/قوي، وبعدها كل حاجة تتظبط عليك.", "Two minutes: mark each lesson weak/ok/strong and everything adapts to you."), cta: tr("افتح الخريطة", "Open the map"), minutes: 2, doneWhen: tr("تقيّم نفسك في الدروس", "You rate yourself on the lessons"), then: tr("أغلى درس عندك", "Your most valuable lesson"), go: () => onOpen("map") }
     : here.id === "learn" && best ? lesson(best)
-    : here.id === "test" ? { emoji: "📝", title: tr("امتحان تجريبي بأسلوب الدكتور", "A mock in the examiner's style"), why: tr("ذاكرت الدروس الغالية — دلوقتي اختبر نفسك وشوف مستواك الحقيقي.", "You've studied the key lessons — now test yourself."), cta: tr("ابدأ الامتحان", "Start the mock"), go: () => onOpen("exam") }
-    : here.id === "ready" && (bank.days ?? 99) <= 2 ? { emoji: "🌙", title: tr("ورقة ليلة الامتحان", "The night-before sheet"), why: tr("كل المهم في صفحة واحدة، بالترتيب.", "Everything that matters on one page."), cta: tr("افتحها", "Open it"), go: () => onOpen("summary") }
+    : here.id === "test" ? { emoji: "📝", title: tr("امتحان تجريبي بأسلوب الدكتور", "A mock in the examiner's style"), why: tr("ذاكرت الدروس الغالية — دلوقتي اختبر نفسك وشوف مستواك الحقيقي.", "You've studied the key lessons — now test yourself."), cta: tr("ابدأ الامتحان", "Start the mock"), minutes: item.result.mock_exam.duration_minutes || undefined, doneWhen: tr("تسلّم الامتحان كله بالوقت", "You submit the full timed mock"), then: tr("راجع الأسئلة اللي غلطت فيها بس", "Review only what you missed"), go: () => onOpen("exam") }
+    : here.id === "ready" && (bank.days ?? 99) <= 2 ? { emoji: "🌙", title: tr("ورقة ليلة الامتحان", "The night-before sheet"), why: tr("كل المهم في صفحة واحدة، بالترتيب.", "Everything that matters on one page."), cta: tr("افتحها", "Open it"), minutes: 30, doneWhen: tr("تقرا الورقة كلها مرة", "You read the whole sheet once"), then: tr("نوم بدري", "Sleep early"), go: () => onOpen("summary") }
     : best ? lesson(best) : fromStep();
 
   const goal = bank.goal;
@@ -110,6 +112,12 @@ export function ExamPath({ item, onOpen, home }: { item: SavedAnalysis; onOpen: 
               {action.marks ? <span className="ep-plus"><bdi dir="ltr">+{action.marks}</bdi> {tr("درجة", "marks")}</span> : null}
               {action.minutes ? <span>⏱️ {fmtMin(action.minutes, ar)}</span> : null}
               {action.doctor ? <span className="ep-doc">⭐ {tr("الدكتور قال مهم", "Doctor said")}</span> : null}
+            </span>
+          )}
+          {action.doneWhen && (
+            <span className="ep-tags ep-done">
+              <span>✅ {tr("تخلص لما ", "Done when ")}{action.doneWhen}</span>
+              {action.then ? <span>➡️ {tr("بعدها: ", "Then: ")}{action.then}</span> : null}
             </span>
           )}
         </div>

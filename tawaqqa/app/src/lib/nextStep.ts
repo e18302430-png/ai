@@ -54,16 +54,16 @@ export function nextStep(a: SavedAnalysis, lang: "ar" | "en", today = new Date()
   const planMin = left.reduce((x, t) => x + t.minutes, 0);
   // Minutes come from the student's own plan / mock where they exist; the rest are rough, short sessions.
   const DETAIL: Record<NextStep["id"], [number, string, string, string, string]> = {
-    lastnight: [30, "قريت الورقة كلها مرة واحدة", "نوم بدري — مفيش جديد", "You read the whole sheet once", "Sleep early — nothing new"],
-    mock: [r.mock_exam.duration_minutes || 60, "سلّمت الامتحان كله بالوقت", "راجع الأسئلة اللي غلطت فيها بس", "You submit the full timed mock", "Review only the questions you missed"],
-    date: [1, "الميعاد اتحفظ", "توقّع يرسملك خطة كل يوم لحد الامتحان", "The date is saved", "Tawaqqa draws a daily plan up to the exam"],
-    map: [5, "قيّمت نفسك في المواضيع", "خطة النهارده تتظبط على مستواك", "You rated yourself on the topics", "Today's plan adapts to you"],
-    cards: [Math.max(3, Math.ceil(due / 2)), "خلّصت البطاقات المستحقة النهارده", "كمّل خطة النهارده", "Today's due cards are done", "Continue today's plan"],
-    plan: [planMin, "علّمت ✓ على كل مهام النهارده", "تدريب بأسئلة على اللي ذاكرته", "Every task for today is ticked", "Practise with questions on it"],
-    qbank: [15, "جاوبت على مجموعة أسئلة كاملة", "حالة كل درس تتحدّث من إجاباتك", "You answer a full question set", "Each topic's state updates from your answers"],
-    weak: [10, "جاوبت سؤال المدرّس في الآخر صح", "ارجع لخطة النهارده", "You answer the tutor's check question right", "Back to today's plan"],
-    grade: [15, "صوّرت إجابة واحدة واتصحّحت", "امتحان تجريبي بالوقت", "One answer is photographed and marked", "A timed mock exam"],
-    keep: [10, "حليت شوية أسئلة أو بطاقات النهارده", "بكرة توقّع يختارلك الخطوة الجاية", "You did some questions or cards today", "Tomorrow Tawaqqa picks your next step"],
+    lastnight: [30, "تقرا الورقة كلها مرة واحدة", "نوم بدري — مفيش جديد", "You read the whole sheet once", "Sleep early — nothing new"],
+    mock: [r.mock_exam.duration_minutes || 60, "تسلّم الامتحان كله بالوقت", "راجع الأسئلة اللي غلطت فيها بس", "You submit the full timed mock", "Review only the questions you missed"],
+    date: [1, "الميعاد يتحفظ", "توقّع يرسملك خطة كل يوم لحد الامتحان", "The date is saved", "Tawaqqa draws a daily plan up to the exam"],
+    map: [5, "تقيّم نفسك في المواضيع", "خطة النهارده تتظبط على مستواك", "You rated yourself on the topics", "Today's plan adapts to you"],
+    cards: [Math.max(3, Math.ceil(due / 2)), "تخلّص البطاقات المستحقة النهارده", "كمّل خطة النهارده", "Today's due cards are done", "Continue today's plan"],
+    plan: [planMin, "تعلّم ✓ على كل مهام النهارده", "تدريب بأسئلة على اللي ذاكرته", "Every task for today is ticked", "Practise with questions on it"],
+    qbank: [15, "تجاوب على مجموعة أسئلة كاملة", "حالة كل درس تتحدّث من إجاباتك", "You answer a full question set", "Each topic's state updates from your answers"],
+    weak: [10, "تجاوب سؤال المدرّس في الآخر صح", "ارجع لخطة النهارده", "You answer the tutor's check question right", "Back to today's plan"],
+    grade: [15, "تصوّر إجابة واحدة وتتصحّح", "امتحان تجريبي بالوقت", "One answer is photographed and marked", "A timed mock exam"],
+    keep: [10, "تحل شوية أسئلة أو بطاقات النهارده", "بكرة توقّع يختارلك الخطوة الجاية", "You did some questions or cards today", "Tomorrow Tawaqqa picks your next step"],
   };
   const step = (s: Omit<NextStep, "path">): NextStep => {
     const d = DETAIL[s.id];
