@@ -113,7 +113,7 @@ Legend: ✅ in code and tested · 🟡 partly in code (gap named) · ⛔ blocked
 | 8 | Student learning twin | ✅ | `server/src/twin.ts` `buildTwin()`: one read-model per student from saved analyses (newest per subject: readiness index weighted by likelihood, new/learning/mastered, likeliest weak topics, open mistakes, next exam). No new table, no AI. Consumer: admin student page «🧬 هو واقف فين؟». Tested |
 | 9 | Material understanding pipeline | ✅ | text layer, scan reading, partial read (0e26687), sha256 for books + Ch.9 structure step: heading lines («الفصل/الباب/الوحدة/الدرس/المحاضرة…», Chapter/Unit/Lesson, «٣- …») split the file into sections and every stored passage carries its section («【الدرس الأول: قانون أوم】»), so retrieval matches lesson names and a quote says where it is (`sections()`, no AI, tested; applies to analyses saved after deploy) |
 | 10 | Curriculum graph | ✅ / ⛔ | In code: `app/src/lib/curriculumCatalog.ts` builds the graph (system → grade/track or university → faculty → year → subject, each node with its parent, marked `catalog_only`), tested. Lesson level deliberately NOT built: no lesson nodes are invented without the official syllabus files (owner: send the Ministry/Azhar syllabus PDFs to add them). A DB copy adds nothing until then |
-| 11 | National knowledge base | 🟡 | Phase 1a links live. Phase 1b (14 Dec): the owner's Google Drive compilations — 19 files checked by hand, 10 in the Ministry sample format (one per subject) go into the bank from an admin button («📥 نماذج ٢٠٢٦ من Google Drive», `knowledge/drivePapers.ts`); the server downloads them itself, approved, not flagged «رسمي». Left out: publisher/teacher answer books (يلا نذاكر، العمالقة، البوكليت، الضربة القاضية، a teacher's solutions), a duplicate, 3 unreadable scans. Files over 6 MB never join an analysis automatically (quota); over 4 MB they download through a 10-min signed link. Not yet run on live (needs deploy + the admin pressing the button) |
+| 11 | National knowledge base | ⛔ owner | Phase 1a links live. Phase 1b (14 Dec): the owner's Google Drive compilations — 19 files checked by hand, 10 in the Ministry sample format (one per subject) go into the bank from an admin button («📥 نماذج ٢٠٢٦ من Google Drive», `knowledge/drivePapers.ts`); the server downloads them itself, approved, not flagged «رسمي». Left out: publisher/teacher answer books (يلا نذاكر، العمالقة، البوكليت، الضربة القاضية، a teacher's solutions), a duplicate, 3 unreadable scans. Files over 6 MB never join an analysis automatically (quota); over 4 MB they download through a 10-min signed link. Not yet run on live (needs deploy + the admin pressing the button) |
 | 12 | Knowledge assets | ✅ | summaries, cards, terms, questions, podcast + Ch.12 «🧩 أفكار فهمتها غلط» in the mistakes notebook: «كنت فاكر ← الصح ← ليه» from the student's own wrong choices, repeated first, topic patterns flagged (`misconceptions()`, no AI, tested, phone screenshot) |
 | 13 | Hybrid retrieval | ✅ | Arabic-normalized words (`words()`: hamza/ة/ى/«ال»/diacritics) → Postgres FTS + `ts_rank` (0039 `match_material`, prefix match) → Ch.13 `rerank()` in code: question-word coverage weighted by rarity + phrase order (tested). No vector embeddings: would spend AI quota per upload; revisit if FTS misses show up in the tutor «sources» |
 | 14 | Context compression | ✅ | Audited 14 Dec, per route (chars): analysis = files ≤ MAX_TOTAL_MB, heavy PDFs → text (`shrink.ts`), text files ≤ 200k; tutor = `tutorContext` ≤ 18k (25 topics × 6 points, 12 Qs) + passages (k=4×900); «اسأل أي حاجة» history was 10 × 12k = 120k → now `fitHistory` ≤ 16k (newest whole, long turns keep start+end, starts with the student) on /api/ask, the tutor route and both orchestrator paths (tested); qbank notes ≤ 12k; grade/solve material ≤ 12–15k; book chapters ≤ 60k; recall check ≤ 4k |
@@ -131,10 +131,10 @@ Legend: ✅ in code and tested · 🟡 partly in code (gap named) · ⛔ blocked
 | 26 | Exam rescue | ✅ | hours plan + 2–3 day plan with nights |
 | 27 | Question intelligence | ✅ | «تدريب، مش وزارة» label on qbank, mock, quiz, lecture quiz, bot «سؤال»/«تحدي». Per-question metadata kept on each question (no table needed: saved inside the analysis): topic, type, difficulty, + Ch.27 time guide `questionMinutes()` (type × difficulty) shown as ⏱️ on every qbank question (tested) |
 | 28 | Micro assets | ✅ | cards, terms, one-page sheet, podcast |
-| 29 | Upload without waiting | 🟡 | queue + partial read + refunds; live behaviour unverified after 65547e7 |
+| 29 | Upload without waiting | ⛔ owner | queue + partial read + refunds; live behaviour unverified after 65547e7 |
 | 30 | One workflow | ✅ | exam path stations + next step |
 | 31 | WhatsApp sync | ✅ | Telegram/WhatsApp share the orchestrator and course |
-| 32 | Visual clarity | 🟡 | ongoing; phone screenshots per change |
+| 32 | Visual clarity | 📋 | ongoing; phone screenshots per change |
 | 33 | Performance | ✅ | Build 14 Dec: first load = 1 JS file 563 KB (174 KB gzip) + CSS; 58 chunks load only when opened. Phone run 14 Dec (Playwright, 390 px, CPU ×4, production build served **uncompressed** from localhost, so real Vercel/brotli is lighter): Fast 3G → first paint/LCP 1.0 s, page ready 2.2 s; Slow 3G → first paint/LCP 2.7 s, ready 6.6 s. The splash paints before the JS arrives. Next lever if needed: split the landing from the app shell |
 | 34 | Error recovery | ✅ | aiQueue, analysisQueue, book resume, refunds |
 | 35 | Product analytics | ✅ | + Ch.35 per-feature funnel: `trackStep(feature, open/start/done)` once per session in session, qbank, tutor, cards, studio, scan, next step, mock → admin «🧭 كل ميزة: فتحوها ← بدأوا ← كمّلوا» (`featureFunnel`, tested). Numbers appear after deploy |
@@ -145,9 +145,31 @@ Legend: ✅ in code and tested · 🟡 partly in code (gap named) · ⛔ blocked
 | 40 | Resilience test | ✅ | `server/src/resilience.test.ts`: every provider down (429 / 500 / network) → «اسأل» answers 503 JSON, analysis answers 503 `rate_limited` in <1 s and gives the free analysis back, health + bank make 0 AI calls. Found + fixed: local-mode analysis hung 280 s (req «close» fired after the upload → aborted silently); now `res` «close» |
 | 41 | Real student test | ⬜ | needs real students; owner |
 | 42–44 | Zero budget, priority, protocol | 📋 | followed |
-| 45–46 | Acceptance + final report | ⬜ | at the end |
+| 45–46 | Acceptance + final report | ✅ / ⛔ | Report below («Final report — 14 Dec»). Code acceptance passed; live acceptance waits for the deploy (checklist below) |
 
-Count: ✅ 36 · 🟡 1 · ⛔ 1 · ⬜ 4 (some 📋 rows are grouped).
+Count: ✅ 35 (incl. 10 subject-level, 45–46 report) · ⛔ owner 4 (10 lessons, 11, 29, 41) · 📋 4 groups (1–2, 32, 37, 42–44) · 🟡 0 · ⬜ 0.
+
+### Final report — 14 Dec (Ch.45–46)
+
+**Built since the last deploy (65547e7), 21 commits, all on `claude/expert-fixes`, NOT deployed yet:**
+- Study: Ch.21 next step with minutes / done-when / then · Ch.22 five lesson states · Ch.24 «🎯 جلسة ١٠ دقايق» per lesson · Ch.12 «🧩 أفكار فهمتها غلط» · Ch.27 «تدريب، مش وزارة» labels + ⏱️ time per question · «مؤشر استعدادك» instead of «درجتك المتوقعة».
+- Brain: Ch.4–6 one named answer ladder (+ `via` on /api/ask) · Ch.7 tutor sees the student's own open mistakes · Ch.9 passages keep their chapter/lesson · Ch.13 rerank by coverage + phrase order · Ch.14 one 16k history budget (was up to 120k chars).
+- Admin: Ch.8 «🧬 هو واقف فين؟» on the student page · Ch.35 per-feature funnel · Ch.39 Saturday «🔁 حلقة التحسين» on Telegram · Prompt 1·1b «📥 نماذج ٢٠٢٦ من Google Drive» import (10 vetted files).
+- Reliability: Ch.40 resilience test — and a real bug fixed: a local-mode analysis was aborted right after the upload and never answered (req «close» → res «close»).
+- Measured: Ch.33 phone load (Slow 3G, CPU ×4: first paint 2.7 s) · Ch.38 RLS audit + bundle secret scan clean.
+
+**Checks at the end:** app tsc ✓ · app tests 216/216 · build ✓ · server tsc ✓ · server tests 488/488. No database migration in this batch (nothing for the owner to run in Supabase). Nothing old deleted; every addition is additive and reversible by a single revert.
+
+**Live acceptance checklist (after «ارفعها»):**
+1. `/api/health` shows the new version.
+2. Open a subject → «خطوتك الجاية» shows ⏱️ / ✅ / ➡️; a lesson card → «🎯 جلسة ١٠ دقايق» runs all steps.
+3. Bank of questions shows ⏱️ per question; a wrong answer → «🧩 أفكار فهمتها غلط» in the cards tab.
+4. Admin → بنك الامتحانات → «📥 نزّل الـ ١٠ ملفات» → 10 rows approved, not «رسمي».
+5. Admin → student page → «🧬 هو واقف فين؟»; Insights → «🧭 كل ميزة» fills as students use tools.
+6. Team panel → «🔁 حلقة التحسين» → «ابعتها دلوقتي» arrives on Telegram.
+7. Upload a phone photo → «استلمنا موادك» flow (Ch.29).
+
+**Waiting on the owner:** deploy approval · the Drive import button · Cerebras key in Vercel (401) · the 3 scanned Drive files (keep / drop) · official syllabus files for lesson-level curriculum (Ch.10) · a real-student test (Ch.41).
 
 ### P1 map (existing module → gap → done?)
 | P1 item | Exists | Gap / action |
