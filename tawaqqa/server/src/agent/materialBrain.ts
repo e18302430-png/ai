@@ -50,6 +50,32 @@ export function chunk(text: string, size = CHUNK): string[] {
   return out.filter((c) => c.replace(/\s+/g, "").length >= 30);
 }
 
+/**
+ * Ch.9 «هيكل الملف»: a heading line («الفصل الثاني», «الدرس ٣: …», «Chapter 4», «1. Ohm's law») opens a section.
+ * Pure and cheap (no AI). A line counts only when it is short, has no sentence end, and starts like a heading.
+ */
+// \b does not see Arabic letters as word characters: end each heading word with an explicit lookahead.
+const HEAD = /^(?:(?:ال)?(?:فصل|باب|وحدة|درس|محاضرة|موضوع)(?=[\s:\-–]|$)|(?:chapter|unit|lesson|lecture|section|part)(?=[\s:\-–]|$)|[0-9٠-٩]{1,2}\s*[-.)]\s*\S)/iu;
+export function isHeading(line: string): boolean {
+  const l = line.trim();
+  return l.length >= 3 && l.length <= 80 && !/[.!؟?،,:;]\s*$/.test(l.replace(/:\s*$/, "")) && l.split(/\s+/).length <= 10 && HEAD.test(l);
+}
+export function sections(text: string): { heading: string; body: string }[] {
+  const out: { heading: string; body: string }[] = [];
+  let cur = { heading: "", body: "" };
+  for (const line of text.replace(/\r/g, "").split("\n")) {
+    if (isHeading(line)) {
+      if (cur.body.trim() || cur.heading) out.push(cur);
+      cur = { heading: line.trim().replace(/:\s*$/, ""), body: "" };
+    } else cur.body += `${line}\n`;
+  }
+  if (cur.body.trim() || cur.heading) out.push(cur);
+  return out.filter((s) => s.body.trim());
+}
+/** Passages that remember the section they came from («【الدرس ٣】»), so a quote says where it is in the file. */
+export const structuredChunks = (text: string, size = CHUNK) =>
+  sections(text).flatMap((s) => chunk(s.body, size).map((c) => (s.heading ? `【${s.heading}】\n${c}` : c)));
+
 /** Saves the passages of an analysis (replacing any earlier ones). Never throws. */
 export async function remember(uid: string, analysisId: string, files: UploadedFile[]): Promise<number> {
   if (!cloud.cloudMode || !files.length) return 0;
@@ -57,7 +83,7 @@ export async function remember(uid: string, analysisId: string, files: UploadedF
     const rows: { user_id: string; analysis_id: string; file: string; idx: number; body: string; norm: string }[] = [];
     for (const f of files) {
       const text = await fileText(f);
-      chunk(text).forEach((body, idx) => rows.push({ user_id: uid, analysis_id: analysisId, file: f.originalname.slice(0, 120), idx, body, norm: words(body).join(" ") }));
+      structuredChunks(text).forEach((body, idx) => rows.push({ user_id: uid, analysis_id: analysisId, file: f.originalname.slice(0, 120), idx, body, norm: words(body).join(" ") }));
       if (rows.length >= MAX_CHUNKS) break;
     }
     if (!rows.length) return 0;

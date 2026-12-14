@@ -38,3 +38,20 @@ describe("Ch.13 rerank", () => {
     expect(rerank("؟", ps)).toEqual(ps);
   });
 });
+
+describe("Ch.9 file structure", () => {
+  it("headings open sections, passages carry their section, sentences are never headings", async () => {
+    const { isHeading, structuredChunks } = await import("./agent/materialBrain.js");
+    expect(isHeading("الفصل الثاني: الكهربية التيارية")).toBe(true);
+    expect(isHeading("Chapter 4 - Waves")).toBe(true);
+    expect(isHeading("٣- قانون أوم")).toBe(true);
+    expect(isHeading("الدرس ده مهم جدًا وهييجي في الامتحان أكيد.")).toBe(false);
+    expect(isHeading("قانون أوم بيقول إن الجهد يساوي التيار في المقاومة وده أساسي")).toBe(false);
+    const body = "قانون أوم: الجهد يساوي التيار في المقاومة، وده بيتطبق على الموصلات الأومية بس عند ثبوت درجة الحرارة.";
+    const cs = structuredChunks(`مقدمة عامة عن المادة كلها وأهميتها في الحياة اليومية للطلاب.\n\nالدرس الأول: قانون أوم\n${body}\n\nالدرس الثاني: قانونا كيرشوف\nمجموع التيارات الداخلة لنقطة يساوي مجموع التيارات الخارجة منها دايمًا.`);
+    expect(cs).toHaveLength(3);
+    expect(cs[0].startsWith("【")).toBe(false);
+    expect(cs[1]).toBe(`【الدرس الأول: قانون أوم】\n${body}`);
+    expect(cs[2].startsWith("【الدرس الثاني: قانونا كيرشوف】")).toBe(true);
+  });
+});

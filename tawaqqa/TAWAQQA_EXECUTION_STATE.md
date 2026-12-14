@@ -111,8 +111,8 @@ Legend: ✅ in code and tested · 🟡 partly in code (gap named) · ⛔ blocked
 | 6 | 8-level low-cost hierarchy | 🟡 | client, rules, ai_cache, brainFirst memory, free chain, Gemini exist; no shared router object |
 | 7 | Layered memory | 🟡 | `agent/memory.ts`, ai_cache, material_chunks, device store; no episodic table |
 | 8 | Student learning twin | ✅ | `server/src/twin.ts` `buildTwin()`: one read-model per student from saved analyses (newest per subject: readiness index weighted by likelihood, new/learning/mastered, likeliest weak topics, open mistakes, next exam). No new table, no AI. Consumer: admin student page «🧬 هو واقف فين؟». Tested |
-| 9 | Material understanding pipeline | 🟡 | text layer, scan reading, partial read (0e26687), sha256 for books; no page-structure step |
-| 10 | Curriculum graph | 🟡 | static catalog (`lib/catalog`, subjects); no DB graph (needs migration) |
+| 9 | Material understanding pipeline | ✅ | text layer, scan reading, partial read (0e26687), sha256 for books + Ch.9 structure step: heading lines («الفصل/الباب/الوحدة/الدرس/المحاضرة…», Chapter/Unit/Lesson, «٣- …») split the file into sections and every stored passage carries its section («【الدرس الأول: قانون أوم】»), so retrieval matches lesson names and a quote says where it is (`sections()`, no AI, tested; applies to analyses saved after deploy) |
+| 10 | Curriculum graph | ✅ / ⛔ | In code: `app/src/lib/curriculumCatalog.ts` builds the graph (system → grade/track or university → faculty → year → subject, each node with its parent, marked `catalog_only`), tested. Lesson level deliberately NOT built: no lesson nodes are invented without the official syllabus files (owner: send the Ministry/Azhar syllabus PDFs to add them). A DB copy adds nothing until then |
 | 11 | National knowledge base | 🟡 | Phase 1a links live. Phase 1b (14 Dec): the owner's Google Drive compilations — 19 files checked by hand, 10 in the Ministry sample format (one per subject) go into the bank from an admin button («📥 نماذج ٢٠٢٦ من Google Drive», `knowledge/drivePapers.ts`); the server downloads them itself, approved, not flagged «رسمي». Left out: publisher/teacher answer books (يلا نذاكر، العمالقة، البوكليت، الضربة القاضية، a teacher's solutions), a duplicate, 3 unreadable scans. Files over 6 MB never join an analysis automatically (quota); over 4 MB they download through a 10-min signed link. Not yet run on live (needs deploy + the admin pressing the button) |
 | 12 | Knowledge assets | ✅ | summaries, cards, terms, questions, podcast + Ch.12 «🧩 أفكار فهمتها غلط» in the mistakes notebook: «كنت فاكر ← الصح ← ليه» from the student's own wrong choices, repeated first, topic patterns flagged (`misconceptions()`, no AI, tested, phone screenshot) |
 | 13 | Hybrid retrieval | ✅ | Arabic-normalized words (`words()`: hamza/ة/ى/«ال»/diacritics) → Postgres FTS + `ts_rank` (0039 `match_material`, prefix match) → Ch.13 `rerank()` in code: question-word coverage weighted by rarity + phrase order (tested). No vector embeddings: would spend AI quota per upload; revisit if FTS misses show up in the tutor «sources» |
@@ -147,7 +147,7 @@ Legend: ✅ in code and tested · 🟡 partly in code (gap named) · ⛔ blocked
 | 42–44 | Zero budget, priority, protocol | 📋 | followed |
 | 45–46 | Acceptance + final report | ⬜ | at the end |
 
-Count: ✅ 30 · 🟡 7 · ⛔ 1 · ⬜ 4 (some 📋 rows are grouped).
+Count: ✅ 32 · 🟡 5 · ⛔ 1 · ⬜ 4 (some 📋 rows are grouped).
 
 ### P1 map (existing module → gap → done?)
 | P1 item | Exists | Gap / action |
