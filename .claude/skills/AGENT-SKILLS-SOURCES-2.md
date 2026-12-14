@@ -9,3 +9,12 @@
 | thedotmack/claude-mem | 3eab016 | Apache-2.0 | nothing | needs a background worker plus hooks on every tool call; this cloud container is wiped each session. Project memory already lives in CLAUDE.md + `.claude/youtube/` + TAWAQQA_EXECUTION_STATE.md |
 | JuliusBrussee/caveman | c5fea1e | Apache-2.0 | nothing | makes Claude answer in clipped "caveman" speech to save tokens: the opposite of the detailed Egyptian Arabic replies Ibrahim asked for, and dangerous if it leaked into student answers |
 | morluto/rea | 8484551 | MIT | nothing | reverse-engineering apps/binaries: no use for the platform and a legal risk if pointed at competitors |
+
+## Jakeschincariol/instagram-agent-skill (14 Dec 2026), commit d03c56b, MIT
+
+All 13 skills installed as-is (`.claude/skills/ig-*`, LICENSE copied into each; `_ig-templates/voice.md` = the voice template).
+They only write and score text; the Python helpers use the standard library, make no network calls and post nothing.
+Use for توقّع's Instagram/Reels: ig-reel (hook score + beats), ig-caption, ig-carousel, ig-story, ig-plan, ig-viral,
+ig-audit/ig-profile (profile check), ig-comment/ig-reply (comment replies), ig-repurpose (YouTube → Reels), ig-human (de-slop).
+Limits: the hook bank and "AI slop" word list are English, so scores on Egyptian Arabic text are rough; the Arabic hook rules in
+`.claude/youtube/hooks.md` stay the source of truth. ig-dm: only for replying to people who wrote to us or collab pitches, never cold mass DMs.
