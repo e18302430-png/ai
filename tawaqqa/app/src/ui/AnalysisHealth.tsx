@@ -37,11 +37,11 @@ export function AnalysisHealthCard() {
         {[1, 7, 30].map((x) => <button key={x} className={"chip" + (x === days ? " on" : "")} onClick={() => setDays(x)}>{x === 1 ? "النهارده" : `آخر ${n(x)} يوم`}</button>)}
       </div>
       <div className="ahh-grid">
-        <Tile k="نجح" v={rate} sub={`${n(d.done)} من ${n(d.done + d.failed + d.refunded)} خلصوا`} tone={d.successRate !== null && d.successRate < 0.9 ? "bad" : "ok"} />
-        <Tile k="فشل ورجع الرصيد" v={n(d.failed + d.refunded)} sub={d.refunded ? `منهم ${n(d.refunded)} رجعوا تلقائي` : "كله رجع رصيده"} tone={d.failed + d.refunded ? "warn" : "ok"} />
-        <Tile k="شغّال دلوقتي" v={n(d.running)} sub={d.stuck ? `⚠️ ${n(d.stuck)} عالقين (هيرجعلهم رصيدهم تلقائي)` : "مفيش حاجة عالقة"} tone={d.stuck ? "bad" : "ok"} />
+        <Tile k="نجح (من ناحيتنا)" v={rate} sub={`${n(d.done + d.doneLater)} نجحوا${d.doneLater ? ` (منهم ${n(d.doneLater)} من الطابور)` : ""} · ${n(d.platformFailed)} فشلوا`} tone={d.successRate !== null && d.successRate < 0.9 ? "bad" : "ok"} />
+        <Tile k="فشل من عندنا" v={n(d.platformFailed)} sub={`${n(d.inQueue)} مستنيين في الطابور · ${n(d.studentSide)} لأسباب الطالب (رصيد/إلغاء/ملف)`} tone={d.platformFailed ? "warn" : "ok"} />
+        <Tile k="شغّال دلوقتي" v={n(d.running)} sub={d.stuck ? `⚠️ ${n(d.stuck)} عالقين أكتر من ٨ دقايق (لو «رجّع الرصيد تلقائي» شغّال بيرجع لوحده)` : "مفيش حاجة عالقة"} tone={d.stuck ? "bad" : "ok"} />
         <Tile k="مدة التحليل" v={d.duration ? dur(d.duration.p50) : "—"} sub={d.duration ? `P95 ${dur(d.duration.p95)} · P99 ${dur(d.duration.p99)} (${n(d.duration.n)} تحليل)` : "مفيش بيانات كفاية"} />
-        <Tile k="أول نتيجة للطالب" v={d.firstResult ? dur(d.firstResult.p50) : "—"} sub={d.firstResult ? `P95 ${dur(d.firstResult.p95)} (${n(d.firstResult.n)} تحليل)` : "بيتسجّل من أول تحليل بعد التحديث"} />
+        <Tile k="أول مواضيع ظهرت للطالب" v={d.firstResult ? dur(d.firstResult.p50) : "—"} sub={d.firstResult ? `P95 ${dur(d.firstResult.p95)} (${n(d.firstResult.n)} تحليل) — أسماء المواضيع بس، مش المذاكرة كاملة` : "بيتسجّل من أول تحليل بعد التحديث"} />
         <Tile k="الطابور" v={n(d.queue.waiting)} sub={`${n(d.queue.retries)} إعادة محاولة · نجح منه ${n(d.queue.done)}`} tone={d.queue.waiting ? "warn" : "ok"} />
       </div>
       {d.queue.waiting > 0 && (
@@ -51,7 +51,7 @@ export function AnalysisHealthCard() {
             try { const r = await adminApi.retryQueueNow(); setKick(r.due ? `✅ ${n(r.due)} تحليل اتحطّوا يتعادوا دلوقتي${r.woke ? "" : " (هيبدأوا مع أول نبضة)"}` : "مفيش حاجة مستنية"); } catch (e) { setKick(adminErrorText(e)); }
           }}>🛟 أعد كل اللي في الطابور دلوقتي</button>
           {kick && <span className="small">{kick}</span>}
-          <small className="muted">من غير ما الطالب يرفع تاني، والرصيد بيتخصم مرة واحدة بس لما ينجح.</small>
+          <small className="muted">من غير ما الطالب يرفع تاني، والرصيد بيتخصم مرة واحدة بس لما ينجح. ⚠️ كل ضغطة بتستهلك محاولة من محاولات كل تحليل — اضغطه بعد ما تصلّح المفاتيح أو Gemini يرجع، مش وهو لسه مقفول.</small>
         </div>
       )}
       {d.reasons.length > 0 && (
@@ -64,7 +64,7 @@ export function AnalysisHealthCard() {
         🧠 مصادر الذكاء: {d.geminiOn ? (d.geminiStrongLeft ? "Gemini القوي شغّال" : "Gemini القوي خلص النهارده (بنقرا المواد الطويلة على أجزاء)") : "Gemini مش متوصّل"}
         {resting.length ? ` · مرتاحين دلوقتي: ${resting.map((p) => p.name).join("، ")}` : " · كل المصادر صاحية"}
       </p>
-      <p className="small muted" style={{ margin: 0 }}>💰 التكلفة: {d.paidProviders.length ? `فيه مصادر بتتحاسب بالاستخدام: ${d.paidProviders.join("، ")}` : "كل مصادر الذكاء المتوصّلة مجانية — تكلفة الذكاء لكل تحليل/طالب = ٠ ج"}</p>
+      <p className="small muted" style={{ margin: 0 }}>💰 التكلفة: {d.paidProviders.length ? `فيه مصادر بتتحاسب بالاستخدام: ${d.paidProviders.join("، ")}` : "مفيش مصدر ذكاء بيتحاسب بالاستخدام متوصّل دلوقتي (كلهم على الباقات المجانية)"}</p>
     </div>
   );
 }

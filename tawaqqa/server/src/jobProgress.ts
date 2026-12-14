@@ -7,7 +7,7 @@
  * lands on another serverless instance still sees it. Best effort: a lost write only means the app keeps
  * showing the previous real stage. No new table, nothing about the student's data or credit depends on it.
  */
-import { memory } from "./engine.js";
+import { memory, type Memory } from "./engine.js";
 
 export const STAGES = ["received", "extracting", "first_part", "remaining", "exercises", "done", "queued", "failed"] as const;
 export type Stage = (typeof STAGES)[number];
@@ -32,6 +32,9 @@ export interface Progress extends StageUpdate {
 export type OnStage = (u: StageUpdate) => void;
 
 const KEY = (id: string) => `jp|${id}`;
+/** Where stages are shared between instances (index.ts plugs a non-counting store); falls back to the engine memory (tests). */
+export const progressStore: { store: Memory | null } = { store: null };
+const shared = () => progressStore.store ?? memory.store;
 const local = new Map<string, Progress>();
 const rank = (s: Stage) => STAGES.indexOf(s);
 const MAX_LOCAL = 500;
@@ -56,7 +59,8 @@ export function setStage(id: string, uid: string, u: StageUpdate, now = Date.now
       };
   local.set(id, p);
   if (local.size > MAX_LOCAL) local.delete(local.keys().next().value!);
-  if (memory.store) void memory.store.put(KEY(id), p).catch(() => {});
+  const st = shared();
+  if (st) void st.put(KEY(id), p).catch(() => {});
   return p;
 }
 
@@ -65,9 +69,10 @@ export async function getStage(id: string, uid: string): Promise<Progress | null
   const mine = (p: Progress | undefined | null) => (p && p.uid === uid ? p : null);
   const here = mine(local.get(id));
   let stored: Progress | null = null;
-  if (memory.store) {
+  const st = shared();
+  if (st) {
     try {
-      stored = mine((await memory.store.getMany([KEY(id)])).get(KEY(id)) as Progress | undefined);
+      stored = mine((await st.getMany([KEY(id)])).get(KEY(id)) as Progress | undefined);
     } catch { /* the instance copy is enough */ }
   }
   if (here && stored) return here.seq >= stored.seq ? here : stored;
@@ -81,4 +86,5 @@ export function stageWriter(id: string | undefined, uid: string): OnStage | unde
 
 export function _resetProgress() {
   local.clear();
+  progressStore.store = null;
 }

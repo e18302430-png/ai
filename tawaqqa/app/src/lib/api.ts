@@ -1068,6 +1068,7 @@ export const adminApi = {
 export interface AnalysisMetrics {
   days: number; total: number; done: number; failed: number; refunded: number; running: number; stuck: number;
   successRate: number | null;
+  platformFailed: number; studentSide: number; inQueue: number; doneLater: number;
   duration: { p50: number; p95: number; p99: number; n: number } | null;
   firstResult: { p50: number; p95: number; n: number } | null;
   reasons: { reason: string; n: number }[];

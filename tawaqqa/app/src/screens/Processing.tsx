@@ -12,13 +12,13 @@ export function Processing({ onCancel, launch, upload, jobId }: { onCancel: () =
   const [sec, setSec] = useState(0);
   const [server, setServer] = useState<ServerProgress | null>(null);
 
-  // The real stage, asked every 3 s once the upload is done (also after leaving and coming back).
+  // The real stage, asked every 5 s once the upload is done (also after leaving and coming back).
   useEffect(() => {
     if (!jobId || (upload && upload.done < upload.total)) return;
     let alive = true;
     const ask = () => void analysisProgress(jobId).then((p) => { if (alive && p?.stage) setServer(p); });
     ask();
-    const i = setInterval(ask, 3000);
+    const i = setInterval(ask, 5000);
     return () => { alive = false; clearInterval(i); };
   }, [jobId, upload]);
 

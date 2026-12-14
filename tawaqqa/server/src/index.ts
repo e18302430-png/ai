@@ -9,7 +9,7 @@ import path from "node:path";
 import { z } from "zod";
 import { AnalyzeMeta, Generation, type AnalysisResult, type BookMerge, type BookSummary } from "./schemas.js";
 import { aiProvider, analyze, checkRecall, generalLabel, generalLearn, trialLesson, generalQuiz, freeAnswer, mergeBook, SHARIA_RE, gradeAnswer, generateQBank, generateLevel, lectureNotes, scanNotes, summarizeBook, tutorAnswer, solveQuestions, AnalysisError, isMockMode, memory, type UploadedFile } from "./engine.js";
-import { supabaseMemory } from "./agent/memory.js";
+import { plainStore, supabaseMemory } from "./agent/memory.js";
 import * as progress from "./jobProgress.js";
 import { jobMetrics, type JobRow, type QueueRow, type StageRow } from "./agent/jobMetrics.js";
 import type { OnStage } from "./jobProgress.js";
@@ -52,6 +52,7 @@ import * as shared from "./agent/sharedAnalysis.js";
 
 // «🧠 ذاكرة توقّع»: files already read and questions already solved are never paid for twice.
 if (cloud.cloudMode) memory.store = supabaseMemory;
+if (cloud.cloudMode) progress.progressStore.store = plainStore;
 import { conversationFor, history as convHistory } from "./agent/store.js";
 import { sendWeeklyDigests } from "./agent/weekly.js";
 import { appealTicket } from "./agent/ticketSla.js";
@@ -1231,9 +1232,9 @@ function withFiles(maxFiles: number, handler: (who: Who, files: UploadedFile[], 
 }
 
 const charge = async (who: Who, kind: Kind) => {
-  const ok = cloud.cloudMode ? await cloud.consume(who.id, kind) : quota.consume(who.id, kind);
-  // Credit-bearing kinds are written by cloud.consume itself («🧾 سجل الرصيد»): not twice.
-  if (cloud.cloudMode && !(ok && cloud.LEDGER.has(kind))) cloud.logActivity(who.id, ok ? `use:${kind}` : `quota_hit:${kind}`);
+  // The «use:<kind>» row (kept as before: reports read it) is this charge's ledger entry, so consume() doesn't add one.
+  const ok = cloud.cloudMode ? await cloud.consume(who.id, kind, false) : quota.consume(who.id, kind);
+  if (cloud.cloudMode) cloud.logActivity(who.id, ok ? `use:${kind}` : `quota_hit:${kind}`);
   return ok;
 };
 const refundKind = (who: Who, kind: Kind) => (cloud.cloudMode ? cloud.refund(who.id, kind) : Promise.resolve(quota.refund(who.id, kind)));
@@ -1449,8 +1450,8 @@ app.get("/api/admin/analysis-metrics", async (req, res, next) => {
     const since = new Date(Date.now() - days * 86_400_000).toISOString();
     const db = cloud.admin!;
     const [jobs, queue, stages] = await Promise.all([
-      cloud.allRows<JobRow>((a, b) => db.from("analysis_jobs").select("status,error,created_at,updated_at").gte("created_at", since).order("created_at").range(a, b), 20_000),
-      db.from("analysis_queue").select("status,attempts,last_error").gte("created_at", since).limit(2000).then((r) => (r.data ?? []) as QueueRow[], () => [] as QueueRow[]),
+      cloud.allRows<JobRow>((a, b) => db.from("analysis_jobs").select("id,status,error,created_at,updated_at").gte("created_at", since).order("created_at").range(a, b), 20_000),
+      db.from("analysis_queue").select("job_id,status,attempts,last_error").gte("created_at", since).limit(2000).then((r) => (r.data ?? []) as QueueRow[], () => [] as QueueRow[]),
       db.from("ai_cache").select("answer").like("key", "jp|%").gte("created_at", since).limit(5000).then(
         (r) => ((r.data ?? []) as { answer: string }[]).flatMap((x) => { try { return [JSON.parse(x.answer) as StageRow]; } catch { return []; } }),
         () => [] as StageRow[],
@@ -2478,11 +2479,13 @@ const appUrlOf = (req: express.Request) => (process.env.APP_URL || `https://${re
  */
 app.get("/api/analyze/progress", async (req, res, next) => {
   try {
-    const who = await identify(req, res);
-    if (!who) return;
+    // Light on purpose (polled every few seconds): only who is asking — the job is checked to be theirs below.
+    if (!cloud.cloudMode) return res.json({ stage: null });
+    const user = await cloud.userFrom(req);
+    if (!user) return res.status(401).json({ error: "unauthorized" });
     const id = String(req.query.id ?? "").slice(0, 80);
     if (!id) return res.status(400).json({ error: "bad_meta" });
-    const p = await progress.getStage(id, who.id);
+    const p = await progress.getStage(id, user.id);
     res.setHeader("Cache-Control", "no-store");
     if (!p) return res.json({ stage: null });
     res.json({ stage: p.stage, part: p.part ?? null, parts: p.parts ?? null, topics: p.topics ?? [], elapsed: Math.max(0, Math.round((Date.now() - p.startedAt) / 1000)) });

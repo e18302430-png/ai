@@ -335,3 +335,38 @@ describe("queued retry that runs out of time is retried later, not given up", ()
     }
   });
 });
+
+/* ───────── «⏳ مراحل التحليل الحقيقية» ───────── */
+describe("real analysis stages", () => {
+  it("a run that works writes extracting → exercises → done, in order", async () => {
+    const stages: string[] = [];
+    const h = { ...hooks(), stage: (u: { stage: string }) => { stages.push(u.stage); } };
+    const res = await run(h as never);
+    expect(res.statusCode).toBe(200);
+    expect(stages).toEqual(["extracting", "exercises", "done"]);
+  });
+  it("a busy-AI failure that went to the queue says «queued»; any other failure says «failed»", async () => {
+    const { AnalysisError } = engine;
+    const an = vi.mocked(engine.analyze);
+    an.mockRejectedValueOnce(new AnalysisError("rate_limited", "all busy"));
+    const q: string[] = [];
+    await run({ ...hooks(), onFail: async () => "queued", stage: (u: { stage: string }) => { q.push(u.stage); } } as never);
+    expect(q.at(-1)).toBe("queued");
+    an.mockRejectedValueOnce(new AnalysisError("unreadable", "nothing"));
+    const f: string[] = [];
+    await run({ ...hooks(), onFail: async () => null, stage: (u: { stage: string }) => { f.push(u.stage); } } as never);
+    expect(f.at(-1)).toBe("failed");
+  });
+  it("/api/analyze/progress shows a student only their own job", async () => {
+    const { setStage } = await import("./jobProgress.js");
+    setStage("job-own-1", "u1", { stage: "first_part", part: 1, parts: 3, topics: ["قانون أوم"] });
+    c.userFrom.mockResolvedValue({ id: "u1" });
+    const mine = await (await fetch(`${base}/api/analyze/progress?id=job-own-1`, { headers: authed })).json() as Record<string, unknown>;
+    expect(mine).toMatchObject({ stage: "first_part", part: 1, parts: 3, topics: ["قانون أوم"] });
+    c.userFrom.mockResolvedValue({ id: "u2" });
+    const other = await (await fetch(`${base}/api/analyze/progress?id=job-own-1`, { headers: authed })).json();
+    expect(other).toEqual({ stage: null });
+    c.userFrom.mockResolvedValue(null);
+    expect((await fetch(`${base}/api/analyze/progress?id=job-own-1`, { headers: authed })).status).toBe(401);
+  });
+});

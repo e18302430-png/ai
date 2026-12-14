@@ -8,7 +8,7 @@ describe("«⏳ مراحل التحليل الحقيقية»", () => {
   });
   it("first part ready: real topics, the part counter, no fake ranking", () => {
     const v = stageView({ stage: "first_part", part: 1, parts: 6, topics: ["الكهربية", "المغناطيسية"] }, true)!;
-    expect(v.labels[v.index]).toBe("✅ تم تجهيز أول جزء للمذاكرة");
+    expect(v.labels[v.index]).toBe("✅ أول جزء اتقرا — مواضيعه ظاهرة تحت");
     expect(v.detail).toBe("قرينا 1 من 6 أجزاء");
     expect(v.topics.every((t) => t.weight === 0.6)).toBe(true);
     expect(v.topicsNote).toBe("مواضيع لقيناها لحد دلوقتي");

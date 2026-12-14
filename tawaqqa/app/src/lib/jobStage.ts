@@ -14,7 +14,7 @@ export interface ServerProgress {
 export const REAL_STAGES_AR = [
   "📥 تم استلام المادة",
   "🔎 جارٍ استخراج المحتوى…",
-  "✅ تم تجهيز أول جزء للمذاكرة",
+  "✅ أول جزء اتقرا — مواضيعه ظاهرة تحت",
   "📚 جارٍ تحليل بقية الفصول…",
   "📝 جارٍ إعداد التدريبات…",
   "🎉 اكتمل التحليل",
@@ -22,7 +22,7 @@ export const REAL_STAGES_AR = [
 export const REAL_STAGES_EN = [
   "📥 Material received",
   "🔎 Extracting the content…",
-  "✅ First part ready to study",
+  "✅ First part read — its topics are below",
   "📚 Analysing the remaining chapters…",
   "📝 Preparing the exercises…",
   "🎉 Analysis complete",
