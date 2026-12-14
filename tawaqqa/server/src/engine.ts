@@ -163,6 +163,14 @@ async function materialChars(files: UploadedFile[]): Promise<number> {
   }
   return n;
 }
+/** A photo or a scanned PDF (no text layer) among the files. */
+async function hasVisualFile(files: UploadedFile[]): Promise<boolean> {
+  for (const f of files) {
+    if (f.mimetype.startsWith("image/")) return true;
+    if (f.mimetype === "application/pdf" && (await scanPages(f).catch(() => 0)) > 0) return true;
+  }
+  return false;
+}
 /** Pages of one scanned PDF the free vision models read (3 at a time) when Gemini is out. */
 const FREE_SCAN_PAGES = 12;
 const TranscriptOut = z.object({ text: z.string() });
@@ -619,7 +627,15 @@ export async function analyze(files: UploadedFile[], meta: AnalyzeMeta, signal?:
     }
   }
   extraction = sanitizeExtraction(extraction);
-  if (extraction.topics.length === 0) throw new AnalysisError("unreadable", "No course content found in the files");
+  if (extraction.topics.length === 0) {
+    // «📸 مش ذنب الطالب»: photos/scans read only by the free vision models (Gemini out today, no Claude) can come
+    // back as a weak reading with no topics. That's our capacity, not a bad photo: queue it (refunded) for when
+    // Gemini is back instead of telling the student «صوّر أوضح». Gemini reading it later decides for real.
+    if (!mock && !claudeReady() && geminiConfigured() && !geminiHasQuota() && (await hasVisualFile(files))) {
+      throw new AnalysisError("rate_limited", "Photos/scans read by free vision only gave no topics; retry when Gemini is back");
+    }
+    throw new AnalysisError("unreadable", "No course content found in the files");
+  }
 
   // Language intelligence: follow the material unless the student chose a mode.
   const mode = resolveMode(meta.out, meta.lang, extraction.detected_language);
