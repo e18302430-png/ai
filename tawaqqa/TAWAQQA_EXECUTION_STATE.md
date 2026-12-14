@@ -129,7 +129,7 @@ Legend: ✅ in code and tested · 🟡 partly in code (gap named) · ⛔ blocked
 | 24 | Study session cycle | ✅ | «🎯 جلسة ١٠ دقايق» per topic (`ui/StudySession.tsx`, `lib/studySession.ts`): goal → recall → explain → example → question → check → fix → retest → mastery → next; no AI; resumes on the device. Clicked end to end in a phone preview |
 | 25 | Exam intelligence | ✅ | marks bank, backtest, «الأكتر تكرارًا», readiness not «grade» (6dca139) |
 | 26 | Exam rescue | ✅ | hours plan + 2–3 day plan with nights |
-| 27 | Question intelligence | 🟡 | «تدريب، مش وزارة» label on qbank, mock, quiz, lecture quiz, bot «سؤال»/«تحدي»; per-question metadata needs a table |
+| 27 | Question intelligence | ✅ | «تدريب، مش وزارة» label on qbank, mock, quiz, lecture quiz, bot «سؤال»/«تحدي». Per-question metadata kept on each question (no table needed: saved inside the analysis): topic, type, difficulty, + Ch.27 time guide `questionMinutes()` (type × difficulty) shown as ⏱️ on every qbank question (tested) |
 | 28 | Micro assets | ✅ | cards, terms, one-page sheet, podcast |
 | 29 | Upload without waiting | 🟡 | queue + partial read + refunds; live behaviour unverified after 65547e7 |
 | 30 | One workflow | ✅ | exam path stations + next step |
@@ -147,7 +147,7 @@ Legend: ✅ in code and tested · 🟡 partly in code (gap named) · ⛔ blocked
 | 42–44 | Zero budget, priority, protocol | 📋 | followed |
 | 45–46 | Acceptance + final report | ⬜ | at the end |
 
-Count: ✅ 29 · 🟡 8 · ⛔ 1 · ⬜ 4 (some 📋 rows are grouped).
+Count: ✅ 30 · 🟡 7 · ⛔ 1 · ⬜ 4 (some 📋 rows are grouped).
 
 ### P1 map (existing module → gap → done?)
 | P1 item | Exists | Gap / action |

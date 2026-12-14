@@ -2,6 +2,7 @@ import { arCount } from "../lib/arCount";
 import { addMistakes } from "../lib/mistakes";
 import { useEffect, useState } from "react";
 import { trackStep } from "../lib/track";
+import { questionMinutes } from "../lib/questionMeta";
 import { makeQBank, modeOf, ApiError } from "../lib/api";
 import type { QItem, QSet, SavedAnalysis } from "../lib/types";
 import { Paywall } from "../ui/Paywall";
@@ -116,6 +117,7 @@ export function QBankTab({ item, onChange, onUpgrade, paid = true }: { item: Sav
                   <span className="row" style={{ gap: 6 }}>
                     <span className="pill">{typeLabel[q.type]}</span>
                     <span className="pill">{diffLabel[q.difficulty]}</span>
+                    <span className="pill" title={tr("وقت تقريبي تديه للسؤال ده في الامتحان", "A rough time to give this question in the exam")}>⏱️ {tr(`${questionMinutes(q)} د`, `${questionMinutes(q)} min`)}</span>
                   </span>
                 </div>
                 {t && <span className="tiny" style={{ color: tierColor(t.probability), fontWeight: 700 }}>{t.name}</span>}
