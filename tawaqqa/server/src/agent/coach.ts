@@ -355,7 +355,7 @@ export function coachCommand(message: string, course: CoachCourse, now = new Dat
     const opts = q.options?.length ? "\n" + q.options.map((o, k) => `${k + 1}. ${o}`).join("\n") : "";
     const mcq = q.options && q.options.length >= 2 && q.options.length <= 10 && q.correct_option !== null && q.correct_option >= 0 && q.correct_option < q.options.length;
     return {
-      body: `📝 سؤال ${i + 1} (${q.marks} درجة)\n\n${q.prompt}${opts}\n\nحلّه على ورقة أو في دماغك، وبعدين ابعت «الإجابة ${i + 1}».`,
+      body: `📝 سؤال تدريب ${i + 1} (${q.marks} درجة) · 🧪 من مادتك، مش سؤال وزارة\n\n${q.prompt}${opts}\n\nحلّه على ورقة أو في دماغك، وبعدين ابعت «الإجابة ${i + 1}».`,
       quiz: mcq ? { question: q.prompt, options: q.options!, correct: q.correct_option!, explanation: q.model_answer } : undefined,
       buttons: mcq ? [cmd("سؤال", "📝 سؤال تاني"), cmd("جاهزيتي", "🎯 جاهزيتي")] : [cmd(`الإجابة ${i + 1}`, "✅ وريني الإجابة")],
     };
@@ -400,7 +400,7 @@ export function coachCommand(message: string, course: CoachCourse, now = new Dat
     const start = Math.floor(now.getTime() / 60_000) % mcqs.length;
     const five = Array.from({ length: Math.min(5, mcqs.length) }, (_, k) => mcqs[(start + k) % mcqs.length]);
     return {
-      body: `🏆 تحدّي ${five.length} أسئلة في «${subject}»!\nجاوب بسرعة ومن غير ما تبص في الكتاب — تيليجرام هيقولك صح ولا غلط على طول، والشرح جوه 💡.`,
+      body: `🏆 تحدّي ${five.length} أسئلة في «${subject}»!\n🧪 أسئلة تدريب من مادتك — مش أسئلة وزارة ولا امتحانات سابقة.\nجاوب بسرعة ومن غير ما تبص في الكتاب — تيليجرام هيقولك صح ولا غلط على طول، والشرح جوه 💡.`,
       quizzes: five.map((q) => ({ question: q.prompt, options: q.options!, correct: q.correct_option!, explanation: q.model_answer })),
       buttons: [cmd("تحدي", "🔁 تحدّي جديد"), cmd("جاهزيتي", "🎯 جاهزيتي")],
     };
