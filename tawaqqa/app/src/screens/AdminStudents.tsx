@@ -24,10 +24,15 @@ const screenLabel = (p: string) => `«${SCREENS[p] ?? (p || "—")}»`;
 const ACTION_AR: Record<string, string> = {
   "use:analysis": "عمل تحليل مادة", "use:tutor": "سأل المدرّس", "use:tutor_daily": "سأل المدرّس (اليومي)", "use:scan": "نضّف صفحات", "use:qbank": "ولّد بنك أسئلة",
   "use:book": "لخّص كتاب", "use:grade": "صحّح إجابة", "use:audio": "فرّغ محاضرة صوتية", "use:voice": "بودكاست بصوت بشري",
-  new_device: "دخل من جهاز جديد", device_blocked: "⛔ اتمنع: الأجهزة بتتغير كتير (غالبًا الحساب متشارك)", device_swap: "🔄 جهاز جديد بدّل جهاز قديم", parallel_use: "⚠️ استخدام من جهازين في نفس الوقت",
+  new_device: "دخل من جهاز جديد", refund_failed: "⚠️ رجوع الرصيد اتأخر (السيستم بيرجّعه لوحده خلال دقايق)", device_blocked: "⛔ اتمنع: الأجهزة بتتغير كتير (غالبًا الحساب متشارك)", device_swap: "🔄 جهاز جديد بدّل جهاز قديم", parallel_use: "⚠️ استخدام من جهازين في نفس الوقت",
   "admin:suspend": "🛡️ الإدارة علّقت الحساب", "admin:unsuspend": "🛡️ الإدارة رجّعت الحساب", "admin:activate": "🛡️ الإدارة فعّلت الاشتراك", "admin:deactivate": "🛡️ الإدارة وقفت الاشتراك", "admin:reset_devices": "🛡️ الإدارة مسحت الأجهزة", "admin:max_devices": "🛡️ الإدارة غيّرت حد الأجهزة",
 };
-const actionLabel = (a: string) => ACTION_AR[a] ?? (a.startsWith("quota_hit:") ? `خلص رصيد: ${a.slice(10)}` : a);
+const actionLabel = (a: string) => ACTION_AR[a]
+  ?? (a.startsWith("quota_hit:") ? `خلص رصيد: ${a.slice(10)}`
+  // «🧾 سجل الرصيد»: every credit taken and given back.
+  : a.startsWith("credit_used:") ? `🧾 اتخصم من رصيده: ${(ACTION_AR[`use:${a.slice(12)}`] ?? a.slice(12))}`
+  : a.startsWith("credit_refunded:") ? `↩️ رجعله رصيد: ${(ACTION_AR[`use:${a.slice(16)}`] ?? a.slice(16))}`
+  : a);
 
 /** «الطلاب» — every registered student, everything they do, and full control over the account. */
 export function AdminStudents() {

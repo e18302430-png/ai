@@ -10,6 +10,7 @@ import { PAY_INSTAPAY, PAY_VODAFONE_CASH } from "../lib/config";
 import { normalizeEgyptPhone } from "../lib/supabase";
 import { TelegramConnect } from "../ui/TelegramConnect";
 import { AiCapacityCard } from "../ui/AiCapacity";
+import { AnalysisHealthCard } from "../ui/AnalysisHealth";
 import { adminErrorText } from "../lib/adminText";
 import { num, pulseTiles } from "../lib/adminPulse";
 import "./admin-home.css";
@@ -215,6 +216,11 @@ export function AdminTeam({ go }: { go: (s: AdminSection) => void }) {
       </details>
 
       <NotifyCard go={go} />
+
+      <details className="ah-card ah-fold" open>
+        <summary><h3>📈 صحة التحليلات</h3></summary>
+        <AnalysisHealthCard />
+      </details>
 
       <details className="ah-card ah-fold">
         <summary><h3>⚡ سعة الذكاء الاصطناعي</h3></summary>

@@ -230,9 +230,13 @@ export async function quotaStatus(uid: string) {
 }
 
 /** Atomically use one unit of a feature (trial for free users, monthly fair use for subscribers). */
+/** Services that cost the student a counted credit (chat turns are too many to log one by one). */
+export const LEDGER = new Set<Kind>(["analysis", "book", "grade", "audio", "scan", "qbank"]);
 export async function consume(uid: string, kind: Kind): Promise<boolean> {
   const { data, error } = await admin!.rpc("consume_usage", { p_user: uid, p_kind: kind, p_free_limit: FREE[kind], p_paid_limit: PAID[kind] });
   if (error) throw error;
+  // «🧾 سجل الرصيد»: every charge of a credit-bearing service is written next to the student's activity.
+  if (data === true && LEDGER.has(kind)) logActivity(uid, `credit_used:${kind}`, { kind });
   return data === true;
 }
 
@@ -246,7 +250,7 @@ export async function refund(uid: string, kind: Kind = "analysis"): Promise<bool
   for (let i = 0; i < 2; i++) {
     try {
       const { error } = await admin!.rpc("refund_usage", { p_user: uid, p_kind: kind });
-      if (!error) return true;
+      if (!error) { if (LEDGER.has(kind)) logActivity(uid, `credit_refunded:${kind}`, { kind }); return true; }
       why = error.message;
     } catch (e) {
       why = (e as Error)?.message ?? String(e);

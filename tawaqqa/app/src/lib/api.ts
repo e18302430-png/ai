@@ -1038,6 +1038,10 @@ export const adminApi = {
   roomFlagged: async () => call<{ posts: { id: string; room: string; user_id: string; body: string; reports: number; created_at: string }[]; replies: { id: string; post_id: string; user_id: string; body: string; reports: number; created_at: string }[] }>("/api/admin/room", { headers: await headers() }),
   roomRestore: async (id: string) => call<{ ok: true }>("/api/admin/room/restore", { method: "POST", headers: { ...(await headers()), "content-type": "application/json" }, body: JSON.stringify({ id }) }),
   aiUsage: async () => call<AiUsage>("/api/admin/ai-usage", { headers: await headers() }),
+  /** «📈 صحة التحليلات» (server: agent/jobMetrics.ts). */
+  analysisMetrics: async (days = 7) => call<AnalysisMetrics>(`/api/admin/analysis-metrics?days=${days}`, { headers: await headers() }),
+  /** «🛟 أنقذ الطابور»: retry every queued analysis now. */
+  retryQueueNow: async () => call<{ due: number; woke: boolean }>("/api/admin/analysis-queue/retry-now", { method: "POST", headers: await headers() }),
   insights: async (days = 14) => call<AdminInsights>(`/api/admin/insights?days=${days}`, { headers: await headers() }),
   saveAutomation: async (patch: Partial<AutomationFlags>) =>
     call<{ automation: AutomationFlags }>("/api/admin/automation", { method: "POST", headers: { ...(await headers()), "content-type": "application/json" }, body: JSON.stringify(patch) }),
@@ -1060,6 +1064,17 @@ export const adminApi = {
 };
 
 /** «⚡ سعة الذكاء الاصطناعي» (server: agent/aiUsage.ts). */
+/** «📈 صحة التحليلات»: computed from recorded rows only; null = not enough data. */
+export interface AnalysisMetrics {
+  days: number; total: number; done: number; failed: number; refunded: number; running: number; stuck: number;
+  successRate: number | null;
+  duration: { p50: number; p95: number; p99: number; n: number } | null;
+  firstResult: { p50: number; p95: number; n: number } | null;
+  reasons: { reason: string; n: number }[];
+  queue: { waiting: number; running: number; done: number; failed: number; retries: number; maxAttempts: number };
+  providers: { name: string; resting: boolean; restSeconds: number; lastError: string | null }[];
+  geminiOn: boolean; geminiStrongLeft: boolean; paidProviders: string[];
+}
 export interface AiUsage {
   ready: boolean;
   today?: { ok: number; fail: number; cache: number; paid: number };

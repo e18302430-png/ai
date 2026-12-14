@@ -26,6 +26,8 @@ export interface Progress extends StageUpdate {
   at: number;
   /** Ordered: a late write never moves the student backwards. */
   seq: number;
+  /** When the first useful content was ready (first part read, or the whole material read): admin «time to first result». */
+  firstAt?: number;
 }
 export type OnStage = (u: StageUpdate) => void;
 
@@ -48,6 +50,7 @@ export function setStage(id: string, uid: string, u: StageUpdate, now = Date.now
         parts: u.parts,
         topics: (u.topics ?? (u.stage === "received" ? undefined : prev?.topics))?.slice(0, 8).map((t) => t.slice(0, 80)),
         startedAt: u.stage === "received" || !prev ? now : prev.startedAt,
+        firstAt: (u.stage === "received" ? undefined : prev?.firstAt) ?? (u.stage === "first_part" || u.stage === "exercises" || u.stage === "done" ? now : undefined),
         at: now,
         seq: (prev?.seq ?? 0) + 1,
       };

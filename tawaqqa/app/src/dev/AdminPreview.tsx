@@ -114,6 +114,8 @@ function answer(path: string, s: State): unknown {
   if (path.startsWith("/api/admin/ops")) return ops(s);
   if (path.startsWith("/api/admin/insights")) return insights(s);
   if (path.startsWith("/api/admin/ai-usage")) return aiUsage(s);
+  if (path.startsWith("/api/admin/analysis-metrics")) return { days: 7, total: s === "zero" ? 0 : 64, done: s === "zero" ? 0 : 51, failed: s === "zero" ? 0 : 7, refunded: s === "zero" ? 0 : 1, running: s === "zero" ? 0 : 2, stuck: 0, successRate: s === "zero" ? null : 51 / 59, duration: s === "zero" ? null : { p50: 74, p95: 212, p99: 271, n: 51 }, firstResult: s === "zero" ? null : { p50: 21, p95: 64, n: 18 }, reasons: s === "zero" ? [] : [{ reason: "timeout", n: 4 }, { reason: "rate_limited", n: 3 }, { reason: "killed", n: 1 }], queue: { waiting: s === "zero" ? 0 : 3, running: 0, done: 5, failed: 0, retries: 6, maxAttempts: 3 }, providers: [{ name: "Groq", resting: false, restSeconds: 0, lastError: null }, { name: "Cerebras", resting: true, restSeconds: 600, lastError: "401" }], geminiOn: true, geminiStrongLeft: false, paidProviders: [] };
+  if (path.startsWith("/api/admin/analysis-queue/retry-now")) return { due: 3, woke: true };
   if (path.startsWith("/api/admin/online")) return online(s);
   if (path.startsWith("/api/admin/telegram/links")) return { rows: s === "full" ? [{ user_id: "u1", name: "محمد عبد الرحمن", email: "m@example.com", track: "", paid: true, username: "mohamed_abdelrahman_2007", linked_at: iso(3000), last_at: iso(30), stopped_at: null }] : [] };
   if (path.startsWith("/api/admin/automation/run")) return { ran: true, refunded: 0, payments: 0, alerts: 0, follow: 1, sales: 0, sent: 0 };

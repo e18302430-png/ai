@@ -164,3 +164,13 @@
 .ah-how summary { cursor: pointer; font-size: 12px; color: var(--muted); }
 .ah-jobs code, .ops-log span { overflow-wrap: anywhere; word-break: break-word; }
 .ah-jobs code { max-width: 100%; white-space: normal; }
+/* «📈 صحة التحليلات» */
+.ahh-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; }
+.ahh-tile { display: grid; gap: 2px; padding: 10px 12px; border-radius: 14px; background: var(--bg); border: 1px solid var(--line); min-width: 0; }
+.ahh-tile small { opacity: .75; }
+.ahh-tile b { font: 800 22px var(--f-display); }
+.ahh-tile span { font-size: 12px; opacity: .8; overflow-wrap: anywhere; }
+.ahh-tile.warn { border-color: #e0a100; }
+.ahh-tile.bad { border-color: #d64545; }
+.ahh-reasons { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 4px; }
+.ahh-reasons li { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; }

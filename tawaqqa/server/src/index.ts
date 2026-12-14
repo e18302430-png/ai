@@ -11,11 +11,12 @@ import { AnalyzeMeta, Generation, type AnalysisResult, type BookMerge, type Book
 import { aiProvider, analyze, checkRecall, generalLabel, generalLearn, trialLesson, generalQuiz, freeAnswer, mergeBook, SHARIA_RE, gradeAnswer, generateQBank, generateLevel, lectureNotes, scanNotes, summarizeBook, tutorAnswer, solveQuestions, AnalysisError, isMockMode, memory, type UploadedFile } from "./engine.js";
 import { supabaseMemory } from "./agent/memory.js";
 import * as progress from "./jobProgress.js";
+import { jobMetrics, type JobRow, type QueueRow, type StageRow } from "./agent/jobMetrics.js";
 import type { OnStage } from "./jobProgress.js";
 import * as brain from "./agent/materialBrain.js";
 import { askedOn, forgetPack, getPack, packToBoard, STUDY_TOPICS, studied, studyNext } from "./agent/brainStudy.js";
 import { chapterRecall, editionParts, fingerprintPages, relocatedChapters, extractPages, pdfPageCount, planParts } from "./books.js";
-import { geminiAudioMime, geminiConfigured, geminiHasQuota, geminiModel, geminiPing, lastAi, setAiListener, spentModels } from "./ai-gemini.js";
+import { geminiAudioMime, geminiConfigured, geminiHasQuota, geminiModel, geminiStrongLeft, geminiPing, lastAi, setAiListener, spentModels } from "./ai-gemini.js";
 import { mockTranscript, sttConfigured, transcribe, SttError, type Transcript } from "./stt.js";
 import type { Mode } from "./langmode.js";
 import { podcastChars, podcastKey, synthesize, synthesizeTeacher, ttsConfigured, ttsProvider } from "./tts.js";
@@ -1231,7 +1232,8 @@ function withFiles(maxFiles: number, handler: (who: Who, files: UploadedFile[], 
 
 const charge = async (who: Who, kind: Kind) => {
   const ok = cloud.cloudMode ? await cloud.consume(who.id, kind) : quota.consume(who.id, kind);
-  if (cloud.cloudMode) cloud.logActivity(who.id, ok ? `use:${kind}` : `quota_hit:${kind}`);
+  // Credit-bearing kinds are written by cloud.consume itself («🧾 سجل الرصيد»): not twice.
+  if (cloud.cloudMode && !(ok && cloud.LEDGER.has(kind))) cloud.logActivity(who.id, ok ? `use:${kind}` : `quota_hit:${kind}`);
   return ok;
 };
 const refundKind = (who: Who, kind: Kind) => (cloud.cloudMode ? cloud.refund(who.id, kind) : Promise.resolve(quota.refund(who.id, kind)));
@@ -1431,6 +1433,51 @@ app.get("/api/admin/insights", async (req, res, next) => {
     if (!(await requireAdmin(req, res))) return;
     const days = Math.min(60, Math.max(1, Number(req.query.days) || 14));
     res.json(await insights(days, new Date(), appUrlOf(req)));
+  } catch (e) {
+    next(e);
+  }
+});
+
+/**
+ * «📈 صحة التحليلات»: success/failure, P50/P95/P99 durations, time to the first useful part, stuck jobs,
+ * failure reasons and queue retries — computed from recorded rows only (see agent/jobMetrics.ts).
+ */
+app.get("/api/admin/analysis-metrics", async (req, res, next) => {
+  try {
+    if (!(await requireAdmin(req, res))) return;
+    const days = Math.min(30, Math.max(1, Number(req.query.days) || 7));
+    const since = new Date(Date.now() - days * 86_400_000).toISOString();
+    const db = cloud.admin!;
+    const [jobs, queue, stages] = await Promise.all([
+      cloud.allRows<JobRow>((a, b) => db.from("analysis_jobs").select("status,error,created_at,updated_at").gte("created_at", since).order("created_at").range(a, b), 20_000),
+      db.from("analysis_queue").select("status,attempts,last_error").gte("created_at", since).limit(2000).then((r) => (r.data ?? []) as QueueRow[], () => [] as QueueRow[]),
+      db.from("ai_cache").select("answer").like("key", "jp|%").gte("created_at", since).limit(5000).then(
+        (r) => ((r.data ?? []) as { answer: string }[]).flatMap((x) => { try { return [JSON.parse(x.answer) as StageRow]; } catch { return []; } }),
+        () => [] as StageRow[],
+      ),
+    ]);
+    res.setHeader("Cache-Control", "no-store");
+    const chain = chainStatus();
+    // Cost: the money side is honest and simple — which connected AI sources bill per use (none = 0 EGP of AI per analysis).
+    const paid = [...chain.filter((p) => p.paid).map((p) => p.label || p.name), ...(process.env.ANTHROPIC_API_KEY || process.env.ANTHROPIC_AUTH_TOKEN ? ["Claude"] : [])];
+    res.json({ ...jobMetrics(jobs.data, queue, stages, days), providers: chain.map((p) => ({ name: p.label || p.name, resting: p.resting, restSeconds: p.restSeconds, lastError: p.lastError })), geminiOn: geminiConfigured(), geminiStrongLeft: geminiStrongLeft(), paidProviders: paid });
+  } catch (e) {
+    next(e);
+  }
+});
+
+/**
+ * «🛟 أنقذ الطابور»: every analysis waiting in «⏳ طابور التحليل» is retried now instead of at its backoff time
+ * (e.g. right after a provider key is fixed). The files are still kept for these, so nobody uploads again; the
+ * credit was given back when it was queued and is taken once when it finally works. Nothing is deleted.
+ */
+app.post("/api/admin/analysis-queue/retry-now", async (req, res, next) => {
+  try {
+    if (!(await requireAdmin(req, res))) return;
+    const { data, error } = await cloud.admin!.from("analysis_queue").update({ next_at: new Date().toISOString() }).eq("status", "pending").select("id");
+    if (error) return res.status(503).json({ error: "migration_0034" });
+    const woke = data?.length ? await analysisQueue.kick(appUrlOf(req)).catch(() => false) : false;
+    res.json({ due: data?.length ?? 0, woke });
   } catch (e) {
     next(e);
   }
