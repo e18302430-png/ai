@@ -799,10 +799,11 @@ export default function App() {
             if (fresh) setProfile(fresh);
             changeSettings({ ...settings, name: p.full_name, onboarded: true });
             // The goal is asked once, here: every later screen (upload, route, journey) reads it.
-            rememberGoal(makeGoal(goal));
-            rememberPath(path);
+            // (Short onboarding: no goal yet — the upload screen asks it once.)
+            if (goal !== null) rememberGoal(makeGoal(goal));
+            if (path !== null) rememberPath(path);
             // Saved with the account too (auth metadata — no schema change), so the server and other devices can read it.
-            supabase?.auth.updateUser({ data: { tawaqqa_goal: goal, tawaqqa_path: path } }).catch(() => {});
+            if (goal !== null) supabase?.auth.updateUser({ data: { tawaqqa_goal: goal, tawaqqa_path: path } }).catch(() => {});
             // Activation: the first screen after signup is «ارفع موادك» alone. The welcome tour used to come
             // first and most new students left before uploading; Telegram is asked on the Ready screen instead.
             endTour();

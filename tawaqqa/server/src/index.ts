@@ -1,4 +1,5 @@
-import { createHash, randomUUID } from "node:crypto";
+import { createHash, randomInt, randomUUID } from "node:crypto";
+import { isPhoneAlias, phoneAlias } from "./phoneLogin.js";
 import { coalesce } from "./coalesce.js";
 import { careReply } from "./agent/care.js";
 import express from "express";
@@ -1773,15 +1774,22 @@ const TryBody = z.object({
  * account already confirmed; the app then signs in with the password. Off with PASSWORD_SIGNUP=0.
  * The code login stays for existing accounts and for a forgotten password.
  */
-const SignupBody = z.object({ email: z.string().trim().toLowerCase().email().max(200), password: z.string().min(6).max(72) });
+const SignupBody = z.union([
+  z.object({ email: z.string().trim().toLowerCase().email().max(200), password: z.string().min(6).max(72) }),
+  // «📱 برقم الموبايل»: the number becomes an internal sign-in address (no SMS, no mailbox).
+  z.object({ phone: z.string().trim().max(30), password: z.string().min(6).max(72) }),
+]);
 app.post("/api/signup", express.json({ limit: "2kb" }), async (req, res, next) => {
   try {
     if (process.env.PASSWORD_SIGNUP === "0" || !cloud.cloudMode) return res.status(404).json({ error: "off" });
     const b = SignupBody.safeParse(req.body);
     if (!b.success) return res.status(400).json({ error: "bad_input" });
+    const byPhone = "phone" in b.data;
+    const email = "phone" in b.data ? phoneAlias(b.data.phone) : b.data.email;
+    if (!email || (!byPhone && isPhoneAlias(email))) return res.status(400).json({ error: byPhone ? "bad_phone" : "bad_input" });
     // Accounts per network per hour (a school or a dorm shares one IP, so not too tight).
     if (!(await cloud.rateHit(`signup:${ipOf(req)}`, 3600, Number(process.env.SIGNUP_PER_IP_HOUR || 15)))) return res.status(429).json({ error: "rate_limited" });
-    const { error } = await cloud.admin!.auth.admin.createUser({ email: b.data.email, password: b.data.password, email_confirm: true, user_metadata: { signup: "password" } });
+    const { error } = await cloud.admin!.auth.admin.createUser({ email, password: b.data.password, email_confirm: true, user_metadata: { signup: byPhone ? "phone" : "password" } });
     if (error) {
       if (/already|exists|registered/i.test(error.message)) return res.status(409).json({ error: "exists" });
       console.error("signup", error.message);
@@ -2430,7 +2438,7 @@ app.get("/api/admin/students/:id", async (req, res, next) => {
   }
 });
 const AdminAction = z.object({
-  action: z.enum(["suspend", "unsuspend", "activate", "deactivate", "reset_devices", "max_devices", "delete"]),
+  action: z.enum(["suspend", "unsuspend", "activate", "deactivate", "reset_devices", "max_devices", "delete", "temp_password"]),
   reason: z.string().max(300).optional(),
   days: z.number().int().min(1).max(400).optional(),
   n: z.number().int().min(1).max(5).optional(),
@@ -2453,6 +2461,16 @@ app.post("/api/admin/students/:id", json, async (req, res, next) => {
     else if (a.action === "unsuspend") await cloud.adminSetStatus(id, "active", null);
     else if (a.action === "activate") out = { ok: true, paid_until: await cloud.adminActivate(id, a.days) };
     else if (a.action === "deactivate") await cloud.adminDeactivate(id);
+    else if (a.action === "temp_password") {
+      // «📱 نسي كلمة السر»: a phone account has no email and no SMS — the admin gives a one-time password on
+      // WhatsApp. Only for phone accounts (email accounts reset themselves with the email code). Shown once, never logged.
+      const email = (target as { email?: string | null }).email;
+      if (!isPhoneAlias(email)) return res.status(400).json({ error: "not_phone_account" });
+      const password = String(randomInt(10_000_000, 100_000_000));
+      const { error } = await cloud.admin!.auth.admin.updateUserById(id, { password });
+      if (error) return res.status(502).json({ error: "reset_failed" });
+      out = { ok: true, password };
+    }
     else if (a.action === "reset_devices") await cloud.adminResetDevices(id);
     else if (a.action === "max_devices") await cloud.adminSetMaxDevices(id, a.n ?? 2);
     else if (a.action === "delete") {

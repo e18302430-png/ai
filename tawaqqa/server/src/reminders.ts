@@ -193,6 +193,7 @@ function subjectLine(kind: string, lang: string, subject: string) {
 }
 
 /** Signed one-click unsubscribe link (HMAC of the user id). */
+import { isPhoneAlias } from "./phoneLogin.js";
 import { createHmac, timingSafeEqual } from "node:crypto";
 const unsubSecret = () => process.env.CRON_SECRET || process.env.SUPABASE_SERVICE_ROLE_KEY || "dev-secret";
 export function unsubscribeToken(uid: string) {
@@ -288,6 +289,8 @@ export function htmlToText(html: string) {
 }
 
 export async function sendEmail(to: string, subject: string, html: string, opts: { unsubscribeUrl?: string } = {}): Promise<boolean> {
+  // «📱 حساب برقم موبايل»: its sign-in address has no mailbox — never spend the shared mail quota on it.
+  if (isPhoneAlias(to)) return false;
   const key = process.env.RESEND_API_KEY;
   const from = process.env.EMAIL_FROM || "Tawaqqa <noreply@example.com>";
   if (!key) {
@@ -381,7 +384,8 @@ export function announcementEmail(p: ProfileRow, subject: string, text: string, 
 }
 
 /** Resend batch API: up to 100 emails per request — fast enough for thousands of students. */
-export async function sendBatch(msgs: { to: string; subject: string; html: string; unsubscribeUrl?: string }[]): Promise<number> {
+export async function sendBatch(all: { to: string; subject: string; html: string; unsubscribeUrl?: string }[]): Promise<number> {
+  const msgs = all.filter((m) => !isPhoneAlias(m.to)); // phone accounts have no mailbox
   const key = process.env.RESEND_API_KEY;
   const from = process.env.EMAIL_FROM || "Tawaqqa <noreply@example.com>";
   if (!key) {

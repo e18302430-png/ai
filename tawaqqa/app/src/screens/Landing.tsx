@@ -14,6 +14,7 @@ import { cloud } from "../lib/supabase";
 import { GoogleButton, OneTap } from "../ui/GoogleButton";
 import { inAppBrowser, openInBrowserUrl } from "../lib/inApp";
 import { EmailLogin } from "../ui/EmailLogin";
+import { PHONE_LOGIN } from "../lib/phoneLogin";
 import { trackVisit } from "../lib/track";
 import { FROM_EGP, GOOGLE_LOGIN, OFFER_SHORT_PLANS, PLAN, SHORT_PLANS, SUPPORT_WHATSAPP, waLink } from "../lib/config";
 import { testimonials } from "../lib/cloudData";
@@ -550,7 +551,7 @@ export function Landing({ onLang, onLocalStart, onStudy }: { onLang: (l: Lang) =
             <button className="lp-sheet-x" onClick={closeSheet} aria-label={tr("قفل", "Close")}>×</button>
             <span className="logo lp-sheet-logo"><IconLogo /></span>
             <h2>{kept ? `💾 احفظ شرح «${kept.length > 40 ? kept.slice(0, 38) + "…" : kept}»` : tr("ابدأ مجانًا", "Start free")}</h2>
-            <p className="lp-sub">{kept ? "سجّل بإيميل وكلمة سر في ثانية، والشرح هيفتحلك جوه مع ٦ أسئلة عليه." : tr("ادخل بإيميل وكلمة سر في ثانية ومن غير فيزا.", "Email + password, in seconds. No card.")}</p>
+            <p className="lp-sub">{kept ? (PHONE_LOGIN ? "سجّل برقم موبايلك وكلمة سر في ثانية، والشرح هيفتحلك جوه مع ٦ أسئلة عليه." : "سجّل بإيميل وكلمة سر في ثانية، والشرح هيفتحلك جوه مع ٦ أسئلة عليه.") : (PHONE_LOGIN ? tr("رقم موبايلك + كلمة سر تختارها… وخلاص. مجانًا ومن غير فيزا.", "Your phone number + a password. Free, no card.") : tr("ادخل بإيميل وكلمة سر في ثانية ومن غير فيزا.", "Email + password, in seconds. No card."))}</p>
             {/* No prices at sign-in: one job on this screen (prices stay in «السعر» below). */}
             {cloud ? (
               <div className="lp-sheet-body" id="start">
@@ -569,7 +570,7 @@ export function Landing({ onLang, onLocalStart, onStudy }: { onLang: (l: Lang) =
                 {GOOGLE_LOGIN && !inApp && (
                   <>
                     <GoogleButton />
-                    <div className="or-sep">{tr("أو بالإيميل", "or with email")}</div>
+                    <div className="or-sep">{PHONE_LOGIN ? tr("أو برقم الموبايل / الإيميل", "or with phone / email") : tr("أو بالإيميل", "or with email")}</div>
                   </>
                 )}
                 <EmailLogin />

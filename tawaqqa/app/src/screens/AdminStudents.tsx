@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { accountLabel, isPhoneAlias } from "../lib/phoneLogin";
 import { StudentStoryCard } from "../ui/StudentStory";
 import { adminApi, type AdminStudentDetail, type AdminStudentRow } from "../lib/api";
 import { decodeFingerprints } from "../lib/fingerprint";
@@ -25,7 +26,7 @@ const ACTION_AR: Record<string, string> = {
   "use:analysis": "عمل تحليل مادة", "use:tutor": "سأل المدرّس", "use:tutor_daily": "سأل المدرّس (اليومي)", "use:scan": "نضّف صفحات", "use:qbank": "ولّد بنك أسئلة",
   "use:book": "لخّص كتاب", "use:grade": "صحّح إجابة", "use:audio": "فرّغ محاضرة صوتية", "use:voice": "بودكاست بصوت بشري",
   new_device: "دخل من جهاز جديد", refund_failed: "⚠️ رجوع الرصيد اتأخر (السيستم بيرجّعه لوحده خلال دقايق)", device_blocked: "⛔ اتمنع: الأجهزة بتتغير كتير (غالبًا الحساب متشارك)", device_swap: "🔄 جهاز جديد بدّل جهاز قديم", parallel_use: "⚠️ استخدام من جهازين في نفس الوقت",
-  "admin:suspend": "🛡️ الإدارة علّقت الحساب", "admin:unsuspend": "🛡️ الإدارة رجّعت الحساب", "admin:activate": "🛡️ الإدارة فعّلت الاشتراك", "admin:deactivate": "🛡️ الإدارة وقفت الاشتراك", "admin:reset_devices": "🛡️ الإدارة مسحت الأجهزة", "admin:max_devices": "🛡️ الإدارة غيّرت حد الأجهزة",
+  "admin:suspend": "🛡️ الإدارة علّقت الحساب", "admin:unsuspend": "🛡️ الإدارة رجّعت الحساب", "admin:activate": "🛡️ الإدارة فعّلت الاشتراك", "admin:deactivate": "🛡️ الإدارة وقفت الاشتراك", "admin:reset_devices": "🛡️ الإدارة مسحت الأجهزة", "admin:max_devices": "🛡️ الإدارة غيّرت حد الأجهزة", "admin:temp_password": "🔑 الإدارة عملت كلمة سر مؤقتة",
 };
 const actionLabel = (a: string) => ACTION_AR[a]
   ?? (a.startsWith("quota_hit:") ? `خلص رصيد: ${a.slice(10)}`
@@ -78,10 +79,10 @@ export function AdminStudents() {
       <div className="adm-list">
         {rows?.map((r) => (
           <button key={r.id} className={`adm-row ${r.status === "suspended" ? "susp" : ""}`} onClick={() => setOpen(r.id)}>
-            <span className="adm-av">{(r.full_name || r.email || "?").trim().charAt(0).toUpperCase()}</span>
+            <span className="adm-av">{(r.full_name || accountLabel(r.email) || "?").trim().charAt(0).toUpperCase()}</span>
             <span className="adm-who">
               <b>{r.full_name || "—"} {r.role === "admin" && <span className="pill brand" style={{ fontSize: 11 }}>أدمن</span>}</b>
-              <span className="tiny muted" dir="ltr">{r.email} · {r.whatsapp ?? "—"}</span>
+              <span className="tiny muted" dir="ltr">{accountLabel(r.email)} · {r.whatsapp ?? "—"}</span>
               <span className="tiny muted">{placeLabel(decodePlace(r.track), "ar") || "لسه مكمّلش بياناته"}</span>
             </span>
             <span className="adm-tags">
@@ -113,8 +114,8 @@ export function StudentDrawer({ id, onClose, onChanged }: { id: string; onClose:
     setBusy(true);
     setMsg(null);
     try {
-      const r = await adminApi.act(id, body);
-      setMsg({ ok: true, text: r.paid_until ? `${done} — لحد ${fmt(r.paid_until)}` : done });
+      const r = await adminApi.act(id, body) as { ok: boolean; paid_until?: string; password?: string };
+      setMsg({ ok: true, text: r.password ? `${done} ${r.password} — ابعتهاله على واتساب، وهو يغيّرها من الإعدادات.` : r.paid_until ? `${done} — لحد ${fmt(r.paid_until)}` : done });
       onChanged();
       if (body.action === "delete") return onClose();
       load();
@@ -139,7 +140,7 @@ export function StudentDrawer({ id, onClose, onChanged }: { id: string; onClose:
           <div className="stack">
             <div>
               <h3 style={{ fontSize: 20 }}>{p!.full_name || "—"}</h3>
-              <div className="tiny muted" dir="ltr">{p!.email} · {p!.whatsapp ?? "—"}</div>
+              <div className="tiny muted" dir="ltr">{accountLabel(p!.email)} · {p!.whatsapp ?? "—"}</div>
               <div className="small">{placeLabel(decodePlace(p!.track), "ar")}</div>
               <div className="row wrap" style={{ gap: 6, marginTop: 6 }}>
                 {susp ? <span className="adm-tag bad">معلّق{p!.suspended_reason ? `: ${p!.suspended_reason}` : ""}</span> : paid(p!) ? <span className="adm-tag ok">مشترك لحد {fmt(p!.paid_until)}</span> : <span className="adm-tag">مجاني</span>}
@@ -169,6 +170,8 @@ export function StudentDrawer({ id, onClose, onChanged }: { id: string; onClose:
               )}
               <div className="row wrap" style={{ gap: 6 }}>
                 <button className="btn" disabled={busy} onClick={() => act({ action: "reset_devices" }, "✓ الأجهزة اتمسحت — يقدر يدخل من جهاز جديد")}>📱 امسح الأجهزة</button>
+                {/* «📱 نسي كلمة السر»: phone accounts only (no email, no SMS). */}
+                {isPhoneAlias(p!.email) && <button className="btn" disabled={busy} onClick={() => { if (confirm(`كلمة سر مؤقتة جديدة لـ ${accountLabel(p!.email)}؟ القديمة هتبطل.`)) void act({ action: "temp_password" }, "🔑 كلمة السر المؤقتة:"); }}>🔑 كلمة سر مؤقتة</button>}
                 <span className="small">حد الأجهزة:</span>
                 {[1, 2, 3].map((n) => <button key={n} className="btn" aria-pressed={p!.max_devices === n} disabled={busy} onClick={() => act({ action: "max_devices", n }, `✓ الحد بقى ${n}`)}>{n}</button>)}
               </div>
@@ -294,7 +297,7 @@ export function LeakTrace() {
         {res?.map((r) => (
           <div key={r.prefix} className="card stack" style={{ borderColor: "var(--bad)" }}>
             <b>البصمة: <span dir="ltr">{r.prefix}</span></b>
-            {r.items.length ? r.items.map((s) => <div key={s.id} className="small">{s.full_name || "—"} · <span dir="ltr">{s.email} · {s.whatsapp}</span></div>) : <span className="small muted">البصمة مش مطابقة لأي حساب حالي (ممكن الحساب اتحذف).</span>}
+            {r.items.length ? r.items.map((s) => <div key={s.id} className="small">{s.full_name || "—"} · <span dir="ltr">{accountLabel(s.email)} · {s.whatsapp}</span></div>) : <span className="small muted">البصمة مش مطابقة لأي حساب حالي (ممكن الحساب اتحذف).</span>}
           </div>
         ))}
       </section>

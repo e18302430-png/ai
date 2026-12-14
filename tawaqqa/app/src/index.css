@@ -1884,3 +1884,14 @@ textarea.input { min-height: 96px; resize: vertical; }
 .miscon > summary { cursor: pointer; font-weight: 700; }
 .miscon-card { border: 1px solid var(--line, #e5e7eb); border-inline-start: 4px solid var(--bad, #dc2626); border-radius: 12px; padding: 8px 12px; }
 .miscon-card p { margin: 4px 0; }
+
+/* «📱 رقم الموبايل / ✉️ الإيميل» on the sign-in sheet (same look as onboarding; onboarding.css isn't loaded there). */
+.ob-phone { position: relative; display: flex; align-items: stretch; border: 1.5px solid var(--line-strong); border-radius: var(--r); background: var(--card); overflow: hidden; transition: border-color .2s, box-shadow .2s; }
+.ob-phone:focus-within { border-color: var(--brand); box-shadow: 0 0 0 4px var(--brand-soft); }
+.ob-phone > span { flex: none; display: flex; align-items: center; padding: 0 12px; background: var(--card-2); border-inline-end: 1px solid var(--line); font-weight: 700; font-size: 14px; white-space: nowrap; }
+.ob-phone .input { border: 0; box-shadow: none !important; flex: 1; min-width: 0; letter-spacing: 1px; background: transparent; }
+.ob-phone i { position: absolute; inset-inline-end: 12px; top: 50%; transform: translateY(-50%); font-style: normal; color: #fff; background: var(--ok); width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-size: 12px; animation: ob-pop .3s var(--ease-out); }
+@keyframes ob-pop { from { transform: translateY(-50%) scale(.3); } to { transform: translateY(-50%) scale(1); } }
+.ob-seg { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.ob-seg button { font: inherit; color: var(--ink); cursor: pointer; background: var(--card); border: 1.5px solid var(--line-strong); border-radius: var(--r); min-height: var(--tap); font-weight: 600; transition: border-color .2s, background .2s, box-shadow .2s; }
+.ob-seg button[aria-checked="true"] { border-color: var(--brand); background: var(--brand-soft); box-shadow: 0 6px 18px -10px var(--brand); }

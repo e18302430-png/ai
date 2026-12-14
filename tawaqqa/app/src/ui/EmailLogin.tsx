@@ -3,6 +3,9 @@ import { trackProblem, trackVisit } from "../lib/track";
 import { inAppBrowser } from "../lib/inApp";
 import { isEmail, passwordSignIn, sendEmailCode, supabase, verifyEmailCode } from "../lib/supabase";
 import { passwordSignUp } from "../lib/api";
+import { PHONE_LOGIN, phoneAlias } from "../lib/phoneLogin";
+import { normalizeEgyptPhone } from "../lib/supabase";
+import { SUPPORT_WHATSAPP, waLink } from "../lib/config";
 import { useT } from "./context";
 import { EmailField } from "./EmailField";
 
@@ -42,6 +45,11 @@ export function EmailLogin() {
   const [exists, setExists] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const [email, setEmail] = useState(pending?.email ?? "");
+  /** «📱 رقم الموبايل» (default) or «✉️ إيميل» on the password form. */
+  const [via, setVia] = useState<"phone" | "email">(PHONE_LOGIN ? "phone" : "email");
+  const [phone, setPhone] = useState("");
+  const byPhone = via === "phone";
+  const idOk = byPhone ? !!normalizeEgyptPhone(phone) : isEmail(email);
   const [canPaste] = useState(() => typeof navigator !== "undefined" && !!navigator.clipboard?.readText);
   const inApp = !!inAppBrowser();
   const [code, setCode] = useState("");
@@ -60,18 +68,26 @@ export function EmailLogin() {
     setBusy(true);
     setErr(null);
     setExists(false);
-    const mail = email.trim().toLowerCase();
+    const mail = byPhone ? phoneAlias(phone) ?? "" : email.trim().toLowerCase();
     const first = await passwordSignIn(mail, password);
-    if (!first.error) { setBusy(false); trackVisit("pw_login"); return; } // App's onAuthStateChange takes over
-    const made = await passwordSignUp(mail, password);
+    if (!first.error) { setBusy(false); trackVisit(byPhone ? "phone_login" : "pw_login"); return; } // App's onAuthStateChange takes over
+    const made = await passwordSignUp(mail, password, byPhone ? phone : undefined);
     if (made === "ok") {
       const again = await passwordSignIn(mail, password);
       setBusy(false);
       if (again.error) { trackProblem("login_password", "signin", again.error.message); setErr(tr("الحساب اتعمل بس الدخول وقف. جرّب «ادخل» تاني.", "Account made but sign-in failed. Try again.")); }
-      else trackVisit("pw_signup");
+      else trackVisit(byPhone ? "phone_signup" : "pw_signup");
       return;
     }
     setBusy(false);
+    if (made === "exists" && byPhone) {
+      // No email and no SMS for a phone account: the right password, or support on WhatsApp gives a temporary one.
+      trackVisit("phone_exists");
+      setErr(tr("الرقم ده عليه حساب قبل كده. اكتب كلمة السر الصح. نسيتها؟ كلّمنا على واتساب وهنبعتلك كلمة سر جديدة.", "This number already has an account. Type the right password, or message us on WhatsApp for a new one."));
+      setExists(true);
+      return;
+    }
+    if (made === "bad_phone") { setErr(tr("الرقم مش مظبوط. اكتب رقم موبايل مصري (01…).", "Enter an Egyptian mobile number (01…).")); return; }
     if (made === "exists") {
       // An older account (made with a code, no password) or a forgotten password: send the code right away;
       // once it's entered, the password just typed becomes this account's password (next time: no email).
@@ -144,16 +160,29 @@ export function EmailLogin() {
 
   if (step === "password")
     return (
-      <form className="email-login pw" onSubmit={(e) => { e.preventDefault(); if (isEmail(email) && password.length >= 6) withPassword(); }}>
-        <EmailField value={email} onChange={setEmail} style={{ gridColumn: "1 / -1" }} />
+      <form className="email-login pw" onSubmit={(e) => { e.preventDefault(); if (idOk && password.length >= 6) withPassword(); }}>
+        {PHONE_LOGIN && (
+          <div className="ob-seg login-via" role="radiogroup" aria-label={tr("تدخل بإيه؟", "Sign in with")} style={{ gridColumn: "1 / -1" }}>
+            <button type="button" role="radio" aria-checked={byPhone} onClick={() => { setVia("phone"); setErr(null); setExists(false); }}>📱 {tr("رقم الموبايل", "Phone")}</button>
+            <button type="button" role="radio" aria-checked={!byPhone} onClick={() => { setVia("email"); setErr(null); setExists(false); }}>✉️ {tr("الإيميل", "Email")}</button>
+          </div>
+        )}
+        {byPhone ? (
+          <div className="ob-phone" dir="ltr" style={{ gridColumn: "1 / -1" }}>
+            <span aria-hidden>🇪🇬 +20</span>
+            <input className="input" type="tel" inputMode="tel" autoComplete="tel" placeholder="01xxxxxxxxx" value={phone} onChange={(e) => setPhone(e.target.value)} aria-label={tr("رقم موبايلك", "Your mobile number")} />
+            {normalizeEgyptPhone(phone) && <i aria-label={tr("رقم صحيح", "valid")}>✓</i>}
+          </div>
+        ) : <EmailField value={email} onChange={setEmail} style={{ gridColumn: "1 / -1" }} />}
         <span className="pw-field" style={{ gridColumn: "1 / -1", position: "relative", display: "block" }}>
           <input className="input" type={show ? "text" : "password"} autoComplete="current-password" dir="ltr" placeholder={tr("كلمة سر (6 حروف أو أرقام على الأقل)", "Password (6+ characters)")} value={password} onChange={(e) => setPassword(e.target.value)} style={{ width: "100%", paddingRight: 44 }} />
           <button type="button" className="link-btn" onClick={() => setShow((x) => !x)} style={{ position: "absolute", right: 10, top: "50%", transform: "translateY(-50%)" }} aria-label={tr("اظهر كلمة السر", "Show password")}>{show ? "🙈" : "👁️"}</button>
         </span>
-        <button className="btn primary" style={{ gridColumn: "1 / -1" }} disabled={!isEmail(email) || password.length < 6 || busy}>{busy ? "…" : tr("ادخل ← (لو جديد هنعملك حساب على طول)", "Continue (new? we'll create your account)")}</button>
+        <button className="btn primary" style={{ gridColumn: "1 / -1" }} disabled={!idOk || password.length < 6 || busy}>{busy ? "…" : tr("ادخل ← (لو جديد هنعملك حساب على طول)", "Continue (new? we'll create your account)")}</button>
         {err && <span className="small" style={{ color: "var(--bad)", gridColumn: "1 / -1" }}>{err}</span>}
-        {exists && <button type="button" className="btn ghost" style={{ gridColumn: "1 / -1" }} disabled={busy} onClick={() => { setExists(false); void send(tr("بعتنالك كود على الإيميل مرة واحدة، وبعده تدخل بكلمة السر اللي كتبتها على طول.", "We sent a one-time code; after it, your password works.")); }}>{tr("نسيت كلمة السر؟ ابعتلي كود على الإيميل", "Forgot it? Email me a code")}</button>}
-        {!exists && <button type="button" className="link-btn muted-link" style={{ gridColumn: "1 / -1", justifySelf: "start" }} onClick={() => { setErr(null); setStep("email"); }}>{tr("ادخل بكود على الإيميل بدل كلمة السر", "Sign in with an email code instead")}</button>}
+        {exists && byPhone && SUPPORT_WHATSAPP && <a className="btn ghost" style={{ gridColumn: "1 / -1" }} href={waLink(SUPPORT_WHATSAPP, `أهلًا فريق توقّع، نسيت كلمة السر. رقمي اللي سجّلت بيه: ${phone}`)} target="_blank" rel="noreferrer">💬 {tr("نسيت كلمة السر؟ كلّمنا على واتساب", "Forgot it? WhatsApp us")}</a>}
+        {exists && !byPhone && <button type="button" className="btn ghost" style={{ gridColumn: "1 / -1" }} disabled={busy} onClick={() => { setExists(false); void send(tr("بعتنالك كود على الإيميل مرة واحدة، وبعده تدخل بكلمة السر اللي كتبتها على طول.", "We sent a one-time code; after it, your password works.")); }}>{tr("نسيت كلمة السر؟ ابعتلي كود على الإيميل", "Forgot it? Email me a code")}</button>}
+        {!exists && !byPhone && <button type="button" className="link-btn muted-link" style={{ gridColumn: "1 / -1", justifySelf: "start" }} onClick={() => { setErr(null); setStep("email"); }}>{tr("ادخل بكود على الإيميل بدل كلمة السر", "Sign in with an email code instead")}</button>}
       </form>
     );
 

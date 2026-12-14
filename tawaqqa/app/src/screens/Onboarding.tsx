@@ -7,6 +7,14 @@ import { decodePlace, encodePlace, type StudyPlace } from "../lib/studentProfile
 import { GOAL_PRESETS, PASS_TARGET, PATHS, clampGoal, goalLabel, lastGoal, lastPath, type StudyPath } from "../lib/goal";
 import "./onboarding.css";
 import { trackVisit } from "../lib/track";
+import { phoneOfAlias } from "../lib/phoneLogin";
+
+/**
+ * «أبسط»: two steps (who you are → where you study). The goal is asked once on the upload screen (StartGate
+ * already asks it when none is saved), so the third step was a repeat before the student saw anything.
+ * false = the old three steps, unchanged.
+ */
+export const SHORT_ONBOARDING = true;
 
 const AZHAR_ONLY = new Set(["usul", "sharia_law", "islamic", "arabic_lang", "dawa", "quran"]);
 
@@ -18,10 +26,10 @@ export interface OnboardingData {
   track: string;
   is_minor: boolean;
   guardian_consent: boolean;
-  /** The score the student is aiming for (percent) — asked once, here. */
-  goal: number;
+  /** The score the student is aiming for (percent); null with SHORT_ONBOARDING (asked on the upload screen). */
+  goal: number | null;
   /** «طريقك»: get through it (pass) or understand and score high. */
-  path: StudyPath;
+  path: StudyPath | null;
 }
 
 type Step = 0 | 1 | 2;
@@ -38,7 +46,7 @@ export function Onboarding({ profile, onSave, initialStep = 0 }: { profile: Prof
   const prev = decodePlace(profile.track);
   const [step, setStep] = useState<Step>(initialStep);
   const [name, setName] = useState(profile.full_name ?? "");
-  const [phone, setPhone] = useState((profile.whatsapp ?? "").replace(/^\+20/, "0"));
+  const [phone, setPhone] = useState((profile.whatsapp ?? phoneOfAlias((profile as { email?: string | null }).email) ?? "").replace(/^\+20/, "0"));
   const [touched, setTouched] = useState(false);
   const [stage, setStage] = useState<"thanaweya" | "azhar" | "uni">(prev?.kind === "uni" ? "uni" : prev?.kind === "school" && prev.system === "azhar" ? "azhar" : "thanaweya");
   const [gov, setGov] = useState(prev?.kind === "uni" ? prev.gov : prev?.kind === "school" ? prev.gov ?? "" : "");
@@ -95,14 +103,16 @@ export function Onboarding({ profile, onSave, initialStep = 0 }: { profile: Prof
     : (stage === "azhar" ? AZHAR_TRACKS : THANAWEYA_TRACKS).find((x) => x.id === (stage === "azhar" ? azTrackId : trackId))?.[lang] ?? "";
   const govLabel = GOVERNORATES.find((g) => g.id === gov)?.[lang] ?? "";
 
-  const steps = [tr("إنت مين؟", "Who are you?"), tr("بتدرس فين؟", "Where do you study?"), tr("هدفك إيه؟", "Your goal")];
-  const next = () => setStep((s) => (Math.min(2, s + 1) as Step));
+  const steps = SHORT_ONBOARDING ? [tr("إنت مين؟", "Who are you?"), tr("بتدرس فين؟", "Where do you study?")] : [tr("إنت مين؟", "Who are you?"), tr("بتدرس فين؟", "Where do you study?"), tr("هدفك إيه؟", "Your goal")];
+  const of = steps.length;
+  const next = () => setStep((s) => (Math.min(of - 1, s + 1) as Step));
+  const okShort = ok0 && ok1 && consent;
 
   async function save() {
-    if (!ok0 || !ok1 || !ok2 || busy) return;
+    if (!ok0 || !ok1 || !(SHORT_ONBOARDING ? consent : ok2) || busy) return;
     setBusy(true);
     let e: string | null = null;
-    try { e = await onSave({ full_name: name.trim(), whatsapp: normalized ?? null, whatsapp_consent: consent, level: stage === "uni" ? "university" : "thanaweya", track: encodePlace(place!), is_minor: !!minor, guardian_consent: guardian, goal: goal!, path: effPath! });
+    try { e = await onSave({ full_name: name.trim(), whatsapp: normalized ?? null, whatsapp_consent: consent, level: stage === "uni" ? "university" : "thanaweya", track: encodePlace(place!), is_minor: !!minor, guardian_consent: guardian, goal: SHORT_ONBOARDING ? goal : goal!, path: SHORT_ONBOARDING ? effPath : effPath! });
     } catch {
       e = tr("النت ضعيف شوية. دوس تاني.", "Weak connection. Tap again.");
     }
@@ -114,7 +124,7 @@ export function Onboarding({ profile, onSave, initialStep = 0 }: { profile: Prof
     <main className="ob">
       <aside className="ob-rail">
         <span className="ob-brand">توقّع</span>
-        <div className="ob-progress" aria-hidden><i style={{ width: `${((step + 1) / 3) * 100}%` }} /></div>
+        <div className="ob-progress" aria-hidden><i style={{ width: `${((step + 1) / of) * 100}%` }} /></div>
         <ol className="ob-steps" aria-label={tr("الخطوات", "Steps")}>
           {steps.map((label, i) => (
             <li key={label} data-state={i < step ? "done" : i === step ? "current" : "next"} aria-current={i === step ? "step" : undefined}>
@@ -134,7 +144,7 @@ export function Onboarding({ profile, onSave, initialStep = 0 }: { profile: Prof
           <dl>
             <div><dt>🎓</dt><dd>{where || stageLabel}</dd></div>
             <div><dt>📍</dt><dd>{govLabel || tr("محافظتك", "Governorate")}</dd></div>
-            <div><dt>🎯</dt><dd>{goal !== null ? goalLabel(goal, ar) : tr("هدفك", "Your goal")}</dd></div>
+            {!SHORT_ONBOARDING && <div><dt>🎯</dt><dd>{goal !== null ? goalLabel(goal, ar) : tr("هدفك", "Your goal")}</dd></div>}
           </dl>
           <span className="ob-card-shine" aria-hidden />
         </div>
@@ -144,7 +154,7 @@ export function Onboarding({ profile, onSave, initialStep = 0 }: { profile: Prof
       <section className="ob-panel" key={step}>
         {step === 0 && (
           <form className="ob-form" onSubmit={(e) => { e.preventDefault(); if (ok0) { setNudge(false); next(); } else setNudge(true); }}>
-            <span className="ob-kicker">{tr("الخطوة 1 من 3", "Step 1 of 3")}</span>
+            <span className="ob-kicker">{tr(`الخطوة 1 من ${of}`, `Step 1 of ${of}`)}</span>
             <h1 ref={heading} tabIndex={-1}>{first ? tr(`أهلًا يا ${first} 👋`, `Hi ${first} 👋`) : tr("أهلًا بيك في توقّع 👋", "Welcome to Tawaqqa 👋")}</h1>
             <p className="ob-lead">{tr("دقيقة واحدة ونظبط المنصة على مقاسك إنت.", "One minute to tailor Tawaqqa to you.")}</p>
             <label className="ob-field">
@@ -182,7 +192,7 @@ export function Onboarding({ profile, onSave, initialStep = 0 }: { profile: Prof
 
         {step === 1 && (
           <div className="ob-form">
-            <span className="ob-kicker">{tr("الخطوة 2 من 3", "Step 2 of 3")}</span>
+            <span className="ob-kicker">{tr(`الخطوة 2 من ${of}`, `Step 2 of ${of}`)}</span>
             <h1 ref={heading} tabIndex={-1}>{tr("بتدرس فين؟", "Where do you study?")}</h1>
             <p className="ob-lead">{tr("عشان نجيبلك مواد سنتك، وأسلوب امتحاناتك، ومكتبة كليتك.", "So we bring your year's subjects, your exam style and your faculty's library.")}</p>
             <div className="ob-stages" role="radiogroup">
@@ -236,15 +246,36 @@ export function Onboarding({ profile, onSave, initialStep = 0 }: { profile: Prof
                 </div>
               </>
             )}
-            <div className="ob-actions">
-              <button className="btn" type="button" onClick={() => setStep(0)}>{tr("رجوع", "Back")}</button>
-              <button className="btn primary ob-next ob-go" type="button" aria-disabled={!ok1} onClick={() => { if (ok1) { setNudge(false); next(); } else setNudge(true); }}>{tr("كمّل ←", "Continue →")}</button>
-            </div>
-            {missing1 && <p className="ob-missing" role="status">{nudge ? "👆 " : ""}{missing1}</p>}
+            {SHORT_ONBOARDING ? (
+              <>
+                <label className={`check ob-check ${nudge && ok1 && !consent ? "ob-nudge" : ""}`} ref={consentRef}>
+                  <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
+                  <span>{t.wa_consent}</span>
+                </label>
+                {err && <div className="error">{err}</div>}
+                <div className="ob-actions">
+                  <button className="btn" type="button" onClick={() => setStep(0)}>{tr("رجوع", "Back")}</button>
+                  <button className="btn primary ob-go" type="button" aria-disabled={!okShort} disabled={busy} onClick={() => {
+                    if (okShort) return save();
+                    setNudge(true);
+                    if (ok1 && !consent) consentRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+                  }}>{busy ? "…" : tr("🚀 يلا نبدأ", "🚀 Let's start")}</button>
+                </div>
+                {(missing1 ?? (!consent ? tr("علّم على «موافق» فوق الزرار.", "Tick the agreement above the button.") : null)) && <p className="ob-missing" role="status">{nudge ? "👆 " : ""}{missing1 ?? tr("علّم على «موافق» فوق الزرار.", "Tick the agreement above the button.")}</p>}
+              </>
+            ) : (
+              <>
+                <div className="ob-actions">
+                  <button className="btn" type="button" onClick={() => setStep(0)}>{tr("رجوع", "Back")}</button>
+                  <button className="btn primary ob-next ob-go" type="button" aria-disabled={!ok1} onClick={() => { if (ok1) { setNudge(false); next(); } else setNudge(true); }}>{tr("كمّل ←", "Continue →")}</button>
+                </div>
+                {missing1 && <p className="ob-missing" role="status">{nudge ? "👆 " : ""}{missing1}</p>}
+              </>
+            )}
           </div>
         )}
 
-        {step === 2 && (
+        {step === 2 && !SHORT_ONBOARDING && (
           <div className="ob-form">
             <span className="ob-kicker">{tr("الخطوة 3 من 3", "Step 3 of 3")}</span>
             <h1 ref={heading} tabIndex={-1}>{isUni ? tr(`عايز إيه من موادك${first ? ` يا ${first}` : ""}؟ 🎯`, `What do you want from your courses${first ? `, ${first}` : ""}? 🎯`) : tr(`عايز تجيب كام في المجموع${first ? ` يا ${first}` : ""}؟ 🎯`, `What total are you aiming for${first ? `, ${first}` : ""}? 🎯`)}</h1>

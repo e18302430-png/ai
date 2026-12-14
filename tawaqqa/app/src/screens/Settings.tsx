@@ -1,4 +1,6 @@
 import { useEffect, useState } from "react";
+import { accountLabel } from "../lib/phoneLogin";
+import { supabase } from "../lib/supabase";
 import { getDeviceId } from "../lib/store";
 import type { Settings as S } from "../lib/store";
 import { useT } from "../ui/context";
@@ -68,8 +70,9 @@ export function Settings(props: {
       {acc && (
         <section className="card stack">
           <h3>{tr("حسابك", "Account")}</h3>
-          <div className="small">{acc.email}</div>
+          <div className="small" dir="ltr">{accountLabel(acc.email)}</div>
           <div className="small" dir="ltr" style={{ textAlign: "start" }}>WhatsApp: {acc.whatsapp}</div>
+          <ChangePassword />
           <div className="row wrap" style={{ gap: 8 }}>
             {acc.isAdmin && props.onAdmin && <button className="btn" onClick={props.onAdmin}>{t.nav_admin}</button>}
             {props.onSignOut && <SignOutButton label={t.sign_out} onConfirm={props.onSignOut} />}
@@ -108,5 +111,32 @@ function SignOutButton({ label, onConfirm }: { label: string; onConfirm: () => v
       <button className="btn primary" onClick={onConfirm}>أيوه، اخرج</button>
       <button className="link-btn" onClick={() => setAsk(false)}>لأ</button>
     </div>
+  );
+}
+
+/** «🔑 غيّر كلمة السر»: after a temporary one from support (phone accounts), or any time. */
+function ChangePassword() {
+  const { lang } = useT();
+  const tr = (ar: string, en: string) => (lang === "ar" ? ar : en);
+  const [open, setOpen] = useState(false);
+  const [pw, setPw] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  if (!supabase) return null;
+  if (!open) return <button type="button" className="link-btn" style={{ justifySelf: "start" }} onClick={() => setOpen(true)}>🔑 {tr("غيّر كلمة السر", "Change password")}</button>;
+  return (
+    <form className="row wrap" style={{ gap: 8 }} onSubmit={async (e) => {
+      e.preventDefault();
+      if (pw.length < 6 || busy) return;
+      setBusy(true);
+      const { error } = await supabase!.auth.updateUser({ password: pw });
+      setBusy(false);
+      setMsg(error ? { ok: false, text: tr("مقدرناش نغيّرها. جرّب تاني.", "Couldn't change it. Try again.") } : { ok: true, text: tr("✓ كلمة السر اتغيّرت.", "✓ Password changed.") });
+      if (!error) setPw("");
+    }}>
+      <input className="input" type="password" autoComplete="new-password" dir="ltr" placeholder={tr("كلمة سر جديدة (6 على الأقل)", "New password (6+)")} value={pw} onChange={(e) => setPw(e.target.value)} style={{ flex: 1, minWidth: 180 }} />
+      <button className="btn" disabled={pw.length < 6 || busy}>{busy ? "…" : tr("احفظ", "Save")}</button>
+      {msg && <span className={`small ${msg.ok ? "" : "error"}`} role="status" style={{ flexBasis: "100%" }}>{msg.text}</span>}
+    </form>
   );
 }

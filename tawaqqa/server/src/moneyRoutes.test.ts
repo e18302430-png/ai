@@ -370,3 +370,49 @@ describe("real analysis stages", () => {
     expect((await fetch(`${base}/api/analyze/progress?id=job-own-1`, { headers: authed })).status).toBe(401);
   });
 });
+
+describe("📱 sign-up by phone number (no SMS)", () => {
+  it("a phone makes the internal address; same number again → exists; a bad number → bad_phone", async () => {
+    const made = new Set<string>();
+    const createUser = vi.fn(async ({ email }: { email: string }) => {
+      if (made.has(email)) return { error: { message: "User already registered" } };
+      made.add(email);
+      return { error: null };
+    });
+    (fake.db as unknown as { auth: unknown }).auth = { admin: { createUser } };
+    const post = (body: unknown) => fetch(`${base}/api/signup`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+    let r = await post({ phone: "01012345678", password: "secret1" });
+    expect(r.status).toBe(200);
+    expect(createUser.mock.calls[0][0]).toMatchObject({ email: "p201012345678@phone.gaddedhaeg.com", email_confirm: true, user_metadata: { signup: "phone" } });
+    r = await post({ phone: "+20 101 234 5678", password: "secret1" });
+    expect(r.status).toBe(409);
+    r = await post({ phone: "0551234567", password: "secret1" });
+    expect(r.status).toBe(400);
+    expect(await r.json()).toEqual({ error: "bad_phone" });
+    // Nobody can claim a phone account's address by typing it as an email.
+    r = await post({ email: "p201099999999@phone.gaddedhaeg.com", password: "secret1" });
+    expect(r.status).toBe(400);
+    // Email sign-up still works as before.
+    r = await post({ email: "a@b.com", password: "secret1" });
+    expect(r.status).toBe(200);
+  });
+});
+
+describe("🔑 admin temp password for a phone account", () => {
+  it("only phone accounts; the new password goes to Supabase and back to the admin once", async () => {
+    c.profileOf.mockImplementation(async (id: string) => id === "11111111-1111-4111-8111-111111111111"
+      ? { role: "student", email: "p201012345678@phone.gaddedhaeg.com", status: "active" }
+      : id === "22222222-2222-4222-8222-222222222222" ? { role: "student", email: "a@b.com", status: "active" } : { role: "admin", status: "active" });
+    c.userFrom.mockResolvedValue({ id: "admin1", email: "admin@x.com" });
+    const updateUserById = vi.fn(async () => ({ error: null }));
+    (fake.db as unknown as { auth: unknown }).auth = { admin: { updateUserById } };
+    const post = (id: string) => fetch(`${base}/api/admin/students/${id}`, { method: "POST", headers: { "content-type": "application/json", authorization: "Bearer t" }, body: JSON.stringify({ action: "temp_password" }) });
+    let r = await post("11111111-1111-4111-8111-111111111111");
+    const j = await r.json() as { password?: string };
+    expect(r.status, JSON.stringify(j)).toBe(200);
+    expect(j.password).toMatch(/^\d{8}$/);
+    expect(updateUserById).toHaveBeenCalledWith("11111111-1111-4111-8111-111111111111", { password: j.password });
+    r = await post("22222222-2222-4222-8222-222222222222");
+    expect(r.status).toBe(400);
+  });
+});

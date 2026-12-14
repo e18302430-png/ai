@@ -207,3 +207,12 @@ Deploy P0 (needs «ارفعها على الموقع»). Then P1 in the directive
 - **Tests:** jobProgress (order, privacy, cross-instance), jobMetrics (percentiles, reasons, student-side/queue exclusion, no-data nulls), engine stages in part reading, runAndRespond stage writes (done/queued/failed), progress endpoint ownership (own / other / signed-out), app jobStage. Server 506/506, app 220/220, build OK.
 - **Still not done (honest):** the first part is shown as topic names while waiting, not as a full studyable result (notes/questions arrive with the complete analysis); chunk-level dead-letter table; load/perf measurement against the 10–30 s / 99 % targets (needs real traffic after deploy).
 - **Rollback:** part reading → env `ANALYSIS_PARTS=off`. Stages / metrics / ledger / rescue → revert these commits (no schema change, no data written that anything depends on).
+
+## Easier sign-up (14 Dec)
+- 📱 Phone + password sign-in (no SMS, free): the number becomes an internal address `p20…@phone.gaddedhaeg.com`
+  (server/src/phoneLogin.ts = app/src/lib/phoneLogin.ts). Email/code/Google unchanged. Off: `VITE_PHONE_LOGIN=0`.
+  Nothing is ever mailed to those addresses (reminders.sendEmail/sendBatch skip them).
+- Forgot password (phone account): admin → الطلاب → «🔑 كلمة سر مؤقتة» (phone accounts only, shown once);
+  the student changes it in الإعدادات → «🔑 غيّر كلمة السر».
+- Onboarding: 2 steps instead of 3 (`SHORT_ONBOARDING`); the goal is asked on the upload screen. false = old flow.
+- Photos read only by free vision with no topics → queued (rate_limited) instead of «unreadable».

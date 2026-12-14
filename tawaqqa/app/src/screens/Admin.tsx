@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { accountLabel } from "../lib/phoneLogin";
 import { adminErrorText } from "../lib/adminText";
 import { sameMonth } from "../lib/adminPulse";
 import { AdminStudents, Broadcast, LeakTrace, MessageStudent } from "./AdminStudents";
@@ -243,10 +244,10 @@ function PaymentCard({ p, who, onDone }: { p: Payment; who?: ProfileLite; onDone
   return (
     <article className="card stack" style={{ gap: 8 }}>
       <div className="row between wrap">
-        <b>{who?.full_name || who?.email || p.user_id.slice(0, 8)}</b>
+        <b>{who?.full_name || accountLabel(who?.email) || p.user_id.slice(0, 8)}</b>
         <span className={`status ${p.status}`}>{{ pending: tr("مستني مراجعة", "Pending"), approved: tr("اتفعّل", "Approved"), rejected: tr("مرفوض", "Rejected") }[p.status]}</span>
       </div>
-      <div className="muted small">{who?.email}</div>
+      <div className="muted small">{accountLabel(who?.email)}</div>
       <div className="row wrap" style={{ gap: 6 }}>
         <span className="pill brand">{planName(p.plan_code, lang)} · {p.amount_egp} {tr("ج", "EGP")}</span>
         <span className="pill">{p.method === "vodafone_cash" ? "Vodafone Cash" : p.method === "instapay" ? "InstaPay" : p.method}</span>
@@ -355,7 +356,7 @@ function TicketCard({ t, who, onDone }: { t: Ticket; who?: ProfileLite; onDone: 
     <article className={`card stack${isAppeal(t) ? " tk-appeal" : ""}`} style={{ gap: 8 }}>
       {isAppeal(t) && <div className="tk-flag">🚨📜 {tr("تظلم رسمي — الطلب الأصلي اتقفل بعد 48 ساعة من غير حل", "Formal appeal — the original request expired unsolved")}</div>}
       <div className="row between wrap">
-        <b>{who?.full_name || who?.email || t.user_id.slice(0, 8)}</b>
+        <b>{who?.full_name || accountLabel(who?.email) || t.user_id.slice(0, 8)}</b>
         {fromTeam(t) && <span className="pill">📩 {tr("بدأناها إحنا", "Team-started")}</span>}
         <span className="pill">{{ bug: tr("مشكلة", "Bug"), payment: tr("دفع", "Payment"), analysis: tr("تحليل", "Analysis"), content_report: tr("بلاغ محتوى", "Content report"), suggestion: tr("اقتراح", "Suggestion"), other: tr("أخرى", "Other") }[t.category] ?? t.category}</span>
       </div>

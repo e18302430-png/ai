@@ -225,12 +225,13 @@ export async function payWithPaymob(plan: "exam_pass" | "monthly" | "all"): Prom
 }
 
 /** «حساب بكلمة سر»: the server makes the account already confirmed (no email sent). */
-export async function passwordSignUp(email: string, password: string): Promise<"ok" | "exists" | "off" | "rate_limited" | "error"> {
+export async function passwordSignUp(email: string, password: string, phone?: string): Promise<"ok" | "exists" | "off" | "rate_limited" | "bad_phone" | "error"> {
   try {
-    const r = await fetch(`${API_URL}/api/signup`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email: email.trim().toLowerCase(), password }) });
+    const body = phone ? { phone, password } : { email: email.trim().toLowerCase(), password };
+    const r = await fetch(`${API_URL}/api/signup`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
     if (r.ok) return "ok";
     const e = ((await r.json().catch(() => ({}))) as { error?: string }).error;
-    return e === "exists" ? "exists" : r.status === 404 ? "off" : e === "rate_limited" ? "rate_limited" : "error";
+    return e === "exists" ? "exists" : r.status === 404 ? "off" : e === "rate_limited" ? "rate_limited" : e === "bad_phone" ? "bad_phone" : "error";
   } catch { return "error"; }
 }
 
