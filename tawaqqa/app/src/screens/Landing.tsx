@@ -40,6 +40,12 @@ import { BacGuide } from "../ui/BacGuide";
 
 type Stage = "school" | "azhar" | "uni";
 const STAGE_KEY = "tawaqqa.landingStage";
+/**
+ * «صفحة ترحيب سهلة»: one short path on a phone — what Tawaqqa does → the 3 steps → try it → price → questions.
+ * The long sections (tech band, Baccalaureate guide, promise band, story, private-lessons fight) are hidden, not
+ * deleted: false brings the old page back, «?all=1» shows everything, and «/#bac» still opens the Baccalaureate guide.
+ */
+export const SIMPLE_LANDING = true;
 
 /** Small line icons (stroke = currentColor) — no emoji as UI. */
 const I = {
@@ -101,6 +107,8 @@ export function Landing({ onLang, onLocalStart, onStudy }: { onLang: (l: Lang) =
   const [sheet, setSheet] = useState(false);
   // A short page for students (one promise, one button). «?all=1» still shows every old section (nothing deleted).
   const [showAll] = useState(() => { try { return new URLSearchParams(location.search).has("all"); } catch { return false; } });
+  const simple = SIMPLE_LANDING && !showAll;
+  const [bacLink] = useState(() => { try { return location.hash === "#bac" || location.hash === "#models"; } catch { return false; } });
   const [kept, setKept] = useState<string | null>(() => (arrivedWithStudy ? peekStudyDraft()?.lesson ?? null : null));
   // Arrived from Instagram/TikTok with the tried lesson in the link: open the sign-in straight away.
   useEffect(() => { if (arrivedWithStudy && peekStudyDraft()) { const d = peekStudyDraft()!; onStudy(d); setSheet(true); } }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -248,6 +256,17 @@ export function Landing({ onLang, onLocalStart, onStudy }: { onLang: (l: Lang) =
     [tr("الدفع إزاي؟ وآمن؟", "How do I pay? Is it safe?"), tr(`${OFFER_SHORT_PLANS ? `من ${FROM_EGP} جنيه لليلة الامتحان، ${SHORT_PLANS[1].egp} لأسبوع مادة، أو ${PLAN.egp} مرة واحدة للترم كله` : `${PLAN.egp} جنيه بس مرة واحدة، للترم كله وكل المواد`} — فودافون كاش أو InstaPay على الرقم الرسمي الظاهر جوه المنصة بس، وترفع صورة الإيصال. إحنا عمرنا ما هنكلمك على الخاص نطلب فلوس.`, `${OFFER_SHORT_PLANS ? `From EGP ${FROM_EGP} for exam night, ${SHORT_PLANS[1].egp} for a subject week, or ${PLAN.egp} once for the term` : `EGP ${PLAN.egp} once, for the whole term and every subject`}, via Vodafone Cash or InstaPay to the official number inside the platform only.`)],
     [tr("لو ما عجبنيش؟", "What if I don't like it?"), tr("جرّب الأول ببلاش من غير أي دفع. ولو اشتركت ومعجبكش، فلوسك ترجعلك كاملة خلال 7 أيام، مرة واحدة لكل طالب.", "Try it free first. If you subscribe and it's not for you, full refund within 7 days (once per student).")],
   ];
+  const howSection = (
+        <section className="wx-how" aria-label={tr("إزاي بيشتغل", "How it works")}>
+          <h2>{tr("إزاي توقّع بيشتغل؟", "How does it work?")}</h2>
+          <ol>
+            <li><b>1</b><span><strong>{tr("ارفع اللي معاك", "Upload what you have")}</strong>{tr("الملزمة، أو المحاضرة، أو امتحانات السنين اللي فاتت — حتى صورة صفحة.", "Notes, a lecture or past papers — even one photo.")}</span></li>
+            <li><b>2</b><span><strong>{tr("توقّع يرتّب المنهج", "Tawaqqa ranks the syllabus")}</strong>{tr("كل درس ومعاه احتمال إنه ييجي والسبب، من امتحانات مدرّسك أنت.", "Every topic with its chance and the reason, from your own teacher's exams.")}</span></li>
+            <li><b>3</b><span><strong>{tr("تذاكر بخطة لحد الامتحان", "Study with a plan to exam day")}</strong>{tr("شرح بالمصري، وأسئلة، وامتحان تجريبي بأسلوب الممتحن.", "Explanations, questions and a mock in the examiner's style.")}</span></li>
+          </ol>
+          <button className="btn wx-dark wx-cta" onClick={start}>{tr("ابدأ ببلاش", "Start free")} <Ico d={I.arrow} size={18} /></button>
+        </section>
+  );
   return (
     <div className="landing lp wx">
       <InAppEscape startSmall />
@@ -279,7 +298,7 @@ export function Landing({ onLang, onLocalStart, onStudy }: { onLang: (l: Lang) =
         <div className="wx-hero-pin">
           <div className="wx-hero-bg" aria-hidden />
           <Particles word={tr("توقّع", "Tawaqqa")} bars={bars} progress={hero.progress} dir={ar ? "rtl" : "ltr"} onLock={revealHero} hold={hold} />
-          {waiting && <div className="wx-touch" aria-hidden><span className="wx-touch-ring" /><span className="wx-touch-text">{tr("المس الشاشة ✨", "Tap anywhere ✨")}</span></div>}
+          {waiting && !SIMPLE_LANDING && <div className="wx-touch" aria-hidden><span className="wx-touch-ring" /><span className="wx-touch-text">{tr("المس الشاشة ✨", "Tap anywhere ✨")}</span></div>}
           <div className="wx-hero-top">
             <span className="wx-pill"><i />{tr("لكل طالب في مصر — ثانوي، أزهري، بكالوريا، وكل الجامعات", "For every student in Egypt — secondary, Azhar, Baccalaureate & every university")}</span>
           </div>
@@ -323,20 +342,23 @@ export function Landing({ onLang, onLocalStart, onStudy }: { onLang: (l: Lang) =
         </div>
       </section>
 
+      {/* «صفحة سهلة»: what happens, in 3 steps, right under the promise. */}
+      {simple && howSection}
+
       {/* 🧠 What's inside: the pipeline, a live smart board, the study methods (honest, no numbers). */}
-      {TECH_BAND && <TechBand ar={ar} onStart={start} />}
+      {TECH_BAND && !simple && <TechBand ar={ar} onStart={start} />}
 
       {/* ✨ Value before the wall: a real explanation first, sign-up after (to keep it). */}
       {ar && fromVideo && <div className="wx-hours"><HoursPlan where="landing" onDo={start} /></div>}
       {/* 🎓 The Baccalaureate in a minute: what counts, the 60% rule, how to gather the syllabus (#bac links here). */}
-      {ar && <BacGuide onStart={start} />}
+      {ar && (!simple || bacLink) && <BacGuide onStart={start} />}
       {ar && <section className="wx-quick" id="quick"><QuickTry initial={stage} onSave={saveAndSignIn} /></section>}
 
       {/* ⏳ What the videos promise: «ادخل على توقّع واكتبله: فاضلّي كام ساعة؟» — no account needed to see it. */}
       {ar && !fromVideo && <div className="wx-hours"><HoursPlan where="landing" onDo={start} /></div>}
       {ar && <ProofStrip />}
       <ReviewWall ar={ar} />
-      {PROMISE_BAND && <PromiseBand ar={ar} onStart={start} />}
+      {PROMISE_BAND && !simple && <PromiseBand ar={ar} onStart={start} />}
 
       {showAll && <>
       <section className="wx-numbers">
@@ -351,18 +373,9 @@ export function Landing({ onLang, onLocalStart, onStudy }: { onLang: (l: Lang) =
       <UniMarquee ar={ar} />
       </>}
 
-      {/* «إزاي بيشتغل» in 3 lines on phones; the long scrolling story stays on wide screens. */}
-      <section className="wx-how" aria-label={tr("إزاي بيشتغل", "How it works")}>
-        <h2>{tr("إزاي توقّع بيشتغل؟", "How does it work?")}</h2>
-        <ol>
-          <li><b>1</b><span><strong>{tr("ارفع اللي معاك", "Upload what you have")}</strong>{tr("الملزمة، أو المحاضرة، أو امتحانات السنين اللي فاتت — حتى صورة صفحة.", "Notes, a lecture or past papers — even one photo.")}</span></li>
-          <li><b>2</b><span><strong>{tr("توقّع يرتّب المنهج", "Tawaqqa ranks the syllabus")}</strong>{tr("كل درس ومعاه احتمال إنه ييجي والسبب، من امتحانات مدرّسك أنت.", "Every topic with its chance and the reason, from your own teacher's exams.")}</span></li>
-          <li><b>3</b><span><strong>{tr("تذاكر بخطة لحد الامتحان", "Study with a plan to exam day")}</strong>{tr("شرح بالمصري، وأسئلة، وامتحان تجريبي بأسلوب الممتحن.", "Explanations, questions and a mock in the examiner's style.")}</span></li>
-        </ol>
-        <button className="btn wx-dark wx-cta" onClick={start}>{tr("ابدأ ببلاش", "Start free")} <Ico d={I.arrow} size={18} /></button>
-      </section>
+      {!simple && howSection}
 
-      <Story ar={ar} />
+      {!simple && <Story ar={ar} />}
 
       {showAll && <>
       {/* ── Telegram ── */}
@@ -467,7 +480,7 @@ export function Landing({ onLang, onLocalStart, onStudy }: { onLang: (l: Lang) =
 
 
 
-      <FightPrivate onStart={start} />
+      {!simple && <FightPrivate onStart={start} />}
       </>}
 
       <section className="wx-section" id="pricing">

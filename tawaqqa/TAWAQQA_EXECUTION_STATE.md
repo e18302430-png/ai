@@ -216,3 +216,11 @@ Deploy P0 (needs «ارفعها على الموقع»). Then P1 in the directive
   the student changes it in الإعدادات → «🔑 غيّر كلمة السر».
 - Onboarding: 2 steps instead of 3 (`SHORT_ONBOARDING`); the goal is asked on the upload screen. false = old flow.
 - Photos read only by free vision with no topics → queued (rate_limited) instead of «unreadable».
+
+## Simpler student path (14 Dec, later)
+- Landing (`SIMPLE_LANDING`): hero → «إزاي بيشتغل» 3 steps → hours plan → try now → reviews → price → FAQ.
+  Hidden (not deleted): tech band, Baccalaureate guide (still opens on /#bac), promise band, story, private-lessons.
+  No «المس الشاشة» hint. `?all=1` shows everything; false = old page. Page height on phone ~9.6k → ~5.2k px.
+- Upload (`SIMPLE_GATE`): upload → «آخر لمسة» directly (the start is pre-picked, shown as a chip with «غيّر»);
+  the pledge is a clear line above «ابدأ» instead of a checkbox. false = old 3 screens.
+- Hours plan: the step now + next 2, «📋 شوف الخطة كلها».

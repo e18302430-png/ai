@@ -122,6 +122,13 @@ function placeInput(place: StudyPlace | null | undefined, lang: "ar" | "en"): Pi
   return { level: "thanaweya", track: track[lang], universityId: "", facultyId: "" };
 }
 
+/**
+ * «أسهل»: upload → one last screen → start. The «what do you want to do» step is skipped (the best start is
+ * already picked: the map, or «إنقاذ» when the exam is close) and shown as a chip with «غيّر». The pledge is a
+ * clear line above the button instead of a checkbox to find. false = the old three screens with the checkbox.
+ */
+export const SIMPLE_GATE = true;
+
 export function StartGate({ name, cloud, mandatory, hidden, error, place, onAnalyze, onBook, onClose, onSkip, subjects = [], preset }: {
   name: string;
   cloud: boolean;
@@ -166,7 +173,7 @@ export function StartGate({ name, cloud, mandatory, hidden, error, place, onAnal
   const [soon] = useState(() => savedExamAt());
   const [examDate, setExamDate] = useState(() => { if (!soon) return ""; const d = new Date(soon); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; });
   const rush = !!soon && soon - Date.now() < 72 * 3_600_000;
-  const [agreed, setAgreed] = useState(false);
+  const [agreed, setAgreed] = useState(SIMPLE_GATE);
   const [share, setShare] = useState(false);
   // «هدفك» was chosen at sign-up: it's shown here, not asked again (only asked if it's missing).
   const [target, setTarget] = useState<number | null>(() => lastGoal()?.target ?? null);
@@ -436,7 +443,7 @@ export function StartGate({ name, cloud, mandatory, hidden, error, place, onAnal
             {/* «كمّل» shows up only once there is something to continue with (no greyed-out button covering the page). */}
             {(items.length > 0 || book) && (
               <div className="sg-actions">
-                <button type="button" className="btn primary sg-next" disabled={!!problem || reading > 0} onClick={() => { setIntent(book ? "book" : rush ? "rescue" : "map"); setStep(1); }}>{tr("كمّل ←", "Continue →")}</button>
+                <button type="button" className="btn primary sg-next" disabled={!!problem || reading > 0} onClick={() => { setIntent(book ? "book" : rush ? "rescue" : "map"); setStep(SIMPLE_GATE ? 2 : 1); }}>{tr("كمّل ←", "Continue →")}</button>
               </div>
             )}
           </>
@@ -471,6 +478,16 @@ export function StartGate({ name, cloud, mandatory, hidden, error, place, onAnal
         {step === 2 && intent && (
           <>
             <h1 id="sg-title" ref={heading} tabIndex={-1}>{tr("آخر لمسة، وبعدها نبدأ", "One last touch, then we start")}</h1>
+            {SIMPLE_GATE && (() => {
+              const it = [...INTENTS, ...BOOK_INTENTS].find((x) => x.id === intent);
+              return it ? (
+                <div className="sg-goal-chip">
+                  <span aria-hidden>{it.icon}</span>
+                  <div><small>{tr("هنبدأ بـ", "We'll start with")}</small><b>{(ar ? it.ar : it.en)[0]}</b></div>
+                  <button type="button" className="link-btn" onClick={() => setStep(1)}>{tr("غيّر", "Change")}</button>
+                </div>
+              ) : null;
+            })()}
             {!editGoal && target !== null ? (
               <div className="sg-goal-chip">
                 <span aria-hidden>🎯</span>
@@ -517,7 +534,9 @@ export function StartGate({ name, cloud, mandatory, hidden, error, place, onAnal
               {cloud && intent !== "book" && items.some((m) => m.kind === "exam") && (
                 <label className="check sg-share"><input type="checkbox" checked={share} onChange={(e) => setShare(e.target.checked)} /><span>📚 <b>{tr("شارك امتحاناتك دي مع دفعتك", "Share these past exams with your batch")}</b> — {tr("بعد مراجعة الإدارة بتساعد زمايلك في نفس المادة يتوقعوا أدق، وكل امتحان يتقبل بياخدلك 🎁 تحليل هدية. (اسمك مش بيظهر)", "after admin review they sharpen predictions for your classmates, and each approved paper earns you 🎁 a free analysis. (Your name isn't shown)")}</span></label>
               )}
-              <label className="check"><input type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} /><span>{t.integrity}</span></label>
+              {SIMPLE_GATE
+                ? <p className="tiny muted sg-pledge">🛡️ {tr("بدوستك على «ابدأ» إنت بتأكد إن الملفات دي محاضرات أو امتحانات قديمة اتعقدت قبل كده، ومش امتحانات مسربة.", "By pressing Start you confirm these are lectures or past exams already sat — not leaked papers.")}</p>
+                : <label className="check"><input type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} /><span>{t.integrity}</span></label>}
             </div>
             <div className="sg-pipeline">
               <b>{tr("اللي هيحصل أول ما تدوس «ابدأ»:", "What happens when you press Start:")}</b>
@@ -525,7 +544,7 @@ export function StartGate({ name, cloud, mandatory, hidden, error, place, onAnal
               {intent === "book" && plan && <span className="sg-eta">{tr(`⏱️ تقريبًا ${plan.rounds * 2}–${plan.rounds * 4} دقايق، وتقدر تقفل الصفحة وترجع تكمّل.`, `⏱️ About ${plan.rounds * 2}–${plan.rounds * 4} minutes; you can close the page and resume.`)}</span>}
             </div>
             <div className="sg-actions">
-              <button type="button" className="btn" onClick={() => setStep(1)}>{tr("رجوع", "Back")}</button>
+              <button type="button" className="btn" onClick={() => setStep(SIMPLE_GATE ? 0 : 1)}>{tr("رجوع", "Back")}</button>
               <button type="button" className="btn primary sg-go" disabled={!ready} onClick={launch}>{filled.length > 1 && intent !== "book" ? tr(`🚀 حلّل الـ ${filled.length} مواد`, `🚀 Analyse ${filled.length} subjects`) : tr("🚀 ابدأ دلوقتي", "🚀 Start now")}</button>
             </div>
             {missing && <p className="sg-missing" role="status">{missing}</p>}

@@ -45,6 +45,8 @@ export function HoursPlan({ where, examAt: given, subject, onDo, onPicked }: {
     return () => clearInterval(id);
   }, [at]);
   const [exact, setExact] = useState(false);
+  /** «أبسط»: the step now + the next 2; the whole plan is one tap away. */
+  const [all, setAll] = useState(false);
   const [day, setDay] = useState(1);
   const [time, setTime] = useState("09:00");
 
@@ -129,6 +131,8 @@ export function HoursPlan({ where, examAt: given, subject, onDo, onPicked }: {
       <ol className="hp-steps">
         {plan.steps.map((s, i) => {
           const state = i < cur ? "done" : i === cur ? "now" : "next";
+          const from = Math.max(0, cur);
+          if (!all && (i < from || i > from + 2)) return null;
           const cta = DO[s.tool];
           const show = cta && (where === "landing" ? i === Math.max(0, cur) : state !== "done");
           return (
@@ -143,6 +147,11 @@ export function HoursPlan({ where, examAt: given, subject, onDo, onPicked }: {
           );
         })}
       </ol>
+      {!all && plan.steps.length > Math.max(0, cur) + 3 && (
+        <button type="button" className="link-btn hp-all" onClick={() => setAll(true)}>
+          📋 شوف الخطة كلها ({plan.steps.length} خطوات)
+        </button>
+      )}
       <p className="hp-twist">💡 {plan.twist}</p>
       {where === "landing" && (
         <button type="button" className="btn hp-main" onClick={() => { trackVisit("hours_landing_start"); onDo("upload"); }}>
