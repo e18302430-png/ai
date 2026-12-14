@@ -11,3 +11,5 @@
   the master loop, the rescue hook at 2.5–5 s, mini-loops every 6–9 s, a twist at ~60%, and the payoff
   in the last 5 s. Run its checklist before handing over any script.
 - The user prefers replies in Egyptian Arabic, detailed and step by step.
+- Viral content engine lives in `.claude/youtube/engine/` (100 hooks, 10 templates, 30-day plan, results system).
+  When Ibrahim sends a single video idea, follow «الوضع المستمر» in `engine/06-results-system.md` §٦.
