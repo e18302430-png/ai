@@ -58,7 +58,7 @@ import { aiCapacity } from "./agent/aiUsage.js";
 import * as reviews from "./agent/reviews.js";
 import { accountChanged, adminIntent, adminOfChat, adminReply, analysisRefunded, answerTicket, broadcastTelegram, finishTicketReply, markTicketSeen, studentFollowUp, studentRead, studentResolve, paymentReceived, pendingTicketReply, startTicketReply, tellAdmins, tellStudentEverywhere, TICKET_BUTTON, TICKET_SOLVED, askTicketSolved, ticketAnswered, ticketReceived, messageStudent, askQuoteConsent, studentQuoteAnswer } from "./agent/notify.js";
 import { staff } from "./agent/staffHealth.js";
-import { adminChats, adminStats, alertNewPayment, automation, dailyAdminReport, expiryReminders, handleAdminCallback, tellPaymentResult, tellStudent } from "./agent/automation.js";
+import { adminChats, adminStats, alertNewPayment, automation, dailyAdminReport, expiryReminders, weeklyImprovement, handleAdminCallback, tellPaymentResult, tellStudent } from "./agent/automation.js";
 import { hashCode, newLinkCode, parseWebhook, probeMeta, verifySignature, waConfigured, waPublicNumber } from "./agent/whatsapp.js";
 import { handleInbound, tgDeps, waDeps } from "./agent/waHandler.js";
 import { sendMornings } from "./agent/tgMorning.js";
@@ -2730,6 +2730,7 @@ app.post("/api/admin/automation/run", json, async (req, res, next) => {
     const what = String(req.body?.what ?? "");
     if (what === "report") return res.json({ sent: await dailyAdminReport(new Date(), true) });
     if (what === "expiry") return res.json({ sent: await expiryReminders(new Date(), appUrlOf(req)) });
+    if (what === "improve") return res.json({ sent: await weeklyImprovement(new Date(), appUrlOf(req), true) });
     if (what === "weekly") return res.json({ sent: await sendWeeklyDigests(new Date(), true) });
     if (what === "ops") return res.json(await ops.sweep(appUrlOf(req)));
     if (what === "team") return res.json(await team.runTeam(appUrlOf(req), new Date(), { force: true }));
@@ -3174,6 +3175,7 @@ app.get("/api/cron/reminders", async (req, res, next) => {
     const telegram = cairoHour >= 6 && cairoHour < 11 ? await sendMornings(now).catch((e: Error) => ({ sent: 0, error: e.message })) : { sent: 0 };
     // Automation: the admin's daily report (evening, Cairo) and renewal reminders.
     const report = await dailyAdminReport(now).catch(() => 0); // once a day per admin (claimed)
+    const improve = await weeklyImprovement(now, appUrl).catch((e: Error) => { console.error("improve", e.message); return 0; }); // Saturdays
     const expiry = await expiryReminders(now, appUrl).catch(() => 0);
     const weekly = auto.weekly_digest ? await sendWeeklyDigests(now).catch((e: Error) => { console.error("weekly", e.message); return 0; }) : 0;
     const parentWeekly = tgConfigured() ? await parent.sendParentWeeklies((chat, text) => sendTelegram(chat, { kind: "text", body: text }), siteUrlOf(req), now).catch((e: Error) => { console.error("parent weekly", e.message); return 0; }) : 0;
@@ -3189,7 +3191,7 @@ app.get("/api/cron/reminders", async (req, res, next) => {
     const queued = await aiQueue.drain(appUrl, 10).catch(() => ({ answered: 0, failed: 0 }));
     const broadcastRest = await continueBroadcast().catch((e: Error) => { console.error("broadcast rest", e.message); return 0; });
     const referralRevoked = await auditReferrals(now).catch((e: Error) => { console.error("referral audit", e.message); return 0; });
-    res.json({ ok: true, due: due.length, sent: sent.length, remindersError, telegram, jobs, report, expiry, weekly, parentWeekly, start, room, queued, broadcastRest, referralRevoked });
+    res.json({ ok: true, due: due.length, sent: sent.length, remindersError, telegram, jobs, report, improve, expiry, weekly, parentWeekly, start, room, queued, broadcastRest, referralRevoked });
   } catch (e) {
     next(e);
   }

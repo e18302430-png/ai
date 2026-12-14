@@ -275,6 +275,25 @@ export async function dailyAdminReport(now = new Date(), force = false): Promise
   }
   return sent;
 }
+/** Ch.39 «🔁 حلقة التحسين»: Saturdays (start of the Egyptian week), once per admin per week, from the last 7 days. */
+export async function weeklyImprovement(now = new Date(), appUrl = "", force = false): Promise<number> {
+  if (!tgConfigured() || (!force && !(await automation()).daily_admin_report)) return 0;
+  const weekday = new Intl.DateTimeFormat("en-US", { timeZone: "Africa/Cairo", weekday: "short" }).format(now);
+  if (!force && weekday !== "Sat") return 0;
+  const chats = await adminChats();
+  if (!chats.length) return 0;
+  const { insights } = await import("./insights.js");
+  const { weeklyPicks, weeklyText } = await import("./improve.js");
+  const ins = await insights(7, now, appUrl);
+  const { data: sug } = await cloud.admin!.from("suggestions").select("title,votes,status").eq("hidden", false).in("status", ["new", "reviewing"]).order("votes", { ascending: false }).limit(5).then((r) => r, () => ({ data: null }));
+  const body = weeklyText(weeklyPicks({ problems: ins.problems, features: ins.features ?? [], exits: ins.exits ?? [], suggestions: (sug ?? []) as { title: string; votes: number; status: string }[] }), appUrl);
+  let sent = 0;
+  for (const c of chats) {
+    if (!force && !(await claim(`improve:${c.uid}:${cairoDay(now)}`, c.chat, c.uid, "admin_improve"))) continue;
+    await sendTelegram(c.chat, { kind: "text", body }).then(() => sent++, () => {});
+  }
+  return sent;
+}
 const cairoHourNow = (d: Date) => Number(new Intl.DateTimeFormat("en-GB", { timeZone: "Africa/Cairo", hour: "2-digit", hourCycle: "h23" }).format(d));
 
 /** Subscription ends in ≤ 3 days → one renewal reminder per subscription period. */

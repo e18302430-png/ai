@@ -8,7 +8,7 @@ import { automation, adminChats, type Automation } from "./automation.js";
 import { tgConfigured } from "./telegram.js";
 import { cairoDayStart } from "../limits.js";
 
-export type RunKey = "report" | "expiry" | "sweep" | "weekly" | "ops" | "room";
+export type RunKey = "report" | "improve" | "expiry" | "sweep" | "weekly" | "ops" | "room";
 export interface StaffCard {
   key: string;
   icon: string;
@@ -120,8 +120,14 @@ export function staffCards(x: StaffInput): StaffCard[] {
       ...(flagOff("daily_admin_report", "التقرير اليومي") ?? tgState(true) ?? { status: "ok" }),
     },
     {
+      key: "weekly_improve", icon: "🔁", name: "حلقة التحسين الأسبوعية", flag: "daily_admin_report", run: "improve", runLabel: "ابعتها دلوقتي",
+      job: "كل سبت الصبح على تيليجرام: ٣ حاجات بس تتصلح، من أرقام آخر ٧ أيام (أكتر مشكلة، ميزة الطلاب بيقعوا فيها، سبب الخروج، أكتر اقتراح).",
+      did: x.tg.sent.admin_improve ? "اتبعتت ✓" : "بتتبعت السبت الصبح",
+      ...(flagOff("daily_admin_report", "حلقة التحسين") ?? tgState(true) ?? { status: "ok" }),
+    },
+    {
       key: "weekly_digest", icon: "🗓️", name: "ملخص الجمعة للطلاب", flag: "weekly_digest", run: "weekly", runLabel: "ابعته دلوقتي",
-      job: "كل جمعة الصبح كل طالب مربوط بتيليجرام بيوصله درجته المتوقعة وأهم درس للأسبوع.",
+      job: "كل جمعة الصبح كل طالب مربوط بتيليجرام بيوصله مؤشر استعداده وأهم درس للأسبوع.",
       did: x.tg.lastWeekly ? `آخر مرة اتبعت ${ago(x.tg.lastWeekly, now)}` : "لسه مااتبعتش (بيتبعت الجمعة الصبح)",
       ...(flagOff("weekly_digest", "ملخص الجمعة") ?? tgState(false) ?? { status: "ok" }),
     },

@@ -141,13 +141,13 @@ Legend: ✅ in code and tested · 🟡 partly in code (gap named) · ⛔ blocked
 | 36 | Admin dashboard | ✅ | admin today/team/growth |
 | 37 | DB + integration | 📋 | additive migrations only (schema 34) |
 | 38 | Security + privacy | ✅ | 14 Dec: built bundle scanned for service_role / Gemini / Groq / OpenAI key patterns — none (only SQL text in the admin setup screen). RLS re-audited 14 Dec: 48 tables all RLS-on, all 55 policies scoped by auth.uid() / is_admin() / auth.role(); buckets private |
-| 39 | Continuous improvement | 🟡 | reviews, suggestions board; no weekly loop |
+| 39 | Continuous improvement | ✅ | Ch.39 «🔁 حلقة التحسين الأسبوعية» (`agent/improve.ts`): every Saturday morning (Cairo) each admin gets on Telegram up to 3 things to fix, picked from the last 7 days with no AI — the problem that hit most students, the worst in-feature drop (Ch.35 funnel, ≥5 students), the top exit reason, the most-voted open suggestion — each with its number, so next week shows if it moved. Card + «ابعتها دلوقتي» in the admin team panel. Tested |
 | 40 | Resilience test | ✅ | `server/src/resilience.test.ts`: every provider down (429 / 500 / network) → «اسأل» answers 503 JSON, analysis answers 503 `rate_limited` in <1 s and gives the free analysis back, health + bank make 0 AI calls. Found + fixed: local-mode analysis hung 280 s (req «close» fired after the upload → aborted silently); now `res` «close» |
 | 41 | Real student test | ⬜ | needs real students; owner |
 | 42–44 | Zero budget, priority, protocol | 📋 | followed |
 | 45–46 | Acceptance + final report | ⬜ | at the end |
 
-Count: ✅ 28 · 🟡 9 · ⛔ 1 · ⬜ 4 (some 📋 rows are grouped).
+Count: ✅ 29 · 🟡 8 · ⛔ 1 · ⬜ 4 (some 📋 rows are grouped).
 
 ### P1 map (existing module → gap → done?)
 | P1 item | Exists | Gap / action |

@@ -972,7 +972,7 @@ export interface AdminTgRow { user_id: string; name: string | null; email: strin
 /** «🤖 الموظفين»: one ✅/⚠️ card per employee (server: agent/staffHealth.ts). */
 export interface StaffCard {
   key: string; icon: string; name: string; job: string; did: string; status: "ok" | "warn" | "off" | "unknown"; fix?: string;
-  flag: keyof AutomationFlags | null; run?: "report" | "expiry" | "sweep" | "weekly" | "ops" | "room"; runLabel?: string; go?: "team" | "reach" | "safety";
+  flag: keyof AutomationFlags | null; run?: "report" | "improve" | "expiry" | "sweep" | "weekly" | "ops" | "room"; runLabel?: string; go?: "team" | "reach" | "safety";
 }
 export interface AdminOps {
   ready: boolean; today: Record<string, number>;
@@ -1027,7 +1027,7 @@ export const adminApi = {
   insights: async (days = 14) => call<AdminInsights>(`/api/admin/insights?days=${days}`, { headers: await headers() }),
   saveAutomation: async (patch: Partial<AutomationFlags>) =>
     call<{ automation: AutomationFlags }>("/api/admin/automation", { method: "POST", headers: { ...(await headers()), "content-type": "application/json" }, body: JSON.stringify(patch) }),
-  runAutomation: async (what: "report" | "expiry" | "sweep" | "weekly" | "ops" | "room") =>
+  runAutomation: async (what: "report" | "improve" | "expiry" | "sweep" | "weekly" | "ops" | "room") =>
     call<Record<string, number>>("/api/admin/automation/run", { method: "POST", headers: { ...(await headers()), "content-type": "application/json" }, body: JSON.stringify({ what }) }),
   notify: async (userId: string, kind: "activated" | "rejected", note?: string, amount?: number) =>
     call<{ ok: boolean }>("/api/admin/notify", { method: "POST", headers: { ...(await headers()), "content-type": "application/json" }, body: JSON.stringify({ userId, kind, note, amount }) }).catch(() => ({ ok: false })),
