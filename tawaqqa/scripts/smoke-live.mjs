@@ -27,7 +27,9 @@ if (pw) {
   const page = await b.newPage({ viewport: { width: 390, height: 844 } });
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
-  page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
+  // Google One Tap (FedCM) talks to google.com; a sandbox without that host logs these, which is not a site bug.
+  const external = /FedCM|well-known file|accounts\.google|gsi\/client/i;
+  page.on("console", (m) => { if (m.type() === "error" && !external.test(m.text())) errors.push(m.text()); });
   await page.goto(base + "/", { waitUntil: "networkidle" });
   await page.waitForTimeout(2000);
   ok(await page.locator("h1").first().isVisible(), "landing headline is visible on a phone");
