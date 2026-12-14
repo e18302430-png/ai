@@ -162,6 +162,7 @@ describe("api", () => {
     const j = await r.json();
     expect(j.text).toContain("برجراف");
     expect(j.quota).toBeTruthy();
+    expect(j.via).toBe("model"); // Ch.4–6: every answer says which ladder step served it
   });
 
   it("exam bank: contribute, search by faculty+subject, fetch into an analysis", async () => {

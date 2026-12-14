@@ -21,6 +21,7 @@ import * as bank from "./bank.js";
 import { DRIVE_PAPERS_2026, driveFileId, fetchDrivePdf } from "./knowledge/drivePapers.js";
 import { countToday, insights, PROBLEMS, recordEvent } from "./agent/insights.js";
 import { fitHistory } from "./agent/fitHistory.js";
+import type { Via } from "./agent/ladder.js";
 import { online, touchPresence } from "./agent/presence.js";
 import { placeKeys } from "./social.js";
 import * as quota from "./quota.js";
@@ -1565,7 +1566,7 @@ app.post("/api/ask", json, async (req, res, next) => {
     const care = careReply(b.data.question, { followUp: b.data.history.length > 0 });
     if (care) {
       if (cloud.cloudMode) cloud.logActivity(who.id, care.kind === "safety" ? "care_safety" : "care_frustrated", {});
-      return res.json({ text: care.text, care: care.kind, quota: cloud.cloudMode ? await cloud.quotaStatus(who.id) : quota.status(who.id) });
+      return res.json({ text: care.text, care: care.kind, via: "rules" satisfies Via, quota: cloud.cloudMode ? await cloud.quotaStatus(who.id) : quota.status(who.id) });
     }
     if (inExamBlackout()) return res.status(423).json({ error: "exam_blackout" });
     if (!guard.allow(`ask:${who.id}`, 40)) return res.status(429).json({ error: "rate_limited" });
@@ -1575,7 +1576,7 @@ app.post("/api/ask", json, async (req, res, next) => {
     // «⚡ إجابات جاهزة»: the same opening question at the same stage → instant and free.
     const ck = cloud.cloudMode && !b.data.history.length && cacheable(b.data.question) ? cacheKey("a", stage, b.data.lang, b.data.question) : null;
     const hit = ck ? await cacheGet(ck) : null;
-    if (hit) return res.json({ text: polishArabic(hit), cached: true, quota: await cloud.quotaStatus(who.id) });
+    if (hit) return res.json({ text: polishArabic(hit), cached: true, via: "cache" satisfies Via, quota: await cloud.quotaStatus(who.id) });
     // Same question from the same student while the first is still running (double tap / retry): one call, one charge.
     const once = `ask|${who.id}|${b.data.lang}|${b.data.history.length}|${createHash("sha1").update(b.data.question).digest("hex")}`;
     const out = await coalesce(once, async (): Promise<{ status: number; body: Record<string, unknown> }> => {
@@ -1587,19 +1588,20 @@ app.post("/api/ask", json, async (req, res, next) => {
       try {
         const text = await withBudget(freeAnswer({ stage, question: b.data.question, history: fitHistory(b.data.history), lang: b.data.lang }), left(res));
         if (ck) void cachePut(ck, text);
-        return { status: 200, body: { text, quota: cloud.cloudMode ? await cloud.quotaStatus(who.id) : quota.status(who.id) } };
+        return { status: 200, body: { text, via: "model" satisfies Via, quota: cloud.cloudMode ? await cloud.quotaStatus(who.id) : quota.status(who.id) } };
       } catch (err) {
         await refundKind(who, kind);
         const busy = !(err instanceof AnalysisError) || ["rate_limited", "upstream", "aborted", "bad_output", "internal"].includes(err.code);
         // «📬 مفيش سؤال يضيع»: saved, answered by «🤖 موظف توقّع» within minutes.
         if (cloud.cloudMode && busy && (await aiQueue.enqueue(who.id, "ask", b.data.question, { stage, lang: b.data.lang }).catch(() => false))) {
-          return { status: 200, body: { text: aiQueue.queuedText(b.data.lang), queued: true, quota: await cloud.quotaStatus(who.id) } };
+          return { status: 200, body: { text: aiQueue.queuedText(b.data.lang), queued: true, via: "queued" satisfies Via, quota: await cloud.quotaStatus(who.id) } };
         }
         if (err instanceof AnalysisError) return { status: errorStatus(err), body: { error: err.code } };
         throw err;
       }
     });
     if (out.shared && cloud.cloudMode) cloud.logActivity(who.id, "ask_coalesced", {});
+    if (cloud.cloudMode && typeof out.value.body.via === "string") cloud.logActivity(who.id, "ask_via", { via: out.shared ? "coalesce" : out.value.body.via });
     return res.status(out.value.status).json(out.value.body);
   } catch (e) {
     next(e);
