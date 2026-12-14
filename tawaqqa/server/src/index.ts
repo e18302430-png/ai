@@ -18,6 +18,7 @@ import { mockTranscript, sttConfigured, transcribe, SttError, type Transcript } 
 import type { Mode } from "./langmode.js";
 import { podcastChars, podcastKey, synthesize, synthesizeTeacher, ttsConfigured, ttsProvider } from "./tts.js";
 import * as bank from "./bank.js";
+import { DRIVE_PAPERS_2026, driveFileId, fetchDrivePdf } from "./knowledge/drivePapers.js";
 import { countToday, insights, PROBLEMS, recordEvent } from "./agent/insights.js";
 import { online, touchPresence } from "./agent/presence.js";
 import { placeKeys } from "./social.js";
@@ -1467,6 +1468,28 @@ app.post("/api/admin/bank-approved", json, async (req, res, next) => {
   }
 });
 
+/* ───────── Prompt 1 · 1b: admin imports a public Google Drive PDF (2026 sample papers) into the bank ───────── */
+app.get("/api/admin/drive-papers", async (req, res, next) => {
+  try {
+    if (!(await requireAdmin(req, res))) return;
+    res.json({ papers: DRIVE_PAPERS_2026 });
+  } catch (e) { next(e); }
+});
+app.post("/api/admin/bank-import-drive", json, async (req, res, next) => {
+  try {
+    const me = await requireAdmin(req, res);
+    if (!me) return;
+    const body = z.object({ link: z.string().min(10).max(400), subject: z.string().min(2).max(160), label: z.string().max(160).optional(), year: z.string().max(20).optional() }).safeParse(req.body);
+    if (!body.success) return res.status(400).json({ error: "bad_meta" });
+    const driveId = driveFileId(body.data.link);
+    if (!driveId) return res.status(400).json({ error: "bad_link" });
+    let buffer: Buffer;
+    try { buffer = await fetchDrivePdf(driveId); } catch (e) { return res.status(422).json({ error: (e as Error).message }); }
+    const out = await bank.importDrivePdf(me.id, { driveId, subject: body.data.subject.trim(), label: body.data.label?.trim() || "نموذج من Google Drive", year: body.data.year?.trim() || "2026", buffer });
+    res.json({ ...out, bytes: buffer.length });
+  } catch (e) { next(e); }
+});
+
 /* ───────── «🧠 حلّ الأسئلة الناقصة»: past-paper questions the analysis left without an answer ───────── */
 app.post("/api/papers/solve", json, async (req, res, next) => {
   try {
@@ -2879,6 +2902,8 @@ app.get("/api/bank/:id/file", async (req, res, next) => {
     const who = await identify(req, res);
     if (!who) return;
     if (!guard.allow(`bankdl:${who.id}`, 80)) return res.status(429).json({ error: "rate_limited" });
+    const link = await bank.bigFileLink(req.params.id);
+    if (link) return res.redirect(302, link);
     const f = await bank.fetchFile(req.params.id);
     if (!f) return res.status(404).json({ error: "not_found" });
     res.setHeader("content-type", f.mimetype);

@@ -975,6 +975,10 @@ export interface AdminOps {
 /** «👥 فريق توقّع»: what the follow-up and subscriptions employees achieved (last 7 days). */
 export interface TeamReport { days: number; follow_up: { reached: number; moved: number; why: Record<string, number> }; sales: { reached: number; moved: number; why: Record<string, number> } }
 export const adminApi = {
+  /** Prompt 1 · 1b: the vetted 2026 sample-paper files on Google Drive. */
+  drivePapers: async () => call<{ papers: { id: string; subject: string; label: string }[] }>("/api/admin/drive-papers", { headers: await headers() }),
+  /** The server downloads one public Drive PDF and adds it to the bank (approved, not flagged «رسمي»). */
+  importDrive: async (b: { link: string; subject: string; label?: string; year?: string }) => call<{ id: string; skipped: boolean; bytes: number }>("/api/admin/bank-import-drive", { method: "POST", headers: { ...(await headers()), "content-type": "application/json" }, body: JSON.stringify(b) }),
   /** A shared exam was approved → the student is thanked on Telegram + email and gets a gift analysis. */
   bankApproved: async (id: string) => call<{ rewarded: boolean; gift?: boolean }>("/api/admin/bank-approved", { method: "POST", headers: { ...(await headers()), "content-type": "application/json" }, body: JSON.stringify({ id }) }),
   testNotify: async () => call<NotifyTest>("/api/admin/test-notify", { method: "POST", headers: await headers() }),

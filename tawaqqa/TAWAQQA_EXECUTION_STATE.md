@@ -113,7 +113,7 @@ Legend: ✅ in code and tested · 🟡 partly in code (gap named) · ⛔ blocked
 | 8 | Student learning twin | 🟡 | data spread over tables; no single read-model (no consumer yet) |
 | 9 | Material understanding pipeline | 🟡 | text layer, scan reading, partial read (0e26687), sha256 for books; no page-structure step |
 | 10 | Curriculum graph | 🟡 | static catalog (`lib/catalog`, subjects); no DB graph (needs migration) |
-| 11 | National knowledge base | ⛔ | Phase 1a links live; 1b (paper text) blocked: Ministry returns 403, owner decision |
+| 11 | National knowledge base | 🟡 | Phase 1a links live. Phase 1b (14 Dec): the owner's Google Drive compilations — 19 files checked by hand, 10 in the Ministry sample format (one per subject) go into the bank from an admin button («📥 نماذج ٢٠٢٦ من Google Drive», `knowledge/drivePapers.ts`); the server downloads them itself, approved, not flagged «رسمي». Left out: publisher/teacher answer books (يلا نذاكر، العمالقة، البوكليت، الضربة القاضية، a teacher's solutions), a duplicate, 3 unreadable scans. Files over 6 MB never join an analysis automatically (quota); over 4 MB they download through a 10-min signed link. Not yet run on live (needs deploy + the admin pressing the button) |
 | 12 | Knowledge assets | 🟡 | summaries, cards, terms, questions, podcast; misconception cards not built |
 | 13 | Hybrid retrieval | 🟡 | material chunks + keyword match; no FTS/vector ranking |
 | 14 | Context compression | 🟡 | `shrink.ts`, history caps; not audited per route |

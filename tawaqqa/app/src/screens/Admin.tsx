@@ -700,6 +700,50 @@ function KnowledgeSources() {
   );
 }
 
+/** Prompt 1 · 1b: «📥 نماذج ٢٠٢٦ من Google Drive» — the server downloads each file itself (one per request). */
+function DriveImport({ onDone }: { onDone: () => void }) {
+  const { lang } = useT();
+  const tr = (ar: string, en: string) => (lang === "ar" ? ar : en);
+  const [log, setLog] = useState<string[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [link, setLink] = useState("");
+  const [subject, setSubject] = useState("");
+  const add = (l: string) => setLog((x) => [...x, l]);
+  const one = async (b: { link: string; subject: string; label?: string }) => {
+    try {
+      const r = await adminApi.importDrive(b);
+      add(`${r.skipped ? "↩️" : "✅"} ${b.subject} — ${r.skipped ? tr("موجود قبل كده", "already there") : `${(r.bytes / 1048576).toFixed(1)} MB`}`);
+    } catch (e) {
+      add(`❌ ${b.subject} — ${(e as Error).message}`);
+    }
+  };
+  const all = async () => {
+    setBusy(true); setLog([]);
+    try {
+      const { papers } = await adminApi.drivePapers();
+      for (const p of papers) await one({ link: p.id, subject: p.subject, label: p.label });
+      onDone();
+    } catch (e) { add(`❌ ${(e as Error).message}`); }
+    setBusy(false);
+  };
+  return (
+    <section className="card stack" style={{ gap: 8 }}>
+      <b>📥 {tr("نماذج الثانوية العامة ٢٠٢٦ من Google Drive", "2026 Thanaweya sample papers from Google Drive")}</b>
+      <p className="muted small" style={{ margin: 0 }}>{tr("١٠ ملفات (مادة لكل ملف) اتراجعت إنها بشكل النموذج الاسترشادي. السيرفر بينزّلها بنفسه ويحطها في البنك «اتوافق» — مش متعلّمة «رسمي» لأنها نسخة من Drive مش من موقع الوزارة. كتب الإجابات بتاعة دور النشر والمدرسين اتسابت برّه.", "10 files (one per subject) checked to be in the Ministry sample format. The server downloads them into the bank as approved — not flagged official (a Drive copy). Publisher/teacher answer books were left out.")}</p>
+      <button className="btn primary" disabled={busy} onClick={all}>{busy ? tr("بينزّل… متقفلش الصفحة", "Importing… keep this page open") : tr("نزّل الـ ١٠ ملفات على المنصة", "Import the 10 files")}</button>
+      <details>
+        <summary className="small">{tr("ملف تاني من Drive (لينك ملف PDF، مش فولدر)", "Another Drive file (a PDF link, not a folder)")}</summary>
+        <div className="row wrap" style={{ gap: 6, marginTop: 6 }}>
+          <input className="input" style={{ flex: "2 1 220px" }} placeholder="https://drive.google.com/file/d/…" value={link} onChange={(e) => setLink(e.target.value)} />
+          <input className="input" style={{ flex: "1 1 120px" }} placeholder={tr("المادة", "Subject")} value={subject} onChange={(e) => setSubject(e.target.value)} />
+          <button className="btn" disabled={busy || !link.trim() || subject.trim().length < 2} onClick={async () => { setBusy(true); await one({ link, subject }); setBusy(false); onDone(); }}>{tr("نزّله", "Import")}</button>
+        </div>
+      </details>
+      {log.length > 0 && <ul className="small" style={{ margin: 0 }}>{log.map((l, i) => <li key={i}>{l}</li>)}</ul>}
+    </section>
+  );
+}
+
 function BankAdmin() {
   const { lang } = useT();
   const tr = (ar: string, en: string) => (lang === "ar" ? ar : en);
@@ -712,6 +756,7 @@ function BankAdmin() {
   return (
     <div className="stack-lg">
       <p className="muted small">{tr("راجع كل امتحان قبل ما يظهر للطلاب: لازم يكون امتحان قديم اتعقد قبل كده (مش مسرّب)، وواضح، وبيانات المادة والسنة صح. علّم امتحانات الوزارة والنماذج الرسمية بـ «رسمي».", "Review each paper: past (not leaked), legible, correct metadata. Flag ministry papers as official.")}</p>
+      <DriveImport onDone={load} />
       <div className="seg" role="group">
         {(["pending", "approved", "rejected"] as const).map((s) => (
           <button key={s} aria-pressed={status === s} onClick={() => setStatus(s)}>{{ pending: tr("مستني", "Pending"), approved: tr("اتوافق", "Approved"), rejected: tr("مرفوض", "Rejected") }[s]}</button>

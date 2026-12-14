@@ -51,6 +51,9 @@ export function subjectKey(s: string) {
     .trim();
 }
 
+/** Bank files bigger than this are never added to an analysis automatically. */
+export const AUTO_JOIN_MAX_BYTES = 6 * 1024 * 1024;
+
 const kindOrder = (b: BankItem) => BANK_KINDS.indexOf(b.kind ?? "exam");
 
 const toPublic = (b: BankItem): PublicBankItem => ({
@@ -185,7 +188,10 @@ export async function similarExams(q: { level: string; university: string; facul
   const prof = subjectKey(q.professor.replace(/^(?:د|دكتور|دكتوره|أ\.?د|dr)\.?\s*/i, ""));
   const all = (await search({ level: q.level, subject: q.subject, kind: "exam" }))
     .filter((b) => (!q.university || !b.university_id || b.university_id === q.university) && /^(application\/pdf|image\/(jpeg|png|webp))$/.test(b.mimetype))
-    .filter((b) => !q.skipYears.some((y) => y && b.year.includes(y)));
+    .filter((b) => !q.skipYears.some((y) => y && b.year.includes(y)))
+    // Big compilations (e.g. a whole year's sample papers) stay in the bank for students to open, but don't
+    // join every analysis on their own: hundreds of pages would eat the daily free model quota.
+    .filter((b) => b.bytes <= AUTO_JOIN_MAX_BYTES);
   const scored = all.map((b) => {
     const sameProfessor = !!prof && !!b.professor && (subjectKey(b.professor).includes(prof) || prof.includes(subjectKey(b.professor)));
     const sameFaculty = !!q.faculty && b.faculty_id === q.faculty;
@@ -236,4 +242,41 @@ export async function shareFromAnalysis(uid: string, meta: { level: "thanaweya" 
     }
   }
   return n;
+}
+
+/**
+ * Admin import of one public Google Drive PDF into the bank (Thanaweya sample papers). Stored under the
+ * admin's folder, approved at once because an admin chose it, never flagged «رسمي» (a Drive copy is not a
+ * file read from the Ministry). The same Drive file twice is skipped.
+ */
+export async function importDrivePdf(adminUid: string, p: { driveId: string; subject: string; label: string; year: string; buffer: Buffer }): Promise<{ id: string; skipped: boolean }> {
+  if (!cloudMode) throw new Error("cloud_only");
+  const storagePath = `${adminUid}/drive-${p.driveId}.pdf`;
+  const { data: had } = await admin!.from("exam_bank").select("id").eq("storage_path", storagePath).maybeSingle();
+  if (had) return { id: (had as { id: string }).id, skipped: true };
+  const { error: upErr } = await admin!.storage.from("bank").upload(storagePath, p.buffer, { contentType: "application/pdf", upsert: true });
+  if (upErr) throw new Error(`storage: ${upErr.message}`);
+  const row = {
+    kind: "exam" as const, level: "thanaweya" as const, university_id: null, faculty_id: null, track: null,
+    subject: p.subject, subject_key: subjectKey(p.subject), professor: p.label.slice(0, 160), year: p.year, term: "نموذج استرشادي",
+    uploader_id: adminUid, mimetype: "application/pdf", bytes: p.buffer.length, storage_path: storagePath, status: "approved", official: false,
+  };
+  const { data, error } = await admin!.from("exam_bank").insert(row).select("id").single();
+  if (error) { await admin!.storage.from("bank").remove([storagePath]).catch(() => {}); throw error; }
+  return { id: (data as { id: string }).id, skipped: false };
+}
+
+/** Above this a file can't go back through a serverless response (~4.5 MB cap), so it's handed out as a signed link. */
+export const DIRECT_MAX_BYTES = 4 * 1024 * 1024;
+
+/** A 10-minute signed link for a big APPROVED bank file (cloud only); null = serve it directly as before. */
+export async function bigFileLink(id: string): Promise<string | null> {
+  if (!cloudMode || !/^[0-9a-f-]{36}$/i.test(id)) return null;
+  const { data: raw } = await admin!.from("exam_bank").select("storage_path,bytes,uses,status").eq("id", id).eq("status", "approved").maybeSingle();
+  const item = raw as { storage_path: string; bytes: number; uses: number } | null;
+  if (!item || item.bytes <= DIRECT_MAX_BYTES) return null;
+  const { data, error } = await admin!.storage.from("bank").createSignedUrl(item.storage_path, 600);
+  if (error || !data?.signedUrl) return null;
+  await admin!.from("exam_bank").update({ uses: item.uses + 1 }).eq("id", id).eq("status", "approved");
+  return data.signedUrl;
 }
