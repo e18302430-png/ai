@@ -15,6 +15,7 @@ import { polishArabic } from "../arabicGuard.js";
 import type { TutorStyle } from "../prompts.js";
 import type { AnalysisResult } from "../schemas.js";
 import { append, conversationFor, history, type Channel } from "./store.js";
+import { fitHistory } from "./fitHistory.js";
 import { getLearningProfile, normalizeLearningKey } from "../learning.js";
 import { roomKey } from "../room.js";
 import { cacheable, cacheGet, cacheKey, cachePut } from "./aiCache.js";
@@ -146,11 +147,11 @@ export async function academicTurn(input: TurnInput): Promise<TurnResult> {
 
   // History is best-effort: if the conversation tables are missing (migration 0014 not run), still answer.
   let conv: Awaited<ReturnType<typeof conversationFor>> | null = null;
-  let past: { role: "user" | "assistant"; content: string }[] = input.history ?? [];
+  let past: { role: "user" | "assistant"; content: string }[] = fitHistory(input.history ?? []);
   try {
     conv = await conversationFor(input.uid, course?.id ?? input.analysisId ?? null, course?.subject ?? "");
     const h = await history(conv, 10);
-    if (h.length) past = h.map((m) => ({ role: m.role, content: m.content }));
+    if (h.length) past = fitHistory(h.map((m) => ({ role: m.role, content: m.content })));
   } catch (e) {
     console.error("conversation store unavailable", (e as Error).message);
   }
@@ -264,11 +265,11 @@ async function generalTurn(input: TurnInput): Promise<TurnResult> {
   let kind: "tutor" | "tutor_daily" = "tutor";
   const key = `subj:${subject || "general"}`;
   let conv: Awaited<ReturnType<typeof conversationFor>> | null = null;
-  let past = input.history ?? [];
+  let past = fitHistory(input.history ?? []);
   try {
     conv = await conversationFor(input.uid, key, subject);
     const h = await history(conv, 10);
-    if (h.length) past = h.map((m) => ({ role: m.role, content: m.content }));
+    if (h.length) past = fitHistory(h.map((m) => ({ role: m.role, content: m.content })));
   } catch {
     /* store unavailable → no history */
   }

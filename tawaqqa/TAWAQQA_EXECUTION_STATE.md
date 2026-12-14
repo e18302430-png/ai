@@ -116,7 +116,7 @@ Legend: ✅ in code and tested · 🟡 partly in code (gap named) · ⛔ blocked
 | 11 | National knowledge base | 🟡 | Phase 1a links live. Phase 1b (14 Dec): the owner's Google Drive compilations — 19 files checked by hand, 10 in the Ministry sample format (one per subject) go into the bank from an admin button («📥 نماذج ٢٠٢٦ من Google Drive», `knowledge/drivePapers.ts`); the server downloads them itself, approved, not flagged «رسمي». Left out: publisher/teacher answer books (يلا نذاكر، العمالقة، البوكليت، الضربة القاضية، a teacher's solutions), a duplicate, 3 unreadable scans. Files over 6 MB never join an analysis automatically (quota); over 4 MB they download through a 10-min signed link. Not yet run on live (needs deploy + the admin pressing the button) |
 | 12 | Knowledge assets | ✅ | summaries, cards, terms, questions, podcast + Ch.12 «🧩 أفكار فهمتها غلط» in the mistakes notebook: «كنت فاكر ← الصح ← ليه» from the student's own wrong choices, repeated first, topic patterns flagged (`misconceptions()`, no AI, tested, phone screenshot) |
 | 13 | Hybrid retrieval | ✅ | Arabic-normalized words (`words()`: hamza/ة/ى/«ال»/diacritics) → Postgres FTS + `ts_rank` (0039 `match_material`, prefix match) → Ch.13 `rerank()` in code: question-word coverage weighted by rarity + phrase order (tested). No vector embeddings: would spend AI quota per upload; revisit if FTS misses show up in the tutor «sources» |
-| 14 | Context compression | 🟡 | `shrink.ts`, history caps; not audited per route |
+| 14 | Context compression | ✅ | Audited 14 Dec, per route (chars): analysis = files ≤ MAX_TOTAL_MB, heavy PDFs → text (`shrink.ts`), text files ≤ 200k; tutor = `tutorContext` ≤ 18k (25 topics × 6 points, 12 Qs) + passages (k=4×900); «اسأل أي حاجة» history was 10 × 12k = 120k → now `fitHistory` ≤ 16k (newest whole, long turns keep start+end, starts with the student) on /api/ask, the tutor route and both orchestrator paths (tested); qbank notes ≤ 12k; grade/solve material ≤ 12–15k; book chapters ≤ 60k; recall check ≤ 4k |
 | 15 | Budget firewall | ✅ | quotas per kind, refunds, guard (IP/global/concurrency), coalescing |
 | 16 | Model reliability | ✅ | breakers, rests, success/p50/p95 in /api/health (per instance) |
 | 17 | Zero-AI survival | ✅ | listed from code; questions saved «📬» instead of invented answers |
@@ -147,7 +147,7 @@ Legend: ✅ in code and tested · 🟡 partly in code (gap named) · ⛔ blocked
 | 42–44 | Zero budget, priority, protocol | 📋 | followed |
 | 45–46 | Acceptance + final report | ⬜ | at the end |
 
-Count: ✅ 25 · 🟡 12 · ⛔ 1 · ⬜ 4 (some 📋 rows are grouped).
+Count: ✅ 26 · 🟡 11 · ⛔ 1 · ⬜ 4 (some 📋 rows are grouped).
 
 ### P1 map (existing module → gap → done?)
 | P1 item | Exists | Gap / action |

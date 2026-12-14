@@ -20,6 +20,7 @@ import { podcastChars, podcastKey, synthesize, synthesizeTeacher, ttsConfigured,
 import * as bank from "./bank.js";
 import { DRIVE_PAPERS_2026, driveFileId, fetchDrivePdf } from "./knowledge/drivePapers.js";
 import { countToday, insights, PROBLEMS, recordEvent } from "./agent/insights.js";
+import { fitHistory } from "./agent/fitHistory.js";
 import { online, touchPresence } from "./agent/presence.js";
 import { placeKeys } from "./social.js";
 import * as quota from "./quota.js";
@@ -687,7 +688,7 @@ app.post("/api/tutor", json, async (req, res, next) => {
     }
     if (!charged) return res.status(402).json({ error: "quota_exceeded" });
     res.locals.tutorKind = kind;
-    const answer = await tutorAnswer(context, body.data.history, body.data.question, body.data.lang, body.data.style);
+    const answer = await tutorAnswer(context, fitHistory(body.data.history), body.data.question, body.data.lang, body.data.style);
     res.json({ answer, quota: cloud.cloudMode ? await cloud.quotaStatus(who.id) : quota.status(who.id) });
   } catch (err) {
     const k = (res.locals.tutorKind as "tutor" | "tutor_daily" | undefined) ?? "tutor";
@@ -1584,7 +1585,7 @@ app.post("/api/ask", json, async (req, res, next) => {
         if (!(await charge(who, "tutor_daily"))) return { status: 402, body: { error: "quota_exceeded" } };
       }
       try {
-        const text = await withBudget(freeAnswer({ stage, question: b.data.question, history: b.data.history, lang: b.data.lang }), left(res));
+        const text = await withBudget(freeAnswer({ stage, question: b.data.question, history: fitHistory(b.data.history), lang: b.data.lang }), left(res));
         if (ck) void cachePut(ck, text);
         return { status: 200, body: { text, quota: cloud.cloudMode ? await cloud.quotaStatus(who.id) : quota.status(who.id) } };
       } catch (err) {
