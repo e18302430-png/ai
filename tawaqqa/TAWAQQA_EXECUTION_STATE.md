@@ -135,12 +135,12 @@ Legend: ✅ in code and tested · 🟡 partly in code (gap named) · ⛔ blocked
 | 30 | One workflow | ✅ | exam path stations + next step |
 | 31 | WhatsApp sync | ✅ | Telegram/WhatsApp share the orchestrator and course |
 | 32 | Visual clarity | 🟡 | ongoing; phone screenshots per change |
-| 33 | Performance | ⬜ | not audited this phase |
+| 33 | Performance | 🟡 | measured 14 Dec (build): first load = 1 JS file 563 KB (174 KB gzip) + CSS; 58 other chunks load only when opened (Admin, Result, KaTeX, export). Not measured: real-phone load time / LCP on 3G |
 | 34 | Error recovery | ✅ | aiQueue, analysisQueue, book resume, refunds |
 | 35 | Product analytics | 🟡 | first value + insights; no funnel per feature |
 | 36 | Admin dashboard | ✅ | admin today/team/growth |
 | 37 | DB + integration | 📋 | additive migrations only (schema 34) |
-| 38 | Security + privacy | 🟡 | RLS + no keys in frontend; no fresh audit this phase |
+| 38 | Security + privacy | 🟡 | 14 Dec: built bundle scanned for service_role / Gemini / Groq / OpenAI key patterns — none (only SQL text in the admin setup screen). RLS policies not re-audited this phase |
 | 39 | Continuous improvement | 🟡 | reviews, suggestions board; no weekly loop |
 | 40 | Resilience test | ⬜ | needs a planned run (no paid load tools) |
 | 41 | Real student test | ⬜ | needs real students; owner |
