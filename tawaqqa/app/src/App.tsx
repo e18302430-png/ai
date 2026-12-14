@@ -953,7 +953,7 @@ export default function App() {
       );
       break;
     case "processing":
-      screen = <Processing key={route.launch?.batch?.n ?? 0} onCancel={cancelAnalysis} launch={route.launch} upload={upload} />;
+      screen = <Processing key={route.launch?.batch?.n ?? 0} onCancel={cancelAnalysis} launch={route.launch} upload={upload} jobId={pending?.id} />;
       break;
     case "ready": {
       const item = items.find((x) => x.result.id === route.id);

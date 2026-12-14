@@ -17,6 +17,10 @@ export interface AnalysisProgress {
   facts: { icon: string; text: string }[];
   /** Topics with their weight 0..1, only once the server knows them; otherwise skeleton bars. */
   topics?: { name: string; weight: number }[];
+  /** What the topic bars mean right now («مواضيع لقيناها لحد دلوقتي» / «مرتّبة»). */
+  topicsNote?: string | null;
+  /** A real counter under the current step («قرينا 3 من 7 أجزاء»). */
+  detail?: string | null;
 }
 
 const KIND_ICON: Record<string, string> = { past_exam: "🧾", lecture: "🎓", notes: "📝" };
@@ -53,7 +57,7 @@ export function AnalysingScene({ p, ar = true }: { p: AnalysisProgress; ar?: boo
 
       <ol className="az-stages">
         {p.stages.map((s, i) => (
-          <li key={i} className={i < p.stage ? "done" : i === p.stage ? "on" : ""}><i />{s.replace(/…$/, "")}</li>
+          <li key={i} className={i < p.stage ? "done" : i === p.stage ? "on" : ""}><i />{s.replace(/…$/, "")}{i === p.stage && p.detail ? <small className="az-detail"> — {p.detail}</small> : null}</li>
         ))}
       </ol>
 
@@ -64,7 +68,7 @@ export function AnalysingScene({ p, ar = true }: { p: AnalysisProgress; ar?: boo
       )}
 
       <div className="az-plan">
-        <span className="az-plan-h">🗺️ {ar ? "خطتك بتتبني" : "Your plan is taking shape"}<small>{p.topics?.length ? (ar ? "الأطول = بيتسأل أكتر" : "longer = asked more") : (ar ? "بنرتّب المواضيع…" : "ranking topics…")}</small></span>
+        <span className="az-plan-h">🗺️ {ar ? "خطتك بتتبني" : "Your plan is taking shape"}<small>{p.topics?.length ? (p.topicsNote ?? (ar ? "الأطول = بيتسأل أكتر" : "longer = asked more")) : (ar ? "بنرتّب المواضيع…" : "ranking topics…")}</small></span>
         {p.topics?.length ? (
           <ul>
             {p.topics.slice(0, 5).map((t, i) => (

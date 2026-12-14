@@ -58,7 +58,15 @@ describe("reading a long course in parts", () => {
     calls = [];
     failPart = 0;
     resetChain?.();
-    const r = await engine.analyze(files, meta);
+    const stages: { stage: string; part?: number; parts?: number; topics?: string[] }[] = [];
+    const r = await engine.analyze(files, meta, undefined, { onStage: (u) => stages.push(u) });
+    // Real stages, in order: reading → first part ready (with its real topics) → the rest → exercises.
+    const names = stages.map((x) => x.stage);
+    expect(names[0]).toBe("extracting");
+    expect(names).toContain("first_part");
+    expect(names.indexOf("first_part")).toBeLessThan(names.indexOf("exercises"));
+    expect(stages.find((x) => x.stage === "first_part")?.topics?.length).toBeGreaterThan(0);
+    expect(stages.filter((x) => x.stage === "remaining").every((x) => x.parts === 5)).toBe(true);
     const retry = calls.filter((c) => c.startsWith("part"));
     // Only what wasn't saved is read again.
     expect(retry.length).toBe(5 - saved);

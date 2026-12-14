@@ -3,11 +3,24 @@ import { useEffect, useState } from "react";
 import { useT } from "../ui/context";
 import type { Launch } from "../App";
 import { AnalysingScene, factsFromFiles } from "../ui/AnalysingScene";
+import { analysisProgress } from "../lib/api";
+import { stageView, type ServerProgress } from "../lib/jobStage";
 
-export function Processing({ onCancel, launch, upload }: { onCancel: () => void; launch?: Launch; /** Files reaching storage: «📤 رفعنا 3 من 7». */ upload?: { done: number; total: number } | null }) {
+export function Processing({ onCancel, launch, upload, jobId }: { onCancel: () => void; launch?: Launch; /** Files reaching storage: «📤 رفعنا 3 من 7». */ upload?: { done: number; total: number } | null; /** «⏳ مراحل التحليل الحقيقية»: the request id the server tracks. */ jobId?: string }) {
   const { t, lang } = useT();
   const [step, setStep] = useState(0);
   const [sec, setSec] = useState(0);
+  const [server, setServer] = useState<ServerProgress | null>(null);
+
+  // The real stage, asked every 3 s once the upload is done (also after leaving and coming back).
+  useEffect(() => {
+    if (!jobId || (upload && upload.done < upload.total)) return;
+    let alive = true;
+    const ask = () => void analysisProgress(jobId).then((p) => { if (alive && p?.stage) setServer(p); });
+    ask();
+    const i = setInterval(ask, 3000);
+    return () => { alive = false; clearInterval(i); };
+  }, [jobId, upload]);
 
   // Steps advance on a timer (the server works in passes and can't stream progress through one upload);
   // the last step stays "on" until the result arrives.
@@ -18,7 +31,8 @@ export function Processing({ onCancel, launch, upload }: { onCancel: () => void;
   }, [t.processing.length]);
 
   const ar = lang === "ar";
-  const labels = stageLabels(launch, ar) ?? t.processing;
+  const real = stageView(server, ar);
+  const labels = real?.labels ?? stageLabels(launch, ar) ?? t.processing;
   const files = launch?.files ?? [];
   // One calm scene instead of ten things at once: the stage, the student's own files, and facts we know for sure.
   return (
@@ -29,8 +43,11 @@ export function Processing({ onCancel, launch, upload }: { onCancel: () => void;
         {upload && upload.done < upload.total && (
           <b className="pl-upload">📤 {ar ? `بنرفع ملفاتك: ${upload.done} من ${upload.total}` : `Uploading your files: ${upload.done} of ${upload.total}`} <small className="muted">{ar ? "(لو النت ضعيف بنعيد المحاولة لوحدنا)" : "(we retry on a weak connection)"}</small></b>
         )}
-        <AnalysingScene ar={ar} p={{ stage: Math.min(step, labels.length - 1), stages: labels, files, facts: factsFromFiles(files, ar) }} />
-        {sec > 60 && <p className="small" style={{ margin: 0 }}>{ar ? "لسه شغالين — بنراجع كل سؤال ومفتاح إجابته عشان التوقع يبقى مظبوط 💪" : "Still working — checking every question and answer key 💪"}</p>}
+        <AnalysingScene ar={ar} p={real
+          ? { stage: real.index, stages: labels, files, facts: factsFromFiles(files, ar), topics: real.topics, topicsNote: real.topicsNote, detail: real.detail }
+          : { stage: Math.min(step, labels.length - 1), stages: labels, files, facts: factsFromFiles(files, ar) }} />
+        {real?.ended === "queued" && <p className="small" style={{ margin: 0 }}>{ar ? "⏳ كل مصادر الذكاء الاصطناعي مشغولة دلوقتي — التحليل دخل الطابور وهيكمّل لوحده من مكانه، ورصيدك مرجّعلك لحد ما يخلص. تقدر تقفل الصفحة." : "⏳ All AI sources are busy — your analysis is queued and will resume on its own; your credit is back until it's done. You can close this page."}</p>}
+        {sec > 60 && !real?.ended && <p className="small" style={{ margin: 0 }}>{ar ? "لسه شغالين — بنراجع كل سؤال ومفتاح إجابته عشان التوقع يبقى مظبوط 💪" : "Still working — checking every question and answer key 💪"}</p>}
         <p className="muted small" style={{ maxWidth: 340, margin: "0 auto" }}>👌 {t.processing_note}</p>
         <button className="link-btn" onClick={() => { if (window.confirm(ar ? "نلغي التحليل؟ رصيدك هيرجعلك على طول." : "Cancel the analysis? Your credit comes back right away.")) onCancel(); }}>{ar ? "✕ إلغاء التحليل (ورصيدك يرجعلك)" : "✕ Cancel (credit refunded)"}</button>
       </div>

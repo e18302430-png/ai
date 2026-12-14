@@ -35,6 +35,7 @@ import {
   type AnalyzeMeta,
 } from "./schemas.js";
 import { MAX_PARTS, mergeParts, PART_CHARS, splitParts } from "./partRead.js";
+import type { OnStage } from "./jobProgress.js";
 import { mockBook, mockExtraction, mockGeneration, mockGrade, mockLecture, mockStage, mockQBank, mockScan } from "./mock.js";
 
 /**
@@ -471,7 +472,7 @@ type ExOut = z.infer<typeof ExtractionOut>;
  * one free call anyway, or ANALYSIS_PARTS=off (rollback switch). Every part is remembered by its content as
  * soon as it is read, so a retry (the queue, the student) reads only what is still missing.
  */
-async function readInParts(files: UploadedFile[], meta: AnalyzeMeta, signal: AbortSignal | undefined, left: () => number): Promise<{ extraction: ExOut; skipped: number } | null> {
+async function readInParts(files: UploadedFile[], meta: AnalyzeMeta, signal: AbortSignal | undefined, left: () => number, onStage?: OnStage): Promise<{ extraction: ExOut; skipped: number } | null> {
   if (process.env.ANALYSIS_PARTS === "off" || !chainConfigured() || (geminiConfigured() && geminiStrongLeft())) return null;
   const texts: { i: number; kind: string; label: string; text: string }[] = [];
   for (const [i, f] of files.entries()) {
@@ -516,6 +517,16 @@ async function readInParts(files: UploadedFile[], meta: AnalyzeMeta, signal: Abo
   };
   const n = materialParts.length;
   const material: ExOut[] = new Array(n);
+  // Real progress for the waiting student: «أول جزء جاهز» (with the topics it found), then «part k of n».
+  const all = n + examParts.length;
+  let done = 0;
+  const tell = (got?: ExOut) => {
+    done++;
+    if (!onStage) return;
+    const topics = got?.topics.map((t) => t.name).filter(Boolean);
+    onStage(done === 1 ? { stage: "first_part", part: done, parts: all, topics } : { stage: "remaining", part: done, parts: all });
+  };
+  onStage?.({ stage: "extracting", part: 0, parts: all });
   // Own pool: after the first failure no new part starts (parts already running finish and are kept).
   let failed: unknown = null;
   let next = 0;
@@ -524,6 +535,7 @@ async function readInParts(files: UploadedFile[], meta: AnalyzeMeta, signal: Abo
       const idx = next++;
       try {
         material[idx] = await readPart(materialParts[idx], `NOTE: this is part ${idx + 1} of ${n} of a long course, read separately. Extract the topics of THIS part only (coverage = share of this part). If it holds no exam questions, return past_exams empty.`);
+        tell(material[idx]);
       } catch (e) { failed ??= e; }
     }
   }));
@@ -533,12 +545,14 @@ async function readInParts(files: UploadedFile[], meta: AnalyzeMeta, signal: Abo
   const exams: ExOut[] = [];
   for (const [idx, p] of examParts.entries()) {
     exams.push(await readPart(p, `NOTE: these are past exam papers (part ${idx + 1} of ${examParts.length}) of a course whose lessons were read separately.`, topicList ? ` The course's topics are already known — use these exact ids in topic_ids: ${topicList}. Return these topics (same ids and names) in topics; a question on something not in the list gets a new topic with an id starting with x.` : ""));
+    tell(n ? undefined : exams[exams.length - 1]);
   }
   console.info(`analyze: read in ${n} part(s) + ${examParts.length} exam part(s)${skipped ? `, ${skipped} skipped` : ""}`);
   return { extraction: mergeParts(material, exams), skipped };
 }
 
-export async function analyze(files: UploadedFile[], meta: AnalyzeMeta, signal?: AbortSignal, opts: { demo?: boolean } = {}): Promise<AnalysisResult> {
+export async function analyze(files: UploadedFile[], meta: AnalyzeMeta, signal?: AbortSignal, opts: { demo?: boolean; onStage?: OnStage } = {}): Promise<AnalysisResult> {
+  const onStage = opts.onStage;
   // demo: the first-login sample subject — canned data, never an AI call.
   const mock = opts.demo || isMockMode();
   const started = Date.now();
@@ -550,6 +564,7 @@ export async function analyze(files: UploadedFile[], meta: AnalyzeMeta, signal?:
   // ---- Step 1: read the material ----
   let extraction: Extraction;
   let readNote: string | undefined;
+  onStage?.({ stage: "extracting" });
   if (mock) {
     extraction = mockExtraction(meta);
   } else {
@@ -566,7 +581,7 @@ export async function analyze(files: UploadedFile[], meta: AnalyzeMeta, signal?:
       const readable = await readScansOnce(files, meta, signal);
       const truncated = readable.filter((f) => f.mimetype === "text/plain" && f.buffer.subarray(0, 64).toString("utf8").startsWith(PARTIAL_SCAN_MARK)).length;
       // «📖 القراية على أجزاء»: strong Gemini out + material too long for any free provider in one call.
-      const inParts = await readInParts(readable, meta, signal, left);
+      const inParts = await readInParts(readable, meta, signal, left, onStage);
       if (inParts) {
         extraction = inParts.extraction;
         const notes: string[] = [];
@@ -612,6 +627,8 @@ export async function analyze(files: UploadedFile[], meta: AnalyzeMeta, signal?:
 
   // ---- Step 2: deterministic ranking ----
   let ranked = rankTopics({ extraction, level: meta.level });
+  // The material is read: the student already sees the real topics (most likely first) while the rest is written.
+  onStage?.({ stage: "exercises", topics: ranked.slice(0, 8).map((t) => t.name) });
 
   // ---- Step 3: explanations + mock exam + paper solutions (in parallel) ----
   let generation: Generation;

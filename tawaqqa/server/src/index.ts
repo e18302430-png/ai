@@ -10,6 +10,8 @@ import { z } from "zod";
 import { AnalyzeMeta, Generation, type AnalysisResult, type BookMerge, type BookSummary } from "./schemas.js";
 import { aiProvider, analyze, checkRecall, generalLabel, generalLearn, trialLesson, generalQuiz, freeAnswer, mergeBook, SHARIA_RE, gradeAnswer, generateQBank, generateLevel, lectureNotes, scanNotes, summarizeBook, tutorAnswer, solveQuestions, AnalysisError, isMockMode, memory, type UploadedFile } from "./engine.js";
 import { supabaseMemory } from "./agent/memory.js";
+import * as progress from "./jobProgress.js";
+import type { OnStage } from "./jobProgress.js";
 import * as brain from "./agent/materialBrain.js";
 import { askedOn, forgetPack, getPack, packToBoard, STUDY_TOPICS, studied, studyNext } from "./agent/brainStudy.js";
 import { chapterRecall, editionParts, fingerprintPages, relocatedChapters, extractPages, pdfPageCount, planParts } from "./books.js";
@@ -358,6 +360,8 @@ async function runAndRespond(
     onFail?: (err: unknown) => Promise<string | null>;
     reuse?: () => Promise<Awaited<ReturnType<typeof analyze>> | null>;
     share?: (r: Awaited<ReturnType<typeof analyze>>) => Promise<void>;
+    /** «⏳ مراحل التحليل الحقيقية»: tracked jobs write their real stage for the waiting app. */
+    stage?: OnStage;
   },
   /** When the request arrived: the 280 s budget counts from here, not after sign-in + downloads. */
   startedAt = Date.now(),
@@ -412,7 +416,7 @@ async function runAndRespond(
     }
     // «⚡ المحاضرة مرة واحدة للدفعة»: the same files + the same request were analysed already → reuse it.
     const reused = await hooks.reuse?.().catch(() => null) ?? null;
-    const result = reused ?? await analyze(files, meta, abort.signal);
+    const result = reused ?? await analyze(files, meta, abort.signal, { onStage: hooks.stage });
     if (meta.request_id) result.id = meta.request_id;
     if (reused) console.info("analyze: reused a batch-mate's identical analysis (no AI call)");
     if (hooks.cancelled && (cancelled || (await hooks.cancelled().catch(() => false)))) {
@@ -429,6 +433,7 @@ async function runAndRespond(
     if (result.readNote && charged) { await Promise.resolve(hooks.refund()).catch(() => {}); charged = false; }
     if (!reused && !result.readNote) await hooks.share?.(result).catch(() => {});
     await Promise.resolve(hooks.finish?.("done")).catch((e) => console.error("analysis finish failed", (e as Error)?.message));
+    hooks.stage?.({ stage: "done" });
     res.json({ result, quota: await hooks.quota() });
   } catch (err) {
     // The student got nothing back → never keep the charge (a free user would lose their only analysis).
@@ -452,6 +457,7 @@ async function runAndRespond(
     // A slow AI that ran out of time is queued too (a retry later usually works), not a dead-end «try again».
     // (Not when the refund failed: the job stays «running» so the sweep refunds it, and the queue would charge again.)
     const alt = hooks.onFail && !refundFailed ? await hooks.onFail(timedOut ? new AnalysisError("upstream", "timeout") : err).catch(() => null) : null;
+    hooks.stage?.({ stage: alt === "queued" ? "queued" : "failed" });
     // Keep the real reason next to the code («internal: …») so the admin's «مشاكل الطلاب» says what broke.
     if (!refundFailed) await Promise.resolve(hooks.finish?.("failed", err instanceof AnalysisError ? `${err.code}: ${err.message}`.slice(0, 200) : timedOut ? "timeout" : `internal: ${(err as Error)?.message ?? err}`.slice(0, 200))).catch((e) => console.error("analysis finish failed", (e as Error)?.message));
     if (alt && !res.writableEnded) return res.status(503).json({ error: alt });
@@ -489,6 +495,7 @@ app.post("/api/analyze", async (req, res, next) => {
           const js = await cloud.startJob(who.id, jobId);
           if (js === "running") return res.status(409).json({ error: "running" });
           tracked = js === "started";
+          if (tracked) progress.setStage(jobId, who.id, { stage: "received" });
         }
         let files: UploadedFile[];
         try {
@@ -548,6 +555,7 @@ app.post("/api/analyze", async (req, res, next) => {
             markCharged: tracked ? () => cloud.markCharged(jobId!) : undefined,
             close: tracked ? (code) => cloud.finishJob(jobId!, "failed", code) : undefined,
             claim: tracked ? (m) => cloud.claimJob(jobId!, m) : undefined,
+            stage: tracked ? progress.stageWriter(jobId, who.id) : undefined,
             onFail: async (err) => {
               if (!tracked || !(err instanceof AnalysisError) || !analysisQueue.QUEUEABLE.has(err.code)) return null;
               queued = await analysisQueue.enqueue(who.id, jobId!, refs, parsed.data.meta, appUrlOf(req), `${err.code}: ${err.message}`);
@@ -2416,6 +2424,25 @@ app.post("/api/admin/students/:id", json, async (req, res, next) => {
 });
 const appUrlOf = (req: express.Request) => (process.env.APP_URL || `https://${req.header("host")}`).replace(/\/$/, "");
 /** «إلغاء التحليل»: stops the analysis on the server and refunds the credit (once). */
+/**
+ * «⏳ مراحل التحليل الحقيقية»: the waiting app (or a student who left and came back) asks where their analysis
+ * really is. Only the student's own job; nothing known (old job, local mode) → { stage: null } and the app
+ * keeps its own calm wording. Elapsed seconds are real (from when the server received it), never a fake %.
+ */
+app.get("/api/analyze/progress", async (req, res, next) => {
+  try {
+    const who = await identify(req, res);
+    if (!who) return;
+    const id = String(req.query.id ?? "").slice(0, 80);
+    if (!id) return res.status(400).json({ error: "bad_meta" });
+    const p = await progress.getStage(id, who.id);
+    res.setHeader("Cache-Control", "no-store");
+    if (!p) return res.json({ stage: null });
+    res.json({ stage: p.stage, part: p.part ?? null, parts: p.parts ?? null, topics: p.topics ?? [], elapsed: Math.max(0, Math.round((Date.now() - p.startedAt) / 1000)) });
+  } catch (e) {
+    next(e);
+  }
+});
 app.post("/api/analyze/cancel", json, async (req, res, next) => {
   try {
     const who = await identify(req, res, { needProfile: true });
@@ -3096,7 +3123,9 @@ async function runQueuedAnalysis(row: analysisQueue.QueueRow, startedAt = Date.n
   const abort = new AbortController();
   const timer = setTimeout(() => abort.abort(), Math.max(30_000, budgetLeft(startedAt) - 15_000));
   try {
-    const result = await analyze(files, meta, abort.signal);
+    const onStage = progress.stageWriter(row.job_id, row.user_id);
+    onStage?.({ stage: "received" });
+    const result = await analyze(files, meta, abort.signal, { onStage });
     result.id = row.job_id;
     if (used?.used.length) result.bankUsed = used.used;
     if (!(await cloud.claimJob(row.job_id, "saving"))) return { ok: false, code: "cancelled", retry: false }; // the cancel refunded it
@@ -3104,6 +3133,7 @@ async function runQueuedAnalysis(row: analysisQueue.QueueRow, startedAt = Date.n
     await brain.remember(row.user_id, result.id, files);
     if (result.readNote) await cloud.refund(row.user_id, "analysis").catch(() => {}); // partial = free
     await cloud.finishJob(row.job_id, "done");
+    onStage?.({ stage: "done" });
     return { ok: true };
   } catch (err) {
     // Our own time budget aborts with AnalysisError("aborted"): that is a timeout worth retrying, not a cancel.
@@ -3111,6 +3141,7 @@ async function runQueuedAnalysis(row: analysisQueue.QueueRow, startedAt = Date.n
     const out = { ok: false as const, code: `${code}: ${(err as Error)?.message ?? ""}`.slice(0, 200), retry: analysisQueue.QUEUEABLE.has(code) || code === "timeout" };
     // Refund exactly once: not if a cancel already did; if the refund itself fails, the job stays «running»
     // (charged) for the sweep to refund, and the next attempt waits for that.
+    progress.setStage(row.job_id, row.user_id, { stage: out.retry ? "queued" : "failed" });
     if (!(await cloud.claimJob(row.job_id, "refunding"))) return { ...out, retry: false };
     if (!(await cloud.refund(row.user_id, "analysis"))) return out;
     return fail(out);

@@ -2,6 +2,7 @@ import { trackProblem } from "./track";
 import type { AnalysisResult, BookGuide, GradeResult, Lang, LectureResult, Mode, OutMode, QItem, QuotaStatus, RankedTopic, Stage } from "./types";
 import { getDeviceId } from "./store";
 import { accessToken, cloud, getSession, supabase } from "./supabase";
+import type { ServerProgress } from "./jobStage";
 
 // Web platform: the API is served from the same origin (""), so nothing to configure.
 // Android build (Capacitor): set VITE_API_URL to the deployed server at build time.
@@ -143,6 +144,18 @@ async function waitForSaved(id: string, signal?: AbortSignal): Promise<AnalysisR
     }
   }
   return null;
+}
+
+/** «⏳ مراحل التحليل الحقيقية»: where the server really is with this analysis (null = unknown; never throws). */
+export async function analysisProgress(id: string): Promise<ServerProgress | null> {
+  if (!cloud) return null;
+  try {
+    const r = await fetch(`${API_URL}/api/analyze/progress?id=${encodeURIComponent(id)}`, { headers: await headers(), cache: "no-store" });
+    if (!r.ok) return null;
+    return (await r.json()) as ServerProgress;
+  } catch {
+    return null;
+  }
 }
 
 /** One look for an analysis the server already saved (cloud only). */
@@ -316,6 +329,7 @@ export async function compressImage(file: File, maxSide = 1600, quality = 0.82, 
   }
 }
 
+export type { ServerProgress };
 export async function analyze(input: AnalyzeInput, signal?: AbortSignal): Promise<{ result: AnalysisResult; quota: QuotaStatus }> {
   const meta = {
       level: input.level,

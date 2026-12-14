@@ -62,6 +62,7 @@
 .az-stages { list-style: none; margin: 0; padding: 0; display: grid; gap: 7px; width: min(100%, 360px); text-align: start; }
 .az-stages li { display: flex; gap: 10px; align-items: center; font-size: var(--fs-sm); opacity: .45; transition: opacity .4s; }
 .az-stages li i { width: 10px; height: 10px; flex: none; border-radius: 50%; border: 2px solid currentColor; }
+.az-detail { opacity: .85; font-weight: 600; }
 .az-stages li.done { opacity: .8; } .az-stages li.done i { background: #4ADE80; border-color: #4ADE80; }
 .az-stages li.on { opacity: 1; font-weight: 600; } .az-stages li.on i { background: var(--hl); border-color: var(--hl); box-shadow: 0 0 0 4px rgb(255 210 63 / .25); animation: azBreath 1.2s infinite; }
 

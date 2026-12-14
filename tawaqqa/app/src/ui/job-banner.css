@@ -8,3 +8,4 @@
 @keyframes jb-spin { to { transform: rotate(360deg); } }
 @keyframes jb-in { from { opacity: 0; transform: translateY(-8px); } }
 @media (prefers-reduced-motion: reduce) { .jb, .jb-spin { animation: none; } }
+.jb-stage { font-weight: 500; opacity: .8; font-size: .85em; }
