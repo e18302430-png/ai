@@ -13,3 +13,6 @@
 - The user prefers replies in Egyptian Arabic, detailed and step by step.
 - Viral content engine lives in `.claude/youtube/engine/` (100 hooks, 10 templates, 30-day plan, results system).
   When Ibrahim sends a single video idea, follow «الوضع المستمر» in `engine/06-results-system.md` §٦.
+- Video craft skills (added 14 Dec 2026, sources/licences in `.claude/skills/VIDEO-CRAFT-SOURCES.md`): `video-shotcraft` (shot cards + pacing/sound rules only,
+  don't use its "ask which mode" gate), `audio-beat-sync` (librosa, `tawaqqa/video/tools/voice_cues.py`), `manim-clips`, `rapier-physics-bake`
+  (`tools/rapier_bake.mjs`), `pixelfx`, `blender-mcp-setup` (Ibrahim's machine only). Use them only where they serve the story.
