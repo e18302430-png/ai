@@ -16,3 +16,4 @@
 - Video craft skills (added 14 Dec 2026, sources/licences in `.claude/skills/VIDEO-CRAFT-SOURCES.md`): `video-shotcraft` (shot cards + pacing/sound rules only,
   don't use its "ask which mode" gate), `audio-beat-sync` (librosa, `tawaqqa/video/tools/voice_cues.py`), `manim-clips`, `rapier-physics-bake`
   (`tools/rapier_bake.mjs`), `pixelfx`, `blender-mcp-setup` (Ibrahim's machine only). Use them only where they serve the story.
+- Skills/agents batch 2 (14 Dec 2026, sources in `.claude/skills/AGENT-SKILLS-SOURCES-2.md`): 19 `ecc-*` skills (React/Vite/TS, a11y, OWASP audit, e2e, migrations, growth, video), `find-skills`, and 16 subagents in `.claude/agents/agency-*`. Not installed on purpose: OmniRoute, claude-mem, caveman, rea (reasons in that file).
