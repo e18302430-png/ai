@@ -1,5 +1,7 @@
 import { rememberTab } from "../lib/lastRoute";
 import { GeneratedNote } from "../ui/GeneratedNote";
+import { StudySession } from "../ui/StudySession";
+import { topicQuestions } from "../lib/studySession";
 import { MAP_ART, TopicMapArt } from "../ui/TopicMapArt";
 import { arCount } from "../lib/arCount";
 import { LectureReview } from "../ui/LectureReview";
@@ -314,6 +316,7 @@ function MapTab({ item, onChange, paid, onUpgrade, onAskBatch }: { item: SavedAn
                       onToggle={() => !locked && setOpen(open === tp.id ? null : tp.id)}
                       mastery={item.mastery[tp.id] ?? 0}
                       state={states.get(tp.id)}
+                      item={item}
                       onMastery={(m) => {
                         const mastery = { ...item.mastery, [tp.id]: m };
                         onChange({ ...item, mastery });
@@ -399,6 +402,7 @@ function TopicCard(props: {
   mastery: 0 | 1 | 2;
   onMastery: (m: 0 | 1 | 2) => void;
   state?: TopicState;
+  item?: SavedAnalysis;
   analysisId: string;
   doctor?: DoctorSaid | null;
   onAskBatch?: (topic: string) => void;
@@ -439,6 +443,7 @@ function TopicCard(props: {
             </div>
           )}
           {props.state && props.state.state !== "new" && <div className="small muted">📊 {lang === "ar" ? "حالتك في الدرس ده: " : "Your state here: "}<b>{lang === "ar" ? STATE_LABEL[props.state.state].ar : STATE_LABEL[props.state.state].en}</b> — {stateEvidence(props.state, lang === "ar")}</div>}
+          {props.item && <SessionLauncher item={props.item} tp={tp} mastery={props.mastery} onMastery={props.onMastery} />}
           <RecallPanel tp={tp} analysisId={props.analysisId} />
           {tp.why && (
             <div><b>{t.evidence}: </b><span>{tp.why}</span></div>
@@ -1060,6 +1065,15 @@ function LecturesTab({ item, onChange, onUpgrade, embedded }: { item: SavedAnaly
 }
 
 /** «فرّغ دماغك» — write everything you remember (no notes), AI checks it against YOUR material's key points. */
+/** Ch.24: «🎯 جلسة الدرس» — opens the ten-step session for this topic (resumes if one was left open). */
+function SessionLauncher({ item, tp, mastery, onMastery }: { item: SavedAnalysis; tp: RankedTopic; mastery: 0 | 1 | 2; onMastery: (m: 0 | 1 | 2) => void }) {
+  const { lang } = useT();
+  const [open, setOpen] = useState(false);
+  const questions = useMemo(() => (open ? topicQuestions(item, tp.id) : []), [open, item, tp.id]);
+  if (!open) return <button className="btn primary" onClick={() => setOpen(true)}>🎯 {lang === "ar" ? "جلسة ١٠ دقايق للدرس ده" : "10-minute session on this topic"}</button>;
+  return <StudySession item={item} tp={tp} questions={questions} mastery={mastery} onMastery={onMastery} onClose={() => setOpen(false)} />;
+}
+
 function RecallPanel({ tp, analysisId }: { tp: RankedTopic; analysisId: string }) {
   const { lang } = useT();
   const tr = (a: string, e: string) => (lang === "ar" ? a : e);
