@@ -229,3 +229,22 @@ Deploy P0 (needs «ارفعها على الموقع»). Then P1 in the directive
 - شات المدرّس والشرح: السلسلة المجانية أولاً، وGemini القوي احتياطي بس لو السلسلة فشلت.
 - التحليل والملفات والصور: لسه Gemini أولاً (ماتغيّرتش).
 - `GEMINI_RESERVE=off` يرجّع السلوك القديم (سباق Gemini أولاً). يشتغل بس لو في سلسلة مجانية متظبطة.
+
+## تطبيق المهارات المثبّتة على المنصة (14 Dec 2026, «نفذه فيها بدون الرجوع لي»)
+
+All additive; no student data, routes, auth or old features touched.
+
+| Skill | Status | What |
+|---|---|---|
+| ecc-seo | applied | `index.html`: description, canonical, Open Graph + Twitter card (1200×630 `public/og.png`, same headline as the boot shell), WebApplication JSON-LD (no ratings, no promises). Real `robots.txt` (disallow /api/), `sitemap.xml` (/, /privacy.html), `llms.txt` (honest: no exam knowledge, no grade guarantee). Before this, all three returned the app HTML |
+| ecc-web-perimeter-owasp-2025-audit | applied | passive audit of the live site: HSTS, nosniff, XFO DENY, referrer policy already present. `/.git/HEAD` and `/.env` return the SPA page (no leak). Added `Permissions-Policy` (camera/mic stay allowed for photo grading and the lecture recorder; geolocation, payment, USB etc. off). Enforced CSP NOT added: inline boot scripts and Supabase auth would break; revisit as Report-Only |
+| ecc-frontend-a11y | applied | axe-core (WCAG 2 A/AA + best practice) on the landing at 390 px: the only finding (27 nodes outside landmarks) fixed with `<main style="display:contents">` around the landing content (layout unchanged). Re-run: 0 violations, 0 console errors |
+| ecc-e2e-testing | applied | `scripts/smoke-live.mjs`: read-only check of health, SEO files, share tags, the permissions header, and the landing on a phone with zero console errors |
+| ecc-error-handling | already satisfied | ErrorBoundary at the root and per route (`App.tsx`, `main.tsx`) |
+| ecc-react-performance, ecc-vite-patterns | already satisfied | routes are lazy chunks (Admin, Result, katex separate); boot shell paints before the JS. No chunk changes (risk > gain) |
+| ecc-react-patterns, ecc-typescript-patterns, ecc-make-interfaces-feel-better | not needed now | for review of future code; no defect found that justified a change today |
+| ecc-database-migrations, ecc-postgres-patterns | not applicable today | no schema change in this batch (rule: never drop old student data) |
+| ecc-ai-regression-testing, ecc-cost-aware-llm-pipeline | applied earlier | «احجز Gemini» (free chain first) + reserve-mode tests in `ai-hedge.test.ts` |
+| ig-caption (+ ig-* family) | applied to marketing | `.claude/youtube/scripts/ep22-instagram.txt`: one ask, ≤5 hashtags, search phrases in the text, link only in bio. Tool counts English hashtags/asks only, so Arabic checked by hand |
+| agency-* subagents, find-skills, ecc-growth/content/marketing skills | available | used when planning marketing/product work; nothing to ship in code |
+| OmniRoute, claude-mem, caveman, rea | not installed | reasons in `.claude/skills/AGENT-SKILLS-SOURCES-2.md` |

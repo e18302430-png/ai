@@ -293,6 +293,8 @@ export function Landing({ onLang, onLocalStart, onStudy }: { onLang: (l: Lang) =
         <span className="wx-progress" aria-hidden />
       </header>
 
+      {/* <main> (display: contents, so the layout is unchanged): screen readers can jump straight to the content. */}
+      <main className="wx-main" style={{ display: "contents" }}>
       {/* ── HERO: the word becomes the ranking ── */}
       <section className={`wx-hero ${introDone ? "intro-done" : ""}${booted ? " no-enter" : ""}`} id="top" ref={hero.ref}>
         <div className="wx-hero-pin">
@@ -547,6 +549,7 @@ export function Landing({ onLang, onLocalStart, onStudy }: { onLang: (l: Lang) =
         </div>
       </section>
 
+      </main>
       <footer className="wx-footer">
         <div className="lp-wrap wx-footer-row">
           <span className="lp-brand small"><span className="logo"><IconLogo /></span>© {new Date().getFullYear()} {tr("توقّع", "Tawaqqa")}</span>
