@@ -151,7 +151,7 @@ Count: ✅ 35 (incl. 10 subject-level, 45–46 report) · ⛔ owner 4 (10 lesson
 
 ### Final report — 14 Dec (Ch.45–46)
 
-**Built since the last deploy (65547e7), 21 commits, all on `claude/expert-fixes`, NOT deployed yet:**
+**Built since 65547e7 — DEPLOYED 14 Dec as `84ef222` (health ✓, schema 34, home 200, auth walls 401, /api/track 204):**
 - Study: Ch.21 next step with minutes / done-when / then · Ch.22 five lesson states · Ch.24 «🎯 جلسة ١٠ دقايق» per lesson · Ch.12 «🧩 أفكار فهمتها غلط» · Ch.27 «تدريب، مش وزارة» labels + ⏱️ time per question · «مؤشر استعدادك» instead of «درجتك المتوقعة».
 - Brain: Ch.4–6 one named answer ladder (+ `via` on /api/ask) · Ch.7 tutor sees the student's own open mistakes · Ch.9 passages keep their chapter/lesson · Ch.13 rerank by coverage + phrase order · Ch.14 one 16k history budget (was up to 120k chars).
 - Admin: Ch.8 «🧬 هو واقف فين؟» on the student page · Ch.35 per-feature funnel · Ch.39 Saturday «🔁 حلقة التحسين» on Telegram · Prompt 1·1b «📥 نماذج ٢٠٢٦ من Google Drive» import (10 vetted files).
