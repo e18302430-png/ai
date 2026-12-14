@@ -1,4 +1,5 @@
 import type { Part } from "./books.js";
+import { buildTwin, type TwinRow } from "./twin.js";
 import { createClient, type SupabaseClient, type User } from "@supabase/supabase-js";
 import type express from "express";
 import type { AnalysisResult } from "./schemas.js";
@@ -141,6 +142,8 @@ export async function adminStudent(id: string) {
   ]);
   // What «موظف توقّع» did for this student (refunds, replies…) — part of the problems story.
   const { data: ops } = await admin!.from("ops_actions").select("kind, code, action, ok, created_at").eq("user_id", id).order("created_at", { ascending: false }).limit(40).then((r) => r, () => ({ data: null }));
+  // Ch.8 «🧬 صورة الطالب»: where they stand, from their saved analyses (best-effort).
+  const { data: twinRows } = await admin!.from("analyses").select("id,subject,exam_date,created_at,topics:result->topics,mastery,mistakes:extras->mistakes").eq("user_id", id).order("created_at", { ascending: false }).limit(20).then((r) => r, () => ({ data: null }));
   // The student's own journey: which screens they opened and any problem they hit.
   const { data: journey } = await admin!.from("app_events").select("kind, path, code, detail, created_at").eq("user_id", id).order("created_at", { ascending: false }).limit(120);
   if (!profile) return null;
@@ -155,6 +158,7 @@ export async function adminStudent(id: string) {
     activity: activity ?? [],
     tickets: tickets ?? [],
     ops: ops ?? [],
+    twin: buildTwin(((twinRows ?? []) as unknown as TwinRow[])),
     journey: ((journey as { kind: string; path: string; code: string; detail?: { message?: string } | null; created_at: string }[] | null) ?? []).map((j) => ({ kind: j.kind, path: j.path, code: j.code, message: j.detail?.message?.slice(0, 200) ?? null, created_at: j.created_at })),
   };
 }

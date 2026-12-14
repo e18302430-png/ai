@@ -202,6 +202,17 @@ export function StudentDrawer({ id, onClose, onChanged }: { id: string; onClose:
                 })()}</b>
               </div>
             )}
+            {tab === "info" && d.twin && d.twin.subjects.length > 0 && (
+              <div className="card stack adm-twin" style={{ gap: 6, marginTop: 8 }}>
+                <b>🧬 هو واقف فين؟ <small className="muted">{d.twin.total.mastered} من {d.twin.total.topics} درس اتقنهم · {d.twin.total.openMistakes} غلطة لسه مفتوحة{d.twin.nextExam ? ` · أقرب امتحان ${d.twin.nextExam.subject} بعد ${d.twin.nextExam.days} يوم` : ""}</small></b>
+                {d.twin.subjects.map((s) => (
+                  <div key={s.analysisId} className="small">
+                    <b>{s.subject}</b> — مؤشر استعداد {s.readiness}% (تقدير من مذاكرته، مش درجة) · ✅ {s.counts.mastered} · 🟡 {s.counts.learning} · ⚪ {s.counts.new}{s.openMistakes ? ` · 📕 ${s.openMistakes} غلطة` : ""}{s.examInDays !== null ? ` · امتحان بعد ${s.examInDays} يوم` : ""}
+                    {s.weakest.length > 0 && <div className="muted">محتاج يذاكر: {s.weakest.join("، ")}</div>}
+                  </div>
+                ))}
+              </div>
+            )}
             {tab === "journey" && (
               <ol className="adm-feed">
                 <li className="muted small">كل شاشة فتحها الطالب وأي مشكلة قابلها، الأحدث فوق. لو آخر حاجة «مشكلة» يبقى غالبًا ده اللي وقّفه.</li>

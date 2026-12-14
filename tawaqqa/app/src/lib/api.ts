@@ -854,7 +854,14 @@ export interface AdminStudentRow {
   role: string; plan: string; paid_until: string | null; status: "active" | "suspended"; suspended_reason: string | null;
   created_at: string; last_seen: string | null; max_devices: number; analyses: number;
 }
+/** Ch.8 «🧬 صورة الطالب» (server/src/twin.ts). */
+export interface StudentTwin {
+  subjects: { analysisId: string; subject: string; examInDays: number | null; readiness: number; counts: { new: number; learning: number; mastered: number }; weakest: string[]; openMistakes: number }[];
+  total: { topics: number; mastered: number; openMistakes: number };
+  nextExam: { subject: string; days: number } | null;
+}
 export interface AdminStudentDetail {
+  twin?: StudentTwin;
   profile: AdminStudentRow & Record<string, unknown>;
   auth: { created_at: string; last_sign_in_at: string | null; providers: string[]; email_confirmed_at: string | null } | null;
   analyses: { id: string; subject: string; created_at: string; exam_date: string | null }[];
