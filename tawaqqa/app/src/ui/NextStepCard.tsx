@@ -14,6 +14,13 @@ export function NextStepCard({ item, onGo, showSubject, hide }: { item: SavedAna
         <span className="ns-kicker">{lang === "ar" ? "خطوتك الجاية" : "Your next step"}{showSubject ? ` · ${item.result.meta.subject}` : ""}</span>
         <b>{s.title}</b>
         <span className="ns-why">{s.why}</span>
+        {(s.minutes || s.doneWhen) && (
+          <span className="ns-meta">
+            {s.minutes ? <span>⏱️ {lang === "ar" ? `حوالي ${s.minutes} دقيقة` : `~${s.minutes} min`}</span> : null}
+            {s.doneWhen ? <span>✅ {lang === "ar" ? "تخلص لما " : "Done when "}{s.doneWhen}</span> : null}
+            {s.then ? <span>➡️ {lang === "ar" ? "بعدها: " : "Then: "}{s.then}</span> : null}
+          </span>
+        )}
       </div>
       <button className="btn" onClick={() => onGo(s.tab)}>{s.cta}</button>
     </section>

@@ -18,6 +18,10 @@ export interface NextStep {
   tab: StepTab;
   /** The loop with what's done, for the little path under the card. */
   path: { label: string; done: boolean }[];
+  /** Ch.21: about how long, when it counts as done, and what comes after — so the student is never lost. */
+  minutes?: number;
+  doneWhen?: string;
+  then?: string;
 }
 
 const has = <T,>(x: T[] | undefined) => !!x && x.length > 0;
@@ -47,7 +51,24 @@ export function nextStep(a: SavedAnalysis, lang: "ar" | "en", today = new Date()
     { label: tr("تصحيح", "Graded"), done: graded },
     { label: tr("امتحان تجريبي", "Mock"), done: mockDone },
   ];
-  const step = (s: Omit<NextStep, "path">): NextStep => ({ ...s, path });
+  const planMin = left.reduce((x, t) => x + t.minutes, 0);
+  // Minutes come from the student's own plan / mock where they exist; the rest are rough, short sessions.
+  const DETAIL: Record<NextStep["id"], [number, string, string, string, string]> = {
+    lastnight: [30, "قريت الورقة كلها مرة واحدة", "نوم بدري — مفيش جديد", "You read the whole sheet once", "Sleep early — nothing new"],
+    mock: [r.mock_exam.duration_minutes || 60, "سلّمت الامتحان كله بالوقت", "راجع الأسئلة اللي غلطت فيها بس", "You submit the full timed mock", "Review only the questions you missed"],
+    date: [1, "الميعاد اتحفظ", "توقّع يرسملك خطة كل يوم لحد الامتحان", "The date is saved", "Tawaqqa draws a daily plan up to the exam"],
+    map: [5, "قيّمت نفسك في المواضيع", "خطة النهارده تتظبط على مستواك", "You rated yourself on the topics", "Today's plan adapts to you"],
+    cards: [Math.max(3, Math.ceil(due / 2)), "خلّصت البطاقات المستحقة النهارده", "كمّل خطة النهارده", "Today's due cards are done", "Continue today's plan"],
+    plan: [planMin, "علّمت ✓ على كل مهام النهارده", "تدريب بأسئلة على اللي ذاكرته", "Every task for today is ticked", "Practise with questions on it"],
+    qbank: [15, "جاوبت على مجموعة أسئلة كاملة", "حالة كل درس تتحدّث من إجاباتك", "You answer a full question set", "Each topic's state updates from your answers"],
+    weak: [10, "جاوبت سؤال المدرّس في الآخر صح", "ارجع لخطة النهارده", "You answer the tutor's check question right", "Back to today's plan"],
+    grade: [15, "صوّرت إجابة واحدة واتصحّحت", "امتحان تجريبي بالوقت", "One answer is photographed and marked", "A timed mock exam"],
+    keep: [10, "حليت شوية أسئلة أو بطاقات النهارده", "بكرة توقّع يختارلك الخطوة الجاية", "You did some questions or cards today", "Tomorrow Tawaqqa picks your next step"],
+  };
+  const step = (s: Omit<NextStep, "path">): NextStep => {
+    const d = DETAIL[s.id];
+    return { ...s, path, minutes: d[0] > 0 ? d[0] : undefined, doneWhen: ar ? d[1] : d[3], then: ar ? d[2] : d[4] };
+  };
 
   if (days !== null && days <= 1 && days >= 0)
     return step({ id: "lastnight", emoji: "🌙", tab: "summary", title: tr("ليلة الامتحان: راجع ورقة الصفحة الواحدة", "Exam eve: the one-page sheet"), why: tr("مفيش جديد النهارده — أهم النقط بالترتيب، وبعدها نوم كويس.", "Nothing new today — top points in order, then sleep."), cta: tr("افتح الورقة", "Open sheet") });
@@ -62,7 +83,7 @@ export function nextStep(a: SavedAnalysis, lang: "ar" | "en", today = new Date()
   if (left.length > 0)
     return step({ id: "plan", emoji: "📚", tab: "plan", title: tr(`خطة النهارده: ${arCount(left.length, "task")}`, `Today: ${left.length} tasks`), why: tr(`حوالي ${left.reduce((s, t) => s + t.minutes, 0)} دقيقة، بالترتيب الأعلى احتمالًا.`, `About ${left.reduce((s, t) => s + t.minutes, 0)} minutes, most likely first.`), cta: tr("كمّل", "Continue") });
   if (!practised)
-    return step({ id: "qbank", emoji: "🎯", tab: "qbank", title: tr("اختبر نفسك بأسئلة بأسلوب كليتك", "Practise in your faculty's style"), why: tr("بعد ما ذاكرت، التدريب على أسئلة شبه الامتحان هو اللي بيفرق في الدرجة.", "Exam-style practice is what moves your grade."), cta: tr("ولّد أسئلة", "Generate") });
+    return step({ id: "qbank", emoji: "🎯", tab: "qbank", title: tr("اختبر نفسك بأسئلة بأسلوب كليتك", "Practise in your faculty's style"), why: tr("بعد ما ذاكرت، التدريب على أسئلة شبه الامتحان هو اللي بيثبّت الفهم.", "Exam-style practice is what makes it stick."), cta: tr("ولّد أسئلة", "Generate") });
   if (weak.length > 0)
     return step({ id: "weak", emoji: "💪", tab: "tutor", title: tr(`قوّي «${weak[0].name}»`, `Strengthen "${weak[0].name}"`), why: tr("معلّمه ضعيف عندك. اسأل توقّع يشرحهولك أبسط ويختبرك فيه.", "Marked weak — ask the tutor to explain it simply and quiz you."), cta: tr("اسأل", "Ask") });
   if (written && !graded)

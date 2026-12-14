@@ -27,6 +27,16 @@ describe("«خطوتك الجاية»", () => {
     expect(nextStep(item({ examDate: day(3), mastery: { t1: 1 } }), "ar", today).id).toBe("mock");
     expect(nextStep(item({ examDate: day(1), mastery: { t1: 1 } }), "ar", today).tab).toBe("summary");
   });
+  it("every step says how long, when it's done and what comes next (Ch.21)", () => {
+    const mock = nextStep(item({ examDate: day(3), mastery: { t1: 1 } }), "ar", today);
+    expect(mock.minutes).toBe(60); // the mock's own duration
+    const plan = nextStep(item({ mastery: { t1: 1, t2: 1 } }), "ar", today);
+    expect(plan.minutes).toBeGreaterThan(0);
+    for (const s of [mock, plan, nextStep(item({}), "ar", today), nextStep(item({ examDate: "" }), "en", today)]) {
+      expect(s.doneWhen).toBeTruthy();
+      expect(s.then).toBeTruthy();
+    }
+  });
 });
 
 describe("subjects per faculty", () => {

@@ -166,8 +166,8 @@ export function whyMarks(r: AnalysisResult, l: MarkLesson, ar: boolean): string[
   if (l.doctor || t.signals.emphasis >= 0.6) out.push(tr(`⭐ الدكتور ركّز عليه${t.emphasis_evidence[0] ? `: «${t.emphasis_evidence[0]}»` : ""}`, `⭐ The teacher stressed it${t.emphasis_evidence[0] ? `: "${t.emphasis_evidence[0]}"` : ""}`));
   if (t.signals.coverage >= 0.1) out.push(tr(`📚 واخد حوالي ${Math.round(t.signals.coverage * 100)}% من المحاضرات`, `📚 About ${Math.round(t.signals.coverage * 100)}% of the lectures`));
   out.push(l.from === 0
-    ? tr(`📈 لسه ماذاكرتهوش، فلما تذاكره كويس درجتك المتوقعة تزيد +${l.marks} من 100`, `📈 Not studied yet — mastering it adds +${l.marks}/100 to your expected mark`)
-    : tr(`📈 إنت ماشي فيه نص نص، فلما تقفله درجتك المتوقعة تزيد +${l.marks} من 100`, `📈 You're halfway — finishing it adds +${l.marks}/100`));
+    ? tr(`📈 لسه ماذاكرتهوش، فلما تذاكره كويس مؤشر استعدادك يزيد +${l.marks} من 100`, `📈 Not studied yet — mastering it adds +${l.marks}/100 to your readiness`)
+    : tr(`📈 إنت ماشي فيه نص نص، فلما تقفله مؤشر استعدادك يزيد +${l.marks} من 100`, `📈 You're halfway — finishing it adds +${l.marks}/100`));
   return out;
 }
 

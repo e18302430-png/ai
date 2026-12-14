@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { GeneratedNote } from "../ui/GeneratedNote";
 import type { MindMap } from "../lib/types";
 import { podcastAudio, ApiError } from "../lib/api";
 import { useT } from "../ui/context";
@@ -205,6 +206,7 @@ export function QuizBlock({ quiz }: { quiz: { question: string; options: string[
   const score = quiz.filter((q, i) => ans[i] === q.correct).length;
   return (
     <div className="stack">
+      <GeneratedNote />
       {done === quiz.length && (
         <div className="card stack" style={{ textAlign: "center" }}>
           <span className="score" dir="ltr" style={{ fontSize: 36 }}>{score}/{quiz.length}</span>

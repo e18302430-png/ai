@@ -806,6 +806,7 @@ textarea.input { min-height: 96px; resize: vertical; }
 .next-step .ns-emoji { font-size: 30px; width: 52px; height: 52px; display: grid; place-items: center; border-radius: 16px; background: rgb(255 255 255 / .18); }
 .next-step b { font-family: var(--f-display); font-size: 17px; display: block; }
 .next-step .ns-why { font-size: 13px; opacity: .9; }
+.next-step .ns-meta { display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: 12px; opacity: .85; margin-top: 4px; }
 .next-step .ns-kicker { font-size: 12px; opacity: .8; font-weight: 600; }
 .next-step .btn { background: #fff; color: var(--hero-a); border-color: transparent; white-space: nowrap; }
 .ns-path { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
@@ -1520,6 +1521,10 @@ textarea.input { min-height: 96px; resize: vertical; }
 .tm { font-weight: 800; }
 .tm.ok { color: var(--ok); }
 .tm.mid { color: var(--warn); }
+.tm.st-explain { color: var(--bad, #e53935); }
+.tm.st-practice { color: var(--warn); }
+.tm.st-review { color: var(--brand, #1e88e5); }
+.tm.st-mastered { color: var(--ok); }
 .map-why { padding: 12px 14px; border-radius: 16px; border: 1px dashed var(--line-strong); background: var(--card); }
 .map-why[open] > summary { margin-bottom: 10px; color: var(--ink); }
 

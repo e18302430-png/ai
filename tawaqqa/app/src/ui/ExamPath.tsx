@@ -57,7 +57,7 @@ export function ExamPath({ item, onOpen, home }: { item: SavedAnalysis; onOpen: 
     ["lastnight", "mock", "date"].includes(step.id) || (step.id === "cards" && Object.keys(item.srs ?? {}).length > 0) ? fromStep()
     : here.id === "map" ? { emoji: "🔮", title: tr("شوف الأكتر احتمالًا وقيّم نفسك", "See what's coming and rate yourself"), why: tr("دقيقتين: تعلّم على كل درس ضعيف/متوسط/قوي، وبعدها كل حاجة تتظبط عليك.", "Two minutes: mark each lesson weak/ok/strong and everything adapts to you."), cta: tr("افتح الخريطة", "Open the map"), go: () => onOpen("map") }
     : here.id === "learn" && best ? lesson(best)
-    : here.id === "test" ? { emoji: "📝", title: tr("امتحان تجريبي بأسلوب الدكتور", "A mock in the examiner's style"), why: tr("ذاكرت الدروس الغالية — دلوقتي اختبر نفسك وشوف درجتك الحقيقية.", "You've studied the key lessons — now test yourself."), cta: tr("ابدأ الامتحان", "Start the mock"), go: () => onOpen("exam") }
+    : here.id === "test" ? { emoji: "📝", title: tr("امتحان تجريبي بأسلوب الدكتور", "A mock in the examiner's style"), why: tr("ذاكرت الدروس الغالية — دلوقتي اختبر نفسك وشوف مستواك الحقيقي.", "You've studied the key lessons — now test yourself."), cta: tr("ابدأ الامتحان", "Start the mock"), go: () => onOpen("exam") }
     : here.id === "ready" && (bank.days ?? 99) <= 2 ? { emoji: "🌙", title: tr("ورقة ليلة الامتحان", "The night-before sheet"), why: tr("كل المهم في صفحة واحدة، بالترتيب.", "Everything that matters on one page."), cta: tr("افتحها", "Open it"), go: () => onOpen("summary") }
     : best ? lesson(best) : fromStep();
 
@@ -73,10 +73,10 @@ export function ExamPath({ item, onOpen, home }: { item: SavedAnalysis; onOpen: 
           <span className="ep-kicker">💰 {tr("بنك الدرجات", "Marks bank")}{bank.days !== null && bank.days >= 0 ? ` · ⏳ ${tr(`فاضل ${arCount(bank.days, "day")}`, `${bank.days} days left`)}` : ""}</span>
           <div className="ep-score">
             <b>{bank.now}</b><span>/100</span>
-            <small>{tr("درجتك المتوقعة دلوقتي", "your expected mark now")}</small>
+            <small>{tr("مؤشر استعدادك دلوقتي (تقدير من مذاكرتك، مش درجة امتحان)", "your readiness now (an estimate, not an exam mark)")}</small>
           </div>
         </div>
-        <div className="ep-meter" role="img" aria-label={tr(`درجتك ${bank.now} من 100${goal !== null ? `، وهدفك ${goal}` : ""}`, `${bank.now}/100${goal !== null ? `, goal ${goal}` : ""}`)}>
+        <div className="ep-meter" role="img" aria-label={tr(`مؤشر استعدادك ${bank.now} من 100${goal !== null ? `، وهدفك ${goal}` : ""}`, `${bank.now}/100${goal !== null ? `, goal ${goal}` : ""}`)}>
           <i className="ep-fill" style={{ width: `${bank.now}%` }} />
           {goal !== null && <em className={met ? "ep-goal met" : "ep-goal"} style={{ insetInlineStart: `${goal}%` }}><span>🎯 {goal}</span></em>}
         </div>
@@ -179,9 +179,9 @@ export function ExamPath({ item, onOpen, home }: { item: SavedAnalysis; onOpen: 
     return (
       <div className="ep ep-home">
         {nextEl}
-        <section className="ep-mini" aria-label={tr("درجتك", "Your mark")}>
+        <section className="ep-mini" aria-label={tr("مؤشر استعدادك", "Your readiness")}>
           <div className="ep-mini-top">
-            <span>{tr("درجتك المتوقعة", "Expected mark")} <b>{bank.now}</b><small>/100</small>{move && move.delta !== 0 && <em className={move.delta > 0 ? "ep-up" : "ep-down"} title={tr(`من ${move.since} يوم`, `in ${move.since} days`)}><bdi dir="ltr">{move.delta > 0 ? `↑ +${move.delta}` : `↓ ${move.delta}`}</bdi> {tr(move.since >= 7 ? "الأسبوع ده" : `في ${move.since} ${move.since === 1 ? "يوم" : "أيام"}`, move.since >= 7 ? "this week" : `in ${move.since}d`)}</em>}</span>
+            <span>{tr("مؤشر استعدادك", "Readiness")} <b>{bank.now}</b><small>/100</small>{move && move.delta !== 0 && <em className={move.delta > 0 ? "ep-up" : "ep-down"} title={tr(`من ${move.since} يوم`, `in ${move.since} days`)}><bdi dir="ltr">{move.delta > 0 ? `↑ +${move.delta}` : `↓ ${move.delta}`}</bdi> {tr(move.since >= 7 ? "الأسبوع ده" : `في ${move.since} ${move.since === 1 ? "يوم" : "أيام"}`, move.since >= 7 ? "this week" : `in ${move.since}d`)}</em>}</span>
             {goal !== null && <span>🎯 {tr("هدفك", "Goal")} <b>{goal}</b></span>}
             {bank.days !== null && bank.days >= 0 && <span>⏳ {tr(arCount(bank.days, "day"), `${bank.days} days`)}</span>}
           </div>

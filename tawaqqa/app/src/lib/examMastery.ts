@@ -1,5 +1,5 @@
 /**
- * Test results, not self-ratings, move the «درجتك المتوقعة» and the lesson order: after a mock exam each
+ * Test results, not self-ratings, move the readiness indicator («مؤشر استعدادك») and the lesson order: after a mock exam each
  * topic's mastery follows what the student actually answered.
  *   · under 50% right → 0 (weak)   · some wrong → 1 at most   · all right on ≥ 2 questions → 2
  *   · one correct question alone never raises a topic.

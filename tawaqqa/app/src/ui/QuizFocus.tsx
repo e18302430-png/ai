@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { GeneratedNote } from "./GeneratedNote";
 import type { LearnQuiz } from "../lib/api";
 import { useT } from "./context";
 
@@ -32,6 +33,7 @@ export function QuizFocus({ quiz, picked, saving, error, onSave, onLeave }: {
         <b>{tr("اختبار الفهم", "Knowledge check")}</b>
         <button className="btn" disabled={saving} onClick={onLeave}>{tr("اخرج وكمّل بعدين", "Leave and resume later")}</button>
       </header>
+      <GeneratedNote />
       <label className="stack">{tr(`المحفوظ ${Object.keys(picked).length} من ${quiz.questions.length} · وقت الجلسة ${elapsed} د`, `${Object.keys(picked).length}/${quiz.questions.length} saved · ${elapsed} min this session`)}
         <progress value={Object.keys(picked).length} max={quiz.questions.length} />
       </label>

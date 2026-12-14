@@ -1,4 +1,5 @@
 import { rememberTab } from "../lib/lastRoute";
+import { GeneratedNote } from "../ui/GeneratedNote";
 import { MAP_ART, TopicMapArt } from "../ui/TopicMapArt";
 import { arCount } from "../lib/arCount";
 import { LectureReview } from "../ui/LectureReview";
@@ -35,6 +36,7 @@ import { FROM_EGP, waShare } from "../lib/config";
 import { submitFeedback } from "../lib/cloudData";
 import { cloud } from "../lib/supabase";
 import { useNavState } from "../lib/nav";
+import { STATE_LABEL, stateEvidence, topicStates, type TopicState } from "../lib/masteryState";
 import { qTypeLabel } from "../lib/i18n";
 import { IconExam, IconFlag, IconMap, IconMoon, IconPlan, IconShare } from "../ui/icons";
 import { fmtDate, tierColor, useT } from "../ui/context";
@@ -255,6 +257,7 @@ function MapTab({ item, onChange, paid, onUpgrade, onAskBatch }: { item: SavedAn
   const ar = lang === "ar";
   const r = item.result;
   const [open, setOpen] = useState<string | null>(null);
+  const states = useMemo(() => topicStates(item), [item]);
 
   const seen = r.topics[0]?.exams_seen ?? 0;
   const top = [...r.topics].sort((a, b) => b.times_asked - a.times_asked || b.probability - a.probability)[0];
@@ -310,6 +313,7 @@ function MapTab({ item, onChange, paid, onUpgrade, onAskBatch }: { item: SavedAn
                       open={!locked && open === tp.id}
                       onToggle={() => !locked && setOpen(open === tp.id ? null : tp.id)}
                       mastery={item.mastery[tp.id] ?? 0}
+                      state={states.get(tp.id)}
                       onMastery={(m) => {
                         const mastery = { ...item.mastery, [tp.id]: m };
                         onChange({ ...item, mastery });
@@ -394,6 +398,7 @@ function TopicCard(props: {
   onToggle: () => void;
   mastery: 0 | 1 | 2;
   onMastery: (m: 0 | 1 | 2) => void;
+  state?: TopicState;
   analysisId: string;
   doctor?: DoctorSaid | null;
   onAskBatch?: (topic: string) => void;
@@ -412,7 +417,8 @@ function TopicCard(props: {
           <h3>{tp.name}</h3>
           <div className="meta">
             {props.doctor && <DoctorBadge count={props.doctor.count} />}
-            {props.mastery === 2 ? <span className="tm ok">✅ {lang === "ar" ? "قفلته" : "Mastered"}</span> : props.mastery === 1 ? <span className="tm mid">🟡 {lang === "ar" ? "نص نص" : "So-so"}</span> : null}
+            {props.state ? (props.state.state !== "new" && <span className={`tm ${STATE_LABEL[props.state.state].cls}`} title={stateEvidence(props.state, lang === "ar")}>{STATE_LABEL[props.state.state].emoji} {lang === "ar" ? STATE_LABEL[props.state.state].ar : STATE_LABEL[props.state.state].en}</span>)
+              : props.mastery === 2 ? <span className="tm ok">✅ {lang === "ar" ? "قفلته" : "Mastered"}</span> : props.mastery === 1 ? <span className="tm mid">🟡 {lang === "ar" ? "نص نص" : "So-so"}</span> : null}
             {tp.chapter && <span>{tp.chapter}</span>}
             {tp.exams_seen > 0 && <span>{tp.times_asked > 0 ? t.asked_x_of_y(tp.times_asked, tp.exams_seen) : t.never_asked}</span>}
           </div>
@@ -432,6 +438,7 @@ function TopicCard(props: {
               {props.doctor.quotes.map((q, i) => <div key={i}><q dir="auto">{q.quote}</q> <small>🎙️ {q.title}{q.time ? ` · ${q.time}` : ""}</small></div>)}
             </div>
           )}
+          {props.state && props.state.state !== "new" && <div className="small muted">📊 {lang === "ar" ? "حالتك في الدرس ده: " : "Your state here: "}<b>{lang === "ar" ? STATE_LABEL[props.state.state].ar : STATE_LABEL[props.state.state].en}</b> — {stateEvidence(props.state, lang === "ar")}</div>}
           <RecallPanel tp={tp} analysisId={props.analysisId} />
           {tp.why && (
             <div><b>{t.evidence}: </b><span>{tp.why}</span></div>
@@ -535,6 +542,7 @@ function ExamTab({ item, paid, onUpgrade, onChange }: { item: SavedAnalysis; pai
         <h3>{exam.title}</h3>
         <span className="muted small">{t.minutes(exam.duration_minutes)} · {lang === "ar" ? arCount(exam.questions.length, "question") : `${exam.questions.length} questions`}</span>
         <p className="small">{exam.instructions}</p>
+        <GeneratedNote />
       </div>
 
       {submitted && (
