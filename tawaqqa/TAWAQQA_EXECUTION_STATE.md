@@ -98,6 +98,57 @@ Measurements NOT available here: production timings/logs need the admin dashboar
 - Reword «🔮 هييجي إيه في الامتحان؟» / «🔥 هييجي غالبًا»?
 - Keys: Redeploy on Vercel with the exact names, then health re-check.
 
+### Coverage matrix — all 46 chapters (14 Dec, honest)
+Legend: ✅ in code and tested · 🟡 partly in code (gap named) · ⛔ blocked on owner · 📋 process rule (followed, nothing to build) · ⬜ not started.
+"Tested" = unit tests / screenshots here. Nothing is measured on real students yet.
+
+| Ch | Topic | Status | Where / gap |
+|---|---|---|---|
+| 1–2 | Emergency + non-negotiable rules | 📋 | nothing deleted, flags, zero budget, no fake data |
+| 3 | Full anatomy | ✅ | P0 baseline audit above |
+| 4 | Central brain (rules, not one prompt) | 🟡 | `agent/orchestrator.ts` + `agent/intent.ts` (commands without AI); /api/ask still outside |
+| 5 | Decision pipeline | 🟡 | academicTurn: identify → cache/memory → model; no single pipeline for every route |
+| 6 | 8-level low-cost hierarchy | 🟡 | client, rules, ai_cache, brainFirst memory, free chain, Gemini exist; no shared router object |
+| 7 | Layered memory | 🟡 | `agent/memory.ts`, ai_cache, material_chunks, device store; no episodic table |
+| 8 | Student learning twin | 🟡 | data spread over tables; no single read-model (no consumer yet) |
+| 9 | Material understanding pipeline | 🟡 | text layer, scan reading, partial read (0e26687), sha256 for books; no page-structure step |
+| 10 | Curriculum graph | 🟡 | static catalog (`lib/catalog`, subjects); no DB graph (needs migration) |
+| 11 | National knowledge base | ⛔ | Phase 1a links live; 1b (paper text) blocked: Ministry returns 403, owner decision |
+| 12 | Knowledge assets | 🟡 | summaries, cards, terms, questions, podcast; misconception cards not built |
+| 13 | Hybrid retrieval | 🟡 | material chunks + keyword match; no FTS/vector ranking |
+| 14 | Context compression | 🟡 | `shrink.ts`, history caps; not audited per route |
+| 15 | Budget firewall | ✅ | quotas per kind, refunds, guard (IP/global/concurrency), coalescing |
+| 16 | Model reliability | ✅ | breakers, rests, success/p50/p95 in /api/health (per instance) |
+| 17 | Zero-AI survival | ✅ | listed from code; questions saved «📬» instead of invented answers |
+| 18 | First experience | ✅ | FirstAsk, intro screens, minimum onboarding |
+| 19 | First value | ✅ | admin metric signup → first analysis |
+| 20 | Adaptive home | ✅ | empty / exam ≤72 h / books / queued |
+| 21 | Next best action | ✅ | `lib/nextStep.ts`: what, why, ~minutes, done-when, then (6dca139); weights not calibrated |
+| 22 | Mastery states | ✅ | `lib/masteryState.ts`: 5 states from answers + due cards; simple on purpose, no BKT |
+| 23 | Anti-frustration + safety | ✅ | `agent/care.ts` |
+| 24 | Study session cycle | 🟡 | tutor «اشرحلي ثم اسألني», quiz leave/resume; no saved 10-step session object |
+| 25 | Exam intelligence | ✅ | marks bank, backtest, «الأكتر تكرارًا», readiness not «grade» (6dca139) |
+| 26 | Exam rescue | ✅ | hours plan + 2–3 day plan with nights |
+| 27 | Question intelligence | 🟡 | label on qbank, mock, quiz, lecture quiz; bot quizzes unlabeled; per-question metadata needs a table |
+| 28 | Micro assets | ✅ | cards, terms, one-page sheet, podcast |
+| 29 | Upload without waiting | 🟡 | queue + partial read + refunds; live behaviour unverified after 65547e7 |
+| 30 | One workflow | ✅ | exam path stations + next step |
+| 31 | WhatsApp sync | ✅ | Telegram/WhatsApp share the orchestrator and course |
+| 32 | Visual clarity | 🟡 | ongoing; phone screenshots per change |
+| 33 | Performance | ⬜ | not audited this phase |
+| 34 | Error recovery | ✅ | aiQueue, analysisQueue, book resume, refunds |
+| 35 | Product analytics | 🟡 | first value + insights; no funnel per feature |
+| 36 | Admin dashboard | ✅ | admin today/team/growth |
+| 37 | DB + integration | 📋 | additive migrations only (schema 34) |
+| 38 | Security + privacy | 🟡 | RLS + no keys in frontend; no fresh audit this phase |
+| 39 | Continuous improvement | 🟡 | reviews, suggestions board; no weekly loop |
+| 40 | Resilience test | ⬜ | needs a planned run (no paid load tools) |
+| 41 | Real student test | ⬜ | needs real students; owner |
+| 42–44 | Zero budget, priority, protocol | 📋 | followed |
+| 45–46 | Acceptance + final report | ⬜ | at the end |
+
+Count: ✅ 19 · 🟡 17 · ⛔ 1 · ⬜ 5 (some 📋 rows are grouped).
+
 ### P1 map (existing module → gap → done?)
 | P1 item | Exists | Gap / action |
 |---|---|---|
