@@ -1,5 +1,5 @@
 import { createHash, randomInt, randomUUID } from "node:crypto";
-import { isPhoneAlias, phoneAlias } from "./phoneLogin.js";
+import { isPhoneAlias, normalizeEgyptPhone, phoneAlias } from "./phoneLogin.js";
 import { coalesce } from "./coalesce.js";
 import { careReply } from "./agent/care.js";
 import express from "express";
@@ -1787,6 +1787,11 @@ app.post("/api/signup", express.json({ limit: "2kb" }), async (req, res, next) =
     const byPhone = "phone" in b.data;
     const email = "phone" in b.data ? phoneAlias(b.data.phone) : b.data.email;
     if (!email || (!byPhone && isPhoneAlias(email))) return res.status(400).json({ error: byPhone ? "bad_phone" : "bad_input" });
+    // An older student who signed up by email and saved this number: never a 2nd, empty account — send them to email.
+    if (byPhone) {
+      const { data: owners } = await cloud.admin!.from("profiles").select("email").eq("whatsapp", normalizeEgyptPhone((b.data as { phone: string }).phone)!).limit(5);
+      if ((owners as { email: string | null }[] | null)?.some((o) => o.email && !isPhoneAlias(o.email))) return res.status(409).json({ error: "phone_on_email" });
+    }
     // Accounts per network per hour (a school or a dorm shares one IP, so not too tight).
     if (!(await cloud.rateHit(`signup:${ipOf(req)}`, 3600, Number(process.env.SIGNUP_PER_IP_HOUR || 15)))) return res.status(429).json({ error: "rate_limited" });
     const { error } = await cloud.admin!.auth.admin.createUser({ email, password: b.data.password, email_confirm: true, user_metadata: { signup: byPhone ? "phone" : "password" } });
@@ -2877,7 +2882,7 @@ async function continueBroadcast(): Promise<number> {
   const cap = Number(process.env.BROADCAST_MAX || 60);
   const now = new Set(p.left.slice(0, cap));
   const list = (await cloud.announcementRecipients(p.audience)) as unknown as ProfileRow[];
-  const msgs = list.filter((r) => r.email && now.has(r.id)).map((r) => ({ to: r.email!, ...announcementEmail(r, p.subject, p.text, p.appUrl), unsubscribeUrl: unsubscribeUrl(p.appUrl, r.id) }));
+  const msgs = list.filter((r) => r.email && !isPhoneAlias(r.email) && now.has(r.id)).map((r) => ({ to: r.email!, ...announcementEmail(r, p.subject, p.text, p.appUrl), unsubscribeUrl: unsubscribeUrl(p.appUrl, r.id) }));
   const sent = msgs.length ? await sendBatch(msgs) : 0;
   if (msgs.length && sent === 0) return 0; // email down: keep the batch for tomorrow
   await st.put(BC_KEY, { ...p, day: cairoDay(), left: p.left.slice(cap) });
@@ -2896,7 +2901,7 @@ app.post("/api/admin/broadcast", json, async (req, res, next) => {
       const p = await cloud.emailProfile(me.id);
       list = p ? [p] : [];
     } else list = (await cloud.announcementRecipients(b.data.audience)) as unknown as ProfileRow[];
-    const msgs = list.filter((p) => p.email).map((p) => ({ to: p.email!, ...announcementEmail(p, b.data.subject, b.data.text, appUrl), unsubscribeUrl: unsubscribeUrl(appUrl, p.id) }));
+    const msgs = list.filter((p) => p.email && !isPhoneAlias(p.email)).map((p) => ({ to: p.email!, ...announcementEmail(p, b.data.subject, b.data.text, appUrl), unsubscribeUrl: unsubscribeUrl(appUrl, p.id) }));
     // Login codes share the same Resend quota (free plan: 100/day). Never let an announcement starve sign-in.
     const cap = Number(process.env.BROADCAST_MAX || 60);
     // Over the daily cap: email the first `cap` students now (Telegram still reaches everyone) instead of refusing.
@@ -2904,7 +2909,7 @@ app.post("/api/admin/broadcast", json, async (req, res, next) => {
     const allEmails = msgs.length;
     if (capped) {
       // The rest are emailed automatically on the next days (cron → continueBroadcast), within the daily cap.
-      const left = list.filter((p) => p.email).slice(cap).map((p) => p.id);
+      const left = list.filter((p) => p.email && !isPhoneAlias(p.email)).slice(cap).map((p) => p.id);
       await memory.store?.put(BC_KEY, { subject: b.data.subject, text: b.data.text, audience: b.data.audience, appUrl, day: cairoDay(), left } satisfies PendingBroadcast).catch(() => {});
       msgs.splice(cap);
     }
@@ -3259,11 +3264,13 @@ app.get("/api/cron/reminders", async (req, res, next) => {
       // Unsent ones stay unmarked and go out on the next run. Raise REMINDERS_PER_RUN after upgrading Resend.
       for (const d of due.slice(0, Number(process.env.REMINDERS_PER_RUN || 40))) {
         // Lecture & exam reminders go to Telegram too (daily/weekly have the Telegram «صباح الخير» instead).
+        // A phone account has no mailbox: Telegram only, and it's marked done (never retried every run).
+        const noMail = isPhoneAlias(emails.get(d.user_id));
         const [ok, tg] = await Promise.all([
-          sendEmail(emails.get(d.user_id)!, d.subject, d.html, { unsubscribeUrl: unsubscribeUrl(appUrl, d.user_id) }).catch(() => false),
+          noMail ? Promise.resolve(false) : sendEmail(emails.get(d.user_id)!, d.subject, d.html, { unsubscribeUrl: unsubscribeUrl(appUrl, d.user_id) }).catch(() => false),
           d.kind === "lecture" || d.kind === "exam" ? tellStudent(d.user_id, { kind: "text", body: emailToTelegram(d.subject, d.html) }).catch(() => false) : Promise.resolve(false),
         ]);
-        if (ok || tg) sent.push({ key: d.key, user_id: d.user_id });
+        if (ok || tg || noMail) sent.push({ key: d.key, user_id: d.user_id });
       }
     } catch (e) {
       // Logged and reported, and the rest of the cron (mornings, reports, queue…) still runs.

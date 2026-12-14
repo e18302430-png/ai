@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
-import { accountLabel, isPhoneAlias } from "../lib/phoneLogin";
+import { accountLabel, isPhoneAlias, phoneOfAlias } from "../lib/phoneLogin";
+import { waLink } from "../lib/config";
 import { StudentStoryCard } from "../ui/StudentStory";
 import { adminApi, type AdminStudentDetail, type AdminStudentRow } from "../lib/api";
 import { decodeFingerprints } from "../lib/fingerprint";
@@ -100,6 +101,8 @@ export function AdminStudents() {
 
 export function StudentDrawer({ id, onClose, onChanged }: { id: string; onClose: () => void; onChanged: () => void }) {
   const [d, setD] = useState<AdminStudentDetail | null>(null);
+  /** «🔑 كلمة سر مؤقتة»: a WhatsApp link to the account's OWN number only. */
+  const [wa, setWa] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [reason, setReason] = useState("");
@@ -115,7 +118,10 @@ export function StudentDrawer({ id, onClose, onChanged }: { id: string; onClose:
     setMsg(null);
     try {
       const r = await adminApi.act(id, body) as { ok: boolean; paid_until?: string; password?: string };
-      setMsg({ ok: true, text: r.password ? `${done} ${r.password} — ابعتهاله على واتساب، وهو يغيّرها من الإعدادات.` : r.paid_until ? `${done} — لحد ${fmt(r.paid_until)}` : done });
+      // The temporary password goes ONLY to the account's own number (never to whoever asked for it).
+      const own = r.password ? phoneOfAlias(d?.profile?.email) : null;
+      setWa(r.password && own ? waLink(`20${own.slice(1)}`, `أهلًا من فريق توقّع 👋\nكلمة السر المؤقتة لحسابك: ${r.password}\nادخل برقمك وبيها، وبعدين غيّرها من الإعدادات ← «🔑 غيّر كلمة السر».`) : null);
+      setMsg({ ok: true, text: r.password ? `${done} ${r.password} — ابعتها من الزرار تحت: بيفتح واتساب على رقم الحساب نفسه بس.` : r.paid_until ? `${done} — لحد ${fmt(r.paid_until)}` : done });
       onChanged();
       if (body.action === "delete") return onClose();
       load();
@@ -184,6 +190,7 @@ export function StudentDrawer({ id, onClose, onChanged }: { id: string; onClose:
                 </div>
               </details>
               {msg && <div className={msg.ok ? "banner small" : "error small"}>{msg.text}</div>}
+              {wa && <a className="btn primary" href={wa} target="_blank" rel="noreferrer" onClick={() => setWa(null)}>💬 ابعت كلمة السر على واتساب رقمه</a>}
             </section>
 
             <div className="studio-tabs" role="tablist">

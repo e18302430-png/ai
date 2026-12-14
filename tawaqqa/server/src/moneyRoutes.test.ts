@@ -395,6 +395,17 @@ describe("📱 sign-up by phone number (no SMS)", () => {
     // Email sign-up still works as before.
     r = await post({ email: "a@b.com", password: "secret1" });
     expect(r.status).toBe(200);
+    // An older email account already saved this number → no 2nd empty account.
+    const db = fake.db as unknown as { from: (t: string) => unknown };
+    const orig = db.from;
+    db.from = (t: string) => t === "profiles" ? { select: () => ({ eq: (_c: string, v: string) => ({ limit: async () => ({ data: v === "+201122334455" ? [{ email: "old@gmail.com" }] : [] }) }) }) } : orig(t);
+    try {
+      const calls = createUser.mock.calls.length;
+      r = await post({ phone: "01122334455", password: "secret1" });
+      expect(r.status).toBe(409);
+      expect(await r.json()).toEqual({ error: "phone_on_email" });
+      expect(createUser.mock.calls.length).toBe(calls);
+    } finally { db.from = orig; }
   });
 });
 

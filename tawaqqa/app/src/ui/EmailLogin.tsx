@@ -22,6 +22,10 @@ function readPending(): { email: string; at: number } | null {
     return p && typeof p.email === "string" && Date.now() - p.at < PENDING_MS ? p : null;
   } catch { return null; }
 }
+/** How this device signed in last time: an older email student never lands on «📱» and makes a 2nd, empty account. */
+const VIA = "tawaqqa.loginVia";
+const lastVia = (): "phone" | "email" | null => { try { const v = localStorage.getItem(VIA); return v === "phone" || v === "email" ? v : null; } catch { return null; } };
+const rememberVia = (v: "phone" | "email") => { try { localStorage.setItem(VIA, v); } catch { /* private mode */ } };
 const savePending = (email: string | null) => { try { if (email) localStorage.setItem(PENDING, JSON.stringify({ email, at: Date.now() })); else localStorage.removeItem(PENDING); } catch { /* private mode */ } };
 
 /** Off with VITE_PASSWORD_LOGIN=0: back to the code only. */
@@ -46,7 +50,7 @@ export function EmailLogin() {
   const [note, setNote] = useState<string | null>(null);
   const [email, setEmail] = useState(pending?.email ?? "");
   /** «📱 رقم الموبايل» (default) or «✉️ إيميل» on the password form. */
-  const [via, setVia] = useState<"phone" | "email">(PHONE_LOGIN ? "phone" : "email");
+  const [via, setVia] = useState<"phone" | "email">(() => (PHONE_LOGIN ? lastVia() ?? (pending ? "email" : "phone") : "email"));
   const [phone, setPhone] = useState("");
   const byPhone = via === "phone";
   const idOk = byPhone ? !!normalizeEgyptPhone(phone) : isEmail(email);
@@ -70,13 +74,13 @@ export function EmailLogin() {
     setExists(false);
     const mail = byPhone ? phoneAlias(phone) ?? "" : email.trim().toLowerCase();
     const first = await passwordSignIn(mail, password);
-    if (!first.error) { setBusy(false); trackVisit(byPhone ? "phone_login" : "pw_login"); return; } // App's onAuthStateChange takes over
+    if (!first.error) { setBusy(false); rememberVia(via); trackVisit(byPhone ? "phone_login" : "pw_login"); return; } // App's onAuthStateChange takes over
     const made = await passwordSignUp(mail, password, byPhone ? phone : undefined);
     if (made === "ok") {
       const again = await passwordSignIn(mail, password);
       setBusy(false);
       if (again.error) { trackProblem("login_password", "signin", again.error.message); setErr(tr("الحساب اتعمل بس الدخول وقف. جرّب «ادخل» تاني.", "Account made but sign-in failed. Try again.")); }
-      else trackVisit(byPhone ? "phone_signup" : "pw_signup");
+      else { rememberVia(via); trackVisit(byPhone ? "phone_signup" : "pw_signup"); }
       return;
     }
     setBusy(false);
@@ -85,6 +89,20 @@ export function EmailLogin() {
       trackVisit("phone_exists");
       setErr(tr("الرقم ده عليه حساب قبل كده. اكتب كلمة السر الصح. نسيتها؟ كلّمنا على واتساب وهنبعتلك كلمة سر جديدة.", "This number already has an account. Type the right password, or message us on WhatsApp for a new one."));
       setExists(true);
+      return;
+    }
+    if (made === "phone_on_email") {
+      // This number is saved on an older email account: that's where their subjects and subscription are.
+      trackVisit("phone_on_email");
+      setVia("email");
+      setErr(tr("الرقم ده متسجل على حساب عندك بالإيميل — ادخل بالإيميل بتاعك عشان تلاقي موادك واشتراكك.", "This number belongs to your email account — sign in with your email to find your subjects."));
+      return;
+    }
+    if (made === "error" && byPhone) {
+      // Phone sign-up couldn't be made right now: email still works, never a dead end.
+      trackProblem("login_phone", "signin", first.error.message);
+      setVia("email");
+      setErr(tr("الدخول بالرقم مش شغال دلوقتي. ادخل بالإيميل وكلمة سر بدل كده.", "Phone sign-in isn't working right now. Use your email and a password instead."));
       return;
     }
     if (made === "bad_phone") { setErr(tr("الرقم مش مظبوط. اكتب رقم موبايل مصري (01…).", "Enter an Egyptian mobile number (01…).")); return; }
@@ -152,6 +170,7 @@ export function EmailLogin() {
       : tr("محصلش دخول. جرّب تاني، أو افتح الموقع في Chrome.", "Sign-in failed. Try again, or open the site in Chrome."));
     else {
       savePending(null);
+      rememberVia("email");
       trackVisit("otp_ok");
       if (keepPassword && password.length >= 6) void supabase?.auth.updateUser({ password }).then(({ error: e }) => { if (!e) trackVisit("pw_set"); }, () => {});
     }
