@@ -992,7 +992,12 @@ async function teachingRaw(system: string, history: Parameters<typeof tutorAnswe
     answered = true;
     return result.text;
   };
-  if (strong) {
+  // «احجز Gemini»: its free daily quota is kept for what only it does well (reading files, photos, the analysis).
+  // A chat/explanation answer goes to the free text chain first; strong Gemini answers only when the chain fails.
+  // GEMINI_RESERVE=off → the old race (Gemini first, chain after 9 s).
+  const reserve = process.env.GEMINI_RESERVE !== "off" && chainConfigured();
+  let chainDone: Promise<unknown> | null = null;
+  if (strong && !reserve) {
     gem = geminiChat({ system, history, question, tier: "strong" }).then(fromGemini);
     tries.push(gem);
   }
@@ -1009,6 +1014,16 @@ async function teachingRaw(system: string, history: Parameters<typeof tutorAnswe
       return r.text;
     })();
     tries.push(chain);
+    chainDone = chain.then(() => null, () => null);
+  }
+  if (strong && reserve && chainDone) {
+    // Backup only: starts when the free chain failed (never in parallel), so a normal answer costs no Gemini call.
+    gem = (async () => {
+      await chainDone;
+      if (answered) throw new AnalysisError("upstream", "not needed");
+      return fromGemini(await geminiChat({ system, history, question, tier: "strong" }));
+    })();
+    tries.push(gem);
   }
   if (geminiConfigured()) {
     const before = [...tries];

@@ -34,12 +34,35 @@ describe("the AI never leaves a student hanging", () => {
     vi.stubEnv("GEMINI_API_KEY", "x");
     vi.stubEnv("GROQ_API_KEY", "x");
     vi.stubEnv("AI_HEDGE_MS", "200");
+    vi.stubEnv("GEMINI_RESERVE", "off");
     provider.gemini.mockResolvedValue({ text: "gemini answer", usage: {}, model: "g" });
     const fetchMock = vi.fn().mockResolvedValue(ok("chain"));
     vi.stubGlobal("fetch", fetchMock);
     await expect(generalLearn({ ...q })).resolves.toBe("gemini answer");
     await new Promise((r) => setTimeout(r, 300));
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("reserve mode: the free chain answers and Gemini is never spent", async () => {
+    _resetBreakers();
+    vi.stubEnv("MOCK_AI", "0");
+    vi.stubEnv("GEMINI_API_KEY", "x");
+    vi.stubEnv("GROQ_API_KEY", "x");
+    provider.gemini.mockResolvedValue({ text: "gemini answer", usage: {}, model: "g" });
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(ok("chain answer")));
+    await expect(generalLearn({ ...q })).resolves.toBe("chain answer");
+    await new Promise((r) => setTimeout(r, 100));
+    expect(provider.gemini).not.toHaveBeenCalled();
+  });
+
+  it("reserve mode: when the free chain fails, Gemini still answers", async () => {
+    _resetBreakers();
+    vi.stubEnv("MOCK_AI", "0");
+    vi.stubEnv("GEMINI_API_KEY", "x");
+    vi.stubEnv("GROQ_API_KEY", "x");
+    provider.gemini.mockResolvedValue({ text: "gemini answer", usage: {}, model: "g" });
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("down", { status: 500 })));
+    await expect(generalLearn({ ...q })).resolves.toBe("gemini answer");
   });
 
   it("fast chat races providers: a hanging one doesn't block a healthy one", async () => {

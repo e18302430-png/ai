@@ -224,3 +224,8 @@ Deploy P0 (needs «ارفعها على الموقع»). Then P1 in the directive
 - Upload (`SIMPLE_GATE`): upload → «آخر لمسة» directly (the start is pre-picked, shown as a chip with «غيّر»);
   the pledge is a clear line above «ابدأ» instead of a checkbox. false = old 3 screens.
 - Hours plan: the step now + next 2, «📋 شوف الخطة كلها».
+
+## احجز Gemini (teachingRaw)
+- شات المدرّس والشرح: السلسلة المجانية أولاً، وGemini القوي احتياطي بس لو السلسلة فشلت.
+- التحليل والملفات والصور: لسه Gemini أولاً (ماتغيّرتش).
+- `GEMINI_RESERVE=off` يرجّع السلوك القديم (سباق Gemini أولاً). يشتغل بس لو في سلسلة مجانية متظبطة.
