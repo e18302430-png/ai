@@ -80,10 +80,32 @@ export async function search(uid: string, analysisId: string | null | undefined,
   const w = [...new Set(words(question))].filter((x) => x.length > 1).slice(0, 12);
   if (!w.length) return [];
   try {
-    const { data, error } = await cloud.admin!.rpc("match_material", { p_user: uid, p_analysis: analysisId, p_words: w, p_k: k });
+    // Ch.13: ask Postgres (FTS, ts_rank) for twice as many, then rerank by coverage + phrase order.
+    const { data, error } = await cloud.admin!.rpc("match_material", { p_user: uid, p_analysis: analysisId, p_words: w, p_k: Math.min(8, k * 2) });
     if (error || !Array.isArray(data)) return [];
-    return (data as { file: string; body: string }[]).map((r) => ({ file: r.file, body: r.body }));
+    return rerank(question, (data as { file: string; body: string }[]).map((r) => ({ file: r.file, body: r.body }))).slice(0, k);
   } catch { return []; }
+}
+
+/**
+ * Pure (Ch.13): rerank candidate passages for a question. ts_rank favours a passage that repeats ONE word;
+ * a student's question is answered by the passage that has MOST of its words (rarer words count more)
+ * and keeps them in the same order («قانون أوم» beats «أوم … قانون»). Ties keep the database order.
+ */
+export function rerank(question: string, ps: Passage[]): Passage[] {
+  const q = [...new Set(words(question))];
+  if (!q.length || ps.length < 2) return ps;
+  const docs = ps.map((p) => words(p.body));
+  const has = (d: string[], w: string) => d.some((x) => x === w || (w.length > 3 && x.startsWith(w)));
+  const idf = new Map(q.map((w) => [w, Math.log(1 + ps.length / (1 + docs.filter((d) => has(d, w)).length))]));
+  const pairs = q.slice(1).map((w, i) => `${q[i]} ${w}`);
+  const score = (d: string[]) => {
+    const cover = q.reduce((n, w) => n + (has(d, w) ? idf.get(w)! : 0), 0);
+    const joined = ` ${d.join(" ")} `;
+    const phrase = pairs.filter((p) => joined.includes(` ${p} `)).length;
+    return cover + 0.5 * phrase;
+  };
+  return ps.map((p, i) => ({ p, i, s: score(docs[i]) })).sort((a, b) => b.s - a.s || a.i - b.i).map((x) => x.p);
 }
 
 /** Passages as context for the AI (marked as data). */

@@ -19,3 +19,22 @@ describe("🧠 مخ المادة", () => {
     expect(asAnswer([], "ar")).toBe("");
   });
 });
+
+describe("Ch.13 rerank", () => {
+  it("the passage with most of the question's words, in order, wins over one that repeats one word", async () => {
+    const { rerank } = await import("./agent/materialBrain.js");
+    const p = (body: string, file = "f.pdf") => ({ file, body });
+    const ps = [
+      p("التيار التيار التيار الكهربي يمر في السلك والتيار مهم"),
+      p("قانون أوم: الجهد = التيار × المقاومة، والمقاومة ثابتة عند ثبوت الحرارة"),
+      p("أوم عالم ألماني، والقانون اتسمّى باسمه"),
+    ];
+    const r = rerank("اشرحلي قانون أوم والعلاقة بين الجهد والتيار", ps);
+    expect(r[0].body).toContain("قانون أوم:");
+    expect(r).toHaveLength(3);
+    // Arabic-insensitive: «القانون» / «قانون», hamza forms.
+    expect(rerank("إيه هو القانون", [p("x y z"), p("القانون ده مهم")])[0].body).toBe("القانون ده مهم");
+    // Nothing to rank on → database order.
+    expect(rerank("؟", ps)).toEqual(ps);
+  });
+});
