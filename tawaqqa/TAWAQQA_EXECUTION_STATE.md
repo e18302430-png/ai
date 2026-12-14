@@ -135,7 +135,7 @@ Legend: ✅ in code and tested · 🟡 partly in code (gap named) · ⛔ blocked
 | 30 | One workflow | ✅ | exam path stations + next step |
 | 31 | WhatsApp sync | ✅ | Telegram/WhatsApp share the orchestrator and course |
 | 32 | Visual clarity | 🟡 | ongoing; phone screenshots per change |
-| 33 | Performance | 🟡 | measured 14 Dec (build): first load = 1 JS file 563 KB (174 KB gzip) + CSS; 58 other chunks load only when opened (Admin, Result, KaTeX, export). Not measured: real-phone load time / LCP on 3G |
+| 33 | Performance | ✅ | Build 14 Dec: first load = 1 JS file 563 KB (174 KB gzip) + CSS; 58 chunks load only when opened. Phone run 14 Dec (Playwright, 390 px, CPU ×4, production build served **uncompressed** from localhost, so real Vercel/brotli is lighter): Fast 3G → first paint/LCP 1.0 s, page ready 2.2 s; Slow 3G → first paint/LCP 2.7 s, ready 6.6 s. The splash paints before the JS arrives. Next lever if needed: split the landing from the app shell |
 | 34 | Error recovery | ✅ | aiQueue, analysisQueue, book resume, refunds |
 | 35 | Product analytics | ✅ | + Ch.35 per-feature funnel: `trackStep(feature, open/start/done)` once per session in session, qbank, tutor, cards, studio, scan, next step, mock → admin «🧭 كل ميزة: فتحوها ← بدأوا ← كمّلوا» (`featureFunnel`, tested). Numbers appear after deploy |
 | 36 | Admin dashboard | ✅ | admin today/team/growth |
@@ -147,7 +147,7 @@ Legend: ✅ in code and tested · 🟡 partly in code (gap named) · ⛔ blocked
 | 42–44 | Zero budget, priority, protocol | 📋 | followed |
 | 45–46 | Acceptance + final report | ⬜ | at the end |
 
-Count: ✅ 27 · 🟡 10 · ⛔ 1 · ⬜ 4 (some 📋 rows are grouped).
+Count: ✅ 28 · 🟡 9 · ⛔ 1 · ⬜ 4 (some 📋 rows are grouped).
 
 ### P1 map (existing module → gap → done?)
 | P1 item | Exists | Gap / action |
