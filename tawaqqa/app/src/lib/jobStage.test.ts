@@ -24,3 +24,11 @@ describe("«⏳ مراحل التحليل الحقيقية»", () => {
     expect(stageView({ stage: "failed" }, false)!.ended).toBe("failed");
   });
 });
+
+describe("🔁 retry wording", () => {
+  it("a queued retry says it continues", () => {
+    const v = stageView({ stage: "received", attempt: 2 }, true)!;
+    expect(v.detail).toContain("المحاولة رقم 2");
+    expect(stageView({ stage: "received", attempt: 1 }, true)!.detail).toBeNull();
+  });
+});

@@ -327,6 +327,11 @@ export async function handleInbound(d: Deps, m: Inbound): Promise<string> {
 }
 
 /* ───────── production deps (Postgres + Cloud API) ───────── */
+/** A linked student may study on Telegram/WhatsApp: a finished profile (phone OR place), not suspended. */
+export function canStudyProfile(p: { whatsapp?: string | null; track?: string | null; status?: string } | null): boolean {
+  return !!p && !!(p.whatsapp || p.track) && p.status !== "suspended";
+}
+
 export function waDeps(siteUrl: string, sender: (to: string, message: OutMsg) => Promise<string> = sendWhatsApp): Deps {
   const db = cloud.admin!;
   return {
@@ -360,7 +365,9 @@ export function waDeps(siteUrl: string, sender: (to: string, message: OutMsg) =>
     },
     async canStudy(uid) {
       const profile = await cloud.profileOf(uid);
-      return !!profile?.whatsapp && profile.status !== "suspended";
+      // A finished profile is enough: the phone has been optional since onboarding v2 (students who skipped it were
+      // told «افتح حسابك» on every Telegram message even though they were signed up and linked).
+      return canStudyProfile(profile);
     },
     async latestBook(uid) {
       const { data, error } = await db.from("book_jobs").select("id,name,status,parts").eq("user_id", uid)

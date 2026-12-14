@@ -19,6 +19,8 @@ export interface StageUpdate {
   parts?: number;
   /** «أول جزء جاهز»: the real topic names found so far (the first useful thing the student sees). */
   topics?: string[];
+  /** «🔁 محاولة رقم N»: a retry from the queue (the parts already read are kept, it continues). */
+  attempt?: number;
 }
 export interface Progress extends StageUpdate {
   uid: string;
@@ -52,6 +54,7 @@ export function setStage(id: string, uid: string, u: StageUpdate, now = Date.now
         part: u.part,
         parts: u.parts,
         topics: (u.topics ?? (u.stage === "received" ? undefined : prev?.topics))?.slice(0, 8).map((t) => t.slice(0, 80)),
+        attempt: u.attempt ?? (prev?.uid === uid ? prev.attempt : undefined),
         startedAt: u.stage === "received" || !prev ? now : prev.startedAt,
         firstAt: (u.stage === "received" ? undefined : prev?.firstAt) ?? (u.stage === "first_part" || u.stage === "exercises" || u.stage === "done" ? now : undefined),
         at: now,

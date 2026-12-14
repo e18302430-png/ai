@@ -9,6 +9,8 @@ export interface ServerProgress {
   topics?: string[];
   /** Seconds since the server received the material (real). */
   elapsed?: number;
+  /** «🔁 محاولة رقم N» from the retry queue. */
+  attempt?: number | null;
 }
 
 export const REAL_STAGES_AR = [
@@ -51,11 +53,15 @@ export function stageView(p: ServerProgress | null, ar: boolean): StageView | nu
   const detail = parts > 1 && p.part != null && (p.stage === "extracting" || p.stage === "first_part" || p.stage === "remaining")
     ? (ar ? `قرينا ${p.part} من ${parts} أجزاء` : `${p.part} of ${parts} parts read`)
     : null;
+  // A retry from the queue starts at «received» again: say it continues, so it never looks like a restart from zero.
+  const retry = (p.attempt ?? 0) > 1 && index <= 3
+    ? (ar ? `🔁 المحاولة رقم ${p.attempt}: بنكمّل من مكان ما وقفنا — اللي اتقرا قبل كده محفوظ ومش بيتقرا تاني` : `🔁 Attempt ${p.attempt}: continuing where it stopped — what was read is kept`)
+    : null;
   if (p.stage === "remaining" && parts > 0 && (p.part ?? 0) >= parts) index = 3;
   const names = (p.topics ?? []).filter(Boolean).slice(0, 5);
   // Before the exercises the topics are «found so far» (no order); from «exercises» on they are ranked.
   const ranked = index >= 4;
   const topics = names.map((name, i) => ({ name, weight: ranked ? Math.max(0.2, 1 - i * 0.18) : 0.6 }));
   const topicsNote = !names.length ? null : ranked ? (ar ? "مرتّبة: الأعلى = الأهم" : "ranked: top = most likely") : (ar ? "مواضيع لقيناها لحد دلوقتي" : "topics found so far");
-  return { index, labels, detail, topics, topicsNote, ended: null };
+  return { index, labels, detail: retry ? (detail ? `${detail} · ${retry}` : retry) : detail, topics, topicsNote, ended: null };
 }

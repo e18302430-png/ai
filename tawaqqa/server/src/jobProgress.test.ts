@@ -37,3 +37,12 @@ describe("«⏳ مراحل التحليل الحقيقية»", () => {
     expect(rows.has("jp|j3")).toBe(true);
   });
 });
+
+describe("🔁 a queued retry", () => {
+  it("keeps its attempt number through the later stages", async () => {
+    const { setStage: set } = await import("./jobProgress.js");
+    set("jr1", "u1", { stage: "received", attempt: 2 }, 1000);
+    const p = set("jr1", "u1", { stage: "extracting" }, 2000);
+    expect(p.attempt).toBe(2);
+  });
+});

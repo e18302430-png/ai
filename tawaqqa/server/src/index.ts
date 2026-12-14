@@ -2511,7 +2511,7 @@ app.get("/api/analyze/progress", async (req, res, next) => {
     const p = await progress.getStage(id, user.id);
     res.setHeader("Cache-Control", "no-store");
     if (!p) return res.json({ stage: null });
-    res.json({ stage: p.stage, part: p.part ?? null, parts: p.parts ?? null, topics: p.topics ?? [], elapsed: Math.max(0, Math.round((Date.now() - p.startedAt) / 1000)) });
+    res.json({ stage: p.stage, part: p.part ?? null, parts: p.parts ?? null, topics: p.topics ?? [], attempt: p.attempt ?? null, elapsed: Math.max(0, Math.round((Date.now() - p.startedAt) / 1000)) });
   } catch (e) {
     next(e);
   }
@@ -3197,7 +3197,7 @@ async function runQueuedAnalysis(row: analysisQueue.QueueRow, startedAt = Date.n
   const timer = setTimeout(() => abort.abort(), Math.max(30_000, budgetLeft(startedAt) - 15_000));
   try {
     const onStage = progress.stageWriter(row.job_id, row.user_id);
-    onStage?.({ stage: "received" });
+    onStage?.({ stage: "received", attempt: row.attempts + 1 });
     const result = await analyze(files, meta, abort.signal, { onStage });
     result.id = row.job_id;
     if (used?.used.length) result.bankUsed = used.used;
