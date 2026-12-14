@@ -1880,3 +1880,7 @@ textarea.input { min-height: 96px; resize: vertical; }
 .email-chip { padding: 8px 12px; min-height: 40px; border-radius: 999px; border: 1px solid var(--line); background: var(--card, #fff); color: inherit; font: 700 14px/1 inherit; cursor: pointer; }
 .email-chip:first-child { border-color: var(--brand, #3A5BE0); color: var(--brand, #3A5BE0); }
 .email-fix { justify-self: start; padding: 6px 12px; border-radius: 10px; border: 0; background: #FFF4D6; color: #6B4A00; font: inherit; font-size: 14px; cursor: pointer; }
+/* Ch.12 misconception cards */
+.miscon > summary { cursor: pointer; font-weight: 700; }
+.miscon-card { border: 1px solid var(--line, #e5e7eb); border-inline-start: 4px solid var(--bad, #dc2626); border-radius: 12px; padding: 8px 12px; }
+.miscon-card p { margin: 4px 0; }

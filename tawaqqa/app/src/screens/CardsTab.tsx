@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { trackStep } from "../lib/track";
 import type { SavedAnalysis } from "../lib/types";
 import { dueCards, review, srsStats } from "../lib/srs";
-import { dueMistakes, openMistakes, reviewMistake } from "../lib/mistakes";
+import { dueMistakes, misconceptions, openMistakes, reviewMistake } from "../lib/mistakes";
 import { tierColor, useT } from "../ui/context";
 
 /** Active recall with spaced repetition — the single most effective study technique, built in. */
@@ -89,6 +89,7 @@ function MistakesReview({ item, onChange }: { item: SavedAnalysis; onChange: (a:
         <b>📕 {tr("دفتر الأخطاء", "Mistakes notebook")}</b>
         <span className="muted small">{tr(`${due.length} مستنيين النهارده · ${open.length} لسه ما اتقنتهمش`, `${due.length} due today · ${open.length} open`)}</span>
       </div>
+      <Misconceptions item={item} />
       <details><summary>{tr("إدارة بطاقات الأخطاء", "Manage mistake cards")}</summary>
         {open.map((card) => <div className="stack" key={card.id}><b>{card.stem}</b><small>{tr("المراجعة الجاية", "Next review")} · {card.due}</small>
           <button className="btn" onClick={() => {
@@ -119,5 +120,29 @@ function MistakesReview({ item, onChange }: { item: SavedAnalysis; onChange: (a:
         </>
       )}
     </section>
+  );
+}
+
+/** Ch.12 «🧩 أفكار فهمتها غلط»: what the student believed vs what is right — from their own wrong answers, no AI. */
+function Misconceptions({ item }: { item: SavedAnalysis }) {
+  const { lang } = useT();
+  const tr = (ar: string, en: string) => (lang === "ar" ? ar : en);
+  const list = misconceptions(item);
+  if (!list.length) return null;
+  return (
+    <details className="miscon">
+      <summary>🧩 {tr(`أفكار فهمتها غلط (${list.length})`, `Ideas you got wrong (${list.length})`)}</summary>
+      <div className="stack" style={{ gap: 8, marginTop: 8 }}>
+        {list.map((m) => (
+          <div key={m.id} className="miscon-card">
+            {m.topic && <small className="muted">{m.topic}{m.pattern ? tr(" · ⚠️ غلطة متكررة في الدرس ده", " · ⚠️ a pattern in this topic") : ""}</small>}
+            <p dir="auto"><span aria-hidden>❌</span> {tr("كنت فاكر: ", "You thought: ")}<b>{m.believed}</b></p>
+            <p dir="auto"><span aria-hidden>✅</span> {tr("الصح: ", "Right: ")}<b>{m.right}</b></p>
+            {m.why && <p className="small muted" dir="auto">💡 {m.why}</p>}
+            {m.times > 1 && <small style={{ color: "var(--bad)" }}>{tr(`اتكررت ${m.times} مرات`, `Missed ${m.times} times`)}</small>}
+          </div>
+        ))}
+      </div>
+    </details>
   );
 }

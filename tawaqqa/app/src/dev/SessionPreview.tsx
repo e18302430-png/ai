@@ -14,3 +14,16 @@ export function SessionPreview() {
   try { localStorage.removeItem("tawaqqa.session.prev.t1"); } catch { /* */ }
   return <main className="screen"><StudySession item={item} tp={tp} questions={topicQuestions(item, "t1")} mastery={0} onMastery={() => {}} onClose={() => {}} /></main>;
 }
+
+/** DEV-only: #preview=mistakes — the mistakes notebook with Ch.12 misconception cards. */
+import { CardsTab } from "../screens/CardsTab";
+import { addMistakes } from "../lib/mistakes";
+export function MistakesPreview() {
+  const q = item.result.mock_exam.questions;
+  let a = addMistakes(item, [
+    { source: "mock", topicId: "t1", stem: q[0].prompt, options: q[0].options, correct: 1, chosen: 0, explanation: q[0].model_answer },
+    { source: "mock", topicId: "t1", stem: q[1].prompt, options: q[1].options, correct: 0, chosen: 1, explanation: q[1].model_answer },
+  ]);
+  a = addMistakes(a, [{ source: "mock", topicId: "t1", stem: q[0].prompt, options: q[0].options, correct: 1, chosen: 0, explanation: q[0].model_answer }]);
+  return <main className="screen"><CardsTab item={a} onChange={() => {}} /></main>;
+}

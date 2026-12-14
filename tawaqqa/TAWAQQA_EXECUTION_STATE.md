@@ -114,7 +114,7 @@ Legend: ✅ in code and tested · 🟡 partly in code (gap named) · ⛔ blocked
 | 9 | Material understanding pipeline | 🟡 | text layer, scan reading, partial read (0e26687), sha256 for books; no page-structure step |
 | 10 | Curriculum graph | 🟡 | static catalog (`lib/catalog`, subjects); no DB graph (needs migration) |
 | 11 | National knowledge base | 🟡 | Phase 1a links live. Phase 1b (14 Dec): the owner's Google Drive compilations — 19 files checked by hand, 10 in the Ministry sample format (one per subject) go into the bank from an admin button («📥 نماذج ٢٠٢٦ من Google Drive», `knowledge/drivePapers.ts`); the server downloads them itself, approved, not flagged «رسمي». Left out: publisher/teacher answer books (يلا نذاكر، العمالقة، البوكليت، الضربة القاضية، a teacher's solutions), a duplicate, 3 unreadable scans. Files over 6 MB never join an analysis automatically (quota); over 4 MB they download through a 10-min signed link. Not yet run on live (needs deploy + the admin pressing the button) |
-| 12 | Knowledge assets | 🟡 | summaries, cards, terms, questions, podcast; misconception cards not built |
+| 12 | Knowledge assets | ✅ | summaries, cards, terms, questions, podcast + Ch.12 «🧩 أفكار فهمتها غلط» in the mistakes notebook: «كنت فاكر ← الصح ← ليه» from the student's own wrong choices, repeated first, topic patterns flagged (`misconceptions()`, no AI, tested, phone screenshot) |
 | 13 | Hybrid retrieval | 🟡 | material chunks + keyword match; no FTS/vector ranking |
 | 14 | Context compression | 🟡 | `shrink.ts`, history caps; not audited per route |
 | 15 | Budget firewall | ✅ | quotas per kind, refunds, guard (IP/global/concurrency), coalescing |
@@ -147,7 +147,7 @@ Legend: ✅ in code and tested · 🟡 partly in code (gap named) · ⛔ blocked
 | 42–44 | Zero budget, priority, protocol | 📋 | followed |
 | 45–46 | Acceptance + final report | ⬜ | at the end |
 
-Count: ✅ 23 · 🟡 14 · ⛔ 1 · ⬜ 4 (some 📋 rows are grouped).
+Count: ✅ 24 · 🟡 13 · ⛔ 1 · ⬜ 4 (some 📋 rows are grouped).
 
 ### P1 map (existing module → gap → done?)
 | P1 item | Exists | Gap / action |

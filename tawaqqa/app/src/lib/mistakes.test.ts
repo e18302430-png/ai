@@ -20,3 +20,20 @@ describe("mistakes notebook", () => {
     expect(openMistakes(a)[0].wrongCount).toBe(2);
   });
 });
+
+describe("Ch.12 misconception cards", () => {
+  it("built from the student's own wrong choice, repeated ones first, topic patterns flagged", async () => {
+    const { misconceptions } = await import("./mistakes");
+    const b = { result: { id: "a", topics: [{ id: "t1", name: "قانون أوم" }, { id: "t2", name: "كيرشوف" }] }, mastery: {}, done: {}, examDate: "", extras: {} } as never;
+    let a = addMistakes(b, [
+      { ...w, stem: "R?", options: ["V/I", "V×I"], correct: 0, chosen: 1, explanation: "R = V ÷ I" },
+      { ...w, stem: "I?", options: ["V/R", "R/V"], correct: 0, chosen: 1, explanation: "" },
+      { ...w, topicId: "t2", stem: "K?", options: ["x", "y"], correct: 1, chosen: 0, explanation: "" },
+    ]);
+    a = addMistakes(a, [{ ...w, topicId: "t2", stem: "K?", options: ["x", "y"], correct: 1, chosen: 0, explanation: "" }]);
+    const m = misconceptions(a);
+    expect(m.map((x) => x.topic)).toEqual(["كيرشوف", "قانون أوم", "قانون أوم"]);
+    expect(m[0]).toMatchObject({ believed: "x", right: "y", times: 2, pattern: false });
+    expect(m.find((x) => x.believed === "V×I")).toMatchObject({ right: "V/I", why: "R = V ÷ I", pattern: true });
+  });
+});
