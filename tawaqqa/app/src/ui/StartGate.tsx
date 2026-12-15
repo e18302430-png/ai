@@ -258,6 +258,8 @@ export function StartGate({ name, cloud, mandatory, hidden, error, place, onAnal
     else if (all.length > room) setFileError(tr(`ضفنا ${picked.length} بس — الحد 40 ملف في المرة.`, `Added ${picked.length} — the limit is 40 files at a time.`));
   }
 
+  // ICE #5: a student who doesn't know a number yet isn't stuck here (one tap → 75%, changeable later). false → old.
+  const GOAL_SKIP = true;
   const setKind = (key: string, kind: MaterialKind) => setItems((xs) => xs.map((m) => (m.key === key ? { ...m, kind } : m)));
   const remove = (key: string) => setItems((xs) => xs.filter((m) => m.key !== key));
 
@@ -510,6 +512,11 @@ export function StartGate({ name, cloud, mandatory, hidden, error, place, onAnal
                   <span aria-hidden>✏️</span><b>{tr("رقم تاني", "Other")}</b><small>{tr("حدده إنت", "Your number")}</small>
                 </button>
               </div>
+              {GOAL_SKIP && target === null && (
+                <button type="button" className="link-btn sg-skip" onClick={() => { setCustom(false); setTarget(75); }}>
+                  {tr("مش متأكد؟ ابدأ بـ «جيد جدًا» وغيّره بعدين", "Not sure? Start with “Very good” and change it later")}
+                </button>
+              )}
               {custom && (
                 <label className="sg-goal-custom">
                   <span>{tr("عايز تجيب كام في المية؟", "What percent do you want?")}</span>
