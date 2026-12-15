@@ -1,273 +1,355 @@
 import { Audio } from "@remotion/media";
-import { loadFont } from "@remotion/fonts";
 import React from "react";
-import { AbsoluteFill, interpolate, Sequence, staticFile, useCurrentFrame } from "remotion";
+import { AbsoluteFill, interpolate, Sequence, staticFile, useCurrentFrame, useVideoConfig } from "remotion";
+import { Captions } from "../Captions";
 import { f } from "../timeline";
-import { Icon, Logo, pop } from "../ui";
-import { L27, SC27, TOTAL27 } from "./timeline";
+import { Background, BODY, C, Card, Center, DISPLAY, ease, Grain, Icon, Logo, pop, Rtl, shake } from "../ui";
+import { L27, remainingAt, S27 } from "./timeline";
 
 /*
- * Episode 27 — إعلان تحويلي ١٥ ثانية (script: .claude/youtube/scripts/ep27-15s-real.txt).
- * Ibrahim's brief (15 Dec): NOT a screen-demo. One clear, EXCITING episode, راقي, clear Egyptian voice,
- * that makes the student want to go INTO توقّع. Champion DNA: countdown from frame 0 + curiosity + bold
- * kinetic Arabic + strong but tasteful motion/SFX. Voice: Gohary (public/ep27-voice.mp3). ~14.7s.
- * HONEST: real 20 EGP/term offer, no grade promise, no invented numbers.
+ * Episode 27 — إعلان تحويلي ٢٥ ثانية (script: .claude/youtube/scripts/ep27b-25s.txt).
+ * Ibrahim's notes on v1: voice not clean/premium (was 64kbps → now WAV), animation «سيء جدًا» (was empty
+ * → now built on the proven 70k champion ep2 visual system: warm glow bg, HUD counter+bar, rich cards,
+ * lit captions), length 25s. Voice: Gohary, warm ([tired]→[warmly]) read, time-compressed to fit.
+ * HONEST: real 20 EGP/term, no grade promise, no invented numbers.
  */
 
-const ARABIC = "U+0600-06FF, U+0750-077F, U+08A0-08FF, U+200C-200E, U+FB50-FDFF, U+FE70-FEFC";
-await Promise.all([
-  loadFont({ family: "Heavy", url: staticFile("fonts/cairo-latin-900-normal.woff2"), weight: "900" }),
-  loadFont({ family: "Heavy", url: staticFile("fonts/cairo-arabic-900-normal.woff2"), weight: "900", unicodeRange: ARABIC }),
-]);
-const H = "Heavy, sans-serif";
+const useAbs = () => {
+  const frame = useCurrentFrame();
+  const { fps } = useVideoConfig();
+  return frame / fps;
+};
+const clamp01 = (x: number) => Math.max(0, Math.min(1, x));
 
-const BG = "#0A0A0F";
-const GOLD = "#FFD400";
-const RED = "#E5262B";
-const INK = "#F4F4F7";
-const DIM = "#9AA0AE";
-
+/* ═════════ premium one-shot/looped SFX from the CC0 kit ═════════ */
 const Sfx: React.FC<{ at: number; file: string; vol?: number; loop?: boolean; dur?: number }> = ({ at, file, vol = 0.6, loop, dur }) => (
   <Sequence name={file} from={Math.max(0, f(at))} durationInFrames={dur ? f(dur) : undefined} layout="none">
     <Audio src={staticFile(`sfx/kit/${file}`)} volume={vol} loop={loop} />
   </Sequence>
 );
 
-/** premium backdrop: deep black, soft gold glow, vignette, fine grain */
-const Stage: React.FC = () => {
-  const fr = useCurrentFrame();
-  const drift = Math.sin(fr / 60) * 10;
+/* ═════════ HUD: the countdown that runs the whole ad (hero at hook + last hour) ═════════ */
+const Digits: React.FC<{ s: number; size: number; color: string }> = ({ s, size, color }) => {
+  const v = Math.max(0, Math.floor(s));
+  const txt = `${Math.floor(v / 3600)}:${String(Math.floor((v % 3600) / 60)).padStart(2, "0")}:${String(v % 60).padStart(2, "0")}`;
   return (
-    <AbsoluteFill style={{ background: BG }}>
-      <AbsoluteFill style={{ background: `radial-gradient(120% 70% at 50% ${18 + drift / 4}%, rgba(255,212,0,0.10), rgba(255,212,0,0.0) 55%)` }} />
-      <AbsoluteFill style={{ background: "radial-gradient(130% 100% at 50% 50%, rgba(0,0,0,0) 55%, rgba(0,0,0,0.65) 100%)" }} />
-      <AbsoluteFill style={{ opacity: 0.05, mixBlendMode: "overlay", backgroundImage:
-        "url(\"data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='120' height='120'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2'/></filter><rect width='100%25' height='100%25' filter='url(%23n)'/></svg>\")" }} />
+    <div dir="ltr" style={{ display: "flex", fontFamily: DISPLAY, fontWeight: 700, fontSize: size, color, lineHeight: 1 }}>
+      {[...txt].map((ch, i) => (
+        <span key={i} style={{ display: "inline-block", width: ch === ":" ? size * 0.32 : size * 0.6, textAlign: "center" }}>{ch}</span>
+      ))}
+    </div>
+  );
+};
+
+const Hud: React.FC = () => {
+  const t = useAbs();
+  const hero = t < S27.hook[1] || (t >= S27.last[0] && t < S27.last[1]); // center during hook + last hour
+  const toTop = (t >= S27.rescue[0] ? ease(t, S27.rescue[0], 0.5) : 0) * (1 - (t >= S27.last[0] ? ease(t, S27.last[0], 0.4) : 0)) * (t < S27.offer[0] ? 1 : 1);
+  const gone = ease(t, S27.offer[0] - 0.2, 0.4); // fades out at the offer
+  const lastRed = t >= S27.last[0] && t < S27.last[1] ? 0.5 + 0.5 * Math.sin(t * 10) : 0;
+  const y = hero ? 0 : interpolate(toTop, [0, 1], [0, -720]);
+  const size = hero ? 180 : interpolate(toTop, [0, 1], [180, 112]);
+  const slam = ease(t, 0, 0.22);
+  const color = lastRed ? `rgb(255,${Math.round(90 + 150 * (1 - lastRed))},${Math.round(82 + 160 * (1 - lastRed))})` : C.ink;
+  const filled = clamp01((8 * 3600 - remainingAt(t)) / 3600 / 8);
+  const barIn = ease(t, S27.rescue[0] + 0.3, 0.5);
+  return (
+    <AbsoluteFill style={{ alignItems: "center", justifyContent: "center", opacity: 1 - gone, filter: `blur(${gone * 12}px)` }}>
+      <div style={{ translate: `0px ${y}px`, display: "flex", flexDirection: "column", alignItems: "center" }}>
+        <div style={{ scale: interpolate(slam, [0, 1], [2.2, 1]) * (1 + lastRed * 0.04), translate: shake(t, 0.04, 20), textShadow: `0 0 ${36 + lastRed * 60}px ${lastRed ? C.bad : C.hl}55` }}>
+          <Digits s={remainingAt(t)} size={size} color={color} />
+        </div>
+        <div dir="rtl" style={{ display: "flex", gap: 10, marginTop: 20, opacity: barIn }}>
+          {Array.from({ length: 8 }).map((_, i) => {
+            const fill = clamp01(filled * 8 - i);
+            const last = i === 7;
+            return (
+              <div key={i} style={{ position: "relative", width: 92, height: 24, borderRadius: 12, background: "rgba(255,255,255,0.1)", overflow: "hidden", border: last ? `2px solid ${C.hl}` : "none", boxShadow: last ? `0 0 ${16 + Math.sin(t * 5) * 7}px ${C.hl}88` : "none" }}>
+                <div style={{ position: "absolute", insetInlineStart: 0, top: 0, bottom: 0, width: `${fill * 100}%`, background: C.hl }} />
+                {last && <div style={{ position: "absolute", inset: 0, display: "grid", placeItems: "center", fontSize: 18, fontWeight: 700, color: C.hl, fontFamily: DISPLAY }}>؟</div>}
+              </div>
+            );
+          })}
+        </div>
+      </div>
     </AbsoluteFill>
   );
 };
 
-/** ticking exam counter, elegant, monospaced-feel */
-const Counter: React.FC<{ big?: boolean; t: number }> = ({ big, t }) => {
-  // tick down ~12 counter-seconds per video-second from 08:00:00 (subtle, real-feeling)
-  const rem = Math.max(0, 8 * 3600 - Math.floor(t * 12));
-  const hh = String(Math.floor(rem / 3600)).padStart(2, "0");
-  const mm = String(Math.floor((rem % 3600) / 60)).padStart(2, "0");
-  const ss = String(rem % 60).padStart(2, "0");
+const Chapter: React.FC<{ from: number; label: string }> = ({ from, label }) => {
+  const t = useAbs();
+  if (t < from - 0.1) return null;
   return (
-    <div style={{ fontFamily: H, color: GOLD, fontSize: big ? 150 : 52, letterSpacing: 2, lineHeight: 1,
-      textShadow: "0 0 30px rgba(255,212,0,0.45)", direction: "ltr", fontVariantNumeric: "tabular-nums" }}>
-      {hh}:{mm}:{ss}
-    </div>
+    <AbsoluteFill style={{ alignItems: "center", paddingTop: 360 }}>
+      <Rtl style={{ fontSize: 60, fontWeight: 700, color: C.bg, background: C.hl, padding: "10px 46px", borderRadius: 999, scale: pop(t, from, 10), boxShadow: `0 16px 50px ${C.hl}55` }}>{label}</Rtl>
+    </AbsoluteFill>
   );
 };
 
-/** bottom progress line across the whole 15s */
-const Progress: React.FC = () => {
-  const fr = useCurrentFrame();
-  const w = interpolate(fr, [0, TOTAL27], [0, 100], { extrapolateRight: "clamp" });
+const SceneWrap: React.FC<{ a: number; b: number; children: React.ReactNode }> = ({ a, b, children }) => {
+  const t = useAbs();
+  if (t < a - 0.1 || t > b + 0.1) return null;
+  const o = Math.min(ease(t, a, 0.28), 1 - ease(t, b - 0.22, 0.22));
+  return <AbsoluteFill style={{ opacity: o }}>{children}</AbsoluteFill>;
+};
+
+/* ═════════ scenes ═════════ */
+const HookExtras: React.FC = () => {
+  const t = useAbs();
+  const [a, b] = S27.hook;
   return (
-    <div style={{ position: "absolute", left: 0, right: 0, bottom: 0, height: 6, background: "rgba(255,255,255,0.08)" }}>
-      <div style={{ height: "100%", width: `${w}%`, background: GOLD, boxShadow: "0 0 16px rgba(255,212,0,0.6)" }} />
-    </div>
+    <SceneWrap a={a} b={b}>
+      <Center style={{ paddingTop: 640 }}>
+        <Rtl style={{ textAlign: "center" }}>
+          <div style={{ fontSize: 88, fontWeight: 700, opacity: ease(t, 0.2, 0.3) }}>معاك تمن ساعات.</div>
+          <div style={{ marginTop: 34, display: "inline-flex", alignItems: "center", gap: 16, fontSize: 48, fontWeight: 700, background: C.card2, border: `3px solid ${C.bad}`, padding: "12px 32px", borderRadius: 999, scale: pop(t, 1.8, 11), opacity: t > 1.8 ? 1 : 0 }}>
+            <Icon name="alarm" size={50} color={C.bad} /> الامتحان بُكره الصبح
+          </div>
+          <div style={{ marginTop: 30, display: "flex", alignItems: "center", justifyContent: "center", gap: 20, opacity: ease(t, 2.8, 0.3), translate: shake(t, 2.8, 10) }}>
+            <div style={{ position: "relative" }}>
+              <Icon name="book" size={96} color={C.muted} />
+              <div style={{ position: "absolute", inset: 0, display: "grid", placeItems: "center", scale: pop(t, 3.1, 8), opacity: t > 3.1 ? 1 : 0 }}><Icon name="x" size={104} color={C.bad} /></div>
+            </div>
+            <div style={{ fontSize: 52, fontWeight: 700, color: C.muted }}>الكتاب لسه مقفول</div>
+          </div>
+        </Rtl>
+      </Center>
+    </SceneWrap>
   );
 };
 
-const Scene: React.FC<{ a: number; b: number; children: React.ReactNode }> = ({ a, b, children }) => {
-  const fr = useCurrentFrame();
-  const from = f(a), to = f(b);
-  if (fr < from - 2 || fr > to + 2) return null;
-  const o = interpolate(fr, [from, from + 5, to - 4, to], [0, 1, 1, 0], { extrapolateLeft: "clamp", extrapolateRight: "clamp" });
-  return <AbsoluteFill style={{ opacity: o, alignItems: "center", justifyContent: "center" }}>{children}</AbsoluteFill>;
+const Rescue: React.FC = () => {
+  const t = useAbs();
+  const [a, b] = S27.rescue;
+  return (
+    <SceneWrap a={a} b={b}>
+      <Center style={{ paddingTop: 120 }}>
+        <Rtl style={{ textAlign: "center" }}>
+          <div style={{ fontSize: 118, fontWeight: 700, color: C.brandLight, scale: pop(t, 4.28, 12) }}>متقلقش.</div>
+          <div style={{ marginTop: 26, fontSize: 64, fontWeight: 700, opacity: ease(t, 4.9, 0.3) }}>بس <span style={{ color: C.hl }}>متبدأش</span> من أول صفحة.</div>
+        </Rtl>
+      </Center>
+    </SceneWrap>
+  );
 };
 
-const CENTER: React.CSSProperties = { alignItems: "center", justifyContent: "center", textAlign: "center", width: "100%" };
+const PLAN: { n: string; t: string; icon: React.ComponentProps<typeof Icon>["name"]; star?: boolean }[] = [
+  { n: "١", t: "أهم النقط بالترتيب", icon: "pdf", star: true },
+  { n: "٢", t: "اللي الدكتور كرّرها", icon: "repeat" },
+  { n: "٣", t: "اختبر نفسك", icon: "check" },
+];
+const Plan: React.FC = () => {
+  const t = useAbs();
+  const [a, b] = S27.plan;
+  const filesIn = (k: number) => ease(t, 6.3 + k * 0.22, 0.4);
+  return (
+    <SceneWrap a={a} b={b}>
+      <Background intensity={0.7} />
+      <Chapter from={6.3} label="الساعة ١" />
+      {/* lecture files drop in, then fade as the ranked list forms */}
+      <AbsoluteFill style={{ alignItems: "center", paddingTop: 560, opacity: 1 - ease(t, 7.4, 0.3) }}>
+        <Rtl style={{ display: "flex", gap: 24 }}>
+          {["محاضرة ١", "محاضرة ٢", "محاضرة ٣"].map((n, k) => (
+            <div key={n} style={{ width: 210, height: 264, borderRadius: 24, background: C.card2, border: `2px solid ${C.line}`, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 12, translate: `0px ${(1 - filesIn(k)) * -620}px`, rotate: `${(k - 1) * 5 * (1 - filesIn(k))}deg` }}>
+              <Icon name="pdf" size={88} color="#FF6B6B" />
+              <div style={{ fontSize: 32, fontWeight: 700, color: C.ink }}>{n}</div>
+            </div>
+          ))}
+        </Rtl>
+        <Rtl style={{ marginTop: 32, display: "flex", alignItems: "center", gap: 16, fontSize: 44, fontWeight: 700, color: C.ink, opacity: ease(t, 6.9, 0.3) }}>
+          <Logo size={72} /> توقّع بيقرا…
+        </Rtl>
+      </AbsoluteFill>
+      {/* ranked plan card */}
+      <Center style={{ opacity: ease(t, 7.5, 0.35) }}>
+        <Card style={{ width: 900, padding: "28px 34px" }}>
+          <div style={{ fontFamily: DISPLAY, fontSize: 52, fontWeight: 700, color: C.ink, textAlign: "center", marginBottom: 18 }}>أهم النقط — بالترتيب</div>
+          {PLAN.map((p, i) => {
+            const ap = ease(t, 7.7 + i * 0.26, 0.3);
+            return (
+              <div key={p.n} style={{ display: "flex", alignItems: "center", gap: 20, padding: "16px 20px", marginTop: i ? 12 : 0, borderRadius: 22, background: p.star ? `${C.hl}1A` : C.card, border: `2px solid ${p.star ? C.hl : C.line}`, opacity: ap, translate: `${(1 - ap) * -40}px 0px` }}>
+                <div style={{ width: 62, height: 62, borderRadius: 16, background: p.star ? C.hl : C.brand, color: p.star ? C.bg : C.ink, display: "grid", placeItems: "center", fontSize: 36, fontWeight: 700, fontFamily: DISPLAY, flex: "none" }}>{p.n}</div>
+                <div style={{ flex: 1, fontSize: 44, fontWeight: 700, color: C.ink, textAlign: "right", fontFamily: BODY }}>{p.t}</div>
+                <Icon name={p.icon} size={44} color={p.star ? C.hl : C.ink} />
+              </div>
+            );
+          })}
+        </Card>
+      </Center>
+    </SceneWrap>
+  );
+};
+
+const Exams: React.FC = () => {
+  const t = useAbs();
+  const [a, b] = S27.exams;
+  const years = ["٢٠٢٢", "٢٠٢٣", "٢٠٢٤"];
+  return (
+    <SceneWrap a={a} b={b}>
+      <Background tint="#2C7A63" intensity={0.8} />
+      <Chapter from={9.95} label="الساعة ٢–٣" />
+      <Center style={{ paddingTop: 40 }}>
+        <div dir="rtl" style={{ display: "flex", gap: 26 }}>
+          {years.map((y, i) => {
+            const p = pop(t, 10.3 + i * 0.22, 13);
+            const solved = ease(t, 11.2 + i * 0.25, 0.3);
+            return (
+              <div key={y} style={{ width: 250, height: 330, borderRadius: 26, background: "#EFE8D8", boxShadow: "0 24px 60px rgba(0,0,0,0.4)", scale: p, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 16, position: "relative", overflow: "hidden" }}>
+                <div style={{ fontFamily: DISPLAY, fontSize: 40, fontWeight: 700, color: "#2b2b2b" }}>امتحان {y}</div>
+                {[0, 1, 2].map((r) => <div key={r} style={{ width: 170, height: 10, borderRadius: 5, background: "#C9C0AD" }} />)}
+                <div style={{ marginTop: 8, display: "flex", alignItems: "center", gap: 10, background: C.ok, color: "#fff", padding: "8px 20px", borderRadius: 999, fontFamily: DISPLAY, fontSize: 30, fontWeight: 700, opacity: solved, scale: pop(t, 11.2 + i * 0.25, 9) }}>
+                  <Icon name="check" size={28} color="#fff" /> اتحل
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </Center>
+      <AbsoluteFill style={{ alignItems: "center", justifyContent: "flex-start", paddingTop: 1180, opacity: ease(t, 11.9, 0.3) }}>
+        <Rtl style={{ fontSize: 50, fontWeight: 700, color: C.ink }}>اللي <span style={{ color: C.hl }}>بيتكرر</span> كل سنة</Rtl>
+      </AbsoluteFill>
+    </SceneWrap>
+  );
+};
+
+const Test: React.FC = () => {
+  const t = useAbs();
+  const [a, b] = S27.test;
+  const wrong = ease(t, 14.4, 0.25); // تغلط
+  const explained = ease(t, 15.0, 0.3); // يشرحه تاني
+  return (
+    <SceneWrap a={a} b={b}>
+      <Background intensity={0.7} />
+      <Chapter from={13.3} label="الساعة ٤" />
+      <Center>
+        <Card style={{ width: 860, padding: "34px 36px" }}>
+          <div style={{ fontFamily: DISPLAY, fontSize: 48, fontWeight: 700, color: C.ink, textAlign: "center", marginBottom: 22 }}>اختبر نفسك</div>
+          {["إجابة أ", "إجابة ب", "إجابة ج"].map((opt, i) => {
+            const isWrong = i === 0;
+            const isRight = i === 2;
+            const show = ease(t, 13.7 + i * 0.2, 0.25);
+            const bg = isWrong && wrong > 0.5 ? `${C.bad}22` : isRight && explained > 0.5 ? `${C.ok}22` : C.card;
+            const bd = isWrong && wrong > 0.5 ? C.bad : isRight && explained > 0.5 ? C.ok : C.line;
+            return (
+              <div key={i} style={{ display: "flex", alignItems: "center", gap: 18, padding: "18px 22px", marginTop: i ? 12 : 0, borderRadius: 20, background: bg, border: `2px solid ${bd}`, opacity: show, fontFamily: BODY }}>
+                <div style={{ flex: 1, fontSize: 42, fontWeight: 700, color: C.ink, textAlign: "right" }}>{opt}</div>
+                {isWrong && wrong > 0.5 && <Icon name="x" size={40} color={C.bad} />}
+                {isRight && explained > 0.5 && <Icon name="check" size={40} color={C.ok} />}
+              </div>
+            );
+          })}
+          <div style={{ marginTop: 20, textAlign: "center", fontFamily: BODY, fontSize: 38, fontWeight: 700, color: C.hl, opacity: explained }}>
+            غلطت؟ يشرحهولك تاني 💡
+          </div>
+        </Card>
+      </Center>
+    </SceneWrap>
+  );
+};
+
+const LastHour: React.FC = () => {
+  const t = useAbs();
+  const [a, b] = S27.last;
+  const reveal = ease(t, 17.6, 0.4);
+  return (
+    <SceneWrap a={a} b={b}>
+      <AbsoluteFill style={{ background: `radial-gradient(circle at 50% 40%, ${C.bad}33, transparent 62%)` }} />
+      <Center style={{ paddingTop: 560 }}>
+        <Rtl style={{ textAlign: "center" }}>
+          <div style={{ fontSize: 76, fontWeight: 700, color: C.bad }}>الساعة الأخيرة؟</div>
+          <div style={{ marginTop: 26, fontSize: 48, fontWeight: 700, color: C.ink, opacity: ease(t, 16.8, 0.3) }}>متذاكرش جديد.</div>
+          <div style={{ marginTop: 30, display: "inline-block", background: C.card2, border: `2px solid ${C.hl}`, borderRadius: 22, padding: "20px 40px", fontSize: 50, fontWeight: 700, opacity: ease(t, 17.6, 0.3) }}>
+            غطّي <span style={{ filter: reveal > 0.5 ? "none" : "blur(10px)", color: C.hl }}>وحلّه من دماغك</span>
+          </div>
+        </Rtl>
+      </Center>
+    </SceneWrap>
+  );
+};
+
+const Offer: React.FC = () => {
+  const t = useAbs();
+  const [a, b] = S27.offer;
+  return (
+    <SceneWrap a={a} b={b}>
+      <Background intensity={0.8} />
+      <Center>
+        <Card style={{ width: 820, padding: "44px 40px", display: "flex", flexDirection: "column", alignItems: "center" }}>
+          <div style={{ fontFamily: DISPLAY, fontSize: 56, fontWeight: 700, color: C.ink }}>الترم كله</div>
+          <div style={{ position: "relative", margin: "4px 0" }}>
+            <div style={{ fontFamily: DISPLAY, fontSize: 280, fontWeight: 700, color: C.hl, lineHeight: 1.05, textShadow: `0 0 50px ${C.hl}66`, scale: pop(t, 19.9, 9) }}>٢٠</div>
+            <div style={{ position: "absolute", inset: 0, overflow: "hidden" }}>
+              <div style={{ position: "absolute", top: 0, bottom: 0, width: 150, background: "linear-gradient(90deg,transparent,rgba(255,255,255,0.5),transparent)", transform: "skewX(-18deg)", left: `${interpolate(t, [20.1, 21.0], [-30, 130], { extrapolateLeft: "clamp", extrapolateRight: "clamp" })}%` }} />
+            </div>
+          </div>
+          <div style={{ fontFamily: DISPLAY, fontSize: 56, fontWeight: 700, color: C.ink }}>جنيه بس</div>
+          <div style={{ fontFamily: BODY, fontSize: 40, fontWeight: 700, color: C.muted, marginTop: 18, opacity: ease(t, 21.5, 0.3) }}>أقل من تمن حصة درس واحدة</div>
+        </Card>
+      </Center>
+    </SceneWrap>
+  );
+};
+
+const Cta: React.FC = () => {
+  const t = useAbs();
+  const [a, b] = S27.cta;
+  const pulse = 1 + Math.sin(t * 6) * 0.03;
+  return (
+    <SceneWrap a={a} b={b}>
+      <Background intensity={0.9} />
+      <Center>
+        <div style={{ display: "flex", flexDirection: "column", alignItems: "center" }}>
+          <div style={{ scale: pop(t, 22.8, 10), marginBottom: 22 }}><Logo size={170} /></div>
+          <div style={{ fontFamily: DISPLAY, fontWeight: 700, fontSize: 70, color: C.bg, background: C.hl, padding: "22px 64px", borderRadius: 999, scale: pulse, boxShadow: `0 0 50px ${C.hl}88` }}>ادخل جرّبه ببلاش</div>
+          <div style={{ fontFamily: BODY, fontSize: 44, fontWeight: 700, color: C.muted, marginTop: 26 }}>اللينك في البايو</div>
+          <div style={{ fontFamily: DISPLAY, fontSize: 40, fontWeight: 700, color: C.ink, marginTop: 30, opacity: ease(t, 24.3, 0.3) }}>ذاكِر الصح… مش كل حاجة.</div>
+        </div>
+      </Center>
+    </SceneWrap>
+  );
+};
 
 export const Ep27: React.FC = () => {
   const fr = useCurrentFrame();
-  const t = fr / 30;
-
-  // hook hit (frame 0): subtle white flash + shake (keep the counter readable from frame 0)
-  const flash = interpolate(fr, [0, 1, 4], [0.5, 0.28, 0], { extrapolateRight: "clamp" });
-  const shakeAmt = fr < 10 ? (1 - fr / 10) * 10 * Math.sin(fr * 2.5) : 0;
-
+  const flash = interpolate(fr, [0, 1, 5], [0.45, 0.24, 0], { extrapolateRight: "clamp" });
   return (
-    <AbsoluteFill style={{ transform: `translate(${shakeAmt}px, ${shakeAmt * 0.5}px)` }}>
-      <Stage />
+    <AbsoluteFill>
+      <Background tint={C.bad} intensity={0.9} />
+      <Hud />
+      <HookExtras />
+      <Rescue />
+      <Plan />
+      <Exams />
+      <Test />
+      <LastHour />
+      <Offer />
+      <Cta />
 
-      {/* ===== S1 HOOK ===== */}
-      <Scene a={SC27[0]} b={SC27[1]}>
-        <div style={CENTER}>
-          <div style={{ transform: `scale(${interpolate(fr, [0, 4, 8], [0.72, 1.08, 1], { extrapolateRight: "clamp" })})` }}><Counter big t={t} /></div>
-          <div style={{ fontFamily: H, color: INK, fontSize: 120, marginTop: 26, transform: `scale(${pop(t - 0.12, 0, 10)})` }}>تمن ساعات</div>
-          {t > 1.9 && (
-            <div style={{ fontFamily: H, color: "#fff", background: RED, fontSize: 64, padding: "10px 34px", borderRadius: 16, marginTop: 30,
-              transform: `rotate(-4deg) scale(${pop(t - 1.95, 0, 8)})`, boxShadow: "0 12px 40px rgba(229,38,43,0.45)" }}>والامتحان بُكره</div>
-          )}
-        </div>
-      </Scene>
-
-      {/* ===== S2 — متبدأش من أول صفحة ===== */}
-      <Scene a={SC27[1]} b={SC27[2]}>
-        <div style={CENTER}>
-          <div style={{ position: "relative", display: "inline-block", marginBottom: 34 }}>
-            <Icon name="book" size={220} color={DIM} />
-            {t > 3.0 && <div style={{ position: "absolute", inset: 0, display: "grid", placeItems: "center", transform: `scale(${pop(t - 3.0, 0, 9)})` }}>
-              <Icon name="x" size={260} color={RED} /></div>}
-          </div>
-          <div style={{ fontFamily: H, color: RED, fontSize: 130, transform: `scale(${pop(t - 2.62, 0, 9)})` }}>متبدأش</div>
-          <div style={{ fontFamily: H, color: INK, fontSize: 70, marginTop: 8, opacity: interpolate(t, [3.1, 3.4], [0, 1], { extrapolateLeft: "clamp", extrapolateRight: "clamp" }) }}>من أول صفحة</div>
-        </div>
-      </Scene>
-
-      {/* ===== S3 — توقّع يرتّب الفوضى: ابدأ بإيه بالظبط ===== */}
-      <Scene a={SC27[2]} b={SC27[3]}>
-        <S3 t={t} />
-      </Scene>
-
-      {/* ===== S4 — العرض: ٢٠ جنيه الترم كله ===== */}
-      <Scene a={SC27[3]} b={SC27[4]}>
-        <div style={CENTER}>
-          <div style={{ fontFamily: H, color: INK, fontSize: 64, opacity: 0.95 }}>الترم كله</div>
-          <div style={{ position: "relative", marginTop: 6 }}>
-            <div style={{ fontFamily: H, color: GOLD, fontSize: 340, lineHeight: 1, textShadow: "0 0 50px rgba(255,212,0,0.5)",
-              transform: `scale(${pop(t - 7.5, 0, 9)})` }}>٢٠</div>
-            {/* shine sweep */}
-            <div style={{ position: "absolute", inset: 0, overflow: "hidden" }}>
-              <div style={{ position: "absolute", top: 0, bottom: 0, width: 160, background: "linear-gradient(90deg,transparent,rgba(255,255,255,0.55),transparent)",
-                transform: "skewX(-18deg)", left: `${interpolate(t, [7.7, 8.6], [-30, 130], { extrapolateLeft: "clamp", extrapolateRight: "clamp" })}%` }} /></div>
-          </div>
-          <div style={{ fontFamily: H, color: INK, fontSize: 60, marginTop: 4 }}>جنيه بس</div>
-          <div style={{ fontFamily: H, color: DIM, fontSize: 40, marginTop: 24, opacity: interpolate(t, [8.6, 9.0], [0, 1], { extrapolateLeft: "clamp", extrapolateRight: "clamp" }) }}>أقل من تمن حصة درس واحدة</div>
-        </div>
-      </Scene>
-
-      {/* ===== S5 — CTA ===== */}
-      <Scene a={SC27[4]} b={SC27[5]}>
-        <div style={CENTER}>
-          <div style={{ transform: `scale(${pop(t - 9.9, 0, 10)})`, marginBottom: 26 }}><Logo size={200} /></div>
-          <CTApill t={t} />
-          <div style={{ fontFamily: H, color: DIM, fontSize: 44, marginTop: 28 }}>اللينك في البايو</div>
-        </div>
-      </Scene>
-
-      {/* ===== END CARD (loop) ===== */}
-      {fr >= f(SC27[5]) && (
-        <AbsoluteFill style={{ alignItems: "center", justifyContent: "center",
-          opacity: interpolate(fr, [f(SC27[5]), f(SC27[5]) + 6], [0, 1], { extrapolateLeft: "clamp", extrapolateRight: "clamp" }) }}>
-          <div style={CENTER}>
-            <Logo size={150} />
-            <div style={{ fontFamily: H, color: INK, fontSize: 74, marginTop: 22 }}>ذاكِر الصح… مش كل حاجة.</div>
-            <div style={{ marginTop: 30, transform: `scale(${pop(t - 12.1, 0, 10)})` }}>
-              <span style={{ fontFamily: H, color: BG, background: GOLD, fontSize: 56, padding: "14px 46px", borderRadius: 999, boxShadow: "0 0 40px rgba(255,212,0,0.5)" }}>جرّبه ببلاش</span>
-            </div>
-            <div style={{ marginTop: 40, opacity: 0.85 }}><Counter t={t} /></div>
-          </div>
-        </AbsoluteFill>
-      )}
-
-      {/* white hook flash */}
       <AbsoluteFill style={{ background: "#fff", opacity: flash, pointerEvents: "none" }} />
-      <Progress />
+      <Captions lines={L27} />
+      <Grain />
 
-      {/* ===== captions (word-by-word, skip hook line 0 which is the big title) ===== */}
-      <Captions />
+      {/* voice (clear WAV) */}
+      <Sequence name="voice" from={0} layout="none"><Audio src={staticFile("ep27b-voice.wav")} volume={1} /></Sequence>
 
-      {/* ===== voice ===== */}
-      <Sequence name="voice" from={f(0.12)} layout="none"><Audio src={staticFile("ep27-voice.mp3")} volume={1} /></Sequence>
-
-      {/* ===== sound design (premium, understated) ===== */}
-      <Sfx at={0} file="boom-drop-soft.mp3" vol={0.75} />
-      <Sfx at={0} file="bass-sub-drop-short.mp3" vol={0.55} />
-      <Sfx at={0.02} file="time-clock.mp3" vol={0.18} dur={2.5} />
-      <Sfx at={1.95} file="impact-medium-soft.mp3" vol={0.5} />
-      <Sfx at={2.62} file="impact-heavy-soft.mp3" vol={0.55} />
-      <Sfx at={3.0} file="swish-hard.mp3" vol={0.45} />
-      <Sfx at={4.05} file="whoosh-slow-medium.mp3" vol={0.45} />
-      <Sfx at={5.0} file="swish-soft.mp3" vol={0.4} />
-      <Sfx at={5.55} file="notification-success-pluck.mp3" vol={0.5} />
-      <Sfx at={7.48} file="whoosh-medium-soft.mp3" vol={0.45} />
-      <Sfx at={7.55} file="notification-success-warm.mp3" vol={0.5} />
-      <Sfx at={9.9} file="whoosh-medium-soft.mp3" vol={0.4} />
-      <Sfx at={12.05} file="notification-success-sparkle.mp3" vol={0.5} />
-      {/* soft music bed */}
-      <Sequence name="pad" from={0} layout="none"><Audio src={staticFile("sfx/pad.wav")} volume={0.1} loop /></Sequence>
+      {/* SFX — strong on the hits, placed in the gaps between sentences, silent elsewhere */}
+      <Sfx at={0} file="boom-drop-strong.mp3" vol={0.8} />
+      <Sfx at={0} file="bass-sub-drop-medium.mp3" vol={0.55} />
+      <Sfx at={1.8} file="impact-medium-soft.mp3" vol={0.45} />
+      <Sfx at={4.26} file="notification-success-warm.mp3" vol={0.4} />
+      <Sfx at={6.2} file="whoosh-medium-soft.mp3" vol={0.45} />
+      <Sfx at={7.5} file="whoosh-slow-medium.mp3" vol={0.4} />
+      <Sfx at={9.9} file="whoosh-medium-soft.mp3" vol={0.45} />
+      <Sfx at={11.3} file="notification-success-pluck.mp3" vol={0.45} />
+      <Sfx at={13.15} file="whoosh-medium-soft.mp3" vol={0.4} />
+      <Sfx at={15.0} file="notification-success-soft.mp3" vol={0.4} />
+      <Sfx at={16.0} file="impact-heavy-soft.mp3" vol={0.5} />
+      <Sfx at={19.72} file="whoosh-slow-medium.mp3" vol={0.45} />
+      <Sfx at={19.9} file="notification-success-warm.mp3" vol={0.45} />
+      <Sfx at={22.7} file="notification-success-sparkle.mp3" vol={0.5} />
+      {/* music bed, ducked low */}
+      <Sequence name="pad" from={0} layout="none"><Audio src={staticFile("sfx/pad.wav")} volume={0.09} loop /></Sequence>
     </AbsoluteFill>
-  );
-};
-
-/** S3 — chaos of files snaps into a ranked plan: "ابدأ بإيه بالظبط" */
-const S3: React.FC<{ t: number }> = ({ t }) => {
-  const settle = interpolate(t, [4.9, 5.55], [0, 1], { extrapolateLeft: "clamp", extrapolateRight: "clamp" }); // 0 chaos → 1 ordered
-  const icons: Array<["pdf" | "camera" | "mic", number, number]> = [
-    ["pdf", -300, -120], ["camera", 320, -60], ["mic", -260, 180],
-  ];
-  const rows = ["أهم نقطة", "اللي اتكرر", "اختبر نفسك"];
-  return (
-    <AbsoluteFill style={{ alignItems: "center", justifyContent: "center" }}>
-      <div style={{ fontFamily: H, color: INK, fontSize: 58, position: "absolute", top: 300, opacity: interpolate(t, [4.12, 4.4], [0, 1], { extrapolateLeft: "clamp", extrapolateRight: "clamp" }) }}>
-        <span style={{ color: GOLD }}>توقّع</span> يرتّبلك
-      </div>
-      {/* flying chaos icons that fade as the list settles */}
-      {icons.map(([n, x, y], i) => (
-        <div key={i} style={{ position: "absolute", opacity: (1 - settle) * 0.9,
-          transform: `translate(${x * (1 - settle)}px, ${y * (1 - settle)}px) rotate(${(1 - settle) * (i % 2 ? 18 : -18)}deg)` }}>
-          <Icon name={n} size={110} color={DIM} />
-        </div>
-      ))}
-      {/* ordered ranked card */}
-      <div style={{ width: 760, background: "rgba(255,255,255,0.04)", border: `2px solid ${GOLD}`, borderRadius: 34, padding: 30,
-        boxShadow: "0 30px 80px rgba(0,0,0,0.5)", opacity: settle, transform: `translateY(${(1 - settle) * 40}px) scale(${0.9 + settle * 0.1})` }}>
-        <div style={{ fontFamily: H, color: GOLD, fontSize: 44, textAlign: "center", marginBottom: 18 }}>ابدأ بإيه بالظبط</div>
-        {rows.map((r, i) => {
-          const ap = interpolate(t, [5.4 + i * 0.22, 5.62 + i * 0.22], [0, 1], { extrapolateLeft: "clamp", extrapolateRight: "clamp" });
-          return (
-            <div key={i} style={{ display: "flex", alignItems: "center", gap: 18, flexDirection: "row-reverse",
-              background: "rgba(255,212,0,0.06)", borderRadius: 18, padding: "16px 22px", marginBottom: 12, opacity: ap, transform: `translateX(${(1 - ap) * -30}px)` }}>
-              <div style={{ fontFamily: H, color: BG, background: GOLD, width: 50, height: 50, borderRadius: 12, display: "grid", placeItems: "center", fontSize: 34 }}>{i + 1}</div>
-              <div style={{ fontFamily: H, color: INK, fontSize: 46, flex: 1, textAlign: "right" }}>{r}</div>
-              <Icon name="check" size={40} color={GOLD} />
-            </div>
-          );
-        })}
-      </div>
-    </AbsoluteFill>
-  );
-};
-
-const CTApill: React.FC<{ t: number }> = ({ t }) => {
-  const pulse = 1 + Math.sin(t * 6) * 0.03;
-  return (
-    <div style={{ fontFamily: H, color: BG, background: GOLD, fontSize: 70, padding: "22px 70px", borderRadius: 999,
-      transform: `scale(${pulse})`, boxShadow: "0 0 50px rgba(255,212,0,0.55)" }}>
-      ادخل جرّبه ببلاش
-    </div>
-  );
-};
-
-/** word-by-word captions in the lower safe zone; hook/title words are shown big in-scene so skip line 0 */
-const Captions: React.FC = () => {
-  const fr = useCurrentFrame();
-  const t = fr / 30;
-  // show captions for lines 1..4 only (line 0 is the big hook title)
-  let active: { t: string; s: number; e: number }[] | null = null;
-  for (let li = 1; li < L27.length; li++) {
-    const ws = L27[li].words;
-    if (t >= ws[0].s - 0.1 && t <= ws[ws.length - 1].e + 0.35) { active = ws; break; }
-  }
-  if (!active) return null;
-  return (
-    <div style={{ position: "absolute", left: 0, right: 0, bottom: 150, display: "flex", gap: 16, flexWrap: "wrap",
-      justifyContent: "center", direction: "rtl", padding: "0 70px" }}>
-      {active.map((w, i) => {
-        const on = t >= w.s - 0.05;
-        return (
-          <span key={i} style={{ fontFamily: H, fontSize: 56, color: on ? INK : "transparent",
-            transform: `translateY(${on ? 0 : 12}px)`, opacity: on ? 1 : 0, transition: "none",
-            textShadow: "0 3px 18px rgba(0,0,0,0.6)" }}>{w.t}</span>
-        );
-      })}
-    </div>
   );
 };
 
