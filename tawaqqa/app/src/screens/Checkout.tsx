@@ -108,7 +108,12 @@ export function Checkout({ paidUntil, notice, onDone, onPaid }: { paidUntil: str
     if (!receipt) { setMsg({ ok: false, text: tr("ارفع سكرين شوت التحويل الأول 📸", "Upload the transfer screenshot first 📸") }); return; }
     setBusy(true);
     setMsg(null);
+    const pendingMsg = tr("عندك طلب دفع لسه بيتراجع ✅ مش محتاج تبعت تاني. هيوصلك إشعار أول ما يتفعّل.", "You already have a request under review ✅ No need to send again.");
     try {
+      // Ask fresh before sending: the history on screen may be stale or may have failed to load (double receipts).
+      const latest = await myPayments().catch(() => null);
+      if (latest) setHistory(latest);
+      if (latest?.some((x) => x.status === "pending" && x.method !== "paymob")) { setMsg({ ok: true, text: pendingMsg }); return; }
       const paymentId = await submitPayment({
         plan_code: plan.code,
         amount_egp: plan.egp,
@@ -127,7 +132,9 @@ export function Checkout({ paidUntil, notice, onDone, onPaid }: { paidUntil: str
       setReceipt(null);
       setReference("");
       refresh();
-    } catch {
+    } catch (e) {
+      // 23505: the database already holds a pending request for this student (migration 0040).
+      if ((e as { code?: string })?.code === "23505") { setMsg({ ok: true, text: pendingMsg }); refresh(); return; }
       setMsg({ ok: false, text: tr("حصلت مشكلة في الإرسال. جرّب تاني أو كلّمنا على الواتساب.", "Couldn't submit. Try again or message us on WhatsApp.") });
     } finally {
       setBusy(false);

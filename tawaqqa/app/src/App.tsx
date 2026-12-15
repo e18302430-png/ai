@@ -97,6 +97,9 @@ const challengeId = location.pathname.match(/^\/c\/([A-Za-z0-9]{6,12})\/?$/)?.[1
 
 type AuthState = "loading" | "signed_out" | "need_profile" | "suspended" | "ready";
 
+/** Product review (ICE #2): no forced upload window when Home asks «إيه أكتر حاجة مضايقاك؟» first. false = the old forced window. */
+const FIRST_ASK_FIRST = true;
+
 export default function App() {
   const [settings, setSettings] = useState<store.Settings>(store.DEFAULT_SETTINGS);
   const [loaded, setLoaded] = useState(false);
@@ -225,6 +228,12 @@ export default function App() {
   const tourOpen = tour;
   const [intro, setIntro] = useState(shouldPlayIntro);
   const [gateHidden, setGateHidden] = useState(false);
+  /** The upload window kept (hidden) behind «اشترك» so the picked files survive the payment. */
+  const [gateParked, setGateParked] = useState(false);
+  // Left «اشترك» without paying: let the parked window go, exactly as before.
+  useEffect(() => {
+    if (gateParked && route.name !== "checkout") { setGateParked(false); setGateHidden(false); }
+  }, [route.name, gateParked]);
   // The hold on Home for a brand-new student (below) never lasts more than a few seconds, even offline.
   const [settleOver, setSettleOver] = useState(false);
   const [gateError, setGateError] = useState<string | null>(null);
@@ -565,6 +574,9 @@ export default function App() {
   // never cancels the analysis: it keeps running and the banner brings the student back.
   const routeRef = useRef(route);
   routeRef.current = route;
+  /** Where the student was before «اشترك», so its «رجوع» goes back there (not always to Settings). */
+  const beforeCheckout = useRef<Route | null>(null);
+  if (route.name !== "checkout") beforeCheckout.current = route.name === "processing" || route.name === "new" ? { name: "home" } : route;
   useEffect(() => {
     // «ادخل بجوجل» in the Android app comes back as tawaqqa://login?cred=… (lib/nativeLogin).
     if (!Capacitor.isNativePlatform()) return;
@@ -617,10 +629,12 @@ export default function App() {
       ? (ar ? `اخترت ${files.length} ملف${pages ? ` (${pages} صفحة)` : ""}${subject ? ` لـ«${subject}»` : ""}. ` : `You picked ${files.length} file(s)${subject ? ` for "${subject}"` : ""}. `)
       : "";
     const when = Number.isFinite(exam) && exam > 0 ? (ar ? ` لحد امتحانك (فاضل ${exam} يوم)` : ` to your exam (${exam} days)`) : "";
-    setGateOpen(false); setGateHidden(false);
+    // From the upload window: keep it (hidden) with the files, and bring it back right after the payment.
+    const park = !!launch?.files?.length;
+    setGateOpen(false); setGateHidden(park); setGateParked(park);
     setCheckoutNote(ar
-      ? `${got}التحليل + الأسئلة المتوقعة + خطتك بالساعة${when} مستنيينك: كل موادك للترم كله بـ${PLAN.egp} جنيه بس، مرة واحدة. بعد الدفع ارفع نفس الملفات تاني وهتتحلل على طول.`
-      : `${got}The analysis, likely questions and your hour plan${when} are one step away: every subject for the term, EGP ${PLAN.egp}. After paying, upload the same files again and they're analysed right away.`);
+      ? `${got}التحليل + الأسئلة المتوقعة + خطتك بالساعة${when} مستنيينك: كل موادك للترم كله بـ${PLAN.egp} جنيه بس، مرة واحدة. ${park ? "بعد ما تبعت التحويل هنرجّعك لنفس الملفات على طول، من غير ما ترفعها تاني." : "بعد الدفع ارفع نفس الملفات تاني وهتتحلل على طول."}`
+      : `${got}The analysis, likely questions and your hour plan${when} are one step away: every subject for the term, EGP ${PLAN.egp}. ${park ? "After you send the transfer we bring your files right back — no re-upload." : "After paying, upload the same files again and they're analysed right away."}`);
     swap({ name: "checkout" });
   }
 
@@ -949,13 +963,15 @@ export default function App() {
       screen = <Support whatsapp={profile?.whatsapp ?? null} focus={route.ticket} />;
       break;
     case "checkout":
-      screen = <Checkout paidUntil={profile?.paid_until ?? null} notice={checkoutNote} onDone={() => { setCheckoutNote(null); go({ name: "settings" }); }}
+      screen = <Checkout paidUntil={profile?.paid_until ?? null} notice={checkoutNote} onDone={() => { setCheckoutNote(null); go(beforeCheckout.current ?? { name: "settings" }); }}
         onPaid={async () => {
           // After a receipt: the app must show what the server says right away (no stale «locked» screens).
           const q = await getQuota().catch(() => null);
           if (q) setQuota(q);
           const p = await loadProfile().catch(() => null);
           if (p) setProfile(p);
+          // Unlocked and the upload window was parked: back to the same files, ready to analyse.
+          if (q?.paid && gateParked) { setGateParked(false); setCheckoutNote(null); swap({ name: "home" }); setGateHidden(false); setGateOpen(true); }
           return !!q?.paid;
         }} />;
       break;
@@ -1021,10 +1037,13 @@ export default function App() {
 
   const isMain = BOTTOM_NAV.includes(route.name);
   // «ابدأ بموادك» is the only way in until the student has uploaded something.
-  const needsMaterials = dataLoaded && hasBooks === false && items.length === 0 && route.name !== "processing" && route.name !== "learn" && !challengeId && !entryLink && !gateSkipped
+  // Thanaweya + Arabic: Home's «إيه أكتر حاجة مضايقاك؟» (its upload choice opens this same window) is the first
+  // screen every time, instead of a forced upload window on the first visit and the question after a reload.
+  const firstAskHome = FIRST_ASK_FIRST && settings.lang === "ar" && (() => { const p = decodePlace(profile?.track); return p?.kind === "school" && p.system === "thanaweya"; })();
+  const needsMaterials = dataLoaded && hasBooks === false && items.length === 0 && route.name !== "processing" && route.name !== "learn" && !challengeId && !entryLink && !gateSkipped && !firstAskHome
     && !!account && !account.started && !pending
     && (cloud ? auth === "ready" && !!profile && profile.role !== "admin" : settings.onboarded);
-  const gateVisible = needsMaterials || gateOpen || (gateHidden && route.name === "processing");
+  const gateVisible = needsMaterials || gateOpen || (gateHidden && (route.name === "processing" || (gateParked && route.name === "checkout")));
   return wrap(
     <Shell active={isMain ? (route.name as MainTab) : null} showBottomNav={isMain} isAdmin={isAdmin} onNav={(tab) => { if (tab === "admin") { setStudentView(false); location.href = "/admin"; return; } if (tab === "tools" && route.name === "tools") setToolsNonce((x) => x + 1); go({ name: tab }); }} onNew={() => { setGateError(null); setGatePreset(undefined); setGateOpen(true); }}>
       {formAlive && (
