@@ -1,9 +1,17 @@
 import { Audio } from "@remotion/media";
 import { loadFont } from "@remotion/fonts";
 import React from "react";
-import { AbsoluteFill, interpolate, staticFile, useCurrentFrame, useVideoConfig } from "remotion";
+import { AbsoluteFill, interpolate, Sequence, staticFile, useCurrentFrame, useVideoConfig } from "remotion";
+import { f } from "../timeline";
 import { Logo, pop } from "../ui";
 import { L26, SC26, VOICE26 } from "./timeline";
+
+/** one-shot (or looped) sound from the CC0 kit, placed at `at` seconds */
+const Sfx: React.FC<{ at: number; file: string; vol?: number; loop?: boolean; dur?: number }> = ({ at, file, vol = 0.6, loop, dur }) => (
+  <Sequence name={file} from={Math.max(0, f(at))} durationInFrames={dur ? f(dur) : undefined} layout="none">
+    <Audio src={staticFile(`sfx/kit/${file}`)} volume={vol} loop={loop} />
+  </Sequence>
+);
 
 /*
  * Episode 26 «أولى ثانوي ✋ امتحان توفاس» (script: .claude/youtube/scripts/ep26-tofas.txt).
@@ -136,19 +144,74 @@ export const Ep26: React.FC = () => {
   return (
     <AbsoluteFill style={{ background: BG }}>
       <Audio src={staticFile("ep26-voice.mp3")} />
-      {t < VOICE26 + 0.6 && <Audio src={staticFile("sfx/pad.wav")} volume={0.05} loop />}
+
+      {/* ═══ sound design (CC0 kit) ═══ */}
+      <Sequence name="bed-pad" from={0} durationInFrames={f(VOICE26 + 1)} layout="none"><Audio src={staticFile("sfx/pad.wav")} volume={0.06} loop /></Sequence>
+      <Sfx at={0} file="bass-rumble-long.mp3" vol={0.16} loop dur={16} />
+      {/* HOOK: a hard slam on the very first frame */}
+      <Sfx at={0.0} file="cinematic-slam-massive.mp3" vol={0.95} />
+      <Sfx at={0.0} file="bass-sub-drop-medium.mp3" vol={0.8} />
+      <Sfx at={0.08} file="digital-glitch-clear.mp3" vol={0.5} />
+      <Sfx at={0.95} file="digital-blip-clear.mp3" vol={0.5} />
+      {/* توفاس boot */}
+      <Sfx at={2.08} file="digital-power-up.mp3" vol={0.6} />
+      <Sfx at={2.1} file="keyboard-typing-quick-short.mp3" vol={0.45} />
+      <Sfx at={2.43} file="boom-hit-strong.mp3" vol={0.8} />
+      <Sfx at={2.45} file="digital-scan-clear.mp3" vol={0.4} />
+      <Sfx at={3.6} file="sting-tech-short.mp3" vol={0.5} />
+      {/* new / no old exams */}
+      <Sfx at={5.8} file="digital-glitch-subtle.mp3" vol={0.5} />
+      <Sfx at={8.6} file="impact-heavy-hard.mp3" vol={0.8} />
+      <Sfx at={8.62} file="digital-corrupt.mp3" vol={0.4} />
+      {/* code blocks snap in */}
+      <Sfx at={10.28} file="pop-medium-in.mp3" vol={0.6} />
+      <Sfx at={11.24} file="zip-in-medium.mp3" vol={0.55} />
+      <Sfx at={11.8} file="pop-medium-in.mp3" vol={0.6} />
+      <Sfx at={12.64} file="zip-in-medium.mp3" vol={0.55} />
+      <Sfx at={14.28} file="digital-power-up.mp3" vol={0.55} />
+      {/* surprise + share */}
+      <Sfx at={15.52} file="whoosh-medium-hard.mp3" vol={0.5} />
+      <Sfx at={15.7} file="notification-message-out-soft.mp3" vol={0.5} />
+      <Sfx at={16.72} file="boom-hit-strong.mp3" vol={0.8} />
+      <Sfx at={16.74} file="notification-alert-clear.mp3" vol={0.5} />
+      {/* twist */}
+      <Sfx at={18.3} file="reverse-whoosh-medium-strong.mp3" vol={0.55} />
+      <Sfx at={20.04} file="impact-medium-firm.mp3" vol={0.7} />
+      <Sfx at={20.06} file="sting-bold-short.mp3" vol={0.45} />
+      {/* phone open + pick */}
+      <Sfx at={22.4} file="whoosh-fast-soft.mp3" vol={0.5} />
+      <Sfx at={22.5} file="pop-large-in.mp3" vol={0.5} />
+      <Sfx at={25.0} file="notification-success-pluck.mp3" vol={0.55} />
+      {/* practice question */}
+      <Sfx at={26.76} file="swish-soft.mp3" vol={0.5} />
+      <Sfx at={28.4} file="pop-small-in.mp3" vol={0.45} />
+      <Sfx at={28.65} file="pop-small-in.mp3" vol={0.45} />
+      <Sfx at={28.9} file="pop-small-in.mp3" vol={0.45} />
+      <Sfx at={30.0} file="notification-success-clear.mp3" vol={0.6} />
+      <Sfx at={30.2} file="digital-blip-subtle.mp3" vol={0.4} />
+      {/* err now, not in the exam */}
+      <Sfx at={31.3} file="pop-medium-in.mp3" vol={0.45} />
+      <Sfx at={32.9} file="notification-error-soft.mp3" vol={0.5} />
+      {/* CTA */}
+      <Sfx at={33.9} file="riser-1s-strong.mp3" vol={0.5} />
+      <Sfx at={34.56} file="cinematic-slam-big.mp3" vol={0.75} />
+      <Sfx at={34.6} file="notification-success-sparkle.mp3" vol={0.5} />
+      <Sfx at={35.0} file="shimmer-medium-sparkle.mp3" vol={0.4} />
 
       {/* tint shifts subtly by act */}
       <Stage t={t} tint={t < S[5] ? CY : t < S[8] ? LIME : AMBER}>
 
-        {/* 0 — HOOK: أولى ثانوي ✋ */}
+        {/* 0 — HOOK: أولى ثانوي ✋ (hard slam) */}
         <Scene t={t} from={S[0]} to={S[1]}>
-          <div style={{ textAlign: "center", transform: glitch(t, t < 0.5, 6) }}>
-            <div style={{ fontFamily: H, fontSize: 150, color: INK, lineHeight: 1.04, textShadow: `0 0 40px ${CY}66`,
-              transform: `scale(${interpolate(pop(t, 0, 8), [0, 1], [1.5, 1])})` }}>
+          <div style={{ textAlign: "center", transform: glitch(t, t < 0.6, 10) }}>
+            <div style={{ fontFamily: H, fontSize: 164, color: INK, lineHeight: 1.04, textShadow: `0 0 50px ${CY}`,
+              transform: `scale(${interpolate(pop(t, 0, 7), [0, 1], [1.7, 1])})` }}>
               أولى ثانوي <span style={{ fontFamily: EMO }}>✋</span>
             </div>
-            <div style={{ fontFamily: H, fontSize: 46, color: CY, marginTop: 20, opacity: interpolate(t, [0.9, 1.3], [0, 1], clamp) }}>
+            {/* neon underline zips in under the word */}
+            <div style={{ height: 10, margin: "14px auto 0", borderRadius: 6, background: CY, boxShadow: `0 0 24px ${CY}`,
+              width: interpolate(pop(t, 0.12, 12), [0, 1], [0, 560]) }} />
+            <div style={{ fontFamily: H, fontSize: 48, color: CY, marginTop: 24, opacity: interpolate(t, [0.9, 1.3], [0, 1], clamp) }}>
               استنى ثانية… <Cursor t={t} /></div>
           </div>
         </Scene>
@@ -279,6 +342,12 @@ export const Ep26: React.FC = () => {
             </div>
           </div>
         )}
+
+        {/* impact flashes synced to the big hits */}
+        {[0.0, 2.43, 16.72, 34.56].map((ft) => (t >= ft && t < ft + 0.2 ? (
+          <AbsoluteFill key={ft} style={{ background: ft === 0 ? "#FFFFFF" : CY,
+            opacity: interpolate(t, [ft, ft + 0.16], [ft === 0 ? 0.9 : 0.45, 0], clamp), pointerEvents: "none", mixBlendMode: "screen" }} />
+        ) : null))}
 
         <Caption t={t} />
       </Stage>
