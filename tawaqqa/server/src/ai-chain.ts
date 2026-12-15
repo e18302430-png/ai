@@ -410,7 +410,12 @@ async function callOneRaw(p: ChainProvider, msgs: Msg[], o: { json: boolean; max
     const body = await r.text();
     let data: Reply;
     try { data = JSON.parse(body) as Reply; } catch {
-      rest(p.name, 3_600_000, `not an AI reply (${JSON.stringify(body.trim().slice(0, 20))}): check the key`);
+      // Say WHERE the answer came from: a redirect to another page, or a plain-text/HTML reply, points at the
+      // address or the network, not the key.
+      let at = "";
+      try { const u = new URL(r.url); at = r.redirected ? ` ← redirected to ${u.host}${u.pathname}` : ""; } catch { /* no url */ }
+      const type = (r.headers.get("content-type") ?? "?").split(";")[0];
+      rest(p.name, 3_600_000, `not an AI reply (${JSON.stringify(body.trim().slice(0, 20))}, ${r.status} ${type}${at}): check the key`);
       throw new ChainError("upstream", `${p.name} non-JSON 200`);
     }
     let text = textOf(data);
