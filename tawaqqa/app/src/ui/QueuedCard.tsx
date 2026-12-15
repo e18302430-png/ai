@@ -17,7 +17,7 @@ export function markQueueSeen(id: string) {
  * Before this card Home showed «نبدأ بموادك / ارفع أول ملف» as if nothing had happened, and students got stuck.
  * It says what is happening, that nothing was charged, and gives things to do meanwhile.
  */
-export function QueuedCard({ jobs, now, onAsk, onSchedule, onUpload, onOpen, onSeen }: {
+export function QueuedCard({ jobs, onAsk, onSchedule, onUpload, onOpen, onSeen }: {
   jobs: QueuedJob[];
   onOpen?: (id: string) => void;
   onSeen?: (id: string) => void;
@@ -31,10 +31,19 @@ export function QueuedCard({ jobs, now, onAsk, onSchedule, onUpload, onOpen, onS
   const waiting = jobs.filter((j) => j.status === "pending" || j.status === "running");
   const ready = jobs.filter((j) => j.status === "ready");
   const failed = jobs.filter((j) => j.status === "failed");
-  const names = (list: QueuedJob[]) => [...new Set(list.map((j) => j.subject || (ar ? "مادتك" : "your subject")))].map((s) => `«${s}»`).join(ar ? " و" : ", ");
+  // Clean the shown name: drop the file extension and a trailing "pdf", collapse spaces, cap the length —
+  // raw upload names like «الزيادة السكانية المسلم pdf» looked broken in a big heading.
+  const clean = (s: string) => (s || (ar ? "مادتك" : "your subject"))
+    .replace(/\.(pdf|docx?|pptx?|jpe?g|png|txt)$/i, "").replace(/\s*pdf\s*$/i, "").replace(/[_]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 32) || (ar ? "مادتك" : "your subject");
+  const uniq = (list: QueuedJob[]) => [...new Set(list.map((j) => clean(j.subject)))];
+  // At most two names in the heading, then «و٣ كمان» — never a six-line heading of every file.
+  const names = (list: QueuedJob[]) => {
+    const u = uniq(list);
+    const head = u.slice(0, 2).map((s) => `«${s}»`).join(ar ? " و" : ", ");
+    return u.length > 2 ? (ar ? `${head} و${u.length - 2} كمان` : `${head} +${u.length - 2}`) : head;
+  };
   const running = waiting.some((j) => j.status === "running");
-  const soonest = Math.min(...waiting.map((j) => Date.parse(j.next_at) || now));
-  const mins = Math.max(1, Math.round((soonest - now) / 60_000));
+  const waitCount = uniq(waiting).length;
   if (!waiting.length && !failed.length && ready.length) {
     return (
       <section className="hm-queued hmq-ready" aria-live="polite">
@@ -60,14 +69,19 @@ export function QueuedCard({ jobs, now, onAsk, onSchedule, onUpload, onOpen, onS
       {waiting.length > 0 && <>
         <div className="hmq-top">
           <span className="hmq-spin" aria-hidden>⏳</span>
-          <div>
-            <b>{ar ? `${names(waiting)} في الطريق ليك` : `${names(waiting)} is on its way`}</b>
-            <small>{running ? (ar ? "بنحلّله دلوقتي…" : "Analysing now…") : ar ? `المحاولة الجاية خلال ${mins > 90 ? `${Math.round(mins / 60)} ساعة` : `${mins} دقيقة`} تقريبًا` : `Next try in about ${mins} min`}</small>
+          <div style={{ flex: 1 }}>
+            <b>{ar
+              ? (waitCount > 1 ? `${waitCount} مواد في الطريق ليك` : `${names(waiting)} في الطريق ليك`)
+              : (waitCount > 1 ? `${waitCount} subjects on the way` : `${names(waiting)} is on its way`)}</b>
+            <small>{running
+              ? (ar ? "بنحلّله دلوقتي…" : "Analysing now…")
+              : (ar ? "أول ما يجهز يوصلك هنا وعلى الإيميل وتيليجرام — مش لازم تفضل فاتح الصفحة." : "When it's ready we'll send it here, by email and Telegram — no need to keep this open.")}</small>
+            {waitCount > 1 && <small className="hmq-names">{names(waiting)}</small>}
           </div>
+          {onSeen && <button type="button" className="hmq-x" aria-label={ar ? "إخفاء" : "Dismiss"} onClick={() => waiting.forEach((j) => onSeen(j.id))}>✕</button>}
         </div>
         <ul className="hmq-facts">
-          <li>✅ {ar ? "ملفاتك وصلتنا ومحفوظة، ورصيدك ماتخصمش." : "Your files arrived and are saved; nothing was charged."}</li>
-          <li>📬 {ar ? "التحليل بياخد وقت أطول من المعتاد. هنكمّله لوحدنا ويوصلك هنا وعلى الإيميل (وتيليجرام لو مربوط)، فمش لازم تفضل فاتح الصفحة." : "It's taking longer than usual. We'll finish it ourselves and send it here, by email and Telegram."}</li>
+          <li>✅ {ar ? "ملفاتك محفوظة ورصيدك ماتخصمش." : "Your files are saved; nothing was charged."}</li>
         </ul>
       </>}
       {failed.length > 0 && (

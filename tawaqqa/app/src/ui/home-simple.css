@@ -114,6 +114,7 @@
 .hmq-fail { margin: 0; padding: 8px 10px; border-radius: 12px; background: rgba(255, 200, 80, .18); font-size: .92rem; line-height: 1.6; }
 .hmq-ok { margin: 0; padding: 8px 10px; border-radius: 12px; background: rgba(76, 195, 138, .22); font-size: .92rem; line-height: 1.6; }
 .hmq-link { margin-inline-start: 8px; padding: 2px 10px; border: 0; border-radius: 999px; background: rgba(255,255,255,.22); color: #fff; font: inherit; font-weight: 800; cursor: pointer; }
+.hmq-names { display: block; margin-top: 4px; opacity: .6; font-size: .82rem; }
 .hmq-x { border: 0; background: rgba(255,255,255,.14); color: #fff; width: 36px; height: 36px; border-radius: 50%; font-size: 16px; cursor: pointer; flex: none; }
 .hmq-ready { background: linear-gradient(150deg, #157a52, #0f5a3d); }
 .hmq-ready .hmq-top > span { font-size: 30px; }
