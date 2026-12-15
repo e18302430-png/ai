@@ -82,7 +82,7 @@ export function Settings(props: {
 
       <section className="card stack">
         <h3>{t.privacy}</h3>
-        <p className="muted small">{t.privacy_body}</p>
+        <p className="muted small">{t.privacy_body} <a href="/privacy.html" target="_blank" rel="noopener">{t.privacy}</a></p>
         <button
           className="btn danger"
           onClick={async () => {
