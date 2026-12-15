@@ -333,7 +333,7 @@ export function BookTool({ item, onChange, onUpgrade, onBack, jobId, onAttempt, 
         <button className="btn primary" disabled={!files.length || busy} onClick={run}>{busy ? tr("بنجهّز خريطة الكتاب…", "Building your book map…") : tr("ابدأ تحليل الكتاب", "Analyse book")}</button>
         {err === "__paywall" ? (
           <Paywall compact headline={tr("استخدمت تلخيص الكتاب المجاني", "You've used the free book summary")} value={tr("المشتركين بيلخّصوا 15 كتاب أو فصل في الترم.", "Subscribers get 15 book/chapter summaries per term.")} cta={tr("لخّص كل كتبك", "Summarise all your books")} onUpgrade={onUpgrade} />
-        ) : err ? <div className="error">{err}</div> : null}
+        ) : err ? <div className="error" role="alert">{err}</div> : null}
       </section>
 
       {guide && (

@@ -855,6 +855,8 @@ export default function App() {
   const upgrade = () => go({ name: "checkout" });
 
   let screen: React.ReactNode = null;
+  // A reload on a result: the list is still loading, so say so instead of a blank page (once loaded, a missing id goes Home).
+  const loadingScreen = !dataLoaded ? <div style={{ minHeight: "60vh", display: "grid", placeItems: "center" }} aria-busy="true"><span className="muted">{settings.lang === "ar" ? "⏳ بنجهّز نتيجتك…" : "⏳ Getting your result…"}</span></div> : null;
   switch (route.name) {
     case "ask":
       screen = <AskAnything key={route.seed ?? ""} seed={route.seed} onUpgrade={() => go({ name: "checkout" })} onBack={goHome} />;
@@ -984,7 +986,7 @@ export default function App() {
       const item = items.find((x) => x.result.id === route.id);
       screen = item ? (
         <Ready item={item} preferred={route.tab} others={route.others} onOpen={(tab) => go({ name: "result", id: item.result.id, tab })} onHome={goHome} />
-      ) : null;
+      ) : loadingScreen;
       break;
     }
     case "result": {
@@ -1012,7 +1014,7 @@ export default function App() {
             goHome();
           }}
         />
-      ) : null;
+      ) : loadingScreen;
       break;
     }
   }

@@ -516,11 +516,19 @@ function ReportButton({ analysisId, itemRef, content }: { analysisId: string; it
 function ExamTab({ item, paid, onUpgrade, onChange }: { item: SavedAnalysis; paid: boolean; onUpgrade?: () => void; onChange?: (a: SavedAnalysis) => void }) {
   const { t, lang } = useT();
   const exam = item.result.mock_exam;
-  const [answers, setAnswers] = useState<Record<number, number>>({});
-  const [submitted, setSubmitted] = useState(false);
+  // Answers live in this tab only: keep them for the session so a trip to «اشرحلي» (or back) doesn't wipe a half-done exam.
+  const saveKey = `tawaqqa.mock.${item.result.id}`;
+  const saved = useMemo(() => {
+    try { return JSON.parse(sessionStorage.getItem(saveKey) || "null") as { answers?: Record<number, number>; sure?: Record<number, boolean>; submitted?: boolean } | null; } catch { return null; }
+  }, [saveKey]);
+  const [answers, setAnswers] = useState<Record<number, number>>(() => saved?.answers ?? {});
+  const [submitted, setSubmitted] = useState(() => !!saved?.submitted);
   const [shown, setShown] = useState<Record<number, boolean>>({});
   /** «واثق؟» — certainty per answer → calibration mirror after submitting (certainty-based marking). */
-  const [sure, setSure] = useState<Record<number, boolean>>({});
+  const [sure, setSure] = useState<Record<number, boolean>>(() => saved?.sure ?? {});
+  useEffect(() => {
+    try { sessionStorage.setItem(saveKey, JSON.stringify({ answers, sure, submitted })); } catch { /* private mode: nothing kept */ }
+  }, [saveKey, answers, sure, submitted]);
 
   const objective = exam.questions.filter((q) => q.correct_option !== null && q.options.length > 0);
   const score = objective.filter((q) => answers[q.n] === q.correct_option).length;
@@ -578,9 +586,9 @@ function ExamTab({ item, paid, onUpgrade, onChange }: { item: SavedAnalysis; pai
       })()}
       {submitted && !paid && (
         <Paywall
-          headline={lang === "ar" ? `جبت ${score} من ${objective.length}. شوف الدكتور كان مستني تكتب إيه` : `You scored ${score}/${objective.length}. See what the examiner expected`}
-          value={lang === "ar" ? "الإجابة النموذجية والشرح لكل سؤال، عشان تعرف غلطت فين بالظبط وما تتكررش في الامتحان." : "Model answers and explanations for every question."}
-          cta={lang === "ar" ? "اعرف غلطت فين" : "See where I went wrong"}
+          headline={lang === "ar" ? `جبت ${score} من ${objective.length}. كمّل على باقي المنهج` : `You scored ${score}/${objective.length}. Keep going on the whole syllabus`}
+          value={lang === "ar" ? "افتح كل مواضيع المادة (مش أول ٣ بس)، عشان تتمرن على المنهج كله بنفس الطريقة لحد الامتحان." : "Unlock every topic of the subject (not just the top 3) and practise the whole syllabus the same way."}
+          cta={lang === "ar" ? "افتح باقي المواضيع" : "Unlock the other topics"}
           onUpgrade={onUpgrade}
           subject={item.result.meta.subject}
         />
@@ -617,7 +625,7 @@ function ExamTab({ item, paid, onUpgrade, onChange }: { item: SavedAnalysis; pai
           {t.submit_exam}
         </button>
       ) : (
-        <button className="btn block" onClick={() => { setSubmitted(false); setAnswers({}); setShown({}); }}>
+        <button className="btn block" onClick={() => { setSubmitted(false); setAnswers({}); setShown({}); setSure({}); }}>
           {t.retry}
         </button>
       )}
@@ -923,11 +931,11 @@ function ChallengeCard({ item }: { item: SavedAnalysis }) {
       ) : (
         <div className="row wrap" style={{ gap: 8 }}>
           <a className="btn wa-btn" href={waShare(text(link))} target="_blank" rel="noreferrer">{tr("ابعته على واتساب", "Share on WhatsApp")}</a>
-          <button className="btn" onClick={() => { navigator.clipboard?.writeText(link); setCopied(true); }}>{copied ? tr("اتنسخ ✓", "Copied ✓") : tr("انسخ اللينك", "Copy link")}</button>
+          <button className="btn" onClick={() => { navigator.clipboard?.writeText(link).then(() => setCopied(true), () => {}); }}>{copied ? tr("اتنسخ ✓", "Copied ✓") : tr("انسخ اللينك", "Copy link")}</button>
           <a className="link-btn" href={link} target="_blank" rel="noreferrer" dir="ltr">{link.replace(/^https?:\/\//, "")}</a>
         </div>
       )}
-      {err && <div className="error">{err}</div>}
+      {err && <div className="error" role="alert">{err}</div>}
     </section>
   );
 }
@@ -961,7 +969,7 @@ function FeedbackCard({ item }: { item: SavedAnalysis }) {
       </div>
       <textarea className="input" maxLength={1000} value={comment} onChange={(e) => setComment(e.target.value)} placeholder={tr("كلمتين عن تجربتك (اختياري)", "A few words about your experience (optional)")} />
       <label className="check"><input type="checkbox" checked={publicOk} onChange={(e) => setPublicOk(e.target.checked)} /><span>{tr("موافق إن رأيي يظهر للطلاب التانيين (باسمي الأول بس)", "OK to show my review to other students (first name only)")}</span></label>
-      {state === "error" && <div className="error">{tr("ما اتبعتش، جرّب تاني.", "Not sent, try again.")}</div>}
+      {state === "error" && <div className="error" role="alert">{tr("ما اتبعتش، جرّب تاني.", "Not sent, try again.")}</div>}
       <button
         className="btn primary"
         disabled={rating === 0}

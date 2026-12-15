@@ -210,7 +210,7 @@ function Payments({ inbox = false }: { inbox?: boolean }) {
           </button>
         ))}
       </div>
-      {err && <div className="error">{err}</div>}
+      {err && <div className="error" role="alert">{err}</div>}
       {rows.length === 0 && <p className="muted">{tr("مفيش حاجة هنا.", "Nothing here.")}</p>}
       <div className="admin-grid">
         {rows.map((p) => (
@@ -274,7 +274,7 @@ function PaymentCard({ p, who, onDone }: { p: Payment; who?: ProfileLite; onDone
         </>
       )}
       {p.admin_note && p.status !== "pending" && <div className="muted small">{p.admin_note}</div>}
-      {err && <div className="error">{err}</div>}
+      {err && <div className="error" role="alert">{err}</div>}
     </article>
   );
 }

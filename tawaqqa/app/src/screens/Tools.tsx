@@ -204,7 +204,7 @@ function ScanTool({ onBack }: { onBack: () => void }) {
           ))}
         </div>
       )}
-      {err && <div className="error">{err}</div>}
+      {err && <div className="error" role="alert">{err}</div>}
       <button className="btn primary block" disabled={files.length === 0 || busy} onClick={run}>
         {busy ? tr("بنقرأ الصفحات…", "Reading pages…") : tr(`نضّف ${files.length || ""} صفحة`, `Clean ${files.length || ""} page(s)`)}
       </button>

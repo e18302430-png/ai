@@ -410,7 +410,7 @@ export function StartGate({ name, cloud, mandatory, hidden, error, place, onAnal
                         <button type="button" onClick={(e) => { e.stopPropagation(); openPick(g.id, "lecture"); }}>➕ 🎓 {tr("محاضرة", "Lecture")}</button>
                         <button type="button" onClick={(e) => { e.stopPropagation(); openPick(g.id, "exam"); }}>➕ 🧾 {tr("امتحان", "Exam")}</button>
                         <button type="button" onClick={(e) => { e.stopPropagation(); openPick(g.id); }}>➕ 📄 {tr("ملف تاني", "Other file")}</button>
-                        <button type="button" onClick={(e) => { e.stopPropagation(); openCam(g.id); }}>➕ 📸</button>
+                        <button type="button" onClick={(e) => { e.stopPropagation(); openCam(g.id); }} aria-label={tr("صوّر صفحة", "Snap a page")}>➕ 📸</button>
                       </div>
                       {exams === 1 && <small className="sg-tip">💡 {tr("ضيف امتحانات سنين تانية للمادة دي — كل ما تزيد، نكتشف الأسئلة اللي بتتكرر أدق.", "Add other years' papers — more papers, sharper repeats.")}</small>}
                     </section>

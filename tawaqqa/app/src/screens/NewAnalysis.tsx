@@ -56,6 +56,9 @@ export function NewAnalysis(props: { onBack: () => void; onSubmit: (input: Analy
   const [out, setOut] = useState<OutMode>("auto");
   const [hints, setHints] = useState("");
   const [files, setFiles] = useState<PendingFile[]>([]);
+  /** How many files are picked right now (read inside async loops, where `files` is stale). */
+  const filesRef = useRef(0);
+  filesRef.current = files.length;
   const [duplicateCheck, setDuplicateCheck] = useState<{ files: PendingFile[]; groups: string[][]; error: boolean }>();
   const [retryCheck, setRetryCheck] = useState(0);
   useEffect(() => {
@@ -190,19 +193,26 @@ export function NewAnalysis(props: { onBack: () => void; onSubmit: (input: Analy
     }
   }
 
-  async function addFromBank(b: BankItem) {
+  /** Returns false when it couldn't be added (full, or the download failed): the student sees why. */
+  async function addFromBank(b: BankItem): Promise<boolean> {
+    if (filesRef.current >= MAX_FILES) { setFileError(tr(`الحد الأقصى ${MAX_FILES} ملفات.`, `Maximum ${MAX_FILES} files.`)); return false; }
     setBankBusy(b.id);
     try {
       const file = await bankFile(b);
       const k = b.kind ?? "exam";
+      filesRef.current += 1;
       setFiles((fs) => [...fs, { key: crypto.randomUUID(), file, kind: k === "exam" ? "past_exam" : k === "notes" ? "notes" : "lecture", label: k === "exam" ? b.year : "" }]);
       setPicked((p) => new Set(p).add(b.id));
+      return true;
+    } catch {
+      setFileError(tr("ماقدرناش نجيب الملف ده من البنك دلوقتي (غالبًا النت). جرّب تاني بعد شوية.", "Couldn't fetch this file from the bank (connection). Try again shortly."));
+      return false;
     } finally {
       setBankBusy(null);
     }
   }
   async function addAllFromBank() {
-    for (const b of bankItems.filter((x) => !picked.has(x.id)).slice(0, 10)) await addFromBank(b);
+    for (const b of bankItems.filter((x) => !picked.has(x.id)).slice(0, 10)) if (!(await addFromBank(b))) break;
   }
 
   const update = (key: string, patch: Partial<PendingFile>) => setFiles((fs) => fs.map((f) => (f.key === key ? { ...f, ...patch } : f)));
@@ -346,7 +356,7 @@ export function NewAnalysis(props: { onBack: () => void; onSubmit: (input: Analy
             </div>
           )}
           {(typing || subjectOptions.length === 0) && (
-            <input className="input" autoFocus value={subject} onChange={(e) => setSubject(e.target.value)} placeholder={t.subject_ph} maxLength={160} />
+            <input className="input" autoFocus aria-label={t.subject_ph} value={subject} onChange={(e) => setSubject(e.target.value)} placeholder={t.subject_ph} maxLength={160} />
           )}
           {bankSubjects.length > 0 && <span className="tiny muted">👥 {tr("مواد رفع فيها طلاب من نفس كليتك امتحانات قديمة", "Subjects your faculty-mates shared past papers for")}</span>}
 
@@ -470,7 +480,7 @@ export function NewAnalysis(props: { onBack: () => void; onSubmit: (input: Analy
                       <option value="notes">{t.kind_notes}</option>
                     </select>
                     {f.kind === "past_exam" && (
-                      <input value={f.label} onChange={(e) => update(f.key, { label: e.target.value.slice(0, 60) })} placeholder={t.year_ph} inputMode="numeric" />
+                      <input aria-label={t.year_ph} value={f.label} onChange={(e) => update(f.key, { label: e.target.value.slice(0, 60) })} placeholder={t.year_ph} inputMode="numeric" />
                     )}
                   </div>
                 </div>

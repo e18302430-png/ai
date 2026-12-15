@@ -9,7 +9,7 @@ export function EmailField({ value, onChange, style }: { value: string; onChange
   const fix = typoFix(value);
   return (
     <div className="email-field" style={style}>
-      <input className="input" type="email" inputMode="email" autoComplete="email" autoCapitalize="none" spellCheck={false} dir="ltr"
+      <input className="input" type="email" aria-label={tr("الإيميل", "Email")} inputMode="email" autoComplete="email" autoCapitalize="none" spellCheck={false} dir="ltr"
         placeholder={tr("اكتب اسم الإيميل بس… والباقي بدوسة", "Type your email name… tap the rest")} value={value} onChange={(e) => onChange(e.target.value)} />
       {chips.length > 0 && (
         <div className="email-chips" dir="ltr">

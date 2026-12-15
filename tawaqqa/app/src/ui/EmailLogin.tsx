@@ -98,6 +98,11 @@ export function EmailLogin() {
       setErr(tr("الرقم ده متسجل على حساب عندك بالإيميل — ادخل بالإيميل بتاعك عشان تلاقي موادك واشتراكك.", "This number belongs to your email account — sign in with your email to find your subjects."));
       return;
     }
+    if (made === "network") {
+      // A blip in the connection: stay on the same way in (switching to email would make a second, empty account).
+      setErr(tr("النت فصل لحظة. اتأكد من النت ودوس تاني.", "The connection dropped. Check it and try again."));
+      return;
+    }
     if (made === "error" && byPhone) {
       // Phone sign-up couldn't be made right now: email still works, never a dead end.
       trackProblem("login_phone", "signin", first.error.message);
@@ -194,11 +199,11 @@ export function EmailLogin() {
           </div>
         ) : <EmailField value={email} onChange={setEmail} style={{ gridColumn: "1 / -1" }} />}
         <span className="pw-field" style={{ gridColumn: "1 / -1", position: "relative", display: "block" }}>
-          <input className="input" type={show ? "text" : "password"} autoComplete="current-password" dir="ltr" placeholder={tr("كلمة سر (6 حروف أو أرقام على الأقل)", "Password (6+ characters)")} value={password} onChange={(e) => setPassword(e.target.value)} style={{ width: "100%", paddingRight: 44 }} />
-          <button type="button" className="link-btn" onClick={() => setShow((x) => !x)} style={{ position: "absolute", right: 10, top: "50%", transform: "translateY(-50%)" }} aria-label={tr("اظهر كلمة السر", "Show password")}>{show ? "🙈" : "👁️"}</button>
+          <input className="input" type={show ? "text" : "password"} aria-label={tr("كلمة السر", "Password")} autoComplete="current-password" dir="ltr" placeholder={tr("كلمة سر (6 حروف أو أرقام على الأقل)", "Password (6+ characters)")} value={password} onChange={(e) => setPassword(e.target.value)} style={{ width: "100%", paddingRight: 44 }} />
+          <button type="button" className="link-btn" onClick={() => setShow((x) => !x)} style={{ position: "absolute", right: 10, top: "50%", transform: "translateY(-50%)" }} aria-label={tr("اظهر كلمة السر", "Show password")} aria-pressed={show}>{show ? "🙈" : "👁️"}</button>
         </span>
         <button className="btn primary" style={{ gridColumn: "1 / -1" }} disabled={!idOk || password.length < 6 || busy}>{busy ? "…" : tr("ادخل ← (لو جديد هنعملك حساب على طول)", "Continue (new? we'll create your account)")}</button>
-        {err && <span className="small" style={{ color: "var(--bad)", gridColumn: "1 / -1" }}>{err}</span>}
+        {err && <span className="small" role="alert" style={{ color: "var(--bad)", gridColumn: "1 / -1" }}>{err}</span>}
         {exists && byPhone && SUPPORT_WHATSAPP && <a className="btn ghost" style={{ gridColumn: "1 / -1" }} href={waLink(SUPPORT_WHATSAPP, `أهلًا فريق توقّع، نسيت كلمة السر. رقمي اللي سجّلت بيه: ${phone}`)} target="_blank" rel="noreferrer">💬 {tr("نسيت كلمة السر؟ كلّمنا على واتساب", "Forgot it? WhatsApp us")}</a>}
         {exists && !byPhone && <button type="button" className="btn ghost" style={{ gridColumn: "1 / -1" }} disabled={busy} onClick={() => { setExists(false); void send(tr("بعتنالك كود على الإيميل مرة واحدة، وبعده تدخل بكلمة السر اللي كتبتها على طول.", "We sent a one-time code; after it, your password works.")); }}>{tr("نسيت كلمة السر؟ ابعتلي كود على الإيميل", "Forgot it? Email me a code")}</button>}
         {!exists && !byPhone && <button type="button" className="link-btn muted-link" style={{ gridColumn: "1 / -1", justifySelf: "start" }} onClick={() => { setErr(null); setStep("email"); }}>{tr("ادخل بكود على الإيميل بدل كلمة السر", "Sign in with an email code instead")}</button>}
@@ -210,7 +215,7 @@ export function EmailLogin() {
       <form className="email-login" onSubmit={(e) => { e.preventDefault(); if (isEmail(email)) send(); }}>
         <EmailField value={email} onChange={setEmail} />
         <button className="btn" disabled={!isEmail(email) || busy}>{busy ? "…" : tr("ابعتلي كود", "Send code")}</button>
-        {err && <span className="small" style={{ color: "var(--bad)", gridColumn: "1 / -1" }}>{err}</span>}
+        {err && <span className="small" role="alert" style={{ color: "var(--bad)", gridColumn: "1 / -1" }}>{err}</span>}
         {PASSWORD_LOGIN && <button type="button" className="link-btn" style={{ gridColumn: "1 / -1", justifySelf: "start" }} onClick={() => { setErr(null); setStep("password"); }}>{tr("🔑 ادخل بكلمة سر (من غير ما تستنى إيميل)", "🔑 Use a password instead (no email wait)")}</button>}
       </form>
     );
@@ -227,6 +232,7 @@ export function EmailLogin() {
       <input
         ref={codeRef}
         className="input otp"
+        aria-label={tr("الكود اللي وصلك", "The code you received")}
         inputMode="numeric"
         autoComplete="one-time-code"
         maxLength={8}
@@ -254,7 +260,7 @@ export function EmailLogin() {
         <button className="link-btn muted-link" onClick={() => { savePending(null); setStep("email"); setCode(""); }}>{tr("غيّر الإيميل", "Change email")}</button>
         <button className="link-btn" disabled={wait > 0 || busy} onClick={() => send()}>{wait > 0 ? tr(`ابعت تاني بعد ${wait} ث`, `Resend in ${wait}s`) : tr("ابعت الكود تاني", "Resend code")}</button>
       </span>
-      {err && <span className="small" style={{ color: "var(--bad)", gridColumn: "1 / -1" }}>{err}</span>}
+      {err && <span className="small" role="alert" style={{ color: "var(--bad)", gridColumn: "1 / -1" }}>{err}</span>}
     </div>
   );
 }

@@ -66,7 +66,7 @@ export function Checkout({ paidUntil, notice, onDone, onPaid }: { paidUntil: str
   const [receipt, setReceipt] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
-  const [copied, setCopied] = useState(false);
+  const [copied, setCopied] = useState<boolean | "fail">(false);
 
 
   const refresh = () => cloud && myPayments().then(setHistory).catch(() => {});
@@ -195,10 +195,14 @@ export function Checkout({ paidUntil, notice, onDone, onPaid }: { paidUntil: str
         </div>
         <div className="pay-box">
           <span className="muted small">{tr(`حوّل ${plan.egp} جنيه على`, `Send EGP ${plan.egp} to`)}</span>
-          <b dir="ltr">{receiver || tr("(لسه ما اتضبطش رقم الاستلام)", "(receiver not configured)")}</b>
+          <b dir="ltr" style={{ userSelect: "all" }}>{receiver || tr("(لسه ما اتضبطش رقم الاستلام)", "(receiver not configured)")}</b>
           {receiver && (
-            <button className="link-btn" onClick={() => { navigator.clipboard?.writeText(receiver); setCopied(true); setTimeout(() => setCopied(false), 1500); }}>
-              {copied ? tr("اتنسخ ✓", "Copied ✓") : tr("انسخ", "Copy")}
+            <button className="link-btn" onClick={async () => {
+              // Only say «copied» when it really was: a wrong clipboard means money sent to the wrong number.
+              try { await navigator.clipboard.writeText(receiver); setCopied(true); setTimeout(() => setCopied(false), 1500); }
+              catch { setCopied("fail"); }
+            }}>
+              {copied === "fail" ? tr("مانتسخش: اكتب الرقم بإيدك", "Not copied: type the number") : copied ? tr("اتنسخ ✓", "Copied ✓") : tr("انسخ", "Copy")}
             </button>
           )}
         </div>
@@ -229,8 +233,8 @@ export function Checkout({ paidUntil, notice, onDone, onPaid }: { paidUntil: str
           </span>
         </label>
         {msg && <div className={msg.ok ? "banner" : "error"} role="status">{msg.text}</div>}
-        <button className="btn primary block" disabled={!ready || pending} onClick={submit}>
-          {pending ? tr("عندك طلب لسه بيتراجع", "You have a request under review") : !senderOk ? (method === "instapay" ? tr("اكتب حساب InstaPay اللي حوّلت منه", "Enter the InstaPay account you paid from") : tr("اكتب الرقم اللي حوّلت منه (01xxxxxxxxx)", "Enter the number you paid from (01xxxxxxxxx)")) : !receipt ? tr("📸 ارفع السكرين شوت الأول", "📸 Add the screenshot first") : tr(`أكّد الدفع (${plan.egp} ج)`, `Confirm payment (EGP ${plan.egp})`)}
+        <button className="btn primary block" disabled={!ready || pending} aria-busy={busy} onClick={submit}>
+          {pending ? tr("عندك طلب لسه بيتراجع", "You have a request under review") : busy ? tr("⏳ بنرفع السكرين شوت… ثواني", "⏳ Uploading the screenshot…") : !senderOk ? (method === "instapay" ? tr("اكتب حساب InstaPay اللي حوّلت منه", "Enter the InstaPay account you paid from") : tr("اكتب الرقم اللي حوّلت منه (01xxxxxxxxx)", "Enter the number you paid from (01xxxxxxxxx)")) : !receipt ? tr("📸 ارفع السكرين شوت الأول", "📸 Add the screenshot first") : tr(`أكّد الدفع (${plan.egp} ج)`, `Confirm payment (EGP ${plan.egp})`)}
         </button>
       </section>
 

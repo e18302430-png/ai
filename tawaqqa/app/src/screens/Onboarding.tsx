@@ -252,7 +252,7 @@ export function Onboarding({ profile, onSave, initialStep = 0 }: { profile: Prof
                   <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
                   <span>{t.wa_consent}</span>
                 </label>
-                {err && <div className="error">{err}</div>}
+                {err && <div className="error" role="alert">{err}</div>}
                 <div className="ob-actions">
                   <button className="btn" type="button" onClick={() => setStep(0)}>{tr("رجوع", "Back")}</button>
                   <button className="btn primary ob-go" type="button" aria-disabled={!okShort} disabled={busy} onClick={() => {
@@ -314,7 +314,7 @@ export function Onboarding({ profile, onSave, initialStep = 0 }: { profile: Prof
               <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
               <span>{t.wa_consent}</span>
             </label>
-            {err && <div className="error">{err}</div>}
+            {err && <div className="error" role="alert">{err}</div>}
             <div className="ob-actions">
               <button className="btn" type="button" onClick={() => setStep(1)}>{tr("رجوع", "Back")}</button>
               <button className="btn primary ob-go" type="button" aria-disabled={!ok2} disabled={busy} onClick={() => {

@@ -272,7 +272,7 @@ export function ResolveGate({ t, onDone }: { t: Ticket; onDone: () => void }) {
           </div>
         </div>
       )}
-      {err && <div className="error">{err}</div>}
+      {err && <div className="error" role="alert">{err}</div>}
     </div>
   );
 }

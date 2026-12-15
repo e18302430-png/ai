@@ -83,7 +83,7 @@ export function QBankTab({ item, onChange, onUpgrade, paid = true }: { item: Sav
         <button className="btn primary" disabled={busy} onClick={() => paid || reviewSetup ? void generate() : setReviewSetup(true)}>{busy ? tr("بنكتب الأسئلة…", "Writing questions…") : reviewSetup ? tr("أكّد وابدأ التدريب", "Confirm and start") : tr("✍️ ابدأ التدريب", "✍️ Start practice")}</button>
         {err === "__paywall" ? (
           <Paywall compact headline={tr("استخدمت مجموعة الأسئلة المجانية", "You've used the free question set")} value={tr("المشتركين بيعملوا 40 مجموعة في الترم بأسلوب كليتهم.", "Subscribers get 40 sets per term.")} cta={tr("افتح بنك الأسئلة", "Unlock the question bank")} onUpgrade={onUpgrade} />
-        ) : err ? <div className="error">{err}</div> : null}
+        ) : err ? <div className="error" role="alert">{err}</div> : null}
         {sets.length > 1 && (
           <div className="row wrap" style={{ gap: 6 }}>
             {sets.map((s, i) => (

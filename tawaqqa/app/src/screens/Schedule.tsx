@@ -79,7 +79,7 @@ export function Schedule({ items }: { items: SavedAnalysis[] }) {
           <p className="small">{q.source.title} · <bdi>{Math.floor(q.source.at / 60)}:{String(Math.floor(q.source.at % 60)).padStart(2, "0")}</bdi></p>
         </details>)}
       </section>}
-      {err && <div className="error">{err}</div>}
+      {err && <div className="error" role="alert">{err}</div>}
       <datalist id="subjects">{subjects.map((s) => <option key={s} value={s} />)}</datalist>
 
       {tab === "exams" && (

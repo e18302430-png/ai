@@ -61,4 +61,12 @@ describe("recognising uploaded materials", () => {
     expect(selectionProblem([m("book")], true, true)).toBeNull();
     expect(selectionProblem([m("exam"), m("photo")], false, true)).toBeNull();
   });
+
+  it("stops more than 20 files for one subject before uploading, but allows 20 per subject across subjects", () => {
+    const f = (i: number, g: string): Material => ({ key: g + i, file: new File([""], `${g}${i}.jpg`), kind: "photo", pages: null });
+    const one = Array.from({ length: 21 }, (_, i) => f(i, "a"));
+    expect(selectionProblem(one, true, true)).toContain("الحد 20");
+    const two = [...Array.from({ length: 20 }, (_, i) => f(i, "a")), ...Array.from({ length: 20 }, (_, i) => f(i, "b"))];
+    expect(selectionProblem(two, true, true, (m) => m.key[0])).toBeNull();
+  });
 });

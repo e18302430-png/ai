@@ -225,14 +225,14 @@ export async function payWithPaymob(plan: "exam_pass" | "monthly" | "all"): Prom
 }
 
 /** «حساب بكلمة سر»: the server makes the account already confirmed (no email sent). */
-export async function passwordSignUp(email: string, password: string, phone?: string): Promise<"ok" | "exists" | "off" | "rate_limited" | "bad_phone" | "phone_on_email" | "error"> {
+export async function passwordSignUp(email: string, password: string, phone?: string): Promise<"ok" | "exists" | "off" | "rate_limited" | "bad_phone" | "phone_on_email" | "error" | "network"> {
   try {
     const body = phone ? { phone, password } : { email: email.trim().toLowerCase(), password };
     const r = await fetch(`${API_URL}/api/signup`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
     if (r.ok) return "ok";
     const e = ((await r.json().catch(() => ({}))) as { error?: string }).error;
     return e === "exists" ? "exists" : r.status === 404 ? "off" : e === "rate_limited" ? "rate_limited" : e === "bad_phone" ? "bad_phone" : e === "phone_on_email" ? "phone_on_email" : "error";
-  } catch { return "error"; }
+  } catch { return "network"; } // the request never reached us (weak signal): not a broken sign-up
 }
 
 export async function health(): Promise<{ ok: boolean; mock: boolean; schema?: string | null; services?: { paymob?: boolean } } | null> {

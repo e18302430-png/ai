@@ -248,3 +248,33 @@ All additive; no student data, routes, auth or old features touched.
 | ig-caption (+ ig-* family) | applied to marketing | `.claude/youtube/scripts/ep22-instagram.txt`: one ask, ≤5 hashtags, search phrases in the text, link only in bio. Tool counts English hashtags/asks only, so Arabic checked by hand |
 | agency-* subagents, find-skills, ecc-growth/content/marketing skills | available | used when planning marketing/product work; nothing to ship in code |
 | OmniRoute, claude-mem, caveman, rea | not installed | reasons in `.claude/skills/AGENT-SKILLS-SOURCES-2.md` |
+
+### Round 2 (15 Dec 2026, «نفذ كله بالمعني الحرفي»)
+- **agency-testing-reality-checker** (read-only audit of the student journey, 15 findings). Fixed:
+  - payment number «اتنسخ ✓» only when the copy really worked, plus a selectable number;
+  - phone sign-in network blip no longer pushes to email (`passwordSignUp` → `"network"`);
+  - >20 files per subject stopped before upload (`MAX_FILES_PER_ANALYSIS`, with a test);
+  - bank adds respect the 20-file cap and show download errors;
+  - mock-exam paywall no longer promises model answers that free students already see (copy now offers the locked topics);
+  - mock answers kept for the session across tabs, and «مرآة الثقة» reset on retry;
+  - receipt button shows «⏳ بنرفع…» while busy;
+  - result/ready reload shows «⏳ بنجهّز نتيجتك…» instead of a blank page;
+  - aria-labels (email, password, code, support, subject, year, 📸) and `role="alert"` on error boxes.
+
+  Not done (riskier, needs a decision):
+  - #7 DB unique index on pending payments (migration);
+  - #8 Checkout «رجوع» history;
+  - #9 keeping picked files through payment.
+- **agency-product-feedback-synthesizer + ecc-product-lens** (time-to-value + ICE):
+  - done #1 (multi-subject upload shows the free result first, `outOfFree` in App.tsx);
+  - done #3 («الأكتر تكرارًا» wording).
+
+  Open:
+  - #2 (first-question screen consistency);
+  - #4 (keep files through payment);
+  - #5 (optional goal).
+- **agency-testing-accessibility-auditor / ecc-frontend-a11y**: axe across sheet, upload window, the 5 tabs and the demo result:
+  - contrast (`.sg-drop-hint`, `.sg-skip`) and Schedule labels fixed;
+  - 0 violations after.
+- **pixelfx**: `pickups/power-star` (MIT) baked to a 35 KB sprite strip (`public/fx-star.png`), played once by `ui/FxStar.tsx` when a focus session ends; hidden with reduced motion.
+- **ig-carousel / ig-plan / ig-repurpose / ig-story / ig-reply / ig-dm**: `.claude/youtube/instagram/` (8-slide ep22 carousel 1080×1350 + WEEK-PLAN.md). ig-profile waits for the account's bio.

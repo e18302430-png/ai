@@ -94,6 +94,8 @@ export function pagesLabel(n: number, ar: boolean): string {
 /** Is the selection ready, and if not, why (shown to the student as is). */
 /** The server downloads up to 80 MB per analysis and reads heavy PDFs as text to fit; past that we stop early. */
 export const MAX_ANALYSIS_MB = 75;
+/** Same as MAX_FILES on the server (/api/analyze rejects more files in one analysis). */
+export const MAX_FILES_PER_ANALYSIS = 20;
 
 export function selectionProblem(items: Material[], cloud: boolean, ar: boolean, groupOf: (m: Material) => string = () => ""): string | null {
   const tr = (a: string, e: string) => (ar ? a : e);
@@ -110,6 +112,11 @@ export function selectionProblem(items: Material[], cloud: boolean, ar: boolean,
   for (const m of items) if (m.kind !== "book") totals.set(groupOf(m), (totals.get(groupOf(m)) ?? 0) + m.file.size);
   const heavy = [...totals.values()].find((t) => t > MAX_ANALYSIS_MB * 1024 * 1024);
   if (heavy) return tr(`ملفات المادة الواحدة مع بعض ${Math.round(heavy / 1048576)} ميجا، والحد ${MAX_ANALYSIS_MB} ميجا. ابدأ بأهم الملفات (الامتحانات القديمة الأول)، وضيف الباقي بعد التحليل.`, `This subject's files total ${Math.round(heavy / 1048576)} MB (limit ${MAX_ANALYSIS_MB} MB). Start with the key files (past exams first) and add the rest after.`);
+  // The server takes up to MAX_FILES_PER_ANALYSIS files per analysis: say so before anything is uploaded.
+  const counts = new Map<string, number>();
+  for (const m of items) if (m.kind !== "book") counts.set(groupOf(m), (counts.get(groupOf(m)) ?? 0) + 1);
+  const many = [...counts.values()].find((n) => n > MAX_FILES_PER_ANALYSIS);
+  if (many) return tr(`المادة الواحدة فيها ${many} ملف، والحد ${MAX_FILES_PER_ANALYSIS} ملف للمادة في المرة. ابدأ بأهم ${MAX_FILES_PER_ANALYSIS} (الامتحانات القديمة الأول)، وضيف الباقي بعد التحليل.`, `One subject has ${many} files; the limit is ${MAX_FILES_PER_ANALYSIS} per subject at a time. Start with the key ${MAX_FILES_PER_ANALYSIS} (past exams first) and add the rest after.`);
   if (books.length === 1 && books[0].file.size > 50 * 1024 * 1024) return tr("الكتاب أكبر من 50 ميجا. اضغطه (مثلًا بـ ilovepdf) أو قسّمه نصّين.", "The book is over 50 MB. Compress it or split it in two.");
   return null;
 }

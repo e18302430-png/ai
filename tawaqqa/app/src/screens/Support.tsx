@@ -79,12 +79,12 @@ export function Support({ whatsapp, focus }: { whatsapp: string | null; focus?: 
             <h3>{tr("ابعت تذكرة", "Open a ticket")}</h3>
             <div className="row wrap" style={{ gap: 8 }}>
               {CATS.map((c) => (
-                <button key={c} className={cat === c ? "pill brand" : "pill"} style={{ border: 0, cursor: "pointer" }} onClick={() => setCat(c)}>{catLabel[c]}</button>
+                <button key={c} className={cat === c ? "pill brand" : "pill"} aria-pressed={cat === c} style={{ border: 0, cursor: "pointer" }} onClick={() => setCat(c)}>{catLabel[c]}</button>
               ))}
             </div>
-            <textarea className="input" maxLength={4000} value={message} onChange={(e) => setMessage(e.target.value)} placeholder={tr("اكتب المشكلة بالتفصيل… (إيه اللي حصل، وفي أنهي صفحة)", "Describe the problem… (what happened, on which page)")} />
+            <textarea className="input" aria-label={tr("اكتب المشكلة", "Describe the problem")} maxLength={4000} value={message} onChange={(e) => setMessage(e.target.value)} placeholder={tr("اكتب المشكلة بالتفصيل… (إيه اللي حصل، وفي أنهي صفحة)", "Describe the problem… (what happened, on which page)")} />
             {state === "sent" && <div className="banner" role="status">{tr("وصلتنا ✅ تابع حالة طلبك والرد تحت، وهيوصلك كمان على الإيميل.", "Received ✅ Follow its status and the reply below; you'll also get an email.")}</div>}
-            {state === "error" && <div className="error">{tr("ما اتبعتتش. جرّب تاني أو كلّمنا واتساب.", "Not sent. Try again or use WhatsApp.")}</div>}
+            {state === "error" && <div className="error" role="alert">{tr("ما اتبعتتش. جرّب تاني أو كلّمنا واتساب.", "Not sent. Try again or use WhatsApp.")}</div>}
             <button className="btn primary" disabled={message.trim().length < 5 || state === "sending"} onClick={send}>{tr("ابعت", "Send")}</button>
           </section>
 
@@ -164,8 +164,8 @@ function TicketThread({ t, open, focus, label, onSent }: { t: Ticket; open: bool
         </div>
       ) : (
         <>
-          <textarea className="input" rows={2} maxLength={4000} value={text} onChange={(e) => setText(e.target.value)} placeholder={step === 4 ? tr("إيه اللي رجع تاني؟ المحادثة هتتفتح والفريق هيكمّل…", "What came back? It reopens…") : tr("اكتب ردك أو أي تفاصيل زيادة…", "Write a reply or more details…")} />
-          {err && <div className="error">{err}</div>}
+          <textarea className="input" aria-label={tr("ردّك", "Your reply")} rows={2} maxLength={4000} value={text} onChange={(e) => setText(e.target.value)} placeholder={step === 4 ? tr("إيه اللي رجع تاني؟ المحادثة هتتفتح والفريق هيكمّل…", "What came back? It reopens…") : tr("اكتب ردك أو أي تفاصيل زيادة…", "Write a reply or more details…")} />
+          {err && <div className="error" role="alert">{err}</div>}
           <button className="btn primary" disabled={busy || text.trim().length < 2} onClick={send}>{busy ? tr("بيتبعت…", "Sending…") : tr("ابعت", "Send")}</button>
         </>
       )}
