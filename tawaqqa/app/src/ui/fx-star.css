@@ -1,7 +1,9 @@
-/* 48 frames × 88×84 px, drawn at 2× with crisp pixels; one loop (1.6 s), then it fades out. */
-.fx-star { display: block; width: 176px; height: 168px; margin: -8px auto -20px; pointer-events: none;
-  background: url(/fx-star.png) 0 0 / 8448px 168px no-repeat; image-rendering: pixelated;
+/* 48 frames × 88×70 px, drawn at 2× with crisp pixels (sprite height trimmed to 70 px: no floor shadow); one loop (1.6 s), then it fades out. */
+.fx-star { display: block; width: 176px; height: 140px; margin: 0 auto 6px; pointer-events: none;
+  background: url(/fx-star.png) 0 0 / 8448px 140px no-repeat, radial-gradient(circle 62px at 50% 55%, #14161F 0 98%, transparent 100%);
+  /* the glow was drawn for a dark scene: a small night-sky badge keeps it bright on the light theme */ image-rendering: pixelated;
   animation: fx-star-play 1.6s steps(48) 1 forwards, fx-star-fade 0.5s ease-in 1.6s 1 forwards; }
-@keyframes fx-star-play { to { background-position: -8448px 0; } }
-@keyframes fx-star-fade { to { opacity: 0; } }
+@keyframes fx-star-play { from { background-position: 0 0, 0 0; } to { background-position: -8448px 0, 0 0; } } /* only the sprite layer moves */
+/* fade, then fold away so no empty gap stays above «برافو» */
+@keyframes fx-star-fade { to { opacity: 0; height: 0; margin: 0; } }
 @media (prefers-reduced-motion: reduce) { .fx-star { display: none; } }

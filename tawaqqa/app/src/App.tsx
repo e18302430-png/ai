@@ -245,7 +245,7 @@ export default function App() {
   /** Subjects created in this session (kept even if a stale refresh doesn't list them yet). */
   const justMade = useRef(new Set<string>());
   /** The last subject that finished in the current multi-subject upload (null when none did yet). */
-  const batchOk = useRef<{ id: string; subject: string } | null>(null);
+  const batchOk = useRef<{ id: string; subject: string; count: number } | null>(null);
   /** The signed-in student whose data is loaded — a repeated SIGNED_IN for the same account reloads nothing. */
   const loadedFor = useRef<string | null>(null);
   const abortRef = useRef<AbortController | null>(null);
@@ -503,7 +503,7 @@ export default function App() {
   // gate and confused new students. It opens only when asked for (startGuide).
   // Back onto a subject that was deleted: go home instead of a blank screen.
   useEffect(() => {
-    if (dataLoaded && route.name === "result" && !items.some((x) => x.result.id === route.id)) swap({ name: "home" });
+    if (dataLoaded && (route.name === "result" || route.name === "ready") && !items.some((x) => x.result.id === route.id)) swap({ name: "home" });
   }, [dataLoaded, route, items]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /** The upload gate replaces the first-run goal picker, so it never opens on top of the result. */
@@ -637,9 +637,9 @@ export default function App() {
       const left = b.total - b.n + 1;
       setGateOpen(false); setGateHidden(false);
       setQueuedNote(ar
-        ? `🎁 تحليلك المجاني اتعمل على «${done.subject}». باقي موادك (${left}) محتاجة الاشتراك: ${PLAN.egp} جنيه للترم كله، من «اشترك» في أي وقت.`
-        : `🎁 Your free analysis is ready for “${done.subject}”. The other ${left} subject(s) need the subscription: EGP ${PLAN.egp} for the term.`);
-      swap({ name: "ready", id: done.id, others: 0 });
+        ? `🎁 ${done.count > 1 ? `تحليلاتك المجانية جاهزة (${done.count} مواد، آخرها «${done.subject}»)` : `تحليلك المجاني اتعمل على «${done.subject}»`}. باقي موادك (${left}) محتاجة الاشتراك: ${PLAN.egp} جنيه للترم كله، من «اشترك» في أي وقت.`
+        : `🎁 Your free analysis is ready${done.count > 1 ? ` (${done.count} subjects)` : ` for “${done.subject}”`}. The other ${left} subject(s) need the subscription: EGP ${PLAN.egp} for the term.`);
+      swap({ name: "ready", id: done.id, others: done.count - 1 });
       return;
     }
     payFirst(input, launch);
@@ -683,7 +683,7 @@ export default function App() {
       refreshSchedule();
       setItems((xs) => [saved, ...xs.filter((x) => x.result.id !== result.id)]);
       setQuota(quota);
-      if (launch?.batch) batchOk.current = { id: result.id, subject: result.meta.subject };
+      if (launch?.batch) batchOk.current = { id: result.id, subject: result.meta.subject, count: (batchOk.current?.count ?? 0) + 1 };
       if (!final) return true;
       try {
         if (intent === "rescue") sessionStorage.setItem("tawaqqa.routeMode", "rescue");

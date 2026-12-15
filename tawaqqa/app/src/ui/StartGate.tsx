@@ -194,7 +194,9 @@ export function StartGate({ name, cloud, mandatory, hidden, error, place, onAnal
   useEffect(() => { heading.current?.focus({ preventScroll: true }); trackVisit(`gate_${step}`); }, [step]);
 
   const book = items.find((m) => m.kind === "book");
-  const problem = selectionProblem(items, cloud, ar, (m) => (m as Item).group);
+  // Limits are per subject, and boxes with the same subject name become one analysis (see launch()).
+  const subjectOf = (m: Material) => { const id = (m as Item).group; const g = groups.find((x) => x.id === id); return subjectKey(g?.name ?? "") || id; };
+  const problem = selectionProblem(items, cloud, ar, subjectOf);
   const totalPages = items.reduce((s, m) => s + (m.pages ?? (m.kind === "photo" ? 1 : 0)), 0);
   const plan = book?.pages ? bookPlan(book.pages, book.file.size) : null;
 

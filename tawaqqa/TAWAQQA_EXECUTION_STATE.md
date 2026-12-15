@@ -267,14 +267,15 @@ All additive; no student data, routes, auth or old features touched.
   - #9 keeping picked files through payment.
 - **agency-product-feedback-synthesizer + ecc-product-lens** (time-to-value + ICE):
   - done #1 (multi-subject upload shows the free result first, `outOfFree` in App.tsx);
-  - done #3 («الأكتر تكرارًا» wording).
+  - done #3 («مواضيع بتتكرر أكتر» wording).
 
   Open:
   - #2 (first-question screen consistency);
   - #4 (keep files through payment);
   - #5 (optional goal).
-- **agency-testing-accessibility-auditor / ecc-frontend-a11y**: axe across sheet, upload window, the 5 tabs and the demo result:
+- **ecc-frontend-a11y (axe run by hand; the agency accessibility-auditor agent was not launched)**: axe in local demo mode only across the sign-in sheet, upload window, the 5 tabs and the demo result. Sign-in by phone, onboarding, Checkout, Support and a real cloud result were NOT browser-tested (code fixes there come from the reality-check read):
   - contrast (`.sg-drop-hint`, `.sg-skip`) and Schedule labels fixed;
   - 0 violations after.
 - **pixelfx**: `pickups/power-star` (MIT) baked to a 35 KB sprite strip (`public/fx-star.png`), played once by `ui/FxStar.tsx` when a focus session ends; hidden with reduced motion.
-- **ig-carousel / ig-plan / ig-repurpose / ig-story / ig-reply / ig-dm**: `.claude/youtube/instagram/` (8-slide ep22 carousel 1080×1350 + WEEK-PLAN.md). ig-profile waits for the account's bio.
+- **ig-carousel / ig-plan / ig-repurpose / ig-story / ig-reply / ig-dm** (each SKILL.md read and applied): `.claude/youtube/instagram/`, with the 8-slide ep22 carousel (1080×1350) and WEEK-PLAN.md (ep22 extraction with counts, 5 posts / 3+ Reels, daily stories shape, comment triage, DM rules). The posting hour is an assumption until account insights exist. ig-profile waits for the account bio.
+- pixelfx star: glow made for dark scenes, so it sits on a small dark badge; it folds away after 2.1 s (checked by screenshots at 0.5 s and 3.3 s on the light theme).
