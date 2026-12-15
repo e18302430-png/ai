@@ -154,20 +154,20 @@ function ThreadView({ id, onBack, onWho, who }: { id: string; onBack: () => void
   };
   if (!t) return <p className="muted small">بنحمّل…</p>;
   const p = t.post;
-  const Who = ({ x }: { x: { emoji: string; alias: string; real: string | null; user_id: string | null } }) => (
+  const who_ = (x: { emoji: string; alias: string; real: string | null; user_id: string | null }) => (
     <>{x.emoji} {x.alias}{x.real && <> · 👤 <button className="link-btn small" onClick={() => onWho(x.user_id)}>{x.real}</button></>}</>
   );
   return (
     <div className="stack-lg">
       <button className="link-btn" onClick={onBack}>→ رجوع للأوضة</button>
       <section className="ah-card">
-        <small className="muted"><Who x={p} /> · {ago(p.created_at)}{p.subject && ` · ${p.subject}`}{p.hidden && " · 🚩 مخفي"}</small>
+        <small className="muted">{who_(p)} · {ago(p.created_at)}{p.subject && ` · ${p.subject}`}{p.hidden && " · 🚩 مخفي"}</small>
         <p dir="auto" style={{ whiteSpace: "pre-wrap" }}>{p.body}</p>
         <button className="btn ghost sm" onClick={() => toggle(p)}>{p.hidden ? "↩️ أظهر السؤال" : "🙈 اخفي السؤال"}</button>
         <ul className="stack" style={{ listStyle: "none", padding: 0, marginTop: 12 }}>
           {t.replies.map((r: AdminRoomReply) => (
             <li key={r.id} className="card" style={{ padding: 10, opacity: r.hidden ? 0.6 : 1 }}>
-              <small className="muted"><Who x={r} />{r.op && " · صاحب السؤال"}{r.best && " · ✅ الحل"} · 👍 {r.votes} · {ago(r.created_at)}{r.hidden && " · 🚩 مخفي"}{r.reports > 0 && ` · ${r.reports} بلاغ`}</small>
+              <small className="muted">{who_(r)}{r.op && " · صاحب السؤال"}{r.best && " · ✅ الحل"} · 👍 {r.votes} · {ago(r.created_at)}{r.hidden && " · 🚩 مخفي"}{r.reports > 0 && ` · ${r.reports} بلاغ`}</small>
               <p dir="auto" style={{ margin: "6px 0", whiteSpace: "pre-wrap" }}>{r.body}</p>
               <button className="btn ghost sm" onClick={() => toggle(r)}>{r.hidden ? "↩️ أظهره" : "🙈 اخفيه"}</button>
             </li>

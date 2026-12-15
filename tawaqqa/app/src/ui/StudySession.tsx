@@ -37,7 +37,8 @@ export function StudySession({ item, tp, questions, mastery, onMastery, onClose 
   const right1 = isRight1(s);
   const right2 = q2 ? s.second === q2.correct : undefined;
 
-  const Q = ({ q, pick }: { q: SessionQ; pick: (i: number) => void }) => (
+  // A plain render helper (not a component): no remount on every render.
+  const renderQ = (q: SessionQ, pick: (i: number) => void) => (
     <div className="stack" style={{ gap: 6 }}>
       <b dir="auto">{q.prompt}</b>
       {q.options.map((o, i) => <button key={i} className="btn ghost" style={{ justifyContent: "flex-start" }} onClick={() => pick(i)} dir="auto">{o}</button>)}
@@ -64,7 +65,7 @@ export function StudySession({ item, tp, questions, mastery, onMastery, onClose 
         : null;
       break;
     case "question":
-      body = q1 ? <><p>📝 {tr("سؤال:", "Question:")}</p><Q q={q1} pick={(i) => go({ first: i })} /></>
+      body = q1 ? <><p>📝 {tr("سؤال:", "Question:")}</p>{renderQ(q1, (i) => go({ first: i }))}</>
         : <><p>📝 {tr("جاوب في دماغك:", "Answer in your head:")} <b dir="auto">{tp.likely_question_forms[0] ?? tp.name}</b></p><div className="row" style={{ gap: 8 }}><button className="btn primary" onClick={() => go({ first: 1 })}>{tr("عرفتها", "I knew it")}</button><button className="btn" onClick={() => go({ first: 0 })}>{tr("لسه", "Not yet")}</button></div></>;
       break;
     case "check":
@@ -74,7 +75,7 @@ export function StudySession({ item, tp, questions, mastery, onMastery, onClose 
       body = <><p>🛠️ {tr("ليه:", "Why:")}</p><p dir="auto">{q1?.explain || points.join(" · ") || tp.why}</p><button className="btn primary" onClick={() => go()}>{tr("فهمت غلطتي", "I see my mistake")}</button></>;
       break;
     case "retest":
-      body = <><p>🔁 {tr(questions[1] ? "سؤال تاني على نفس الدرس:" : "نفس السؤال تاني — من دماغك:", questions[1] ? "Another question on it:" : "Same question again — from memory:")}</p>{q2 && <Q q={q2} pick={(i) => go({ second: i })} />}</>;
+      body = <><p>🔁 {tr(questions[1] ? "سؤال تاني على نفس الدرس:" : "نفس السؤال تاني — من دماغك:", questions[1] ? "Another question on it:" : "Same question again — from memory:")}</p>{q2 && renderQ(q2, (i) => go({ second: i }))}</>;
       break;
     case "mastery": {
       const answers = q1 ? [right1, ...(right2 === undefined ? [] : [right2])] : [];
