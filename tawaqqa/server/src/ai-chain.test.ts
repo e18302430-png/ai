@@ -160,3 +160,42 @@ describe("custom provider (paid Gemini through OpenRouter)", () => {
     expect(p[0]).toMatchObject({ base_name: "custom", model: "google/gemini-2.5-flash", maxChars: 300000 });
   });
 });
+
+describe("AI chain: stays up when everything just blipped", () => {
+  beforeEach(() => _resetBreakers());
+  afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
+
+  it("all providers resting from a short 5xx blip → tries them again instead of failing at once", async () => {
+    vi.stubEnv("GROQ_API_KEY", "a");
+    vi.stubEnv("CEREBRAS_API_KEY", "b");
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("{}", { status: 503 })));
+    await expect(chainChat({ system: "s", history: [], question: "q" })).rejects.toThrow();
+    expect(resting("groq") && resting("cerebras")).toBe(true);
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(ok("رجعت")));
+    const r = await chainChat({ system: "s", history: [], question: "q" });
+    expect(r.text).toBe("رجعت");
+    expect(resting(r.provider)).toBe(false);
+  });
+
+  it("never retries a provider resting for a bad key or quota", async () => {
+    vi.stubEnv("GROQ_API_KEY", "a");
+    vi.stubEnv("CEREBRAS_API_KEY", "b");
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce(new Response("{}", { status: 401 })).mockResolvedValueOnce(new Response("{}", { status: 429 })));
+    await expect(chainChat({ system: "s", history: [], question: "q" })).rejects.toThrow();
+    const f = vi.fn().mockResolvedValue(ok("x"));
+    vi.stubGlobal("fetch", f);
+    await expect(chainChat({ system: "s", history: [], question: "q" })).rejects.toThrow();
+    expect(f).not.toHaveBeenCalled();
+  });
+
+  it("AI_LAST_RESORT=off keeps the old fail-fast behaviour", async () => {
+    vi.stubEnv("GROQ_API_KEY", "a");
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("{}", { status: 503 })));
+    await expect(chainChat({ system: "s", history: [], question: "q" })).rejects.toThrow();
+    vi.stubEnv("AI_LAST_RESORT", "off");
+    const f = vi.fn().mockResolvedValue(ok("x"));
+    vi.stubGlobal("fetch", f);
+    await expect(chainChat({ system: "s", history: [], question: "q" })).rejects.toThrow();
+    expect(f).not.toHaveBeenCalled();
+  });
+});

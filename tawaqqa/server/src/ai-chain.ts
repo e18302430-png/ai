@@ -221,9 +221,12 @@ export function resting(name: string, now = Date.now()) {
 let onRest: ((name: string, until: number, why: string) => void) | null = null;
 /** Lets the server share rests between serverless instances (a cold instance then skips dead providers at once). */
 export const setRestListener = (fn: typeof onRest) => void (onRest = fn);
+/** Providers rested only for a short blip (timeout, network, 5xx): safe to try again as a last resort. */
+const blipRest = new Set<string>();
 function rest(name: string, ms: number, why: string) {
   restUntil.set(name, Date.now() + ms);
   lastError.set(name, why);
+  if (ms <= 30_000) blipRest.add(name); else blipRest.delete(name);
   // Only rests worth sharing (a bad key / missing model / quota) — a 30 s blip stays local.
   if (ms >= 60_000) onRest?.(name, Date.now() + ms, why);
 }
@@ -231,7 +234,7 @@ function rest(name: string, ms: number, why: string) {
 export function importRests(rows: Record<string, { until: number; why: string }>, now = Date.now()) {
   for (const [name, r] of Object.entries(rows ?? {})) {
     if (!r || typeof r.until !== "number" || r.until <= now) continue;
-    if ((restUntil.get(name) ?? 0) < r.until) { restUntil.set(name, r.until); lastError.set(name, String(r.why ?? "").slice(0, 80)); }
+    if ((restUntil.get(name) ?? 0) < r.until) { restUntil.set(name, r.until); lastError.set(name, String(r.why ?? "").slice(0, 80)); blipRest.delete(name); }
   }
 }
 /** For the admin page: which providers are up right now. */
@@ -242,6 +245,7 @@ export function chainStatus() {
 export function _resetBreakers() {
   restUntil.clear();
   lastError.clear();
+  blipRest.clear();
   badModels.clear();
   discovered.clear();
 }
@@ -335,11 +339,13 @@ export function modelHealth(name: string) {
 }
 export const _resetShots = () => shots.clear();
 
-async function callOne(p: ChainProvider, msgs: Msg[], o: { json: boolean; maxTokens: number; timeoutMs: number; signal?: AbortSignal }): Promise<{ text: string; model: string; input: number; output: number }> {
+async function callOne(p: ChainProvider, msgs: Msg[], o: { json: boolean; maxTokens: number; timeoutMs: number; signal?: AbortSignal; cut?: boolean }): Promise<{ text: string; model: string; input: number; output: number }> {
   const t0 = Date.now();
   try {
     const r = await callOneRaw(p, msgs, o);
     recordShot(p.name, Date.now() - t0, "ok");
+    // A last-resort try that worked: it's back, no need to wait out the rest of its blip.
+    if (blipRest.has(p.name)) { restUntil.delete(p.name); blipRest.delete(p.name); }
     return r;
   } catch (e) {
     if (!(e instanceof ChainError && e.code === "aborted")) {
@@ -350,7 +356,7 @@ async function callOne(p: ChainProvider, msgs: Msg[], o: { json: boolean; maxTok
   }
 }
 
-async function callOneRaw(p: ChainProvider, msgs: Msg[], o: { json: boolean; maxTokens: number; timeoutMs: number; signal?: AbortSignal }): Promise<{ text: string; model: string; input: number; output: number }> {
+async function callOneRaw(p: ChainProvider, msgs: Msg[], o: { json: boolean; maxTokens: number; timeoutMs: number; signal?: AbortSignal; cut?: boolean }): Promise<{ text: string; model: string; input: number; output: number }> {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(new Error("timeout")), o.timeoutMs);
   const onAbort = () => ctrl.abort(new Error("aborted"));
@@ -423,6 +429,9 @@ async function callOneRaw(p: ChainProvider, msgs: Msg[], o: { json: boolean; max
     if (e instanceof ChainError) throw e;
     if (o.signal?.aborted) throw new ChainError("aborted", "cancelled");
     const why = ((e as Error & { cause?: Error }).cause?.message || (e as Error).message || "").replace(p.key, "***").slice(0, 80);
+    // Timed out only because the caller's budget was almost spent (not its own full timeout): the provider isn't
+    // slow, the request is late. Benching it would make the next student wait for nothing (AI_FAIR_TIMEOUT=off → old way).
+    if (ctrl.signal.aborted && o.cut && process.env.AI_FAIR_TIMEOUT !== "off") throw new ChainError("upstream", `${p.name} out of budget`);
     rest(p.name, 30_000, ctrl.signal.aborted ? "timeout" : `network${why ? `: ${why}` : ""}`);
     throw new ChainError("upstream", `${p.name} ${(e as Error).message}`);
   } finally {
@@ -442,8 +451,16 @@ async function runChain<T>(msgs: Msg[], o: { json: boolean; maxTokens: number; t
   // A long input goes first to the providers that can read ALL of it (a clipped reading is worse than a later
   // provider); the order among them is kept (stable sort).
   const need = msgs.reduce((n, m) => n + m.content.length, 0);
-  const awake = list.filter((p) => !resting(p.name)).sort((a, b) => Number(b.maxChars >= need) - Number(a.maxChars >= need));
+  let awake = list.filter((p) => !resting(p.name)).sort((a, b) => Number(b.maxChars >= need) - Number(a.maxChars >= need));
   let sawBusy = awake.length < list.length;
+  // «آخر محاولة»: everything is resting, but some only for a short blip (a timeout, a network hiccup, a 5xx).
+  // Try those (soonest-back first) instead of failing the student at once. Never a bad key, billing or quota rest.
+  // AI_LAST_RESORT=off → the old way.
+  const probing = new Set<string>();
+  if (!awake.length && process.env.AI_LAST_RESORT !== "off") {
+    awake = list.filter((p) => blipRest.has(p.name)).sort((a, b) => (restUntil.get(a.name) ?? 0) - (restUntil.get(b.name) ?? 0));
+    for (const p of awake) probing.add(p.name);
+  }
   const width = Math.max(1, o.parallel ?? 1);
   for (let i = 0; i < awake.length; i += width) {
     if (o.signal?.aborted) throw new ChainError("aborted", "cancelled");
@@ -456,9 +473,9 @@ async function runChain<T>(msgs: Msg[], o: { json: boolean; maxTokens: number; t
     try {
       return await Promise.any(group.map(async (p) => {
         // Re-checked here: an earlier group may have just rested this entry (e.g. its key turned out bad).
-        if (resting(p.name)) throw new ChainError("rate_limited", `${p.name} resting`);
+        if (resting(p.name) && !probing.has(p.name)) throw new ChainError("rate_limited", `${p.name} resting`);
         let r: Awaited<ReturnType<typeof callOne>>;
-        try { r = await callOne(p, msgs, { ...o, signal: ctrl.signal, timeoutMs: Math.min(o.timeoutMs, left) }); } catch (err) {
+        try { r = await callOne(p, msgs, { ...o, signal: ctrl.signal, timeoutMs: Math.min(o.timeoutMs, left), cut: left < o.timeoutMs }); } catch (err) {
           if (!ctrl.signal.aborted) countAi(p.name, false); // a loser cancelled by the winner isn't a failure
           throw err;
         }
