@@ -11,6 +11,8 @@ import { AZHAR_TRACKS, subjectsFor } from "../lib/subjects";
 import type { StudyPlace } from "../lib/studentProfile";
 import { buildPlan, toISODate } from "../lib/plan";
 import { curriculumSlug } from "../lib/curriculumCatalog";
+import { TOFAS_PRACTICE } from "../lib/config";
+import { TOFAS_STARTERS, isTofasSubject } from "../lib/tofas";
 import type { RankedTopic } from "../lib/types";
 import { useT } from "../ui/context";
 
@@ -68,6 +70,8 @@ export function Learn({ place, onUpload, onLeave, draft, attemptId }: { place: S
     autoRan.current = true;
     // Already explained before sign-up: show that same explanation now (no second wait, no credit).
     if (draft.text) { setText(draft.text); setExplained({ subject: draft.subject, lesson: draft.lesson }); return; }
+    // No lesson (e.g. the توفاس entry presets the subject only): land on the picker, spend no AI call.
+    if (!draft.lesson.trim()) return;
     void run("explain", undefined, draft);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   // Came from «جرّب» / the landing with a lesson: the explanation is what they came for, so it's what they see
@@ -289,6 +293,19 @@ export function Learn({ place, onUpload, onLeave, draft, attemptId }: { place: S
           </div>
         )}
         {sharia && <div className="banner small">📖 {tr("المواد الشرعية بنشرحها من كتابك المقرر بس، بالحرف ومن غير فتاوى. ارفع الكتاب من «لخّص كتابك».", "Religious subjects are taught from your own book only.")} <button className="link-btn" onClick={onUpload}>{tr("ارفع الكتاب", "Upload")}</button></div>}
+        {TOFAS_PRACTICE && isTofasSubject(subj) && (
+          <div className="stack" style={{ gap: 6, borderTop: "1px solid var(--line)", paddingTop: 10 }}>
+            <b>⚡ {tr("جاهز لامتحان توفاس؟ ابدأ بأي مفهوم:", "Ready for the TOFAS exam? Start with any concept:")}</b>
+            <div className="chips">
+              {TOFAS_STARTERS.map((c) => (
+                <button key={c.ar} className="pill" disabled={!!busy} onClick={() => { const name = lang === "ar" ? c.ar : c.en; setLesson(name); void run("quiz", undefined, { subject: subj, lesson: name }); }}>
+                  {lang === "ar" ? c.ar : c.en}
+                </button>
+              ))}
+            </div>
+            <span className="muted small">{tr("دي عناوين عامة تبدأ بيها التدريب — مش منهج توفاس الرسمي. الأسئلة بيكتبها توقّع بأسلوب الامتحان، ومش أسئلة وزارة ولا الامتحان الحقيقي. المنهج والنماذج الرسمية على قناة «مدرستنا ٣» ومنصة «كيريو».", "General starting topics — not the official TOFAS syllabus. Questions are Tawaqqa-written in exam style, not ministry or the real exam. The official syllabus and samples are on «مدرستنا ٣» and the «Qureo» platform.")}</span>
+          </div>
+        )}
       </section>
 
       {reviewAttempt?.result && !quiz && (

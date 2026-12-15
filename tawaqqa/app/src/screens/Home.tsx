@@ -83,6 +83,8 @@ export function Home(props: {
   /** Thanaweya/Bac student: the empty Home asks «إيه أكتر حاجة مضايقاك؟» first. */
   firstAsk?: boolean;
   onTool?: (tool: "focus" | "calc") => void;
+  /** «تدريب توفاس» — topical entry (البرمجة والذكاء الاصطناعي، أولى ثانوي). App passes it only for eligible students. */
+  onTofas?: () => void;
 }) {
   const { t, lang } = useT();
   const { quota } = props;
@@ -224,6 +226,19 @@ export function Home(props: {
 
       {/* ⏱️ ساعة الامتحان: the mode + the subject + the time left; everything below follows it. */}
       {HOME_V2 && (focus || clock.mode !== "none") && <ExamClockBar clock={clock} onSchedule={props.onSchedule} />}
+
+      {/* ⚡ «تدريب توفاس»: topical البرمجة والذكاء الاصطناعي practice. App decides who's eligible. No dates, no guarantee. */}
+      {props.onTofas && (
+        <button className="card tofas-card" onClick={props.onTofas} style={{ textAlign: "start", cursor: "pointer", width: "100%", border: 0 }}>
+          <div className="row between wrap" style={{ gap: 8, alignItems: "center" }}>
+            <div>
+              <b>⚡ {lang === "ar" ? "جاهز لامتحان توفاس؟" : "Ready for TOFAS?"}</b>
+              <div className="muted small">{lang === "ar" ? "درّب نفسك على البرمجة والذكاء الاصطناعي بأسلوب الامتحان — من غير ما ترفع أي ملف." : "Practise Programming & AI in exam style — no upload needed."}</div>
+            </div>
+            <span className="pill brand" style={{ whiteSpace: "nowrap" }}>{lang === "ar" ? "ابدأ التدريب ←" : "Start ←"}</span>
+          </div>
+        </button>
+      )}
 
       {/* ⏳ Uploaded but still in the retry queue: say so, instead of «ارفع أول ملف» as if nothing happened. */}
       {!!props.queued?.length && <QueuedCard jobs={props.queued} now={now} onOpen={(id) => { props.onQueueSeen?.(id); props.onOpen(id); }} onSeen={props.onQueueSeen} onAsk={props.onAsk ? () => props.onAsk!() : undefined} onSchedule={props.onSchedule} onUpload={props.onUpload} />}

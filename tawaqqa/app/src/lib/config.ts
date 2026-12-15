@@ -30,6 +30,13 @@ export const OFFER_SHORT_PLANS = false;
 /** «⏱️ ساعة الامتحان» Home: one clock on top, cards picked by the mode. false = the old Home, untouched. */
 export const HOME_V2 = true;
 
+/**
+ * «تدريب توفاس» — a topical entry for the البرمجة والذكاء الاصطناعي (أولى ثانوي) exam, powered by the
+ * existing zero-upload Learn/quiz pipeline. Nothing new on the server; it only presets the subject and
+ * shows generic starter concepts. Build-time switch: set VITE_TOFAS=0 and redeploy to hide it (not instant).
+ */
+export const TOFAS_PRACTICE = (env.VITE_TOFAS as string | undefined) !== "0";
+
 export const PLAN = {
   code: "all" as const,
   was: 250, // the old list price, shown struck through

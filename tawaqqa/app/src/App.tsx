@@ -24,7 +24,8 @@ import { installCopyFingerprint } from "./lib/fingerprint";
 import { exitAsked, installProblemTracking, trackVisit } from "./lib/track";
 import { ExitAsk } from "./ui/ExitAsk";
 import { captureFamily } from "./lib/family";
-import { choosePlan, PLAN, PAY_INSTAPAY, PAY_VODAFONE_CASH, SUPPORT_WHATSAPP, waLink } from "./lib/config";
+import { choosePlan, PLAN, PAY_INSTAPAY, PAY_VODAFONE_CASH, SUPPORT_WHATSAPP, TOFAS_PRACTICE, waLink } from "./lib/config";
+import { TOFAS_SUBJECT_AR } from "./lib/tofas";
 import { setParentFacts } from "./lib/paywall";
 import { Watermark } from "./ui/Watermark";
 import { markStudyDay } from "./lib/streak";
@@ -911,6 +912,13 @@ export default function App() {
           firstAsk={(() => { const p = decodePlace(profile?.track); return p?.kind === "school" && p.system === "thanaweya"; })()}
           onTool={(tool) => go({ name: "tools", tool })}
           onChange={updateItem}
+          onTofas={(() => {
+            // Show only to أولى ثانوي (general) students, or students with no set stage — Learn's context
+            // is right for them. Others don't sit TOFAS and would get the wrong curriculum key.
+            const p = decodePlace(profile?.track);
+            const ok = TOFAS_PRACTICE && (!p || (p.kind === "school" && p.system === "thanaweya" && p.trackId === "g1:general"));
+            return ok ? () => go({ name: "learn", draft: { subject: TOFAS_SUBJECT_AR, lesson: "" } }) : undefined;
+          })()}
         />
       );
       break;
