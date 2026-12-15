@@ -174,4 +174,15 @@ describe("Ch.35 featureFunnel", () => {
     ]);
     expect(f).toEqual([{ id: "session", open: 3, start: 2, done: 1 }, { id: "qbank", open: 1, start: 0, done: 0 }]);
   });
+
+  it("«👥 النشطين»: people per day, who came back, and regulars (3+ days this week)", () => {
+    const v = (user_id: string, minAgo: number) => ({ kind: "visit", visitor: `v-${user_id}-${minAgo}`, user_id, path: "home", code: "", detail: null, device: "mobile", created_at: at(minAgo) });
+    const D = 60 * 24;
+    const ins = buildInsights({
+      events: [v("old", 5), v("old", 50), v("old", D + 5), v("old", 2 * D + 5), v("new", 10), v("once", 3 * D + 5)],
+      jobs: [], signups: [{ id: "new", created_at: at(20) }], analyses: [], tickets: [], days: 7, now, ready: true,
+    } as never);
+    expect(ins.active).toEqual({ today: 2, returning: 1, week: 3, regulars: 1 });
+    expect(ins.days.at(-1)!.active).toBe(2);
+  });
 });

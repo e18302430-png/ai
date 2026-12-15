@@ -20,7 +20,7 @@ export const admin: SupabaseClient | null = cloudMode
   ? createClient(URL!, SERVICE_KEY!, { auth: { persistSession: false, autoRefreshToken: false } })
   : null;
 
-import { FREE, PAID, cairoDay as cairoDayKey, paidPeriod, type Kind } from "./limits.js";
+import { FREE, PAID, cairoDay as cairoDayKey, cairoMidnight, paidPeriod, type Kind } from "./limits.js";
 
 export async function userFrom(req: express.Request): Promise<User | null> {
   if (!admin) return null;
@@ -87,8 +87,10 @@ export function logActivity(uid: string, action: string, detail: Record<string, 
 }
 
 export async function adminStudents(q: { search?: string; status?: string; limit?: number }) {
-  let query = admin!.from("profiles").select("id, email, full_name, whatsapp, level, track, role, plan, paid_until, status, suspended_reason, created_at, last_seen, max_devices").order("created_at", { ascending: false }).limit(Math.min(q.limit ?? 300, 1000));
+  let query = admin!.from("profiles").select("id, email, full_name, whatsapp, level, track, role, plan, paid_until, status, suspended_reason, created_at, last_seen, max_devices").order(q.status === "today" ? "last_seen" : "created_at", { ascending: false }).limit(Math.min(q.limit ?? 300, 1000));
   if (q.status === "suspended" || q.status === "active") query = query.eq("status", q.status);
+  // «📅 النهارده»: students who opened توقّع today (Cairo day), most recent first.
+  if (q.status === "today") query = query.gte("last_seen", cairoMidnight(cairoDayKey(new Date())).toISOString());
   if (q.status === "paid") query = query.gt("paid_until", new Date().toISOString());
   if (q.search) {
     const t = q.search.replace(/[%,()*]/g, "").trim();
@@ -115,13 +117,15 @@ export async function adminStudentTotals() {
     return r.count ?? 0;
   };
   const base = () => admin!.from("profiles").select("id", { count: "exact", head: true }).neq("role", "admin");
-  const [total, paid, active7, suspended] = await Promise.all([
+  const [total, paid, active7, suspended, activeToday, active30] = await Promise.all([
     n(base()),
     n(base().gt("paid_until", new Date(now).toISOString())),
     n(base().gte("last_seen", new Date(now - 7 * 86_400_000).toISOString())),
     n(base().eq("status", "suspended")),
+    n(base().gte("last_seen", cairoMidnight(cairoDayKey(new Date(now))).toISOString())),
+    n(base().gte("last_seen", new Date(now - 30 * 86_400_000).toISOString())),
   ]);
-  return { total, paid, active7, suspended };
+  return { total, paid, active7, suspended, activeToday, active30 };
 }
 
 /** The student is browsing: move «آخر ظهور» without touching devices. */

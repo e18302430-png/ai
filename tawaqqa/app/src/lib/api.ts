@@ -1019,7 +1019,7 @@ export const adminApi = {
     call<{ item: KnowledgeSourceRow }>(`/api/admin/knowledge/sources/${id}`, { method: "PATCH", headers: { ...(await headers()), "content-type": "application/json" }, body: JSON.stringify(body) }),
   students: async (q: string, status: string) => (await call<{ items: AdminStudentRow[] }>(`/api/admin/students?${new URLSearchParams({ q, status })}`, { headers: await headers() })).items,
   /** Same call, with the platform-wide exact totals. */
-  studentsWithTotals: async (q: string, status: string) => call<{ items: AdminStudentRow[]; totals: { total: number; paid: number; active7: number; suspended: number } | null }>(`/api/admin/students?${new URLSearchParams({ q, status })}`, { headers: await headers() }),
+  studentsWithTotals: async (q: string, status: string) => call<{ items: AdminStudentRow[]; totals: { total: number; paid: number; active7: number; suspended: number; activeToday?: number; active30?: number } | null }>(`/api/admin/students?${new URLSearchParams({ q, status })}`, { headers: await headers() }),
   student: async (id: string) => call<AdminStudentDetail>(`/api/admin/students/${id}`, { headers: await headers() }),
   act: async (id: string, body: { action: string; reason?: string; days?: number; n?: number; confirm?: string }) =>
     call<{ ok: boolean; paid_until?: string }>(`/api/admin/students/${id}`, { method: "POST", headers: { ...(await headers()), "content-type": "application/json" }, body: JSON.stringify(body) }),
@@ -1095,7 +1095,8 @@ export interface AdminInsights {
   funnel?: { since: string; visitors: number; opened: number; signups: number; analysed: number; checkout?: number; requested?: number; paid?: number; returned?: number; cohort?: boolean };
   exits?: { code: string; ar: string; n: number }[];
   exitNotes?: { text: string; at: string }[];
-  days: { day: string; visits: number; visitors: number; signups: number; analyses: number }[];
+  days: { day: string; visits: number; visitors: number; active?: number; signups: number; analyses: number }[];
+  active?: { today: number; returning: number; week: number; regulars: number };
   today: { visitors: number; signedIn: number; now: number };
   range: { visitors: number; signedIn: number; signups: number; analysed: number; visits: number; opened?: number };
   devices: { name: string; n: number }[];

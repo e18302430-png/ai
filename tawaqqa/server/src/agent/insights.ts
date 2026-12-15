@@ -131,7 +131,9 @@ export interface Insights {
   funnel: { since: string; visitors: number; opened: number; signups: number; analysed: number; checkout?: number; requested?: number; paid?: number; returned?: number; cohort?: boolean };
   exits?: { code: string; ar: string; n: number }[];
   exitNotes?: { text: string; at: string }[];
-  days: { day: string; visits: number; visitors: number; signups: number; analyses: number }[];
+  days: { day: string; visits: number; visitors: number; active?: number; signups: number; analyses: number }[];
+  /** Signed-in students: today, of them came back (not new today), any day this week, 3+ days this week. */
+  active?: { today: number; returning: number; week: number; regulars: number };
   today: { visitors: number; signedIn: number; now: number };
   range: { visitors: number; signedIn: number; signups: number; analysed: number; visits: number; opened?: number };
   devices: { name: string; n: number }[];
@@ -182,12 +184,12 @@ export function buildInsights(input: {
 }): Insights {
   const { events, jobs, signups, analyses, tickets, days, now } = input;
   const dayKeys = Array.from({ length: days }, (_, i) => cairoDay(new Date(now.getTime() - (days - 1 - i) * 86_400_000)));
-  const series = new Map(dayKeys.map((d) => [d, { day: d, visits: 0, visitors: new Set<string>(), signups: 0, analyses: 0 }]));
+  const series = new Map(dayKeys.map((d) => [d, { day: d, visits: 0, visitors: new Set<string>(), active: new Set<string>(), signups: 0, analyses: 0 }]));
   const isExit = (e: { kind: string; path?: string | null }) => e.kind === "exit" || (e.kind === "visit" && e.path === "checkout_exit");
   const visits = events.filter((e) => e.kind === "visit" && !isExit(e) && e.path !== "try_served"); // try_served: a server-side counter, not a visit
   for (const v of visits) {
     const s = series.get(cairoDay(new Date(v.created_at)));
-    if (s) { s.visits++; s.visitors.add(v.visitor); }
+    if (s) { s.visits++; s.visitors.add(v.visitor); if (v.user_id) s.active.add(v.user_id); }
   }
   for (const u of signups) { const s = series.get(cairoDay(new Date(u.created_at))); if (s) s.signups++; }
   for (const a of analyses) { const s = series.get(cairoDay(new Date(a.created_at))); if (s) s.analyses++; }
@@ -303,7 +305,17 @@ export function buildInsights(input: {
     features,
     exits,
     exitNotes,
-    days: [...series.values()].map((s) => ({ day: s.day, visits: s.visits, visitors: s.visitors.size, signups: s.signups, analyses: s.analyses })),
+    days: [...series.values()].map((s) => ({ day: s.day, visits: s.visits, visitors: s.visitors.size, active: s.active.size, signups: s.signups, analyses: s.analyses })),
+    // «👥 النشطين»: signed-in students per day (people, not devices); «رجعوا» = active today but signed up before today;
+    // «منتظمين» = opened it on 3+ different days of the last 7.
+    active: (() => {
+      const last7 = new Set(dayKeys.slice(-7));
+      const daysOf = new Map<string, Set<string>>();
+      for (const v of visits) if (v.user_id) { const d = cairoDay(new Date(v.created_at)); if (!last7.has(d)) continue; const g = daysOf.get(v.user_id) ?? new Set<string>(); g.add(d); daysOf.set(v.user_id, g); }
+      const todaySet = series.get(today)?.active ?? new Set<string>();
+      const newToday = new Set(signups.filter((u) => u.id && cairoDay(new Date(u.created_at)) === today).map((u) => u.id!));
+      return { today: todaySet.size, returning: [...todaySet].filter((u) => !newToday.has(u)).length, week: daysOf.size, regulars: [...daysOf.values()].filter((d) => d.size >= 3).length };
+    })(),
     today: { visitors: new Set(todayV.map((v) => v.visitor)).size, signedIn: new Set(todayV.filter((v) => v.user_id).map((v) => v.user_id)).size, now: new Set(visits.filter((v) => now.getTime() - new Date(v.created_at).getTime() < 5 * 60_000).map((v) => v.visitor)).size },
     range: { opened: new Set(visits.filter((v) => v.path === "signin_open").map((v) => v.visitor)).size, visitors: new Set(visits.map((v) => v.visitor)).size, signedIn: new Set(visits.filter((v) => v.user_id).map((v) => v.user_id)).size, signups: signups.length, analysed: new Set(analyses.map((a) => a.user_id)).size, visits: visits.length },
     devices: count(visits, (v) => v.device || "—").slice(0, 4),

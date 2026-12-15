@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { accountLabel, isPhoneAlias, phoneOfAlias } from "../lib/phoneLogin";
 import { waLink } from "../lib/config";
 import { StudentStoryCard } from "../ui/StudentStory";
-import { adminApi, type AdminStudentDetail, type AdminStudentRow } from "../lib/api";
+import { adminApi, type AdminInsights, type AdminStudentDetail, type AdminStudentRow } from "../lib/api";
 import { decodeFingerprints } from "../lib/fingerprint";
 import { WALLS } from "../lib/track";
 import { decodePlace, placeLabel } from "../lib/studentProfile";
@@ -42,7 +42,7 @@ export function AdminStudents() {
   const [q, setQ] = useState("");
   const [status, setStatus] = useState("");
   const [rows, setRows] = useState<AdminStudentRow[] | null>(null);
-  const [totals, setTotals] = useState<{ total: number; paid: number; active7: number; suspended: number } | null>(null);
+  const [totals, setTotals] = useState<{ total: number; paid: number; active7: number; suspended: number; activeToday?: number; active30?: number } | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [open, setOpen] = useState<string | null>(null);
 
@@ -66,13 +66,16 @@ export function AdminStudents() {
       <div className="adm-kpis">
         <div><b>{total}</b><span>طالب مسجّل</span></div>
         <div><b>{paidN}</b><span>مشترك دلوقتي</span></div>
+        <div><b>{totals?.activeToday ?? "…"}</b><span>فتحوا النهارده</span></div>
         <div><b>{active7}</b><span>نشط آخر 7 أيام</span></div>
+        <div><b>{totals?.active30 ?? "…"}</b><span>نشط آخر 30 يوم</span></div>
         <div><b>{susp}</b><span>معلّق</span></div>
       </div>
+      <ActiveStrip total={typeof total === "number" ? total : null} />
       <div className="row wrap" style={{ gap: 8 }}>
         <input className="input" style={{ flex: "1 1 240px" }} placeholder={lang === "ar" ? "دوّر بالاسم أو الإيميل أو رقم الموبايل" : "Search name, email or phone"} value={q} onChange={(e) => setQ(e.target.value)} />
         <div className="seg" role="group">
-          {[["", "الكل"], ["paid", "مشتركين"], ["active", "نشطين"], ["suspended", "معلّقين"]].map(([v, l]) => <button key={v} aria-pressed={status === v} onClick={() => setStatus(v)}>{l}</button>)}
+          {[["", "الكل"], ["today", "📅 النهارده"], ["paid", "مشتركين"], ["active", "نشطين"], ["suspended", "معلّقين"]].map(([v, l]) => <button key={v} aria-pressed={status === v} onClick={() => setStatus(v)}>{l}</button>)}
         </div>
       </div>
       {err && <div className="error small">{err}</div>}
@@ -96,6 +99,40 @@ export function AdminStudents() {
       </div>
       {open && <StudentDrawer id={open} onClose={() => setOpen(null)} onChanged={load} />}
     </div>
+  );
+}
+
+/**
+ * «👥 النشطين يوميًا»: signed-in students per day for 14 days (from the visits log, people not devices), plus
+ * today's split: came back vs new, and «منتظمين» (opened it on 3+ days this week). Read-only; hides itself
+ * when the insights endpoint isn't ready.
+ */
+function ActiveStrip({ total }: { total: number | null }) {
+  const [d, setD] = useState<AdminInsights | null>(null);
+  useEffect(() => { adminApi.insights(14).then(setD).catch(() => setD(null)); }, []);
+  if (!d?.ready || !d.active) return null;
+  const days = d.days.map((x) => ({ day: x.day, n: x.active ?? 0 }));
+  const max = Math.max(1, ...days.map((x) => x.n));
+  const avg = Math.round(days.slice(-7).reduce((a, x) => a + x.n, 0) / Math.max(1, Math.min(7, days.length)));
+  const pct = (n: number) => (total ? `${Math.round((100 * n) / total)}٪ من المسجّلين` : "");
+  return (
+    <section className="card" style={{ padding: 14 }} aria-label="الطلاب النشطين يوميًا">
+      <b>👥 الطلاب اللي بيستخدموا المنصة</b>
+      <div className="adm-kpis" style={{ marginTop: 10 }}>
+        <div><b>{d.active.today}</b><span>دخلوا حساباتهم النهارده</span></div>
+        <div><b>{d.active.returning}</b><span>منهم رجعوا (مش جداد)</span></div>
+        <div><b>{d.active.regulars}</b><span>منتظمين (٣ أيام+ الأسبوع ده)</span></div>
+        <div><b>{avg}</b><span>متوسط يومي (آخر ٧ أيام)</span></div>
+      </div>
+      <div dir="ltr" style={{ display: "flex", alignItems: "flex-end", gap: 4, height: 90, marginTop: 12 }} role="img" aria-label={days.map((x) => `${x.day}: ${x.n}`).join("، ")}>
+        {days.map((x) => (
+          <div key={x.day} title={`${x.day}: ${x.n} طالب`} style={{ flex: 1, display: "grid", alignItems: "end", height: "100%" }}>
+            <div style={{ height: `${Math.max(3, (88 * x.n) / max)}%`, background: "var(--brand, #2445C8)", borderRadius: "4px 4px 0 0", opacity: x.day === days[days.length - 1].day ? 1 : 0.55 }} />
+          </div>
+        ))}
+      </div>
+      <p className="tiny muted" style={{ margin: "6px 0 0" }}>آخر ١٤ يوم: كل عمود = عدد الطلاب اللي دخلوا حساباتهم في اليوم ده. {d.active.week} طالب فتحوا الأسبوع ده ({pct(d.active.week)}).</p>
+    </section>
   );
 }
 
