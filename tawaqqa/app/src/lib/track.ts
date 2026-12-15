@@ -39,12 +39,14 @@ const device = () => {
 };
 
 let sent = 0;
+/** A parent's private link (/p/<token>) is a password: it never goes into analytics or error logs. */
+export const scrubSecrets = (s: string) => s.replace(/(\/p\/|\/api\/parent\/)[A-Za-z0-9_%-]{16,}/g, "$1…");
 async function send(body: Record<string, unknown>) {
   if (!cloud || sent > 60) return;
   sent++;
   try {
     const token = await accessToken().catch(() => null);
-    void fetch(`${API_URL}/api/track`, { method: "POST", keepalive: true, headers: { "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify({ ...body, visitor: visitor(), device: device() }) }).catch(() => {});
+    void fetch(`${API_URL}/api/track`, { method: "POST", keepalive: true, headers: { "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : {}) }, body: scrubSecrets(JSON.stringify({ ...body, visitor: visitor(), device: device() })) }).catch(() => {});
   } catch { /* analytics never break the app */ }
 }
 

@@ -1797,13 +1797,14 @@ app.post("/api/signup", express.json({ limit: "2kb" }), async (req, res, next) =
     const byPhone = "phone" in b.data;
     const email = "phone" in b.data ? phoneAlias(b.data.phone) : b.data.email;
     if (!email || (!byPhone && isPhoneAlias(email))) return res.status(400).json({ error: byPhone ? "bad_phone" : "bad_input" });
+    // Accounts per network per hour (a school or a dorm shares one IP, so not too tight). Checked BEFORE the phone
+    // lookup below, so nobody can test many numbers to learn which ones have an account.
+    if (!(await cloud.rateHit(`signup:${ipOf(req)}`, 3600, Number(process.env.SIGNUP_PER_IP_HOUR || 15)))) return res.status(429).json({ error: "rate_limited" });
     // An older student who signed up by email and saved this number: never a 2nd, empty account — send them to email.
     if (byPhone) {
       const { data: owners } = await cloud.admin!.from("profiles").select("email").eq("whatsapp", normalizeEgyptPhone((b.data as { phone: string }).phone)!).limit(5);
       if ((owners as { email: string | null }[] | null)?.some((o) => o.email && !isPhoneAlias(o.email))) return res.status(409).json({ error: "phone_on_email" });
     }
-    // Accounts per network per hour (a school or a dorm shares one IP, so not too tight).
-    if (!(await cloud.rateHit(`signup:${ipOf(req)}`, 3600, Number(process.env.SIGNUP_PER_IP_HOUR || 15)))) return res.status(429).json({ error: "rate_limited" });
     const { error } = await cloud.admin!.auth.admin.createUser({ email, password: b.data.password, email_confirm: true, user_metadata: { signup: byPhone ? "phone" : "password" } });
     if (error) {
       if (/already|exists|registered/i.test(error.message)) return res.status(409).json({ error: "exists" });
