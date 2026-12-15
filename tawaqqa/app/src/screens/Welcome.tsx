@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Mascot } from "../ui/art";
 import { IconLogo } from "../ui/icons";
+import { SloganHero } from "../ui/SloganHero";
 import { useT } from "../ui/context";
 import { cloud, signInWithGoogle } from "../lib/supabase";
 import type { Lang } from "../lib/types";
@@ -34,6 +35,7 @@ export function Welcome({ onDone, onLang }: { onDone: (name: string) => void; on
         </div>
         <Mascot />
         <h1>{t.welcome_title}</h1>
+        <SloganHero variant="hero" />
         <p className="muted">{t.welcome_body}</p>
         {cloud ? (
           <>

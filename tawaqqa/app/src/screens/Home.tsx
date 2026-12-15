@@ -1,4 +1,5 @@
 import { InAppEscape } from "../ui/InAppEscape";
+import { SloganHero } from "../ui/SloganHero";
 import { InstallApp } from "../ui/InstallApp";
 import type { LearnQuizHistoryItem } from "../lib/api";
 import type { QuotaStatus, SavedAnalysis } from "../lib/types";
@@ -223,6 +224,9 @@ export function Home(props: {
       {/* 🎧 A reply from support / «أكّد إن مشكلتك اتحلت» / «بنتابع مشكلتك» — first thing they see. */}
       <InAppEscape />
       {props.onRoom && <SupportPulse onOpen={(id) => props.onSupport(id)} />}
+
+      {/* ✨ شعار توقّع — a bold rotating Egyptian slogan, every visit, to bond students to the brand. */}
+      <SloganHero variant="banner" />
 
       {/* ⏱️ ساعة الامتحان: the mode + the subject + the time left; everything below follows it. */}
       {HOME_V2 && (focus || clock.mode !== "none") && <ExamClockBar clock={clock} onSchedule={props.onSchedule} />}
