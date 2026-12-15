@@ -220,3 +220,17 @@ describe("AI chain: hourly sweep benches dead providers before students hit them
     expect(f).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("AI chain sweep spares quotas", () => {
+  beforeEach(() => _resetBreakers());
+  afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
+  it("skips paid providers", async () => {
+    vi.stubEnv("GROQ_API_KEY", "a");
+    vi.stubEnv("XAI_API_KEY", "x");
+    const f = vi.fn(async () => ok("تمام"));
+    vi.stubGlobal("fetch", f);
+    const r = await sweepChain();
+    expect(r.map((x) => x.name)).toEqual(["groq"]);
+    expect(f).toHaveBeenCalledTimes(1);
+  });
+});

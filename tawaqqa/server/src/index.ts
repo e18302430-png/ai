@@ -1387,7 +1387,7 @@ app.post("/api/track", express.json({ limit: "8kb" }), async (req, res) => {
       lastSweepTry = Date.now();
       const swept = await ops.sweep(appUrlOf(req)).catch(() => null);
       if (swept?.ran) await analysisQueue.kick(appUrlOf(req)).catch(() => false);
-      // Hourly (self-throttled across instances): bench dead free AI providers before a student hits them.
+      // Every 3 h (self-throttled across instances): bench dead free AI providers before a student hits them.
       if (swept?.ran) await probeChain().catch(() => null);
     }
     // «آخر ظهور» follows the student while they browse, not only when they call the AI.

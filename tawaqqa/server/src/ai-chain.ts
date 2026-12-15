@@ -623,7 +623,9 @@ export function adviceFor(name: string, error: string): string {
  * instance — so no student waits on it later. Resting providers are skipped (their rest ends on its own).
  */
 export async function sweepChain(timeoutMs = 12_000): Promise<{ name: string; ok: boolean; ms: number; error?: string }[]> {
-  const list = chainProviders().filter((p) => !resting(p.name));
+  // One entry per account (extra models on the same key share its daily quota, e.g. OpenRouter's ~50 free calls
+  // a day), and never a paid provider (a test call there costs money).
+  const list = chainProviders().filter((p) => !resting(p.name) && p.name === (p.base_name ?? p.name) && PROVIDERS[p.name]?.free !== false);
   return Promise.all(list.map(async (p) => {
     const t0 = Date.now();
     try {

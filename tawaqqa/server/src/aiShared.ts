@@ -91,13 +91,13 @@ export async function probeAi() {
 }
 
 /**
- * «🩺 فحص المزودين المجانيين»: at most once an hour (across all instances, via app_meta «chain_probe»), ping every
+ * «🩺 فحص المزودين المجانيين»: at most every 3 hours (across all instances, via app_meta «chain_probe»), ping every
  * awake free provider so dead keys are benched for everyone before a student waits on them. AI_CHAIN_SWEEP=off → never.
  */
 export async function probeChain(now = Date.now()) {
   if (!cloud.cloudMode || !chainConfigured() || process.env.AI_CHAIN_SWEEP === "off") return null;
   const last = (await readMeta("chain_probe").catch(() => null)) as { at?: string } | null;
-  if (last?.at && now - Date.parse(last.at) < 3_600_000) return null;
+  if (last?.at && now - Date.parse(last.at) < 3 * 3_600_000) return null; // every 3 h: free quotas are small
   // Claim the hour first so two instances don't both sweep.
   await writeMeta("chain_probe", { at: new Date(now).toISOString(), results: null }).catch(() => {});
   const results = await sweepChain();
