@@ -676,6 +676,8 @@ export const VISION = [
   ...(process.env.OPENROUTER_VISION_MODELS?.split(",").map((m) => m.trim()).filter(Boolean)
     ?? ["google/gemma-3-27b-it:free", "mistralai/mistral-small-3.2-24b-instruct:free", "meta-llama/llama-4-maverick:free", "qwen/qwen2.5-vl-72b-instruct:free"])
     .map((m) => ({ name: `openrouter·${m.split("/").pop()}`, keyEnv: "OPENROUTER_API_KEY", base: "https://openrouter.ai/api/v1", model: () => m, maxB64: 4_000_000 })),
+  // Mistral's small model reads pictures too, on the same free key the text chain uses (images up to ~10 MB).
+  { name: "mistral", keyEnv: "MISTRAL_API_KEY", base: "https://api.mistral.ai/v1", model: () => process.env.MISTRAL_VISION_MODEL || "mistral-small-latest", maxB64: 7_000_000 },
   // NVIDIA takes small inline pictures only: the page is shrunk to fit before it's sent.
   { name: "nvidia", keyEnv: "NVIDIA_API_KEY", base: "https://integrate.api.nvidia.com/v1", model: () => process.env.NVIDIA_VISION_MODEL || "meta/llama-4-maverick-17b-128e-instruct", maxB64: 180_000 },
 ];
