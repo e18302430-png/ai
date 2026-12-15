@@ -213,6 +213,8 @@ export function chainProviders(env: NodeJS.ProcessEnv = process.env, task?: Chai
 export const chainConfigured = () => chainProviders().length > 0;
 /** Some awake provider can read `chars` of input without clipping it. */
 export const chainFits = (chars: number) => chainProviders().some((p) => !resting(p.name) && p.maxChars >= chars);
+/** Same, but only FREE providers count (so "text first" never sends a long upload to a paid model while Gemini is free). */
+export const chainFitsFree = (chars: number) => chainProviders().some((p) => !resting(p.name) && p.maxChars >= chars && PROVIDERS[p.base_name ?? p.name]?.free !== false);
 
 // ---- breaker ----------------------------------------------------------------------------------
 const restUntil = new Map<string, number>();

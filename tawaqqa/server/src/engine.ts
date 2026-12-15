@@ -8,7 +8,7 @@ import { polishArabic, polishBoard, polishDeep, strayScript } from "./arabicGuar
 import { keyConflict } from "./mcqCheck.js";
 import { z } from "zod";
 import { countAi } from "./aiCount.js";
-import { chainChat, chainConfigured, chainFits, chainStructured, chainVisionText, ChainError, visionConfigured, type ChainTask } from "./ai-chain.js";
+import { chainChat, chainConfigured, chainFits, chainFitsFree, chainStructured, chainVisionText, ChainError, visionConfigured, type ChainTask } from "./ai-chain.js";
 import { facultyStyle } from "./faculty.js";
 import { confidenceFor, rankTopics } from "./scoring.js";
 import {
@@ -337,7 +337,7 @@ async function callStructured<T>(args: {
   const canChain = () => chainConfigured() && !args.rawFiles?.length && !args.signal?.aborted;
   let chainTried = false;
   let lostBlocked = false;
-  const viaChain = async (onlyIfFits = false, allowPartial = false) => {
+  const viaChain = async (onlyIfFits = false, allowPartial = false, freeOnly = false) => {
     const read = await blocksToText(args.content);
     const { lost } = read;
     let text = read.text;
@@ -351,14 +351,15 @@ async function callStructured<T>(args: {
     // Long material that no awake free provider can read whole: a strong-less Gemini (lite) reading ALL of it
     // beats a free model reading a clipped part — try the chain after it instead.
     if (onlyIfFits && !chainFits(text.length + args.system.length + 4000)) return null;
+    if (freeOnly && !chainFitsFree(text.length + args.system.length + 4000)) return null;
     chainTried = true;
     const r = await chainStructured({ system: args.system, text, schema: args.schema, jsonSchema: args.jsonSchema, maxTokens: args.maxTokens, signal: args.signal, task: args.chainTask });
     console.info(`chain served ${args.task ?? "smart"} via ${r.provider}${lost ? ` (partial: ${lost} unread)` : ""}`);
     return { data: r.data, usage: { input_tokens: r.input, output_tokens: r.output, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 } as Anthropic.Beta.BetaUsage, ...(lost ? { partial: lost } : {}) };
   };
-  const chainStep = async (onlyIfFits = false, allowPartial = false) => {
+  const chainStep = async (onlyIfFits = false, allowPartial = false, freeOnly = false) => {
     try {
-      return await viaChain(onlyIfFits, allowPartial);
+      return await viaChain(onlyIfFits, allowPartial, freeOnly);
     } catch (e) {
       if (e instanceof ChainError && e.code === "aborted") throw new AnalysisError("aborted", "Cancelled");
       failure = new AnalysisError(e instanceof ChainError && e.code === "rate_limited" ? "rate_limited" : (failure?.code ?? "upstream"), (e as Error).message);
@@ -397,8 +398,9 @@ async function callStructured<T>(args: {
   // ~20 Gemini calls a day are left for photos/scans (which only Gemini reads well). Pages that need vision or
   // text too long for any free provider still go to Gemini. AI_READ_TEXT_FIRST=off → the old order.
   const textFirst = process.env.AI_READ_TEXT_FIRST !== "off";
+  const freeFirst = textFirst && strong && !fastText; // Gemini still free: go first only on a FREE provider that reads it whole
   if (canChain() && (fastText || (geminiConfigured() && (!strong || textFirst)))) {
-    const r = await chainStep(!fastText);
+    const r = await chainStep(!fastText, false, freeFirst);
     if (r) return r;
     deferred = !chainTried; // too long for every free provider: Gemini lite reads it first, the chain after
   }

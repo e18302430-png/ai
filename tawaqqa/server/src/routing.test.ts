@@ -131,6 +131,23 @@ describe("«Gemini للصور بس» — readable text goes to the free chain fi
     await expect(call()).resolves.toMatchObject({ data: { title: "من السلسلة" } });
     expect(g.structured).not.toHaveBeenCalled();
   });
+  it("a long text only a PAID provider can read whole → still free Gemini first (no extra cost)", async () => {
+    geminiWithLite();
+    vi.stubEnv("XAI_API_KEY", "a");
+    vi.stubGlobal("fetch", vi.fn().mockImplementation(async () => ok(JSON.stringify({ title: "مدفوع" }))));
+    g.structured.mockResolvedValue({ data: { title: "جيميناي" }, usage: { input: 1, output: 1, thinking: 0 } });
+    const long = "الاتزان الكيميائي ".repeat(9000);
+    await expect(_callStructuredForTest({ model: "m", system: "s", content: [{ type: "text", text: long }], schema: TS, jsonSchema: {}, maxTokens: 500 } as never)).resolves.toMatchObject({ data: { title: "جيميناي" } });
+    expect(g.structured.mock.calls[0][0]).toMatchObject({ tier: "strong" });
+  });
+  it("a photo is never sent down the text chain while Gemini has quota", async () => {
+    geminiWithLite();
+    vi.stubEnv("GROQ_API_KEY", "a");
+    vi.stubGlobal("fetch", vi.fn().mockImplementation(async () => ok(JSON.stringify({ title: "من السلسلة" }))));
+    g.structured.mockResolvedValue({ data: { title: "جيميناي" }, usage: { input: 1, output: 1, thinking: 0 } });
+    const content = [{ type: "text", text: "حلّل الصفحات دي كلها وطلّع منها أهم الأسئلة المتوقعة للامتحان من فضلك." }, { type: "image", source: { type: "base64", media_type: "image/png", data: "iVBORw0KGgo=" } }];
+    await expect(_callStructuredForTest({ model: "m", system: "s", content, schema: TS, jsonSchema: {}, maxTokens: 500 } as never)).resolves.toMatchObject({ data: { title: "جيميناي" } });
+  });
   it("AI_READ_TEXT_FIRST=off → the old order (strong Gemini first)", async () => {
     geminiWithLite();
     vi.stubEnv("AI_READ_TEXT_FIRST", "off");
