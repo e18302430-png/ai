@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
-import { _resetBreakers, adviceFor, chainChat, chainProviders, chainStructured, cleanKey, extractJson, pickModel, resting, sizeOf } from "./ai-chain.js";
+import { _resetBreakers, adviceFor, chainChat, chainProviders, chainStructured, cleanKey, extractJson, pickModel, resting, sizeOf, sweepChain } from "./ai-chain.js";
 
 const ok = (content: string) => new Response(JSON.stringify({ model: "m", choices: [{ message: { content } }], usage: { prompt_tokens: 5, completion_tokens: 3 } }), { status: 200 });
 
@@ -197,5 +197,26 @@ describe("AI chain: stays up when everything just blipped", () => {
     vi.stubGlobal("fetch", f);
     await expect(chainChat({ system: "s", history: [], question: "q" })).rejects.toThrow();
     expect(f).not.toHaveBeenCalled();
+  });
+});
+
+describe("AI chain: hourly sweep benches dead providers before students hit them", () => {
+  beforeEach(() => _resetBreakers());
+  afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
+
+  it("a bad key is rested, a healthy one stays up, a resting one isn't called", async () => {
+    vi.stubEnv("GROQ_API_KEY", "a");
+    vi.stubEnv("CEREBRAS_API_KEY", "b");
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => (String(url).includes("groq") ? new Response("{}", { status: 401 }) : ok("تمام"))));
+    const r = await sweepChain();
+    expect(r.find((x) => x.name === "groq")).toMatchObject({ ok: false });
+    expect(r.find((x) => x.name === "cerebras")).toMatchObject({ ok: true });
+    expect(resting("groq")).toBe(true);
+    expect(resting("cerebras")).toBe(false);
+    const f = vi.fn(async () => ok("تمام"));
+    vi.stubGlobal("fetch", f);
+    const again = await sweepChain();
+    expect(again.map((x) => x.name)).toEqual(["cerebras"]);
+    expect(f).toHaveBeenCalledTimes(1);
   });
 });

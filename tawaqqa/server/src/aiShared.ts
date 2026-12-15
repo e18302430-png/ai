@@ -7,7 +7,7 @@
  *    ones are used up, and sends students to the free chain first instead of to «flash-lite».
  */
 import * as cloud from "./cloud.js";
-import { importRests, setRestListener } from "./ai-chain.js";
+import { chainConfigured, importRests, setRestListener, sweepChain } from "./ai-chain.js";
 import { geminiConfigured, geminiDiscover, geminiPing, importSpent, pickChatModel, setChatPick, setSpentListener } from "./ai-gemini.js";
 
 let restAt = 0;
@@ -88,4 +88,21 @@ export async function probeAi() {
   setChatPick(pickChatModel(probes));
   probeAt = Date.now();
   return probes;
+}
+
+/**
+ * «🩺 فحص المزودين المجانيين»: at most once an hour (across all instances, via app_meta «chain_probe»), ping every
+ * awake free provider so dead keys are benched for everyone before a student waits on them. AI_CHAIN_SWEEP=off → never.
+ */
+export async function probeChain(now = Date.now()) {
+  if (!cloud.cloudMode || !chainConfigured() || process.env.AI_CHAIN_SWEEP === "off") return null;
+  const last = (await readMeta("chain_probe").catch(() => null)) as { at?: string } | null;
+  if (last?.at && now - Date.parse(last.at) < 3_600_000) return null;
+  // Claim the hour first so two instances don't both sweep.
+  await writeMeta("chain_probe", { at: new Date(now).toISOString(), results: null }).catch(() => {});
+  const results = await sweepChain();
+  if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; }
+  await flushRests(); // now, not in 1.5 s: a serverless instance may be frozen right after this request
+  await writeMeta("chain_probe", { at: new Date(now).toISOString(), results }).catch(() => {});
+  return results;
 }

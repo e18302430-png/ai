@@ -45,7 +45,7 @@ import { alias, moderate, roomKey } from "./room.js";
 import * as roomDb from "./roomDb.js";
 import * as ops from "./agent/ops.js";
 import * as roomDaily from "./agent/roomDaily.js";
-import { installAiShared, probeAi, refreshAiShared } from "./aiShared.js";
+import { installAiShared, probeAi, probeChain, refreshAiShared } from "./aiShared.js";
 import * as aiQueue from "./agent/aiQueue.js";
 import * as analysisQueue from "./agent/analysisQueue.js";
 import { cacheable, cacheGet, cacheKey, cachePut, forgetBrain, normQ } from "./agent/aiCache.js";
@@ -209,6 +209,11 @@ async function storedProbe() {
     return null;
   }
 }
+async function storedMeta(key: string) {
+  if (!cloud.cloudMode) return null;
+  const { data } = await cloud.admin!.from("app_meta").select("value").eq("key", key).maybeSingle();
+  try { return data ? JSON.parse((data as { value: string }).value) : null; } catch { return null; }
+}
 let schemaCache: { v: string | null; at: number } = { v: null, at: 0 };
 /** Highest migration applied (app_meta marker set by each SQL snippet from 0014 on). */
 async function schemaVersion(): Promise<string | null> {
@@ -221,13 +226,14 @@ async function schemaVersion(): Promise<string | null> {
 app.get("/api/health", async (_req, res) => {
   // Which services are connected — shown on the admin «حالة الربط» checklist. Booleans only, never values.
   // The three reads are independent: in parallel, not one after another.
-  const [schema, last_ai, ai_probe] = await Promise.all([schemaVersion(), storedLastAi(), storedProbe()]);
+  const [schema, last_ai, ai_probe, chain_probe] = await Promise.all([schemaVersion(), storedLastAi(), storedProbe(), storedMeta("chain_probe")]);
   res.json({
     ok: true,
     version: (process.env.VERCEL_GIT_COMMIT_SHA || process.env.BUILD_SHA || "dev").slice(0, 7),
     schema,
     last_ai,
     ai_probe,
+    chain_probe, // hourly test of every free provider: names, ok and ms only (never keys)
     mock: isMockMode(),
     cloud: cloud.cloudMode,
     services: {
@@ -1381,6 +1387,8 @@ app.post("/api/track", express.json({ limit: "8kb" }), async (req, res) => {
       lastSweepTry = Date.now();
       const swept = await ops.sweep(appUrlOf(req)).catch(() => null);
       if (swept?.ran) await analysisQueue.kick(appUrlOf(req)).catch(() => false);
+      // Hourly (self-throttled across instances): bench dead free AI providers before a student hits them.
+      if (swept?.ran) await probeChain().catch(() => null);
     }
     // «آخر ظهور» follows the student while they browse, not only when they call the AI.
     if (user?.id && b.kind !== "problem" && Date.now() - (seenAt.get(user.id) ?? 0) > 120_000) {
@@ -3252,6 +3260,7 @@ app.get("/api/cron/reminders", async (req, res, next) => {
     await Promise.all(jobs.users.map((u) => analysisRefunded(u, cronUrl).catch((e: Error) => console.error("refund notice", e?.message))));
     // Daily AI health probe: one tiny call per model tier → stored per tier in app_meta (admin + health read it).
     await probeAi().catch(() => null);
+    await probeChain().catch(() => null);
     await analysisQueue.kick(cronUrl).catch(() => false);
     const now = new Date();
     const appUrl = (process.env.APP_URL || `https://${req.header("host")}`).replace(/\/$/, "");

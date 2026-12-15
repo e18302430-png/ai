@@ -617,6 +617,24 @@ export function adviceFor(name: string, error: string): string {
 }
 
 /** Admin «🧪 جرّب السلسلة»: ask every configured provider a tiny question, in parallel. */
+/**
+ * «🩺 فحص كل ساعة»: one tiny call to every provider that is awake. A dead one (bad key, no credit, retired model,
+ * non-AI reply) is rested by callOne exactly as if a student had hit it — and long rests are shared with every
+ * instance — so no student waits on it later. Resting providers are skipped (their rest ends on its own).
+ */
+export async function sweepChain(timeoutMs = 12_000): Promise<{ name: string; ok: boolean; ms: number; error?: string }[]> {
+  const list = chainProviders().filter((p) => !resting(p.name));
+  return Promise.all(list.map(async (p) => {
+    const t0 = Date.now();
+    try {
+      await callOne(p, [{ role: "user", content: "رد بكلمة واحدة بس: تمام" }], { json: false, maxTokens: 200, timeoutMs });
+      return { name: p.name, ok: true, ms: Date.now() - t0 };
+    } catch (e) {
+      return { name: p.name, ok: false, ms: Date.now() - t0, error: (lastError.get(p.name) ?? (e as Error).message.replace(p.key, "***")).slice(0, 80) };
+    }
+  }));
+}
+
 export async function testChain(): Promise<{ results: { name: string; label: string; model: string; ok: boolean; ms: number; reply?: string; error?: string; advice?: string }[]; missing: string[]; hints: string[] }> {
   const list = chainProviders();
   const results = await Promise.all(list.map(async (p) => {
