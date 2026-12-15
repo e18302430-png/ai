@@ -113,8 +113,8 @@ const DEFAULT_ORDER = Object.keys(PROVIDERS);
  */
 export type ChainTask = "chat" | "json" | "check";
 export const TASK_ORDER: Record<ChainTask, string[]> = {
-  chat: ["groq", "github", "cerebras", "nvidia", "openrouter", "cohere", "zai", "mistral", "sambanova", "ovh", "cloudflare", "huggingface", "together", "typhoon"],
-  json: ["groq", "cerebras", "github", "openrouter", "nvidia", "mistral", "zai", "cohere", "sambanova", "ovh", "cloudflare", "huggingface", "together", "typhoon"],
+  chat: ["nvidia", "groq", "github", "cerebras", "openrouter", "cohere", "zai", "mistral", "sambanova", "ovh", "cloudflare", "huggingface", "together", "typhoon"],
+  json: ["nvidia", "groq", "cerebras", "github", "openrouter", "mistral", "zai", "cohere", "sambanova", "ovh", "cloudflare", "huggingface", "together", "typhoon"],
   check: ["github", "openrouter", "cohere", "groq", "cerebras", "nvidia", "mistral", "zai", "sambanova", "ovh", "cloudflare", "huggingface", "together", "typhoon"],
 };
 
