@@ -3,6 +3,8 @@ import { Ep21 } from "./ep21/Ep21";
 import { Ep22 } from "./ep22/Ep22";
 import { Ep23 } from "./ep23/Ep23";
 import { Ep24 } from "./ep24/Ep24";
+import { Ep25 } from "./ep25/Ep25";
+import { TOTAL25 } from "./ep25/timeline";
 import { TOTAL24 } from "./ep24/timeline";
 import { TOTAL23 } from "./ep23/timeline";
 import { TOTAL22 } from "./ep22/timeline";
@@ -43,6 +45,7 @@ export const RemotionRoot: React.FC = () => {
       <Composition id="Ep12Drowning" component={Ep12} durationInFrames={TOTAL12} fps={FPS} width={1080} height={1920} />
       <Composition id="Ep14BacBanned" component={Ep14} durationInFrames={TOTAL14} fps={FPS} width={1080} height={1920} />
       <Composition id="Ep20TenSeconds" component={Ep20} durationInFrames={TOTAL20} fps={FPS} width={1080} height={1920} />
+      <Composition id="Ep25Enter" component={Ep25} durationInFrames={TOTAL25} fps={FPS} width={1080} height={1920} />
       <Composition id="Ep24Explainer" component={Ep24} durationInFrames={TOTAL24} fps={FPS} width={1080} height={1920} />
       <Composition id="Ep23InOrder" component={Ep23} durationInFrames={TOTAL23} fps={FPS} width={1080} height={1920} />
       <Composition id="Ep22SleepOrContinue" component={Ep22} durationInFrames={TOTAL22} fps={FPS} width={1080} height={1920} />
