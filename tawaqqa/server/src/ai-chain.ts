@@ -84,6 +84,8 @@ export const PROVIDERS: Record<string, Def> = {
     label: "GitHub Models", keyEnv: "GITHUB_MODELS_TOKEN", base: "https://models.github.ai/inference", model: "openai/gpt-4.1-mini", maxChars: 24_000, free: true,
     extra: ["meta/llama-3.3-70b-instruct", "deepseek/deepseek-v3-0324", "mistral-ai/mistral-small-2503", "openai/gpt-4.1-nano"],
     catalog: "https://models.github.ai/catalog/models",
+    // The headers GitHub's own docs send with every inference call (live: without them a call got a bare «OK»).
+    headers: { Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28" },
   },
   // Paid but cheap — the last safety net before Claude.
   deepseek: { label: "DeepSeek", keyEnv: "DEEPSEEK_API_KEY", base: "https://api.deepseek.com/v1", model: "deepseek-chat", maxChars: 150_000, free: false },
