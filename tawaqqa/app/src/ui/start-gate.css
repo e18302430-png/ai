@@ -47,7 +47,7 @@
 @keyframes sg-bob { 50% { transform: translateY(-4px); } }
 .sg-drop-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
 .sg-drop-actions .btn { min-height: 52px; padding-inline: 22px; font-size: 16px; }
-.sg-drop-hint { font-size: 13px; color: var(--faint); }
+.sg-drop-hint { font-size: 13px; color: var(--muted); } /* --faint was 3.2:1 on white; --muted passes WCAG AA */
 
 .sg-files { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .sg-files li { display: grid; grid-template-columns: 40px 1fr auto auto; align-items: center; gap: 10px; padding: 10px 12px; border-radius: var(--r); background: var(--card); border: 1px solid var(--line); animation: sg-in .45s calc(var(--i, 0) * 50ms) var(--ease-out) both; }
@@ -210,7 +210,7 @@
 .sg-joins { display: block; margin: 6px 0 4px; padding: 7px 11px; border-radius: 12px; background: var(--brand-soft); color: var(--brand); font-size: 12.5px; line-height: 1.6; font-weight: 600; }
 .sg-teacher { margin-top: 6px; }
 .sg-share { padding: 10px 12px; border-radius: 14px; background: color-mix(in srgb, var(--brand) 6%, transparent); border: 1px solid color-mix(in srgb, var(--brand) 25%, transparent); }
-.sg-skip { display: block; margin: 4px auto 0; font-size: 14px; font-weight: 700; color: var(--accent, #4B3BFF); text-align: center; text-decoration: underline; text-underline-offset: 3px; }
+.sg-skip { display: block; margin: 4px auto 0; font-size: 14px; font-weight: 700; color: color-mix(in srgb, var(--accent, #4B3BFF) 80%, var(--ink, #14161F)); /* AA contrast in light and dark */ text-align: center; text-decoration: underline; text-underline-offset: 3px; }
 
 .sg-rush { margin: 4px 0 8px; padding: 10px 12px; border-radius: 12px; background: rgba(229,38,43,.1); color: #B3181D; font-weight: 700; line-height: 1.7; }
 

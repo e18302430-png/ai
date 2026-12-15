@@ -278,7 +278,7 @@ function MapTab({ item, onChange, paid, onUpgrade, onAskBatch }: { item: SavedAn
   return (
     <div className="stack map2">
       <div className="map-sum">
-        <div className="hot"><b>{hot.length}</b><span>{ar ? "مواضيع هتيجي غالبًا" : "very likely topics"}</span></div>
+        <div className="hot"><b>{hot.length}</b><span>{ar ? "مواضيع الأكتر تكرارًا" : "most repeated topics"}</span></div>
         <div className="ok"><b>{strong}<small>/{r.topics.length}</small></b><span>{ar ? "قفلتهم ✅" : "mastered"}</span></div>
         <div><b>{hotLeft}</b><span>{ar ? "فاضلين من المهم" : "key ones left"}</span></div>
       </div>

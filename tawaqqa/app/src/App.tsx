@@ -244,6 +244,8 @@ export default function App() {
   const pendingStudy = useRef<StudyDraft | null>(null);
   /** Subjects created in this session (kept even if a stale refresh doesn't list them yet). */
   const justMade = useRef(new Set<string>());
+  /** The last subject that finished in the current multi-subject upload (null when none did yet). */
+  const batchOk = useRef<{ id: string; subject: string } | null>(null);
   /** The signed-in student whose data is loaded — a repeated SIGNED_IN for the same account reloads nothing. */
   const loadedFor = useRef<string | null>(null);
   const abortRef = useRef<AbortController | null>(null);
@@ -622,6 +624,27 @@ export default function App() {
     swap({ name: "checkout" });
   }
 
+  /**
+   * Out of free analyses in the middle of a multi-subject upload: if an earlier subject of this same
+   * upload already finished (that was the free one), show its result first instead of jumping to the
+   * checkout, and say the other subjects need the subscription. Otherwise the usual offer.
+   */
+  function outOfFree(input: AnalyzeInput, launch?: Launch) {
+    const done = batchOk.current;
+    const b = launch?.batch;
+    if (b && b.n > 1 && done) { // (items in this closure can be stale; the Ready screen reads the fresh list)
+      const ar = settings.lang === "ar";
+      const left = b.total - b.n + 1;
+      setGateOpen(false); setGateHidden(false);
+      setQueuedNote(ar
+        ? `🎁 تحليلك المجاني اتعمل على «${done.subject}». باقي موادك (${left}) محتاجة الاشتراك: ${PLAN.egp} جنيه للترم كله، من «اشترك» في أي وقت.`
+        : `🎁 Your free analysis is ready for “${done.subject}”. The other ${left} subject(s) need the subscription: EGP ${PLAN.egp} for the term.`);
+      swap({ name: "ready", id: done.id, others: 0 });
+      return;
+    }
+    payFirst(input, launch);
+  }
+
   async function runAnalysis(input: AnalyzeInput, intent?: StartIntent, launch?: Launch, goal?: StudyTarget, final = true): Promise<boolean> {
     setError(null);
     // Known to be out of free analyses: don't even upload (no storage, no tokens), go straight to the offer.
@@ -630,7 +653,7 @@ export default function App() {
       const fresh = await getQuota().catch(() => null);
       if (fresh) setQuota(fresh);
       if (!fresh || (!fresh.paid && (fresh.analysis?.remaining ?? 1) <= 0)) {
-        payFirst(input, launch);
+        outOfFree(input, launch);
         return false;
       }
     }
@@ -660,6 +683,7 @@ export default function App() {
       refreshSchedule();
       setItems((xs) => [saved, ...xs.filter((x) => x.result.id !== result.id)]);
       setQuota(quota);
+      if (launch?.batch) batchOk.current = { id: result.id, subject: result.meta.subject };
       if (!final) return true;
       try {
         if (intent === "rescue") sessionStorage.setItem("tawaqqa.routeMode", "rescue");
@@ -683,7 +707,7 @@ export default function App() {
       const code = e instanceof ApiError ? e.code : "generic";
       // Out of free analyses: straight to the subscription page, not an error box with no way forward.
       if (code === "quota_exceeded") {
-        payFirst(input, launch);
+        outOfFree(input, launch);
         return false;
       }
       if (code === "queued") {
@@ -1057,6 +1081,7 @@ export default function App() {
             rememberGoal(goal);
             setGateError(null);
             setGateHidden(true);
+            batchOk.current = null;
             void (async () => {
               // Several subjects: analysed one after the other; the last one opens.
               for (const [n, job] of jobs.entries()) {

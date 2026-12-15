@@ -86,10 +86,10 @@ export function Schedule({ items }: { items: SavedAnalysis[] }) {
         <>
           <section className="card stack">
             <h3>{tr("ضيف امتحان", "Add an exam")}</h3>
-            <input className="input" list="subjects" placeholder={tr("المادة", "Subject")} value={es} onChange={(e) => setEs(e.target.value)} maxLength={120} />
+            <input className="input" list="subjects" aria-label={tr("المادة", "Subject")} placeholder={tr("المادة", "Subject")} value={es} onChange={(e) => setEs(e.target.value)} maxLength={120} />
             <div className="row wrap" style={{ gap: 8 }}>
-              <input className="input" style={{ flex: "1 1 150px" }} type="date" value={ed} onChange={(e) => setEd(e.target.value)} />
-              <input className="input" style={{ flex: "1 1 110px" }} type="time" value={et} onChange={(e) => setEt(e.target.value)} />
+              <input className="input" style={{ flex: "1 1 150px" }} type="date" aria-label={tr("ميعاد الامتحان", "Exam date")} value={ed} onChange={(e) => setEd(e.target.value)} />
+              <input className="input" style={{ flex: "1 1 110px" }} type="time" aria-label={tr("ساعة الامتحان", "Exam time")} value={et} onChange={(e) => setEt(e.target.value)} />
             </div>
             <input className="input" placeholder={tr("المكان / اللجنة (اختياري)", "Place (optional)")} value={ep} onChange={(e) => setEp(e.target.value)} maxLength={120} />
             <button
@@ -129,12 +129,12 @@ export function Schedule({ items }: { items: SavedAnalysis[] }) {
         <>
           <section className="card stack">
             <h3>{tr("ضيف محاضرة أسبوعية", "Add a weekly lecture")}</h3>
-            <input className="input" list="subjects" placeholder={tr("المادة", "Subject")} value={ls} onChange={(e) => setLs(e.target.value)} maxLength={120} />
+            <input className="input" list="subjects" aria-label={tr("المادة", "Subject")} placeholder={tr("المادة", "Subject")} value={ls} onChange={(e) => setLs(e.target.value)} maxLength={120} />
             <div className="row wrap" style={{ gap: 8 }}>
-              <select className="input" style={{ flex: "1 1 140px" }} value={lw} onChange={(e) => setLw(Number(e.target.value))}>
+              <select className="input" style={{ flex: "1 1 140px" }} aria-label={tr("يوم المحاضرة", "Lecture day")} value={lw} onChange={(e) => setLw(Number(e.target.value))}>
                 {days.map((d, i) => <option key={i} value={i}>{d}</option>)}
               </select>
-              <input className="input" style={{ flex: "1 1 110px" }} type="time" value={lt} onChange={(e) => setLt(e.target.value)} />
+              <input className="input" style={{ flex: "1 1 110px" }} type="time" aria-label={tr("ساعة المحاضرة", "Lecture time")} value={lt} onChange={(e) => setLt(e.target.value)} />
             </div>
             <div className="row wrap" style={{ gap: 8 }}>
               <input className="input" style={{ flex: "2 1 160px" }} placeholder={tr("المكان (مدرج / سكشن)", "Place")} value={lp} onChange={(e) => setLp(e.target.value)} maxLength={120} />

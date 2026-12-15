@@ -1,0 +1,7 @@
+/* 48 frames × 88×84 px, drawn at 2× with crisp pixels; one loop (1.6 s), then it fades out. */
+.fx-star { display: block; width: 176px; height: 168px; margin: -8px auto -20px; pointer-events: none;
+  background: url(/fx-star.png) 0 0 / 8448px 168px no-repeat; image-rendering: pixelated;
+  animation: fx-star-play 1.6s steps(48) 1 forwards, fx-star-fade 0.5s ease-in 1.6s 1 forwards; }
+@keyframes fx-star-play { to { background-position: -8448px 0; } }
+@keyframes fx-star-fade { to { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .fx-star { display: none; } }

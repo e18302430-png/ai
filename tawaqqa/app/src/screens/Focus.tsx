@@ -1,3 +1,4 @@
+import { FxStar } from "../ui/FxStar";
 import { useEffect, useRef, useState } from "react";
 import { logFocus } from "../lib/focus";
 import { useT } from "../ui/context";
@@ -110,6 +111,7 @@ export function Focus({ subjects, onBack }: { subjects: string[]; onBack: () => 
         )}
         <button className="btn" onClick={reset}>{tr("من الأول", "Reset")}</button>
       </div>
+      {done > 0 && <FxStar key={done} />}
       <p className="muted small" style={{ textAlign: "center" }}>
         {done > 0 ? tr(`برافو! خلّصت ${done} جلسة النهارده 🔥`, `Great — ${done} session(s) done 🔥`) : tr("نصيحة: حط الموبايل بعيد عنك، واقفل إشعارات السوشيال.", "Tip: put your phone away and mute social notifications.")}
       </p>

@@ -43,7 +43,7 @@ export function Ready({ item, preferred, others, onOpen, onHome }: {
   const ACTIONS: Record<string, { icon: string; t: string; d: string }> = {
     papers: { icon: "🧾", t: tr("شوف امتحانك محلول", "See your exam solved"), d: tr(`${arCount(solved || questions, "question")} بحل نموذجي — حاول الأول وبعدين اعرض الحل`, `${solved || questions} questions with model answers`) },
     tutor: { icon: "🧑‍🏫", t: tr("اشرحلي الدرس", "Explain the lesson"), d: tr("المدرّس يشرحلك من موادك ويسألك لحد ما تفهم", "The tutor explains from your files") },
-    map: { icon: "🎯", t: tr("شوف الأكتر احتمالًا", "See what will come up"), d: top ? tr(`أعلى موضوع: «${top.name}» (${Math.round(top.probability * 100)}%)`, `Top: “${top.name}”`) : "" },
+    map: { icon: "🎯", t: tr("شوف الأكتر احتمالًا", "See the most likely topics"), d: top ? tr(`أعلى موضوع: «${top.name}» (${Math.round(top.probability * 100)}%)`, `Top: “${top.name}”`) : "" },
     exam: { icon: "📝", t: tr("امتحن نفسك", "Test yourself"), d: tr(`امتحان تجريبي ${arCount(r.mock_exam.questions.length, "question")} بأسلوب الممتحن`, `${r.mock_exam.questions.length}-question mock exam`) },
     plan: { icon: "📅", t: tr("خطتي يوم بيوم", "My day-by-day plan"), d: tr("جدول لحد يوم الامتحان", "A schedule to exam day") },
     route: { icon: "🛣️", t: tr("طريقي لهدفي", "Route to my goal"), d: tr("أقل مواضيع توصلك لهدفك", "Fewest topics to your goal") },
