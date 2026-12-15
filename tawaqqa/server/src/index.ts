@@ -220,12 +220,14 @@ async function schemaVersion(): Promise<string | null> {
 }
 app.get("/api/health", async (_req, res) => {
   // Which services are connected — shown on the admin «حالة الربط» checklist. Booleans only, never values.
+  // The three reads are independent: in parallel, not one after another.
+  const [schema, last_ai, ai_probe] = await Promise.all([schemaVersion(), storedLastAi(), storedProbe()]);
   res.json({
     ok: true,
     version: (process.env.VERCEL_GIT_COMMIT_SHA || process.env.BUILD_SHA || "dev").slice(0, 7),
-    schema: await schemaVersion(),
-    last_ai: await storedLastAi(),
-    ai_probe: await storedProbe(),
+    schema,
+    last_ai,
+    ai_probe,
     mock: isMockMode(),
     cloud: cloud.cloudMode,
     services: {

@@ -48,9 +48,16 @@ await build({
   // Bake the commit into the bundle so /api/health always says which version is live.
   define: { "process.env.BUILD_SHA": JSON.stringify(process.env.VERCEL_GIT_COMMIT_SHA || gitSha()) },
 });
+// Run the API next to the database: Supabase is in Frankfurt (eu-central-1), and the function used to run in
+// Washington (iad1), so every query crossed the Atlantic (~90 ms each, several per request). fra1 is also closer
+// to students in Egypt. FUNCTION_REGION=<id> picks another region; FUNCTION_REGION=off → Vercel's default again.
+function regions() {
+  const r = (process.env.FUNCTION_REGION ?? "fra1").trim();
+  return r && r !== "off" ? { regions: [r] } : {};
+}
 fs.writeFileSync(
   path.join(fn, ".vc-config.json"),
-  JSON.stringify({ runtime: "nodejs22.x", handler: "index.mjs", launcherType: "Nodejs", shouldAddHelpers: false, maxDuration: 300, memory: 1769 }, null, 2),
+  JSON.stringify({ runtime: "nodejs22.x", handler: "index.mjs", launcherType: "Nodejs", shouldAddHelpers: false, maxDuration: 300, memory: 1769, ...regions() }, null, 2),
 );
 fs.writeFileSync(path.join(fn, "package.json"), JSON.stringify({ type: "module" }));
 
