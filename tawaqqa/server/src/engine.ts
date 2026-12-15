@@ -393,7 +393,11 @@ async function callStructured<T>(args: {
   // Also: once the strong Gemini models have used today's quota, the chain goes first for everything it can read.
   const fastText = (args.task === "fast" || args.task === "chat") && process.env.AI_TEXT_FIRST !== "off";
   let deferred = false;
-  if (canChain() && (fastText || (geminiConfigured() && !strong))) {
+  // «Gemini للصور بس»: text the free chain can read WHOLE goes to it first even while Gemini has quota, so the
+  // ~20 Gemini calls a day are left for photos/scans (which only Gemini reads well). Pages that need vision or
+  // text too long for any free provider still go to Gemini. AI_READ_TEXT_FIRST=off → the old order.
+  const textFirst = process.env.AI_READ_TEXT_FIRST !== "off";
+  if (canChain() && (fastText || (geminiConfigured() && (!strong || textFirst)))) {
     const r = await chainStep(!fastText);
     if (r) return r;
     deferred = !chainTried; // too long for every free provider: Gemini lite reads it first, the chain after

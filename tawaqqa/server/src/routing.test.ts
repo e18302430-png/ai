@@ -10,7 +10,7 @@ vi.mock("./ai-gemini.js", async (importOriginal) => ({
 
 import { _resetSpent, geminiHasQuota, geminiStrongLeft, isLiteModel, markSpent } from "./ai-gemini.js";
 import { _resetBreakers, chainProviders, chainStructured } from "./ai-chain.js";
-import { generalLearn, generateLevel, generateQBank, mergeBook, trialLesson } from "./engine.js";
+import { _callStructuredForTest, generalLearn, generateLevel, generateQBank, mergeBook, trialLesson } from "./engine.js";
 import { langDirective } from "./langmode.js";
 
 const ok = (content: string) => new Response(JSON.stringify({ model: "m", choices: [{ message: { content } }] }), { status: 200 });
@@ -117,6 +117,27 @@ describe("«الـ lite آخر حاجة» — Gemini flash-lite is a late fallba
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(busy()));
     g.structured.mockResolvedValue({ data: { title: "t", overview: "o", study_order: [], highest_yield: [] }, usage: { input: 1, output: 1, thinking: 0 } });
     await mergeBook([], "ar", [], "t");
+    expect(g.structured.mock.calls[0][0]).toMatchObject({ tier: "strong" });
+  });
+});
+
+describe("«Gemini للصور بس» — readable text goes to the free chain first", () => {
+  const TS = z.object({ title: z.string() });
+  const call = () => _callStructuredForTest({ model: "m", system: "s", content: [{ type: "text", text: "مادة الكيمياء: الاتزان الكيميائي وقاعدة لوشاتلييه وثابت الاتزان، شرح كامل للفصل." }], schema: TS, jsonSchema: {}, maxTokens: 500 } as never);
+  it("strong Gemini quota left, but the text is readable → the chain answers, Gemini is never asked", async () => {
+    geminiWithLite();
+    vi.stubEnv("GROQ_API_KEY", "a");
+    vi.stubGlobal("fetch", vi.fn().mockImplementation(async () => ok(JSON.stringify({ title: "من السلسلة" }))));
+    await expect(call()).resolves.toMatchObject({ data: { title: "من السلسلة" } });
+    expect(g.structured).not.toHaveBeenCalled();
+  });
+  it("AI_READ_TEXT_FIRST=off → the old order (strong Gemini first)", async () => {
+    geminiWithLite();
+    vi.stubEnv("AI_READ_TEXT_FIRST", "off");
+    vi.stubEnv("GROQ_API_KEY", "a");
+    vi.stubGlobal("fetch", vi.fn().mockImplementation(async () => ok(JSON.stringify({ title: "من السلسلة" }))));
+    g.structured.mockResolvedValue({ data: { title: "جيميناي" }, usage: { input: 1, output: 1, thinking: 0 } });
+    await expect(call()).resolves.toMatchObject({ data: { title: "جيميناي" } });
     expect(g.structured.mock.calls[0][0]).toMatchObject({ tier: "strong" });
   });
 });
