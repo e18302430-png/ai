@@ -97,7 +97,7 @@ export function TelegramLineSheet({ gate, onLinked, onClose }: { gate: Gate | nu
             <h2 id="tgl-title">فاضل خطوة واحدة بس عشان يوصلك</h2>
             <p className="tgl-lead">
               فيه ضغط رهيب على توقّع دلوقتي{gate && !gate.open && gate.reopenText ? `، والطاقة بترجع حوالي الساعة ${gate.reopenText}` : ""}.
-              {" "}طلبك متسجّل{gate && gate.waiting > 0 ? ` وقدامك ${ar(gate.waiting)} طلب` : ""}، وبيتخدم بالترتيب.
+              {" "}طلبك متسجّل{gate && gate.waiting > 0 ? ` وقدامك ${ar(gate.waiting)} طلب` : ""}، والمشتركين ليهم الأولوية في الدور.
             </p>
             <ul className="tgl-why">
               <li><b>📲 على تليجرام:</b> التحليل يوصلك في نفس الثانية اللي ييجي فيها دورك، حتى لو المنصة مقفولة وإنت نايم.</li>
