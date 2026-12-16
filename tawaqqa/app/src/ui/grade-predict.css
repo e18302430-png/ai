@@ -1,0 +1,36 @@
+/* «🎯 توقّع درجتك» — app tokens only, so it follows light and dark mode. */
+.gp { --gp-tone: var(--brand); background: radial-gradient(80% 90% at 0% 0%, color-mix(in srgb, var(--gp-tone) 12%, transparent), transparent 70%), var(--card); }
+.gp-top, .gp-good { --gp-tone: var(--ok); }
+.gp-pass { --gp-tone: var(--warn); }
+.gp-risk { --gp-tone: var(--bad); }
+.gp-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.gp-title { font: 700 var(--fs-lg) var(--f-display); }
+.gp-band { background: color-mix(in srgb, var(--gp-tone) 16%, transparent); color: var(--gp-tone); }
+
+.gp-range { display: grid; gap: 8px; }
+.gp-num { display: flex; align-items: baseline; gap: 8px; }
+.gp-num b { font: 700 44px/1 var(--f-display); font-variant-numeric: tabular-nums; letter-spacing: -.03em; color: var(--gp-tone); }
+.gp-num span { color: var(--muted); font-weight: 600; }
+.gp-range small { font-size: 12px; color: var(--muted); }
+.gp-bar { position: relative; display: block; height: 12px; border-radius: 999px; background: var(--sunk); direction: ltr; }
+.gp-bar em { position: absolute; inset-block: 0; border-radius: 999px; background: color-mix(in srgb, var(--gp-tone) 55%, transparent); transition: inset-inline-start .6s, width .6s; }
+.gp-bar s { position: absolute; top: -4px; bottom: -4px; width: 4px; margin-inline-start: -2px; border-radius: 2px; background: var(--gp-tone); }
+.gp-bar u { position: absolute; top: -6px; bottom: -6px; width: 2px; margin-inline-start: -1px; background: var(--ink); opacity: .55; }
+
+.gp-basis, .gp-honest { font-size: var(--fs-sm); color: var(--muted); }
+.gp-note, .gp-goal { font-size: var(--fs-sm); background: var(--card-2); padding: 10px 12px; border-radius: var(--r-sm); }
+.gp-warn { font-size: var(--fs-sm); color: var(--warn); font-weight: 600; }
+.gp-sub { font-weight: 700; }
+
+.gp-steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.gp-steps li { display: grid; grid-template-columns: 1fr auto auto auto; align-items: center; gap: 10px; padding: 10px 12px; border-radius: var(--r); background: var(--card-2); }
+.gp-steps li.locked { opacity: .6; }
+.gp-step-main { display: grid; gap: 2px; min-width: 0; }
+.gp-step-main span { font-size: 12px; color: var(--muted); }
+.gp-gain { font: 700 var(--fs-lg) var(--f-display); color: var(--ok); }
+.gp-min { font-size: 12px; color: var(--muted); white-space: nowrap; }
+.gp-steps .btn.sm { min-height: 38px; padding: 6px 14px; border-radius: 12px; }
+@media (max-width: 520px) {
+  .gp-steps li { grid-template-columns: 1fr auto; }
+  .gp-min { grid-column: 1; }
+}

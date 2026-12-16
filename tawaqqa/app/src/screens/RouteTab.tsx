@@ -5,7 +5,9 @@ import { daysUntil } from "../lib/plan";
 import { FREE_TOPICS, visibleTopicIds } from "../lib/paywall";
 import { KNOW, ceiling, expectedScore, perDayMinutes, rescuePlan, routeTo, type Mastery } from "../lib/route";
 import type { SavedAnalysis } from "../lib/types";
+import { GradePredict } from "../ui/GradePredict";
 import { Paywall } from "../ui/Paywall";
+import type { Tab } from "./Result";
 import { useT } from "../ui/context";
 import "./route.css";
 
@@ -41,7 +43,7 @@ function Gauge({ value, target, label, sub }: { value: number; target: number; l
   );
 }
 
-export function RouteTab({ item, onChange, paid, onUpgrade }: { item: SavedAnalysis; onChange: (a: SavedAnalysis) => void; paid: boolean; onUpgrade?: () => void }) {
+export function RouteTab({ item, onChange, paid, onUpgrade, onOpen }: { item: SavedAnalysis; onChange: (a: SavedAnalysis) => void; paid: boolean; onUpgrade?: () => void; onOpen?: (tab: Tab) => void }) {
   const { lang } = useT();
   const ar = lang === "ar";
   const tr = (a: string, e: string) => (ar ? a : e);
@@ -74,6 +76,7 @@ export function RouteTab({ item, onChange, paid, onUpgrade }: { item: SavedAnaly
 
   return (
     <div className="stack rt">
+      <GradePredict item={item} paid={paid} onUpgrade={onUpgrade} onOpen={onOpen} />
       <section className="card rt-hero">
         <Gauge value={now} target={target / 100} label={tr("جاهزيتك المتوقعة النهارده", "Your estimated readiness today")} sub={tr(`الهدف ${target}% · الحد الأعلى ${max}%`, `Target ${target}% · ceiling ${max}%`)} />
         <div className="rt-hero-copy">
