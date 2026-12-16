@@ -869,6 +869,14 @@ export default function App() {
   }
   const formAlive = route.name === "new" || route.name === "processing";
   const upgrade = () => go({ name: "checkout" });
+  /** «⚡ اشترك وتقدّم» from the upload window: keep it (hidden) with the files, and bring it back after paying. */
+  const parkForPriority = () => {
+    setGateOpen(false); setGateHidden(true); setGateParked(true);
+    setCheckoutNote(settings.lang === "ar"
+      ? `⚡ المشتركين بيتخدموا الأول في الدور، فتحليلك يطلع قبل الباقيين. كل موادك للترم كله بـ${PLAN.egp} جنيه بس، مرة واحدة. بعد ما تبعت التحويل هنرجّعك لنفس الملفات على طول، من غير ما ترفعها تاني.`
+      : `⚡ Subscribers go first in line, so your analysis comes out ahead. Every subject for the term, EGP ${PLAN.egp}. After you send the transfer we bring your files right back.`);
+    swap({ name: "checkout" });
+  };
 
   let screen: React.ReactNode = null;
   // A reload on a result: the list is still loading, so say so instead of a blank page (once loaded, a missing id goes Home).
@@ -1122,6 +1130,7 @@ export default function App() {
               }
             })();
           }}
+          onPriority={quota && !quota.paid && profile?.role !== "admin" ? parkForPriority : undefined}
           onBook={(file, _intent, goal) => {
             finishGuide();
             rememberGoal(goal);

@@ -21,6 +21,8 @@ import { useT } from "./context";
 import "./start-gate.css";
 import { savedExamAt } from "../lib/hoursPlan";
 import { trackVisit } from "../lib/track";
+import { PriorityCard } from "./AiGateBanner";
+import { PLAN } from "../lib/config";
 
 export type StartIntent = "papers" | "explain" | "teach" | "practice" | "cards" | "summary" | "map" | "exam" | "rescue" | "route" | "plan" | "book";
 
@@ -129,7 +131,7 @@ function placeInput(place: StudyPlace | null | undefined, lang: "ar" | "en"): Pi
  */
 export const SIMPLE_GATE = true;
 
-export function StartGate({ name, cloud, mandatory, hidden, error, place, onAnalyze, onBook, onClose, onSkip, subjects = [], preset }: {
+export function StartGate({ name, cloud, mandatory, hidden, error, place, onAnalyze, onBook, onClose, onSkip, subjects = [], preset, onPriority }: {
   name: string;
   cloud: boolean;
   mandatory: boolean;
@@ -147,6 +149,8 @@ export function StartGate({ name, cloud, mandatory, hidden, error, place, onAnal
   subjects?: string[];
   /** Opened from a subject's «➕ ضيف» — its name is filled in. */
   preset?: string;
+  /** Not a subscriber: «⚡ اشترك وتقدّم» while there is a line (absent for subscribers → no card). */
+  onPriority?: () => void;
 }) {
   const { t, lang } = useT();
   const ar = lang === "ar";
@@ -445,6 +449,7 @@ export function StartGate({ name, cloud, mandatory, hidden, error, place, onAnal
             {fileError && <p className="error" role="alert" style={{ whiteSpace: "pre-line" }}>{fileError}</p>}
             {items.length > 0 && problem && <p className="sg-problem" role="status">{problem}</p>}
             {/* «كمّل» shows up only once there is something to continue with (no greyed-out button covering the page). */}
+            {cloud && onPriority && (items.length > 0 || book) && <PriorityCard onSubscribe={onPriority} egp={PLAN.egp} />}
             {(items.length > 0 || book) && (
               <div className="sg-actions">
                 <button type="button" className="btn primary sg-next" disabled={!!problem || reading > 0} onClick={() => { setIntent(book ? "book" : rush ? "rescue" : "map"); setStep(SIMPLE_GATE ? 2 : 1); }}>{tr("كمّل ←", "Continue →")}</button>
