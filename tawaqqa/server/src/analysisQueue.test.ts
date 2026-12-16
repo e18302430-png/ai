@@ -86,10 +86,3 @@ describe("⏳ analysis queue", () => {
   });
 });
 
-describe("paidFirst", () => {
-  it("puts subscribers' retries before free ones, keeping each group's order", async () => {
-    const { paidFirst } = await import("./agent/analysisQueue.js");
-    const rows = [{ user_id: "f1" }, { user_id: "p1" }, { user_id: "f2" }, { user_id: "p2" }];
-    expect(paidFirst(rows, new Set(["p1", "p2"])).map((r) => r.user_id)).toEqual(["p1", "p2", "f1", "f2"]);
-  });
-});

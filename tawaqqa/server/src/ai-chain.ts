@@ -219,6 +219,10 @@ export const chainFitsFree = (chars: number) => chainProviders().some((p) => !re
 // ---- breaker ----------------------------------------------------------------------------------
 const restUntil = new Map<string, number>();
 const lastError = new Map<string, string>();
+/** When each resting provider comes back (ms epoch), for «🚦 الدور»'s «ارجع الساعة كذا». */
+export function restEnds(now = Date.now()): number[] {
+  return chainProviders().map((p) => restUntil.get(p.name) ?? 0).filter((t) => t > now);
+}
 export function resting(name: string, now = Date.now()) {
   return (restUntil.get(name) ?? 0) > now;
 }

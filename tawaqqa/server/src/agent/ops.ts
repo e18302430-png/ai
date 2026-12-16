@@ -20,6 +20,7 @@ import { cairoDay } from "../limits.js";
 import { notAFailure } from "../jobCodes.js";
 import { supportAnswer } from "../engine.js";
 import { drain } from "./aiQueue.js";
+import { watchGate } from "./aiGate.js";
 import { examRush } from "./examRush.js";
 import { automation, tellStudent, tellStudentVia } from "./automation.js";
 import { analysisRefunded, tellAdmins, tellStudentEverywhere } from "./notify.js";
@@ -249,6 +250,8 @@ export async function sweep(appUrl: string, now = new Date()) {
   } catch (e) { console.error("ops queue", (e as Error).message); }
   // 5) (removed) The hourly Gemini probe used ~3 calls/hour of the 20-a-day free quota students need.
   //    The daily cron probe (index.ts) is enough.
+  // 5) «🚦 الدور»: tell the admins when the platform closes (all AI out) and when it opens again.
+  try { await watchGate((ev) => tellAdmins(ev)); } catch (e) { console.error("ops gate", (e as Error).message); }
   // 6) «🚨 غرفة الطوارئ» on Telegram: a quick question every 4 hours in the 48 hours before an exam.
   try {
     out.rush = await examRush(now, appUrl);

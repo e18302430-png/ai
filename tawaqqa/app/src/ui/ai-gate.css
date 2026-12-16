@@ -1,0 +1,8 @@
+.ai-gate { position: sticky; top: 0; z-index: 60; display: flex; gap: 10px; align-items: center; justify-content: space-between; margin: 8px 10px; padding: 11px 13px; border-radius: 14px; background: linear-gradient(135deg, #fff4e5, #ffe9d6); color: #5b2a00; border: 1px solid #ffc98f; box-shadow: 0 6px 18px rgba(180, 90, 0, .12); }
+.ai-gate p { margin: 0; display: grid; gap: 2px; line-height: 1.7; font-size: 13.5px; }
+.ai-gate b { font-size: 14.5px; }
+.ai-gate-actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+.ai-gate-actions .btn { padding: 9px 12px; font-size: 13.5px; white-space: nowrap; }
+.ai-gate-x { width: 36px; height: 36px; border: 0; border-radius: 50%; background: rgba(0,0,0,.06); font-size: 20px; cursor: pointer; color: inherit; }
+@media (max-width: 520px) { .ai-gate { flex-direction: column; align-items: stretch; } .ai-gate-actions { justify-content: space-between; } }
+@media (prefers-color-scheme: dark) { .ai-gate { background: #3a2410; color: #ffe2c4; border-color: #7a4a1c; } }

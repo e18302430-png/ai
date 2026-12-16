@@ -1,4 +1,5 @@
 import { lazyRetry, warmScreens } from "./lib/lazy";
+import { AiGateBanner } from "./ui/AiGateBanner";
 import { ErrorBoundary } from "./ui/ErrorBoundary";
 import { saveStudyDraft, takeStudyDraft, type StudyDraft } from "./screens/TutorStart";
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -1066,6 +1067,7 @@ export default function App() {
           {paidReturn !== "checking" && <button type="button" onClick={() => setPaidReturn(null)} aria-label="اقفل">×</button>}
         </div>
       )}
+      {cloud && <AiGateBanner onTelegram={() => go({ name: "settings" })} />}
       {queuedNote && (
         <div className="paid-return done" role="status">
           <span>{queuedNote}</span>
