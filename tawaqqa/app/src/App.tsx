@@ -1067,7 +1067,7 @@ export default function App() {
           {paidReturn !== "checking" && <button type="button" onClick={() => setPaidReturn(null)} aria-label="اقفل">×</button>}
         </div>
       )}
-      {cloud && <AiGateBanner onTelegram={() => go({ name: "settings" })} />}
+      {cloud && <AiGateBanner queued={waitingInQueue} />}
       {queuedNote && (
         <div className="paid-return done" role="status">
           <span>{queuedNote}</span>
