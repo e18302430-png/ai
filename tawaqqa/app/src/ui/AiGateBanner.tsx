@@ -115,3 +115,32 @@ export function TelegramLineSheet({ gate, onLinked, onClose }: { gate: Gate | nu
     </div>
   );
 }
+
+/**
+ * «⚡ الأولوية للمشتركين» on the upload screen (Ibrahim, 16 Dec): only while there really is a line (AI out, or
+ * requests waiting), never for subscribers. It blocks nothing: «هستنى دوري» just closes it and the student goes on.
+ */
+export function PriorityCard({ onSubscribe, egp }: { onSubscribe: () => void; egp: number }) {
+  const [gate, setGate] = useState<Gate | null>(null);
+  const [closed, setClosed] = useState(() => sessionStorage.getItem("tawaqqa.priorityCard") === "1");
+  useEffect(() => {
+    if (closed) return;
+    let stop = false;
+    fetch(`${API_URL}/api/ai-status`, { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)).then((g: Gate | null) => { if (!stop && g) setGate(g); }).catch(() => {});
+    return () => { stop = true; };
+  }, [closed]);
+  if (closed || !gate || (gate.open && gate.waiting <= 0)) return null;
+  const close = () => { sessionStorage.setItem("tawaqqa.priorityCard", "1"); setClosed(true); };
+  return (
+    <div className="prio-card" role="status">
+      <p>
+        <b>🔥 فيه ضغط على توقّع دلوقتي{gate.waiting > 0 ? `، وقدامك ${ar(gate.waiting)} طلب في الدور` : ""}.</b>
+        <span>⚡ المشتركين بيتخدموا الأول. اشترك (الترم كله بـ{ar(egp)} جنيه) وتحليلك يطلع قبل الباقيين.</span>
+      </p>
+      <div className="prio-actions">
+        <button type="button" className="btn primary" onClick={onSubscribe}>⚡ اشترك وتقدّم</button>
+        <button type="button" className="link-btn" onClick={close}>هستنى دوري</button>
+      </div>
+    </div>
+  );
+}
