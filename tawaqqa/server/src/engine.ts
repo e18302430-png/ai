@@ -175,6 +175,35 @@ async function hasVisualFile(files: UploadedFile[]): Promise<boolean> {
 /** Pages of one scanned PDF the free vision models read (3 at a time) when Gemini is out. */
 const FREE_SCAN_PAGES = 12;
 const TranscriptOut = z.object({ text: z.string() });
+/**
+ * «صوّر صفحة» = many photos. Each one used to be its own Gemini call, so 6 photos ate 6 of the ~20 free calls a
+ * day before the analysis even started. Now up to PHOTO_BATCH photos are read in ONE call (each page kept
+ * separate, each remembered by its own hash). A page the batch reads badly is read again on its own, as before.
+ * GEMINI_PHOTO_BATCH=1 → the old one-call-per-photo.
+ */
+const photoBatch = () => Math.max(1, Math.min(6, Number(process.env.GEMINI_PHOTO_BATCH) || 3));
+const BatchTranscript = z.object({ pages: z.array(z.object({ n: z.number(), text: z.string() })) });
+/** Pure: a batched reading → each photo's text by its place in the batch (File 1 → 0). Unknown/empty numbers are dropped. */
+export function splitBatch(pages: { n: number; text: string }[], size: number): string[] {
+  const out: string[] = new Array(size).fill("");
+  for (const p of pages) {
+    const k = Math.round(p.n) - 1;
+    if (k >= 0 && k < size && p.text.trim()) out[k] = out[k] ? `${out[k]}\n\n${p.text.trim()}` : p.text.trim();
+  }
+  return out;
+}
+/** Pure: the fresh scans to read → groups for one call each (single photos batched; PDFs and the rest alone). */
+export function planReads(isPhoto: boolean[], batch: number): number[][] {
+  const groups: number[][] = [];
+  let cur: number[] = [];
+  isPhoto.forEach((photo, i) => {
+    if (!photo || batch <= 1) { groups.push([i]); return; }
+    cur.push(i);
+    if (cur.length >= batch) { groups.push(cur); cur = []; }
+  });
+  if (cur.length) groups.push(cur);
+  return groups;
+}
 const TRANSCRIBE_SYSTEM = `You transcribe study material (lecture notes, book pages, past exam papers) from photos/scans into plain text.
 Rules: copy the text faithfully in its original language (Arabic stays Arabic) — never summarise, translate or answer.
 Keep headings, numbering of questions and sub-questions, tables as simple rows, equations in plain text.
@@ -211,7 +240,34 @@ export async function readScansOnce(files: UploadedFile[], meta: AnalyzeMeta, si
   const geminiOk = geminiConfigured() && geminiHasQuota();
   const canSee = geminiOk || claudeReady() || visionConfigured();
   if (canSee) {
-    await Promise.all(fresh.slice(0, geminiOut ? SCAN_MAX_NEW_FREE : SCAN_MAX_NEW).map(async (i) => {
+    let todo = fresh.slice(0, geminiOut ? SCAN_MAX_NEW_FREE : SCAN_MAX_NEW);
+    // Gemini up: read the photos a few per call (each page kept apart). What a batch didn't read well goes on below.
+    if (geminiOk && photoBatch() > 1) {
+      const isPhoto = todo.map((i) => /^image\/(jpeg|png|webp|gif)$/.test(files[i].mimetype));
+      const groups = planReads(isPhoto, photoBatch()).map((g) => g.map((k) => todo[k])).filter((g) => g.length > 1);
+      const done = new Set<number>();
+      await Promise.all(groups.map(async (g) => {
+        try {
+          const blocks = toContentBlocks(g.map((i) => files[i]), { ...meta, files: g.map((i) => meta.files[i] ?? { kind: "lecture", label: "" }) });
+          blocks.push({ type: "text", text: `Transcribe each of the ${g.length} photos above SEPARATELY. Return {"pages":[{"n":1,"text":"..."}, …]} with n = its File number.` });
+          const r = await callStructured({ model: MODEL_EXTRACT, system: TRANSCRIBE_SYSTEM, content: blocks, schema: BatchTranscript, jsonSchema: toOutputSchema(BatchTranscript), effort: "low", maxTokens: Math.min(32000, 7000 * g.length), signal, task: "read" });
+          log("transcribe_batch", r.usage);
+          splitBatch(r.data.pages, g.length).forEach((text, k) => {
+            if (text.length < 200) return; // this page goes on alone below
+            const i = g[k];
+            out[i] = asText(files[i], text);
+            remember(readKey(files[i]), { text });
+            done.add(i);
+          });
+          console.info(`transcribe: ${g.filter((i) => done.has(i)).length}/${g.length} photos read in one call`);
+        } catch (e) {
+          if (signal?.aborted) throw e;
+          /* the whole group goes on photo by photo below, like before */
+        }
+      }));
+      todo = todo.filter((i) => !done.has(i));
+    }
+    await Promise.all(todo.map(async (i) => {
       const f = files[i];
       const isImg = /^image\/(jpeg|png|webp|gif)$/.test(f.mimetype);
       let freeTried = false;
@@ -251,7 +307,7 @@ export async function readScansOnce(files: UploadedFile[], meta: AnalyzeMeta, si
           try {
             const one = toContentBlocks([f], { ...meta, files: [meta.files[i] ?? { kind: "lecture", label: "" }] });
             one.push({ type: "text", text: "Transcribe every page above. Return {\"text\": \"...\"}." });
-            const r = await callStructured({ model: MODEL_EXTRACT, system: TRANSCRIBE_SYSTEM, content: one, schema: TranscriptOut, jsonSchema: toOutputSchema(TranscriptOut), effort: "low", maxTokens: 32000, signal, task: "fast" });
+            const r = await callStructured({ model: MODEL_EXTRACT, system: TRANSCRIBE_SYSTEM, content: one, schema: TranscriptOut, jsonSchema: toOutputSchema(TranscriptOut), effort: "low", maxTokens: 32000, signal, task: "read" });
             log("transcribe", r.usage);
             text = r.data.text.trim();
           } catch (e) {
@@ -372,7 +428,7 @@ async function callStructured<T>(args: {
   };
   const viaGemini = async (lite: boolean) => {
     const r = await geminiStructured({ task: args.task ?? "smart", system: args.system, parts: blocksToParts(args.content, args.rawFiles), schema: args.schema, jsonSchema: args.jsonSchema, effort: args.effort, maxTokens: args.maxTokens, signal: args.signal, tier: lite ? "lite" : "strong" });
-    return { data: r.data, usage: { input_tokens: r.usage.input, output_tokens: r.usage.output + r.usage.thinking, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 } as Anthropic.Beta.BetaUsage };
+    return { data: r.data, usage: { input_tokens: r.usage.input, output_tokens: r.usage.output + r.usage.thinking, cache_read_input_tokens: r.usage.cached ?? 0, cache_creation_input_tokens: 0 } as Anthropic.Beta.BetaUsage };
   };
   const geminiStep = async (lite: boolean) => {
     try {
@@ -1002,9 +1058,10 @@ async function teachingRaw(system: string, history: Parameters<typeof tutorAnswe
   const tries: Promise<string>[] = [];
   let gem: Promise<string> | null = null;
   const strong = geminiConfigured() && geminiStrongLeft();
-  const fromGemini = (result: { text: string; usage: { input: number; output: number; thinking: number }; model: string | null }) => {
+  const fromGemini = (result: { text: string; usage: { input: number; output: number; thinking: number; cached?: number }; model: string | null }) => {
     if (!result.text.trim()) throw new AnalysisError("bad_output", "AI returned an empty answer");
-    if (!answered) observe?.({ provider: "gemini", servedModel: result.model, ...result.usage });
+    // cacheRead: the course material Gemini served from its automatic cache (same lesson, same prefix → ~1/10 price).
+    if (!answered) observe?.({ provider: "gemini", servedModel: result.model, input: result.usage.input, output: result.usage.output, thinking: result.usage.thinking, cacheRead: result.usage.cached ?? null });
     answered = true;
     return result.text;
   };

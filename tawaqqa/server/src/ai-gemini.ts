@@ -11,7 +11,7 @@
  */
 import { GoogleGenAI, ApiError, FinishReason, FileState, ThinkingLevel, createPartFromBase64, createPartFromUri, type Content, type GenerateContentConfig, type GenerateContentResponse, type Part } from "@google/genai";
 
-export type GTask = "smart" | "fast" | "chat";
+export type GTask = "smart" | "fast" | "chat" | "read";
 export type GEffort = "low" | "medium" | "high";
 export interface GFile {
   buffer: Buffer;
@@ -39,6 +39,10 @@ const free = () => process.env.GEMINI_TIER === "free";
 export function geminiModel(task: GTask): string {
   if (task === "smart") return process.env.GEMINI_MODEL_SMART || (free() ? "gemini-4-hydrogen" : "gemini-4-neon");
   if (task === "fast") return process.env.GEMINI_MODEL_FAST || "gemini-4-hydrogen";
+  // «القراية على الـ lite»: copying photos/scans to text writes no Arabic of its own, so the cheap «flash-lite»
+  // reads them (its own daily quota, ~1/6 the price when paid) and the strong models are kept for the analysis.
+  // GEMINI_MODEL_READ=<model> to change it (e.g. back to the fast model if a lite reads handwriting badly).
+  if (task === "read") return process.env.GEMINI_MODEL_READ || "gemini-flash-lite-latest";
   return process.env.GEMINI_MODEL_CHAT || chatPick || "gemini-3.8-flash";
 }
 /** The chat model picked from the latest probe when the configured one is slow (an env setting always wins). */
@@ -201,8 +205,10 @@ export interface GUsage {
   input: number;
   output: number;
   thinking: number;
+  /** Prompt tokens Gemini served from its automatic (implicit) cache — billed at ~1/10. */
+  cached?: number;
 }
-const usageOf = (r: GenerateContentResponse): GUsage => ({ input: r.usageMetadata?.promptTokenCount ?? 0, output: r.usageMetadata?.candidatesTokenCount ?? 0, thinking: r.usageMetadata?.thoughtsTokenCount ?? 0 });
+const usageOf = (r: GenerateContentResponse): GUsage => ({ input: r.usageMetadata?.promptTokenCount ?? 0, output: r.usageMetadata?.candidatesTokenCount ?? 0, thinking: r.usageMetadata?.thoughtsTokenCount ?? 0, cached: r.usageMetadata?.cachedContentTokenCount ?? 0 });
 
 const notFound = (e: unknown) => e instanceof ApiError && (e.status === 404 || (e.status === 400 && /model/i.test(e.message) && /not (found|supported)/i.test(e.message)));
 
