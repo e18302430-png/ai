@@ -219,7 +219,7 @@ export function Result(props: {
       {tab === "map" && <MapTab item={item} onChange={props.onChange} paid={props.paid ?? true} onUpgrade={props.onUpgrade} onAskBatch={props.onAskBatch} />}
       {tab === "files" && <FilesTab item={item} sub={fileSub} setSub={setFileSub} onChange={props.onChange} onUpgrade={props.onUpgrade} onAttempt={props.onAttempt} onAsk={() => { try { sessionStorage.setItem("tawaqqa.tutorStart", "explain"); } catch { /* opens anyway */ } setTab("tutor"); window.scrollTo({ top: 0, behavior: "smooth" }); }} />}
       {tab === "stages" && <StagesTab key={fileSub ?? ""} item={item} onChange={props.onChange} paid={props.paid ?? true} onUpgrade={props.onUpgrade} startId={fileSub} />}
-      {tab === "route" && <RouteTab item={item} onChange={props.onChange} paid={props.paid ?? true} onUpgrade={props.onUpgrade} />}
+      {tab === "route" && <RouteTab item={item} onChange={props.onChange} paid={props.paid ?? true} onUpgrade={props.onUpgrade} onOpen={setTab} />}
       {tab === "exam" && <ExamTab item={item} paid={props.paid ?? true} onUpgrade={props.onUpgrade} onChange={props.onChange} />}
       {tab === "plan" && <PlanTab taskId={props.taskId} item={item} onChange={props.onChange} paid={props.paid ?? true} onUpgrade={props.onUpgrade} />}
       {tab === "tutor" && <TutorTab item={item} onUpgrade={props.onUpgrade} />}
