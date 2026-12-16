@@ -38,10 +38,12 @@ const Bar: React.FC<{ pct: number; w: number; h: number }> = ({ pct, w, h }) => 
 const HeroGauge: React.FC = () => {
   const t = useT();
   const pct = memoryPct(t);
-  const show = ease(t, 0.0, 0.3) * (1 - ease(t, 6.0, 0.3));
+  // Cold open: full opacity from frame 0 (no slow fade-in) + a tiny pop, then fade out at 6s.
+  const show = 1 - ease(t, 6.0, 0.3);
+  const punch = 0.96 + 0.04 * pop(t, 0.0, 10);
   return (
     <Center style={{ opacity: show }}>
-      <Rtl style={{ textAlign: "center" }}>
+      <Rtl style={{ textAlign: "center", scale: String(punch) }}>
         <div style={{ fontFamily: BODY, fontSize: 34, color: C.muted, marginBottom: 10 }}>اللي فاكره من المنهج</div>
         <div style={{ fontFamily: DISPLAY, fontWeight: 800, fontSize: 210, lineHeight: 1, color: pct < 45 ? C.bad : C.ink }}>
           {ar(Math.round(pct))}%

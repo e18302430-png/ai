@@ -89,8 +89,9 @@
 
 1. اقرا `hooks.md` (الممنوعات + سجل النتايج) والملف ده.
 2. اكتب السكريبت بالمصري في `.claude/youtube/scripts/epN-….txt`، كل سطر جملة (زي `ep4-case1-yusuf.txt`)، وابعته لإبراهيم يسجّله.
-3. لما يرفع الـ MP3: احفظه `public/epN-voice-raw.mp3`، وبعدين قصّر السكتات وسرّع 1.15×:
-   `ffmpeg -i public/epN-voice-raw.mp3 -af "silenceremove=stop_periods=-1:stop_duration=0.3:stop_threshold=-35dB:stop_silence=0.24,atempo=1.15" public/epN-voice.mp3`
+3. لما يرفع الـ MP3: احفظه `public/epN-voice-raw.mp3`، وبعدين **اقطع سكتة البداية الأول** (قاعدة البداية الباردة — أهم حاجة للسكيب)، وقصّر السكتات الوسطانية وسرّع 1.15×:
+   `ffmpeg -i public/epN-voice-raw.mp3 -af "silenceremove=start_periods=1:start_duration=0:start_threshold=-40dB:stop_periods=-1:stop_duration=0.3:stop_threshold=-35dB:stop_silence=0.24,atempo=1.15" public/epN-voice.mp3`
+   (الجزء `start_periods=1` بيخلّي أول كلمة على الفريم صفر — لو سبت سكتة في الأول السكيب بيطلع فوق ٦٠٪. دليل: ريل 16 ديسمبر، سكيب ٦٢.٦٪ بسبب تأخّر الراوي.)
    بديل أسهل (متثبّت 12 ديسمبر 2026): `auto-editor public/epN-voice-raw.mp3 --margin 0.12s -o public/epN-trim.mp3` وبعدين `atempo=1.15` بـ ffmpeg. اسمع النتيجة قبل ما تكمّل.
 4. التوقيتات: `python3 tools/align.py <script.txt> public/epN-voice.mp3`، وبعدين حط النتيجة في `src/epN/timeline.ts` (سطور الكابشن + أوقات المشاهد).
 5. انسخ `src/ep4/Ep4.tsx` لـ `src/epN/` وغيّر القصة والمشاهد. سجّل الكومبوزيشن في `src/Root.tsx`.
