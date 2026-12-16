@@ -32,6 +32,7 @@ import { TOTAL6 } from "./ep6/timeline";
 import { Ep7 } from "./ep7/Ep7";
 import { TOTAL7 } from "./ep7/timeline";
 import { Promo } from "./Promo";
+import { H3, H3_TOTAL } from "./h3/H3";
 import { FPS, TOTAL_FRAMES } from "./timeline";
 
 export const RemotionRoot: React.FC = () => {
@@ -54,6 +55,7 @@ export const RemotionRoot: React.FC = () => {
       <Composition id="Ep22SleepOrContinue" component={Ep22} durationInFrames={TOTAL22} fps={FPS} width={1080} height={1920} />
       <Composition id="Ep21PhoneTwoHours" component={Ep21} durationInFrames={TOTAL21} fps={FPS} width={1080} height={1920} />
       <Composition id="Ep3Call" component={Ep3} durationInFrames={TOTAL3} fps={FPS} width={1080} height={1920} />
+      <Composition id="H3Forgot" component={H3} durationInFrames={H3_TOTAL} fps={FPS} width={1080} height={1920} />
     </>
   );
 };
