@@ -18,3 +18,4 @@
   (`tools/rapier_bake.mjs`), `pixelfx`, `blender-mcp-setup` (Ibrahim's machine only). Use them only where they serve the story.
 - Instagram skills `ig-*` (reel, caption, carousel, story, plan, viral, audit, reply, repurpose, human) also added; Arabic hook rules in hooks.md win over their English hook bank.
 - Skills/agents batch 2 (14 Dec 2026, sources in `.claude/skills/AGENT-SKILLS-SOURCES-2.md`): 19 `ecc-*` skills (React/Vite/TS, a11y, OWASP audit, e2e, migrations, growth, video), `find-skills`, and 16 subagents in `.claude/agents/agency-*`. Not installed on purpose: OmniRoute, claude-mem, caveman, rea (reasons in that file).
+- `viral-video-analyzer` (16 Dec 2026): takes apart competitor viral videos on Ibrahim's computer only; he sends transcript.srt + first frames, you extract patterns into hooks.md.
