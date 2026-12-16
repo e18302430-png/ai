@@ -8,6 +8,7 @@ import { polishArabic, polishBoard, polishDeep, strayScript } from "./arabicGuar
 import { keyConflict } from "./mcqCheck.js";
 import { z } from "zod";
 import { countAi } from "./aiCount.js";
+import { claudeResting, isClaudeOutOfCredit, restClaude } from "./claudeCredit.js";
 import { chainChat, chainConfigured, chainFits, chainFitsFree, chainStructured, chainVisionText, ChainError, visionConfigured, type ChainTask } from "./ai-chain.js";
 import { facultyStyle } from "./faculty.js";
 import { confidenceFor, rankTopics } from "./scoring.js";
@@ -274,7 +275,9 @@ export async function readScansOnce(files: UploadedFile[], meta: AnalyzeMeta, si
   return out;
 }
 
-const claudeReady = () => !!(process.env.ANTHROPIC_API_KEY || process.env.ANTHROPIC_AUTH_TOKEN);
+const claudeConfigured = () => !!(process.env.ANTHROPIC_API_KEY || process.env.ANTHROPIC_AUTH_TOKEN);
+/** Claude can take a call now: a key is set and it isn't resting after «no credit» (claudeCredit.ts). */
+const claudeReady = () => claudeConfigured() && !claudeResting();
 
 /** Turn uploads into Claude content blocks (PDF → document, image → image, text → text). */
 export function toContentBlocks(
@@ -430,6 +433,8 @@ async function callStructured<T>(args: {
   if (args.signal?.aborted) throw new AnalysisError("aborted", "Cancelled");
   if (failure && args.rawFiles?.length) throw failure; // only Gemini reads raw audio
   if (failure && !claudeReady()) throw failure;
+  // «💳 رصيد Claude خلص»: busy, not «unreadable» — the analysis waits in the retry line instead of failing.
+  if (claudeConfigured() && claudeResting()) throw new AnalysisError("rate_limited", "AI credit used up for now");
   // Nothing left that can read this (e.g. scanned pages with only text-only providers set): say so clearly.
   // Gemini (the one that reads photos/scans/audio) has used today's free quota: "busy, retry" — the queue retries later.
   if (!claudeReady() && geminiConfigured() && !geminiHasQuota()) throw new AnalysisError("rate_limited", "Gemini daily quota used up");
@@ -451,6 +456,11 @@ async function callStructured<T>(args: {
   } catch (err) {
     if (args.signal?.aborted) throw new AnalysisError("aborted", "Cancelled");
     countAi("claude", false);
+    // No credit / spend limit: Anthropic says so with a 400 that used to read as «the files could not be processed».
+    if (isClaudeOutOfCredit(err)) {
+      restClaude();
+      throw new AnalysisError("rate_limited", "AI credit used up for now");
+    }
     if (err instanceof Anthropic.RateLimitError) throw new AnalysisError("rate_limited", "AI is busy, retry shortly");
     if (err instanceof Anthropic.BadRequestError) {
       console.error("AI bad request", err.message); // keep upstream detail server-side only
@@ -1057,6 +1067,8 @@ async function teachingRaw(system: string, history: Parameters<typeof tutorAnswe
   }
   // Claude is the main teacher only when Gemini isn't set; behind Gemini it needs TUTOR_CLAUDE_FALLBACK=1.
   if (failure && !(claudeReady() && (!geminiConfigured() || process.env.TUTOR_CLAUDE_FALLBACK === "1"))) throw failure;
+  // Claude is resting after «no credit»: «busy, try again soon», never a call that can't succeed.
+  if (!claudeReady()) throw failure ?? new AnalysisError("rate_limited", "AI credit used up for now");
   const withFallback = SUPPORTS_FALLBACKS.test(MODEL_TUTOR);
   // Mid-conversation turns must alternate; the first must be from the user.
   const turns = history.slice(-10).filter((h, i) => !(i === 0 && h.role === "assistant"));
@@ -1086,6 +1098,10 @@ async function teachingRaw(system: string, history: Parameters<typeof tutorAnswe
     return text;
   } catch (err) {
     if (err instanceof AnalysisError) throw err;
+    if (isClaudeOutOfCredit(err)) {
+      restClaude();
+      throw new AnalysisError("rate_limited", "AI credit used up for now");
+    }
     if (err instanceof Anthropic.RateLimitError) throw new AnalysisError("rate_limited", "busy");
     if (err instanceof Anthropic.APIError) throw new AnalysisError("upstream", `AI error ${err.status}`);
     throw err;

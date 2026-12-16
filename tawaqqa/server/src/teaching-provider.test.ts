@@ -16,6 +16,7 @@ vi.mock("./ai-gemini.js", async (importOriginal) => ({
 import { GeminiError } from "./ai-gemini.js";
 import { _resetBreakers } from "./ai-chain.js";
 import { generalLearn } from "./engine.js";
+import { claudeResting, resetClaudeCredit } from "./claudeCredit.js";
 
 const question = {
   action: "ask", stage: "Egyptian secondary", subject: "Physics", lesson: "Ohm's law",
@@ -26,6 +27,7 @@ describe("teaching provider routing", () => {
   afterEach(() => {
     vi.unstubAllEnvs();
     vi.resetAllMocks();
+    resetClaudeCredit();
   });
 
   function configureClaude() {
@@ -58,6 +60,17 @@ describe("teaching provider routing", () => {
     expect(provider.claude).toHaveBeenCalledTimes(1);
     provider.gemini.mockRejectedValue(new GeminiError("refused", "refused"));
     await expect(generalLearn({ ...question, history: [] })).rejects.toMatchObject({ code: "refused" });
+    expect(provider.claude).toHaveBeenCalledTimes(1);
+  });
+
+  it("Claude out of credit: «busy» (not a broken answer), and Claude rests instead of being asked again", async () => {
+    configureClaude();
+    vi.stubEnv("GEMINI_API_KEY", "");
+    const noCredit = Object.assign(new Error('400 {"type":"error","error":{"type":"invalid_request_error","message":"Your credit balance is too low to access the Anthropic API."}}'), { status: 400 });
+    provider.claude.mockRejectedValue(noCredit);
+    await expect(generalLearn({ ...question, history: [] })).rejects.toMatchObject({ code: "rate_limited" });
+    expect(claudeResting()).toBe(true);
+    await expect(generalLearn({ ...question, history: [] })).rejects.toMatchObject({ code: "rate_limited" });
     expect(provider.claude).toHaveBeenCalledTimes(1);
   });
 

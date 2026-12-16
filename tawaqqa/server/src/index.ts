@@ -39,6 +39,7 @@ import * as proofs from "./proof.js";
 import * as suggestions from "./suggestions.js";
 import * as learning from "./learning.js";
 import { tutorContext } from "./tutor.js";
+import { claudeCreditStatus } from "./claudeCredit.js";
 import { academicTurn, stageFromPlace } from "./agent/orchestrator.js";
 import { polishArabic } from "./arabicGuard.js";
 import { alias, moderate, roomKey } from "./room.js";
@@ -240,6 +241,7 @@ app.get("/api/health", async (_req, res) => {
     services: {
       supabase: cloud.cloudMode,
       claude: !!(process.env.ANTHROPIC_API_KEY || process.env.ANTHROPIC_AUTH_TOKEN),
+      claude_credit: claudeCreditStatus(), // «💳 رصيد Claude خلص»: resting after «no credit» on this instance (no amounts)
       ai: aiProvider(),
       ai_models: geminiConfigured() ? { smart: geminiModel("smart"), fast: geminiModel("fast"), chat: geminiModel("chat") } : undefined,
       email: !!process.env.RESEND_API_KEY,
