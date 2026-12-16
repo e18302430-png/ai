@@ -1,7 +1,7 @@
 /**
  * «🚦 الدور»: the platform works only on the AI capacity it really has. When every provider is out (free
- * quotas spent, paid cap reached), a request is not left spinning: it is saved in ONE line, strictly first
- * come first served, the student is told their number and roughly when the capacity comes back, and the
+ * quotas spent, paid cap reached), a request is not left spinning: it is saved in ONE line. Everyone is served,
+ * but subscribers go first (Ibrahim, 16 Dec: «الأولوية للمشتركين أو اللي هيشتركوا»), oldest first within each group, the student is told their number and roughly when the capacity comes back, and the
  * answer reaches them (Telegram + in the app) the moment their turn comes.
  */
 import * as cloud from "../cloud.js";
@@ -47,14 +47,43 @@ export async function waiting(): Promise<number> {
   return a + b;
 }
 
+/** Students whose subscription is running now (paid_until in the future). */
+export async function paidSet(uids: string[], now = Date.now()): Promise<Set<string>> {
+  const paid = new Set<string>();
+  const ids = [...new Set(uids)];
+  if (!cloud.cloudMode || !ids.length) return paid;
+  const { data } = await cloud.admin!.from("profiles").select("id,paid_until").in("id", ids).then((x) => x, () => ({ data: null }));
+  for (const r of (data as { id: string; paid_until: string | null }[] | null) ?? []) if (r.paid_until && Date.parse(r.paid_until) > now) paid.add(r.id);
+  return paid;
+}
+
+/** Subscribers first, then everyone else; the order inside each group is kept (oldest first). */
+export const paidFirst = <T extends { user_id: string }>(rows: T[], paid: Set<string>): T[] =>
+  [...rows.filter((r) => paid.has(r.user_id)), ...rows.filter((r) => !paid.has(r.user_id))];
+
+/** A student's place in the line: a subscriber is behind the other subscribers only; everyone else behind all. */
+async function placeInLine(uid: string, now = Date.now()): Promise<{ position: number; paid: boolean }> {
+  if (!cloud.cloudMode) return { position: 1, paid: false };
+  const db = cloud.admin!;
+  const [a, b] = await Promise.all([
+    db.from("ai_queue").select("user_id").eq("status", "pending").limit(1000).then((r) => (r.data as { user_id: string }[] | null) ?? [], () => []),
+    db.from("analysis_queue").select("user_id").eq("status", "pending").limit(1000).then((r) => (r.data as { user_id: string }[] | null) ?? [], () => []),
+  ]);
+  const rows = [...a, ...b];
+  const paid = await paidSet([uid, ...rows.map((r) => r.user_id)], now);
+  const mine = paid.has(uid);
+  const position = mine ? rows.filter((r) => paid.has(r.user_id)).length : rows.length;
+  return { position: Math.max(1, position), paid: mine };
+}
+
 async function telegramLinked(uid: string): Promise<boolean> {
   if (!cloud.cloudMode) return false;
   const { data } = await cloud.admin!.from("telegram_links").select("user_id").eq("user_id", uid).is("opted_out_at", null).maybeSingle().then((x) => x, () => ({ data: null }));
   return !!data;
 }
 
-/** The message a student gets when their request joins the line (their number = everyone waiting now). */
-export function lineText(a: { lang?: string; position: number; at: number; telegram: boolean; open: boolean }): string {
+/** The message a student gets when their request joins the line (their number = who is ahead of them now). */
+export function lineText(a: { lang?: string; position: number; at: number; telegram: boolean; open: boolean; paid?: boolean }): string {
   const lang = a.lang === "en" ? "en" : "ar";
   if (lang === "en") {
     return [
@@ -62,6 +91,7 @@ export function lineText(a: { lang?: string; position: number; at: number; teleg
       "Your request is saved and was NOT counted.",
       `🎟️ You are number ${a.position} in line.`,
       a.open ? "⏰ It should reach you within minutes." : `⏰ Capacity is back around ${cairoClock(a.at, "en")}.`,
+      a.paid ? "⚡ You're a subscriber, so you're ahead of everyone who isn't." : "⚡ Subscribers go first in line. Subscribe (the whole term for 20 EGP) and you move ahead right away.",
       a.telegram ? "📲 You'll get it on Telegram the moment your turn comes." : "📲 Link Telegram from Settings and it reaches you the moment your turn comes.",
     ].join("\n");
   }
@@ -69,7 +99,10 @@ export function lineText(a: { lang?: string; position: number; at: number; teleg
   return [
     "🔥 توقّع مليان طلاب دلوقتي!",
     "فيه ضغط رهيب من الطلاب في الوقت الحالي، وطلبك اتحفظ ومش اتحسب عليك.",
-    `🎟️ مكانك محجوز: إنت رقم ${n} في الدور، وبنخدم بالترتيب.`,
+    `🎟️ مكانك محجوز: إنت رقم ${n} في الدور.`,
+    a.paid
+      ? "⚡ إنت مشترك، فإنت قبل كل اللي مش مشتركين في الدور."
+      : "⚡ المشتركين ليهم الأولوية في الدور. اشترك (الترم كله بـ٢٠ جنيه) وتتقدم قدام على طول.",
     a.open ? "⏰ هيوصلك خلال دقايق." : `⏰ الطاقة بترجع حوالي الساعة ${cairoClock(a.at)} (بتوقيت القاهرة).`,
     a.telegram
       ? "📲 أول ما ييجي دورك هيوصلك على تليجرام في نفس الثانية. تقدر تقفل وتذاكر أو تنام."
@@ -79,8 +112,8 @@ export function lineText(a: { lang?: string; position: number; at: number; teleg
 
 /** Called right after a request joined the line. */
 export async function lineNote(uid: string, lang = "ar", now = Date.now()): Promise<string> {
-  const [position, telegram] = await Promise.all([waiting().catch(() => 1), telegramLinked(uid).catch(() => false)]);
-  return lineText({ lang, position: Math.max(1, position), at: reopenAt(now), telegram, open: aiOpen(now) });
+  const [place, telegram] = await Promise.all([placeInLine(uid, now).catch(() => ({ position: 1, paid: false })), telegramLinked(uid).catch(() => false)]);
+  return lineText({ lang, position: place.position, paid: place.paid, at: reopenAt(now), telegram, open: aiOpen(now) });
 }
 
 /** Public status for the app's banner (no personal data). */

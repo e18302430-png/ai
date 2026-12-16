@@ -8,7 +8,7 @@ import * as cloud from "../cloud.js";
 import type { StoredFileRef } from "../cloud.js";
 import { tellStudent } from "./automation.js";
 import { tellStudentEverywhere } from "./notify.js";
-import { aiOpen } from "./aiGate.js";
+import { aiOpen, paidFirst, paidSet } from "./aiGate.js";
 
 /** Failures worth retrying later: the AI was busy, not the files' fault. */
 export const QUEUEABLE = new Set(["rate_limited", "upstream"]);
@@ -72,9 +72,11 @@ async function claimNext(now: Date): Promise<QueueRow | null> {
   for (const r of (stale as { id: string; attempts: number }[] | null) ?? []) {
     await db.from("analysis_queue").update({ status: "pending", last_error: "killed", next_at: new Date(now.getTime() + nextDelayMs(r.attempts)).toISOString(), updated_at: now.toISOString() }).eq("id", r.id).eq("status", "running").then(() => {}, () => {});
   }
-  // «🚦 الدور»: strictly first come, first served (the oldest request first, for everyone).
-  const { data } = await db.from("analysis_queue").select("id,user_id,job_id,refs,meta,attempts,last_error").eq("status", "pending").lte("next_at", now.toISOString()).order("created_at").limit(20);
-  const ordered = (data as QueueRow[]) ?? [];
+  // «🚦 الدور»: subscribers first, then everyone else; oldest first inside each group. Checked at claim time,
+  // so a student who subscribes while waiting moves ahead on the next run.
+  const { data } = await db.from("analysis_queue").select("id,user_id,job_id,refs,meta,attempts,last_error").eq("status", "pending").lte("next_at", now.toISOString()).order("created_at").limit(60);
+  const rows = (data as QueueRow[]) ?? [];
+  const ordered = rows.length > 1 ? paidFirst(rows, await paidSet(rows.map((r) => r.user_id), now.getTime()).catch(() => new Set<string>())) : rows;
   for (const r of ordered.slice(0, 3)) {
     const { data: got } = await db.from("analysis_queue").update({ status: "running", attempts: r.attempts + 1, updated_at: now.toISOString() }).eq("id", r.id).eq("status", "pending").select("id");
     if ((got as unknown[] | null)?.length) return { ...r, attempts: r.attempts + 1 };

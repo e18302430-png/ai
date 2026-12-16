@@ -6,7 +6,7 @@
 import * as cloud from "../cloud.js";
 import { freeAnswer } from "../engine.js";
 import { tellStudent } from "./automation.js";
-import { aiOpen } from "./aiGate.js";
+import { aiOpen, paidFirst, paidSet } from "./aiGate.js";
 
 export const queuedText = (lang: string) =>
   lang === "en"
@@ -24,18 +24,21 @@ export async function enqueue(uid: string, kind: "tutor" | "ask", question: stri
 
 type Row = { id: string; user_id: string; kind: "tutor" | "ask"; question: string; payload: Record<string, unknown>; tries: number };
 
-/** Answers what's waiting (oldest first, a few per run). Called from the ops sweep and the daily cron. */
+/** Answers what's waiting (subscribers first, then oldest first, a few per run). Called from the ops sweep and the daily cron. */
 export async function drain(appUrl: string, max = 4): Promise<{ answered: number; failed: number }> {
   const out = { answered: 0, failed: 0 };
   if (!cloud.cloudMode) return out;
   // «🚦 الدور»: while every AI is out, nobody's turn is spent on a call that can't succeed (no tries burned).
   if (!aiOpen()) return out;
   const since = new Date(Date.now() - 7 * 24 * 3_600_000).toISOString();
-  const { data, error } = await cloud.admin!.from("ai_queue").select("id,user_id,kind,question,payload,tries").eq("status", "pending").gte("created_at", since).order("created_at").limit(max);
+  const { data, error } = await cloud.admin!.from("ai_queue").select("id,user_id,kind,question,payload,tries").eq("status", "pending").gte("created_at", since).order("created_at").limit(60);
   if (error) return out;
+  // «🚦 الدور»: subscribers first, oldest first inside each group (paid status read now, so a new subscriber jumps ahead).
+  const all = (data as Row[]) ?? [];
+  const next = paidFirst(all, await paidSet(all.map((r) => r.user_id)).catch(() => new Set<string>())).slice(0, max);
   // Imported here: the orchestrator imports this module (it enqueues), so a top-level import would be circular.
   const { academicTurn } = await import("./orchestrator.js");
-  for (const r of (data as Row[]) ?? []) {
+  for (const r of next) {
     let answer: string | null = null;
     try {
       if (r.kind === "tutor") {
