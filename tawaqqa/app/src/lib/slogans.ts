@@ -10,6 +10,10 @@ export const SHOW_SLOGANS = (import.meta.env.VITE_SLOGANS as string | undefined)
 /** The signature line — the one that defines توقّع. Always shown as the hero on the sign-in screen. */
 export const TAGLINE = { ar: "ذاكِر الصح… مش كل حاجة.", en: "Study the right things — not everything." };
 
+/** Identity badge at entry (Ibrahim, 16 Dec). «أول» is tied to «مصرية» on purpose — defensible (the big
+ *  rivals are foreign), not an unverifiable blanket "first in Egypt". Shown above the hero tagline. */
+export const BADGE = { ar: "🇪🇬 أول منصة مصرية بتذاكرلك بالذكاء الاصطناعي", en: "🇪🇬 The first Egyptian platform that studies for you with AI" };
+
 /** Rotating strong Egyptian slogans. Kept honest: effort & guidance, never a guaranteed grade. */
 export const SLOGANS: { ar: string; en: string }[] = [
   { ar: "توقّع معاك خطوة بخطوة… لحد آخر امتحان.", en: "With you step by step — to your last exam." },

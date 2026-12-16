@@ -1,5 +1,5 @@
 import { useT } from "./context";
-import { SHOW_SLOGANS, TAGLINE, useSlogan } from "../lib/slogans";
+import { BADGE, SHOW_SLOGANS, TAGLINE, useSlogan } from "../lib/slogans";
 
 /**
  * A bold Egyptian slogan, shown prominently at entry to bond students to توقّع.
@@ -17,6 +17,7 @@ export function SloganHero({ variant = "banner" }: { variant?: "hero" | "banner"
   if (variant === "hero") {
     return (
       <div className="slogan-hero" dir={lang === "ar" ? "rtl" : "ltr"}>
+        <span className="slogan-badge">{lang === "ar" ? BADGE.ar : BADGE.en}</span>
         <span className="slogan-hero-text">{text}</span>
       </div>
     );

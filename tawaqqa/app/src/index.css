@@ -1897,7 +1897,8 @@ textarea.input { min-height: 96px; resize: vertical; }
 .ob-seg button[aria-checked="true"] { border-color: var(--brand); background: var(--brand-soft); box-shadow: 0 6px 18px -10px var(--brand); }
 
 /* ✨ شعارات توقّع — bold Egyptian slogans at entry (ui/SloganHero.tsx) */
-.slogan-hero { margin: 10px 0 4px; }
+.slogan-hero { margin: 10px 0 4px; display: flex; flex-direction: column; gap: 10px; align-items: center; text-align: center; }
+.slogan-badge { display: inline-flex; align-items: center; gap: 6px; align-self: center; font-weight: 800; font-size: clamp(.82rem, 3.4vw, .98rem); color: var(--brand, #2445C8); background: var(--brand-soft, color-mix(in srgb, var(--brand) 12%, transparent)); border: 1px solid color-mix(in srgb, var(--brand) 30%, transparent); padding: 7px 14px; border-radius: 999px; line-height: 1.3; }
 .slogan-hero-text {
   display: inline-block; font-weight: 900; line-height: 1.3;
   font-size: clamp(1.5rem, 6vw, 2.1rem);
