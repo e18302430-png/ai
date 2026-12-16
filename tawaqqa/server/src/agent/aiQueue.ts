@@ -6,6 +6,7 @@
 import * as cloud from "../cloud.js";
 import { freeAnswer } from "../engine.js";
 import { tellStudent } from "./automation.js";
+import { aiOpen } from "./aiGate.js";
 
 export const queuedText = (lang: string) =>
   lang === "en"
@@ -27,7 +28,9 @@ type Row = { id: string; user_id: string; kind: "tutor" | "ask"; question: strin
 export async function drain(appUrl: string, max = 4): Promise<{ answered: number; failed: number }> {
   const out = { answered: 0, failed: 0 };
   if (!cloud.cloudMode) return out;
-  const since = new Date(Date.now() - 24 * 3_600_000).toISOString();
+  // «🚦 الدور»: while every AI is out, nobody's turn is spent on a call that can't succeed (no tries burned).
+  if (!aiOpen()) return out;
+  const since = new Date(Date.now() - 7 * 24 * 3_600_000).toISOString();
   const { data, error } = await cloud.admin!.from("ai_queue").select("id,user_id,kind,question,payload,tries").eq("status", "pending").gte("created_at", since).order("created_at").limit(max);
   if (error) return out;
   // Imported here: the orchestrator imports this module (it enqueues), so a top-level import would be circular.
@@ -47,7 +50,7 @@ export async function drain(appUrl: string, max = 4): Promise<{ answered: number
     }
     if (answer) {
       await cloud.admin!.from("ai_queue").update({ status: "done", answer, answered_at: new Date().toISOString(), tries: r.tries + 1 }).eq("id", r.id);
-      const body = `📬 جاوبنا سؤالك اللي اتأخر:\n«${r.question.slice(0, 200)}»\n\n${answer.slice(0, 3300)}\n\n${appUrl.replace(/\/$/, "")}/`;
+      const body = `✅ جه دورك! ودي إجابة سؤالك:\n«${r.question.slice(0, 200)}»\n\n${answer.slice(0, 3300)}\n\n${appUrl.replace(/\/$/, "")}/`;
       await tellStudent(r.user_id, { kind: "text", body }).catch(() => false);
       out.answered++;
     } else {

@@ -47,6 +47,7 @@ import * as ops from "./agent/ops.js";
 import * as roomDaily from "./agent/roomDaily.js";
 import { installAiShared, probeAi, probeChain, refreshAiShared } from "./aiShared.js";
 import * as aiQueue from "./agent/aiQueue.js";
+import { gateStatus, lineNote } from "./agent/aiGate.js";
 import * as analysisQueue from "./agent/analysisQueue.js";
 import { cacheable, cacheGet, cacheKey, cachePut, forgetBrain, normQ } from "./agent/aiCache.js";
 import * as shared from "./agent/sharedAnalysis.js";
@@ -1661,7 +1662,7 @@ app.post("/api/ask", json, async (req, res, next) => {
         const busy = !(err instanceof AnalysisError) || ["rate_limited", "upstream", "aborted", "bad_output", "internal"].includes(err.code);
         // «📬 مفيش سؤال يضيع»: saved, answered by «🤖 موظف توقّع» within minutes.
         if (cloud.cloudMode && busy && (await aiQueue.enqueue(who.id, "ask", b.data.question, { stage, lang: b.data.lang }).catch(() => false))) {
-          return { status: 200, body: { text: aiQueue.queuedText(b.data.lang), queued: true, via: "queued" satisfies Via, quota: await cloud.quotaStatus(who.id) } };
+          return { status: 200, body: { text: await lineNote(who.id, b.data.lang), queued: true, via: "queued" satisfies Via, quota: await cloud.quotaStatus(who.id) } };
         }
         if (err instanceof AnalysisError) return { status: errorStatus(err), body: { error: err.code } };
         throw err;
@@ -1679,6 +1680,19 @@ app.post("/api/ask", json, async (req, res, next) => {
  * «📬 صندوق توقّع»: everything the bot sent this student — fixes for problems they hit and answers to
  * questions that were delayed — inside the app, so it reaches students who never linked Telegram.
  */
+/** «🚦 الدور»: is the AI open, and if not, roughly when it's back and how many are waiting (no personal data). */
+let gateCache: { at: number; body: Awaited<ReturnType<typeof gateStatus>> } | null = null;
+app.get("/api/ai-status", async (_req, res, next) => {
+  try {
+    if (!gateCache || Date.now() - gateCache.at > 30_000) {
+      if (cloud.cloudMode) await refreshAiShared().catch(() => {});
+      gateCache = { at: Date.now(), body: await gateStatus() };
+    }
+    res.set("cache-control", "no-store").json(gateCache.body);
+  } catch (e) {
+    next(e);
+  }
+});
 app.get("/api/inbox", async (req, res, next) => {
   try {
     const who = await identify(req, res, { needProfile: true });

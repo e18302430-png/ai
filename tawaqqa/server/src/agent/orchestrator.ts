@@ -19,7 +19,8 @@ import { fitHistory } from "./fitHistory.js";
 import { getLearningProfile, normalizeLearningKey } from "../learning.js";
 import { roomKey } from "../room.js";
 import { cacheable, cacheGet, cacheKey, cachePut } from "./aiCache.js";
-import { enqueue, queuedText } from "./aiQueue.js";
+import { enqueue } from "./aiQueue.js";
+import { lineNote } from "./aiGate.js";
 import { fromMaterial, topicLessonAsk } from "./fromMaterial.js";
 import { askedOn, getPack, packToBoard } from "./brainStudy.js";
 import type { Stage } from "../schemas.js";
@@ -264,7 +265,7 @@ export async function academicTurn(input: TurnInput): Promise<TurnResult> {
     // «📬 مفيش سؤال يضيع»: saved and answered later instead of an error.
     if (!input.free && cloud.cloudMode && busyCode(e) && await enqueue(input.uid, "tutor", input.text, { channel: input.channel, analysisId: course?.id ?? input.analysisId ?? null, lang: input.lang ?? "ar", style: input.style ?? "explain", subject: input.subject, lesson: input.lesson, curriculumKey: input.curriculumKey, subjectKey: input.subjectKey }).catch(() => false)) {
       const quick = offline(material, passages, input.text, input.lang ?? "ar");
-      const note = queuedText(input.lang ?? "ar");
+      const note = await lineNote(input.uid, input.lang ?? "ar");
       return { ok: true, reply: quick ? `${quick}\n\n---\n${note}` : note, conversationId: conv?.id ?? "", analysisId: course?.id ?? input.analysisId ?? null, course, queued: true };
     }
     // Not queued (free plan, or the queue is full): still answer from the student's own files when we can.
@@ -323,7 +324,7 @@ async function generalTurn(input: TurnInput): Promise<TurnResult> {
   } catch (e) {
     if (!input.free) await refund(input.uid, kind);
     if (!input.free && cloud.cloudMode && busyCode(e) && await enqueue(input.uid, "tutor", input.text, { channel: input.channel, analysisId: bot ? key : null, lang: input.lang ?? "ar", subject: input.subject, lesson: input.lesson, curriculumKey: input.curriculumKey, subjectKey: input.subjectKey }).catch(() => false)) {
-      return { ok: true, reply: queuedText(input.lang ?? "ar"), conversationId: conv?.id ?? "", analysisId: key, general: true, queued: true };
+      return { ok: true, reply: await lineNote(input.uid, input.lang ?? "ar"), conversationId: conv?.id ?? "", analysisId: key, general: true, queued: true };
     }
     return { ok: false, error: "ai_error", message: e instanceof AnalysisError ? e.code : "upstream" };
   }

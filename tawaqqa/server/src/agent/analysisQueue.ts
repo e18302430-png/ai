@@ -8,6 +8,7 @@ import * as cloud from "../cloud.js";
 import type { StoredFileRef } from "../cloud.js";
 import { tellStudent } from "./automation.js";
 import { tellStudentEverywhere } from "./notify.js";
+import { aiOpen } from "./aiGate.js";
 
 /** Failures worth retrying later: the AI was busy, not the files' fault. */
 export const QUEUEABLE = new Set(["rate_limited", "upstream"]);
@@ -62,9 +63,6 @@ export async function hasDue(now = new Date()): Promise<boolean> {
   return !error && (count ?? 0) > 0;
 }
 
-/** Due rows with subscribers first, oldest first within each group (stable). */
-export const paidFirst = <T extends { user_id: string }>(rows: T[], paid: Set<string>): T[] =>
-  [...rows.filter((r) => paid.has(r.user_id)), ...rows.filter((r) => !paid.has(r.user_id))];
 
 /** Takes the oldest due row (atomically: two workers never run the same one). */
 async function claimNext(now: Date): Promise<QueueRow | null> {
@@ -74,16 +72,9 @@ async function claimNext(now: Date): Promise<QueueRow | null> {
   for (const r of (stale as { id: string; attempts: number }[] | null) ?? []) {
     await db.from("analysis_queue").update({ status: "pending", last_error: "killed", next_at: new Date(now.getTime() + nextDelayMs(r.attempts)).toISOString(), updated_at: now.toISOString() }).eq("id", r.id).eq("status", "running").then(() => {}, () => {});
   }
-  const { data } = await db.from("analysis_queue").select("id,user_id,job_id,refs,meta,attempts,last_error").eq("status", "pending").lte("next_at", now.toISOString()).order("next_at").limit(20);
-  const rows = (data as QueueRow[]) ?? [];
-  // Subscribers first: when the AI has little room, it goes to the students who paid.
-  const paid = new Set<string>();
-  if (rows.length > 1) {
-    const ids = [...new Set(rows.map((r) => r.user_id))];
-    const { data: ps } = await db.from("profiles").select("id,paid_until").in("id", ids).then((x) => x, () => ({ data: null }));
-    for (const p of (ps as { id: string; paid_until: string | null }[] | null) ?? []) if (p.paid_until && Date.parse(p.paid_until) > now.getTime()) paid.add(p.id);
-  }
-  const ordered = paidFirst(rows, paid);
+  // «🚦 الدور»: strictly first come, first served (the oldest request first, for everyone).
+  const { data } = await db.from("analysis_queue").select("id,user_id,job_id,refs,meta,attempts,last_error").eq("status", "pending").lte("next_at", now.toISOString()).order("created_at").limit(20);
+  const ordered = (data as QueueRow[]) ?? [];
   for (const r of ordered.slice(0, 3)) {
     const { data: got } = await db.from("analysis_queue").update({ status: "running", attempts: r.attempts + 1, updated_at: now.toISOString() }).eq("id", r.id).eq("status", "pending").select("id");
     if ((got as unknown[] | null)?.length) return { ...r, attempts: r.attempts + 1 };
@@ -97,6 +88,8 @@ async function claimNext(now: Date): Promise<QueueRow | null> {
  */
 export async function processNext(appUrl: string, run: (row: QueueRow) => Promise<RunOutcome>, now = new Date()): Promise<{ ran: boolean; outcome?: string }> {
   if (!cloud.cloudMode) return { ran: false };
+  // «🚦 الدور»: while every AI is out, the line waits — no attempt is spent on a run that can't succeed.
+  if (!aiOpen(now.getTime())) return { ran: false, outcome: "ai_closed" };
   const row = await claimNext(now).catch(() => null);
   if (!row) return { ran: false };
   const db = cloud.admin!;
