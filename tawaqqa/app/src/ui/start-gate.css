@@ -222,3 +222,14 @@
 .sg-have { font-size: 18px; margin: 10px 0 4px; }
 .sg-honest { margin: 6px 0 0; font-size: 13px; line-height: 1.7; color: var(--ink-2, inherit); background: color-mix(in srgb, var(--hl) 14%, transparent); border-radius: 10px; padding: 8px 10px; }
 .sg-skip-top { margin: 6px 0 10px; min-height: 46px; font-weight: 800; border: 1.5px dashed var(--accent, #4B3BFF); color: var(--accent, #4B3BFF); background: transparent; }
+
+/* «خطوة واحدة واضحة» — the one obvious first action (snap a page), above the typed cards */
+.sg-hero-cam { display: flex; align-items: center; gap: 14px; width: 100%; text-align: start; padding: 16px 18px; margin: 2px 0 14px; border: 0; border-radius: 18px; cursor: pointer; color: #fff; background: linear-gradient(135deg, var(--brand), #3a2bd8); box-shadow: 0 16px 34px -16px var(--brand); transition: transform .15s var(--ease-out), box-shadow .2s; animation: sg-hero-pulse 2.2s ease-in-out infinite; }
+.sg-hero-cam:hover { transform: translateY(-2px); box-shadow: 0 20px 40px -14px var(--brand); }
+.sg-hero-cam:active { transform: scale(.985); }
+.sg-hero-cam-emoji { font-size: 40px; line-height: 1; flex-shrink: 0; }
+.sg-hero-cam-text { display: grid; gap: 3px; }
+.sg-hero-cam-text b { font: 800 19px var(--f-display); line-height: 1.3; }
+.sg-hero-cam-text small { font-size: 13.5px; opacity: .92; }
+@keyframes sg-hero-pulse { 0%, 100% { box-shadow: 0 16px 34px -16px var(--brand); } 50% { box-shadow: 0 16px 40px -10px var(--brand); } }
+@media (prefers-reduced-motion: reduce) { .sg-hero-cam { animation: none; } }

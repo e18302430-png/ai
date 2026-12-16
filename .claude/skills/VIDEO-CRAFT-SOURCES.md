@@ -10,3 +10,4 @@
 | github.com/ahujasid/mcp-for-blender | GPL-3.0 | `blender-mcp-setup/` (خطوات تشغيل على جهاز إبراهيم بس) | محتاج Blender شغّال + addon. **مش ممكن في الكونتينر السحابي**، ومانسخناش كود GPL |
 | github.com/lemomo-ai/lemo-opuscar | الكود MIT، **الدوكس CC BY-NC 4.0** | ولا حاجة متنسخة | توقّع تجاري، ودوكس المكتبة (ومنها SKILL.md) غير تجارية. نستعملها كمرجع إلهام بالرابط بس. الأفلام اللي بتتعمل بيها ملكك حتى التجاري (حسب LICENSE)، بس ماننسخش نصوصها |
 | github.com/udaysrinu/viral-video-analyzer @21b2389 (أضيف 16 ديسمبر) | MIT | `viral-video-analyzer/` (الأداة `analyze_viral_video.py` + requirements + LICENSE كما هي، و SKILL.md مكتوب هنا بالعربي) | README والأمثلة (بالرابط). **بتشتغل على جهاز إبراهيم بس**: الكونتينر ممنوع من يوتيوب/تيك توك/إنستجرام |
+| github.com/THU-MAIC/OpenMAIC (نُظر فيه 16 ديسمبر، v1.6.1) | MIT | `openmaic-ideas/` (ملف أفكار مرجعي بالعربي فقط — **لا كود**) | المنصة نفسها (١٤٩ ميجا Next.js/PostgreSQL): منافِس تعليمي، منقلهاش. نقارن بأفكارها بس |
