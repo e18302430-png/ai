@@ -8,8 +8,15 @@ description: Take apart a viral TikTok / Reel / Short (transcript with timestamp
 الأداة نفسها: `analyze_viral_video.py` (ملف واحد بيربط yt-dlp + ffmpeg + Whisper). اتراجع: مفيهوش shell ولا إرسال بيانات لأي حد.
 
 ## ⚠️ بتشتغل فين
-**على جهاز إبراهيم بس.** الكونتينر السحابي ممنوع يوصل لـ youtube.com / tiktok.com / instagram.com
-(اتجرّب 16 ديسمبر: 403 من البروكسي)، وتحميل الفيديو نفسه بييجي من سيرفرات متغيرة مايتفتحوش بالاسم. فماتحاولش تشغّلها هنا.
+- **هنا في الجلسة (لما إبراهيم يبعت لينك):** بيئة «tawaqqa» بقت إنترنت مفتوح (16 ديسمبر، بموافقته). استعمل
+  `analyze_here.py` (مكتوب هنا: yt-dlp + faster-whisper، أخف من openai-whisper):
+  `S=<scratchpad>; python3 -m venv $S/vva && $S/vva/bin/pip -q install yt-dlp faster-whisper`
+  ثم `$S/vva/bin/python -I .claude/skills/viral-video-analyzer/analyze_here.py "<URL>" $S/v1`
+  وبعدها اقرا `transcript.txt` و `info.json` وبص على صور `frames/hook_*.jpg` بالـ Read.
+  - **تيك توك: شغال** (اتجرّب). **يوتيوب: بيرفض سيرفرات الكلاود** (403 من يوتيوب نفسه) → اطلب من إبراهيم
+    نفس الفيديو من تيك توك/إنستجرام، أو يشغّل الأداة على جهازه. **إنستجرام: لسه ماتجرّبش** (غالبًا محتاج تسجيل دخول).
+  - امسح فولدر الفيديو من الـ scratchpad بعد التحليل.
+- **على جهاز إبراهيم:** `analyze_viral_video.py` الأصلية (الخطوات تحت) — للي يوتيوب بيرفضه هنا.
 
 ## التثبيت على جهاز إبراهيم (ويندوز) — مرة واحدة
 1. نزّل Python 3.10+ من python.org (علّم على «Add python.exe to PATH»).
