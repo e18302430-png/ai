@@ -51,3 +51,17 @@ describe("«حصة اليوم» and the Gemini pool", async () => {
     expect(pool).toEqual(["gemini-3.8-flash", "gemini-3.8-flash-lite", "gemini-3.8-flash-preview", "gemini-2.5-flash"]);
   });
 });
+
+describe("Gemini key/billing 400s are ours, not the student's file", async () => {
+  const { isGeminiAccountError } = await import("./ai-gemini.js");
+  it("spots a bad key, billing or an unsupported location", () => {
+    expect(isGeminiAccountError('{"error":{"code":400,"message":"API key not valid. Please pass a valid API key.","status":"INVALID_ARGUMENT","details":[{"reason":"API_KEY_INVALID"}]}}')).toBe(true);
+    expect(isGeminiAccountError("FAILED_PRECONDITION: User location is not supported for the API use.")).toBe(true);
+    expect(isGeminiAccountError("Billing account is not active")).toBe(true);
+  });
+  it("leaves a real bad-file 400 alone", () => {
+    expect(isGeminiAccountError("Request contains an invalid argument.")).toBe(false);
+    expect(isGeminiAccountError("Unable to process input image. Please retry or report in https://developers.generativeai.google/guide/troubleshooting")).toBe(false);
+    expect(isGeminiAccountError(undefined)).toBe(false);
+  });
+});

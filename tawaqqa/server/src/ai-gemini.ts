@@ -165,11 +165,20 @@ export function toGeminiSchema(node: unknown): unknown {
 }
 
 /* ---------- errors ---------- */
+const ACCOUNT_400 = /API[_ ]key|API_KEY_INVALID|billing|FAILED_PRECONDITION|location is not supported|PERMISSION_DENIED|consumer|project has been/i;
+/** A Gemini 400 about our key/billing/project (not about the student's file). */
+export const isGeminiAccountError = (message: string | undefined) => ACCOUNT_400.test(message ?? "");
 function mapError(err: unknown, signal?: AbortSignal): never {
   if (signal?.aborted || (err as Error)?.name === "AbortError") throw new GeminiError("aborted", "Cancelled");
   if (err instanceof GeminiError) throw err;
   if (err instanceof ApiError) {
     if (err.status === 429) throw new GeminiError("rate_limited", "AI is busy, retry shortly");
+    // A bad/expired key, billing or a blocked project is ours, not the student's file: «busy», so the queue retries
+    // instead of telling the student «الصور مش واضحة» (they leave). Google sends these as 400 too.
+    if (err.status === 400 && isGeminiAccountError(err.message)) {
+      console.error("Gemini account problem (key/billing)", err.message);
+      throw new GeminiError("upstream", "AI account problem, retry shortly");
+    }
     if (err.status === 400 || err.status === 413) {
       console.error("Gemini bad request", err.message);
       throw new GeminiError("unreadable", "The files could not be processed");
