@@ -279,6 +279,15 @@ export const _resetSpent = () => spent.clear();
  */
 let pool: string[] = [];
 let poolAt = 0;
+/**
+ * Every model this key can call (from the same models.list). A configured or fallback name Google doesn't list
+ * (prod, Dec 2026: «gemini-flash-latest», «gemini-4-argon») is skipped instead of costing each student a 404
+ * and a walk down the chain. Empty until the list is read (then nothing is skipped).
+ */
+const listed = new Set<string>();
+/** Pure: may a call try this model? Not if Google said 404, or if Google's list is known and doesn't have it. */
+export const modelUsable = (m: string, known: ReadonlySet<string>, gone: ReadonlySet<string>) => !gone.has(m) && (!known.size || known.has(m));
+const usable = (m: string) => modelUsable(m, listed, missing);
 /** Pure: the usable general models in a models.list answer, best first. */
 export function pickGeminiPool(models: { name?: string; supportedActions?: string[] }[]): string[] {
   const all = models
@@ -296,6 +305,8 @@ async function geminiPool(): Promise<string[]> {
     const pager = await ai().models.list({ config: { pageSize: 100 } });
     const models: { name?: string; supportedActions?: string[] }[] = [];
     for await (const m of pager) { models.push(m); if (models.length >= 300) break; }
+    listed.clear();
+    for (const m of models) if ((m.supportedActions ?? []).includes("generateContent") && m.name) listed.add(m.name.replace(/^models\//, ""));
     pool = pickGeminiPool(models).filter((m) => !missing.has(m));
     poolAt = Date.now();
   } catch { poolAt = Date.now() - 5 * 3_600_000; /* retry in an hour */ }
@@ -338,13 +349,15 @@ async function generate(model: string, contents: Content[], config: GenerateCont
   const extra = await geminiPool().catch(() => [] as string[]);
   const main = model;
   const fits = (m: string) => tier === "any" || (tier === "strong" ? !isLiteModel(m) || m === main : isLiteModel(m));
-  const ladder = () => [...new Set([...overloadChain(), ...extra])].filter(fits);
+  const ladder = () => [...new Set([...overloadChain(), ...extra])].filter((m) => fits(m) && usable(m));
   const allowLite = tier !== "strong";
-  // Today's quota for this model is already gone (or it is not of the asked tier): start on the next one that has some.
-  if (isSpent(model) || !fits(model)) {
+  // Today's quota for this model is already gone, it is not of the asked tier, or Google doesn't serve it to this
+  // key: start on the next one that has some.
+  if (isSpent(model) || !fits(model) || !usable(model)) {
     const alt = ladder().find((m) => !isSpent(m));
-    if (!alt) throw new GeminiError("rate_limited", allowLite ? "Gemini daily quota used up" : "Gemini strong models used up today");
-    model = alt;
+    if (alt) model = alt;
+    else if (isSpent(model) || !fits(model)) throw new GeminiError("rate_limited", allowLite ? "Gemini daily quota used up" : "Gemini strong models used up today");
+    // else: nothing listed fits — try the configured one anyway (Google's list may be partial).
   }
   const waits = [3000, 9000];
   for (let i = 0; ; i++) {

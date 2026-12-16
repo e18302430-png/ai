@@ -288,9 +288,27 @@ export function htmlToText(html: string) {
     .trim();
 }
 
+/**
+ * «حصة الإيميل خلصت»: Resend answers 429 daily_quota_exceeded once the plan's daily emails are used. Every later
+ * send failed the same way (and a batch then retried each email one by one). Now mail rests until the next UTC
+ * day: sends are skipped quietly, and the admin sees why.
+ */
+export const isMailDailyQuota = (status: number, body: string) => status === 429 && /daily_quota|daily quota/i.test(body);
+let mailRestUntil = 0;
+const nextUtcDay = (now: number) => { const d = new Date(now); return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() + 1); };
+export const mailResting = (now = Date.now()) => now < mailRestUntil;
+export const _resetMailRest = () => void (mailRestUntil = 0);
+function noteMailQuota(status: number, body: string): boolean {
+  if (!isMailDailyQuota(status, body)) return false;
+  if (!mailResting()) console.warn("email: Resend daily quota used up — emails paused until 00:00 UTC");
+  mailRestUntil = nextUtcDay(Date.now());
+  return true;
+}
+
 export async function sendEmail(to: string, subject: string, html: string, opts: { unsubscribeUrl?: string } = {}): Promise<boolean> {
   // «📱 حساب برقم موبايل»: its sign-in address has no mailbox — never spend the shared mail quota on it.
   if (isPhoneAlias(to)) return false;
+  if (mailResting()) return false;
   const key = process.env.RESEND_API_KEY;
   const from = process.env.EMAIL_FROM || "Tawaqqa <noreply@example.com>";
   if (!key) {
@@ -309,8 +327,9 @@ export async function sendEmail(to: string, subject: string, html: string, opts:
     body: JSON.stringify({ from, to: [to], subject, html, text: htmlToText(html), headers, ...(process.env.EMAIL_REPLY_TO ? { reply_to: process.env.EMAIL_REPLY_TO } : {}) }),
   });
   if (!r.ok) {
-    lastEmailError = `${r.status}: ${(await r.text()).slice(0, 300)}`;
-    console.error("email failed", lastEmailError);
+    const body = (await r.text()).slice(0, 300);
+    lastEmailError = `${r.status}: ${body}`;
+    if (!noteMailQuota(r.status, body)) console.error("email failed", lastEmailError);
   } else lastEmailError = null;
   return r.ok;
 }
@@ -394,6 +413,7 @@ export async function sendBatch(all: { to: string; subject: string; html: string
   }
   let sent = 0;
   lastBatchError = null;
+  if (mailResting()) { lastBatchError = lastEmailError ?? "429: daily_quota_exceeded"; return 0; }
   for (let i = 0; i < msgs.length; i += 100) {
     const part = msgs.slice(i, i + 100);
     const chunk = part.map((m) => ({
@@ -406,7 +426,10 @@ export async function sendBatch(all: { to: string; subject: string; html: string
       sent += chunk.length;
       continue;
     }
-    lastBatchError = `${r.status}: ${(await r.text()).slice(0, 300)}`;
+    const body = (await r.text()).slice(0, 300);
+    lastBatchError = `${r.status}: ${body}`;
+    // Today's quota is gone: one-by-one would only fail the same way for every student.
+    if (noteMailQuota(r.status, body)) break;
     console.error("batch email failed", lastBatchError);
     // The batch endpoint refused: fall back to one-by-one so the announcement still goes out.
     for (const m of part) if (await sendEmail(m.to, m.subject, m.html, { unsubscribeUrl: m.unsubscribeUrl }).catch(() => false)) sent++;

@@ -120,36 +120,77 @@ export function geminiTtsPrompt(lines: Line[], rate: number): string {
   ].join("\n");
 }
 
-async function geminiChunk(lines: Line[], rate: number): Promise<{ pcm: Buffer; sampleRate: number }> {
+/* ───────── Gemini speech: generateContent, or the Interactions API for the newer TTS models ───────── */
+
+/**
+ * The newer Gemini TTS models (e.g. gemini-3.8-flash-tts) reject generateContent's speechConfig with
+ * «Unknown name "speechConfig" at 'generation_config'» (400) — they speak only through the Interactions API.
+ * Pure: is this the error that means «use the Interactions API for this model»?
+ */
+export function needsInteractions(err: unknown): boolean {
+  const e = err as { status?: number; message?: string };
+  const msg = String(e?.message ?? err ?? "");
+  return /unknown name\W+speech_?config|speech_?config.*(not supported|unknown)|not supported for generateContent|use the interactions api/i.test(msg);
+}
+const viaInteractions = new Set<string>();
+type Voice = { speaker?: string; voice: string };
+type Speech = { raw: Buffer; mime: string; sampleRate: number };
+
+/** Pure: raw audio + its mime → 16-bit PCM and its rate (WAV header read, «rate=…» honoured). */
+export function toPcm(a: Speech): { pcm: Buffer; sampleRate: number } {
+  if (/wav/i.test(a.mime) && a.raw.length > 44 && a.raw.toString("ascii", 0, 4) === "RIFF") return { pcm: a.raw.subarray(44), sampleRate: a.raw.readUInt32LE(24) };
+  return { pcm: a.raw, sampleRate: Number(/rate=(\d+)/.exec(a.mime)?.[1] ?? a.sampleRate) };
+}
+
+async function geminiSpeech(prompt: string, voices: Voice[], timeout: number, label: string): Promise<{ pcm: Buffer; sampleRate: number }> {
   const { GoogleGenAI } = await import("@google/genai");
   const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY! });
-  const res = await ai.models.generateContent({
-    model: process.env.GEMINI_MODEL_TTS || "gemini-2.5-flash-preview-tts",
-    contents: [{ role: "user", parts: [{ text: geminiTtsPrompt(lines, rate) }] }],
-    config: {
-      responseModalities: ["AUDIO"],
-      speechConfig: {
-        multiSpeakerVoiceConfig: {
-          speakerVoiceConfigs: [
-            { speaker: SPEAKER.A, voiceConfig: { prebuiltVoiceConfig: { voiceName: process.env.TTS_GEMINI_VOICE_A || "Kore" } } },
-            { speaker: SPEAKER.B, voiceConfig: { prebuiltVoiceConfig: { voiceName: process.env.TTS_GEMINI_VOICE_B || "Puck" } } },
-          ],
-        },
-      },
-      httpOptions: { timeout: 240_000 },
-    },
-  }).catch((e: { status?: number; message?: string }) => {
-    console.error("Gemini TTS error", e?.status, String(e?.message ?? e).slice(0, 200));
+  const model = process.env.GEMINI_MODEL_TTS || "gemini-2.5-flash-preview-tts";
+  const fail = (e: { status?: number; message?: string }): never => {
+    console.error(`${label} TTS error`, e?.status, String(e?.message ?? e).slice(0, 200));
     throw new Error(e?.status === 429 ? "tts_quota" : "tts_failed");
-  });
+  };
+  const interactions = async (): Promise<{ pcm: Buffer; sampleRate: number }> => {
+    const res = await ai.interactions.create({
+      model,
+      input: prompt,
+      response_format: { type: "audio", mime_type: "audio/l16", sample_rate: 24000 },
+      generation_config: { speech_config: voices.length > 1 ? { speakers: voices } : [{ voice: voices[0].voice }] },
+    }).catch(fail);
+    const audio = res.output_audio;
+    if (!audio?.data) throw new Error("tts_failed");
+    return toPcm({ raw: Buffer.from(audio.data, "base64"), mime: String(audio.mime_type ?? ""), sampleRate: audio.sample_rate ?? 24000 });
+  };
+  if (viaInteractions.has(model)) return interactions();
+  let res: Awaited<ReturnType<typeof ai.models.generateContent>>;
+  try {
+    res = await ai.models.generateContent({
+      model,
+      contents: [{ role: "user", parts: [{ text: prompt }] }],
+      config: {
+        responseModalities: ["AUDIO"],
+        speechConfig: voices.length > 1
+          ? { multiSpeakerVoiceConfig: { speakerVoiceConfigs: voices.map((v) => ({ speaker: v.speaker, voiceConfig: { prebuiltVoiceConfig: { voiceName: v.voice } } })) } }
+          : { voiceConfig: { prebuiltVoiceConfig: { voiceName: voices[0].voice } } },
+        httpOptions: { timeout },
+      },
+    });
+  } catch (e) {
+    if (!needsInteractions(e)) return fail(e as { status?: number; message?: string });
+    console.warn(`${label} TTS: ${model} speaks only through the Interactions API — switching (remembered)`);
+    viaInteractions.add(model);
+    return interactions();
+  }
   const part = res.candidates?.[0]?.content?.parts?.find((p) => p.inlineData?.data);
   if (!part?.inlineData?.data) throw new Error("tts_failed");
-  const mime = part.inlineData.mimeType ?? "";
-  const raw = Buffer.from(part.inlineData.data, "base64");
-  // Expected: audio/L16;codec=pcm;rate=24000. If the API ever returns a container format, pass it through.
-  if (/wav/i.test(mime)) return { pcm: raw.subarray(44), sampleRate: raw.readUInt32LE(24) };
-  const sampleRate = Number(/rate=(\d+)/.exec(mime)?.[1] ?? 24000);
-  return { pcm: raw, sampleRate };
+  return toPcm({ raw: Buffer.from(part.inlineData.data, "base64"), mime: part.inlineData.mimeType ?? "", sampleRate: 24000 });
+}
+
+async function geminiChunk(lines: Line[], rate: number): Promise<{ pcm: Buffer; sampleRate: number }> {
+  return geminiSpeech(geminiTtsPrompt(lines, rate), [
+    { speaker: SPEAKER.A, voice: process.env.TTS_GEMINI_VOICE_A || "Kore" },
+    { speaker: SPEAKER.B, voice: process.env.TTS_GEMINI_VOICE_B || "Puck" },
+  ], 240_000, "Gemini");
 }
 
 async function synthesizeGemini(lines: Line[], rate: number): Promise<Audio> {
@@ -200,27 +241,7 @@ export async function synthesizeTeacher(text: string, rate = 1): Promise<Audio> 
     if (!res.ok) throw new Error(res.status === 429 ? "tts_quota" : "tts_failed");
     return { buf: Buffer.from(await res.arrayBuffer()), mime: "audio/mpeg", ext: "mp3" };
   }
-  const { GoogleGenAI } = await import("@google/genai");
-  const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY! });
-  const res = await ai.models.generateContent({
-    model: process.env.GEMINI_MODEL_TTS || "gemini-2.5-flash-preview-tts",
-    contents: [{ role: "user", parts: [{ text: teacherPrompt(text, rate) }] }],
-    config: {
-      responseModalities: ["AUDIO"],
-      speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: process.env.TTS_TEACHER_VOICE || "Charon" } } },
-      httpOptions: { timeout: 90_000 },
-    },
-  }).catch((e: { status?: number; message?: string }) => {
-    console.error("teacher TTS error", e?.status, String(e?.message ?? e).slice(0, 200));
-    throw new Error(e?.status === 429 ? "tts_quota" : "tts_failed");
-  });
-  const part = res.candidates?.[0]?.content?.parts?.find((p) => p.inlineData?.data);
-  if (!part?.inlineData?.data) throw new Error("tts_failed");
-  const mime = part.inlineData.mimeType ?? "";
-  const raw = Buffer.from(part.inlineData.data, "base64");
-  const isWav = /wav/i.test(mime);
-  const sampleRate = isWav ? raw.readUInt32LE(24) : Number(/rate=(\d+)/.exec(mime)?.[1] ?? 24000);
-  const pcm = isWav ? raw.subarray(44) : raw;
+  const { pcm, sampleRate } = await geminiSpeech(teacherPrompt(text, rate), [{ voice: process.env.TTS_TEACHER_VOICE || "Charon" }], 90_000, "teacher");
   // 22 kHz keeps the voice crisp and a 30-second part under ~1.4 MB.
   const outRate = Math.min(sampleRate, 22050);
   return { buf: pcmToWav(resamplePcm16(pcm, sampleRate, outRate), outRate), mime: "audio/wav", ext: "wav" };
