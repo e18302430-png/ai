@@ -1,6 +1,9 @@
 # Notes for Claude
 
 - Before writing any video script, ad, hook, Reel or promo for توقّع, read `.claude/youtube/hooks.md`:
+  **FIRST the «🧨 محرّك الانفجار — الدستور» section at the very top** (why the 113K hero exploded: the
+  audience's anxiety, the 5 unbreakable principles, the one explosion formula, the product-hidden-in-advice
+  rule, and fixing the comments weakness) — every explosion video is built on that formula; then
   the hook that performed best («استنى ✋»), the rules behind it, the hook families to rotate, the
   episode plan, and the results log (update it when the user reports numbers).
 - For the next video, read `.claude/youtube/episodes.md` first: the approved style is «معاك ٨ ساعات»
