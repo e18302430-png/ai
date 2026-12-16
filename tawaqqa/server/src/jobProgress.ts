@@ -68,18 +68,32 @@ export function setStage(id: string, uid: string, u: StageUpdate, now = Date.now
 }
 
 /** The student's own job only (another student's id reads as nothing). */
+// Cuts the Postgres read when the progress poll (every ~8 s per student) lands on an instance that isn't
+// running the analysis: the shared stage is cached for a few seconds. Best-effort data, so a slightly stale
+// stage is fine, and it saves real active-CPU/DB work under load.
+const sharedCache = new Map<string, { at: number; p: Progress | null }>();
+const SHARED_TTL = 3000;
+
 export async function getStage(id: string, uid: string): Promise<Progress | null> {
   const mine = (p: Progress | undefined | null) => (p && p.uid === uid ? p : null);
   const here = mine(local.get(id));
+  // The local copy is authoritative on the instance doing the work — no need to touch the shared store.
+  if (here) return here;
   let stored: Progress | null = null;
   const st = shared();
   if (st) {
-    try {
-      stored = mine((await st.getMany([KEY(id)])).get(KEY(id)) as Progress | undefined);
-    } catch { /* the instance copy is enough */ }
+    const hit = sharedCache.get(id);
+    if (hit && Date.now() - hit.at < SHARED_TTL) {
+      stored = hit.p;
+    } else {
+      try {
+        stored = (((await st.getMany([KEY(id)])).get(KEY(id)) as Progress | undefined) ?? null);
+        if (sharedCache.size > 500) sharedCache.clear();
+        sharedCache.set(id, { at: Date.now(), p: stored });
+      } catch { /* the instance copy is enough */ }
+    }
   }
-  if (here && stored) return here.seq >= stored.seq ? here : stored;
-  return here ?? stored;
+  return mine(stored);
 }
 
 /** A callback for analyze() bound to one job (no job id → nothing is written). */

@@ -12,14 +12,21 @@ export function Processing({ onCancel, launch, upload, jobId }: { onCancel: () =
   const [sec, setSec] = useState(0);
   const [server, setServer] = useState<ServerProgress | null>(null);
 
-  // The real stage, asked every 5 s once the upload is done (also after leaving and coming back).
+  // The real stage, asked every 8 s once the upload is done (also after leaving and coming back).
+  // Only while the tab is visible: a locked phone gets the result on Telegram, so polling then just
+  // burns server CPU for nothing. We ping once more the moment the student comes back.
   useEffect(() => {
     if (!jobId || (upload && upload.done < upload.total)) return;
     let alive = true;
-    const ask = () => void analysisProgress(jobId).then((p) => { if (alive && p?.stage) setServer(p); });
+    const ask = () => {
+      if (document.visibilityState !== "visible") return;
+      void analysisProgress(jobId).then((p) => { if (alive && p?.stage) setServer(p); });
+    };
     ask();
-    const i = setInterval(ask, 5000);
-    return () => { alive = false; clearInterval(i); };
+    const i = setInterval(ask, 8000);
+    const onVis = () => { if (document.visibilityState === "visible") ask(); };
+    document.addEventListener("visibilitychange", onVis);
+    return () => { alive = false; clearInterval(i); document.removeEventListener("visibilitychange", onVis); };
   }, [jobId, upload]);
 
   // Steps advance on a timer (the server works in passes and can't stream progress through one upload);

@@ -25,13 +25,20 @@ export function JobBanner({ running, done, onBack, onOpen, onDismiss }: {
     setStage(null);
     if (!id) return;
     let alive = true;
-    const ask = () => void analysisProgress(id).then((p) => {
-      const v = stageView(p, ar);
-      if (alive && v && !v.ended) setStage(v.labels[v.index].replace(/…$/, "") + (v.detail ? ` (${v.detail})` : ""));
-    });
+    const ask = () => {
+      if (document.visibilityState !== "visible") return; // locked phone → Telegram carries it; don't poll
+      void analysisProgress(id).then((p) => {
+        const v = stageView(p, ar);
+        if (!alive || !v) return;
+        if (v.ended) { clearInterval(t); return; } // job finished: stop polling a done job
+        setStage(v.labels[v.index].replace(/…$/, "") + (v.detail ? ` (${v.detail})` : ""));
+      });
+    };
     ask();
     const t = setInterval(ask, 8000);
-    return () => { alive = false; clearInterval(t); };
+    const onVis = () => { if (document.visibilityState === "visible") ask(); };
+    document.addEventListener("visibilitychange", onVis);
+    return () => { alive = false; clearInterval(t); document.removeEventListener("visibilitychange", onVis); };
   }, [id, ar]);
   useEffect(() => {
     if (!running) return;
