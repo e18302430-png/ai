@@ -342,7 +342,18 @@ export function StartGate({ name, cloud, mandatory, hidden, error, place, onAnal
                 <button type="button" className="link-btn" onClick={() => { const n = path === "pass" ? "understand" : "pass"; setPath(n); rememberPath(n); }}>{tr("غيّره", "Change")}</button>
               </p>
             )}
-            <h2 className="sg-have">{tr("📚 معاك إيه؟", "📚 What do you have?")}</h2>
+            {/* «خطوة واحدة واضحة» (Ibrahim, 16 Dec): a lost student has ONE obvious thing to do — snap a page.
+                The typed cards below stay as alternatives. Only before any file is added. */}
+            {!items.length && !reading && (
+              <button type="button" className="sg-hero-cam" onClick={() => openCam(active)}>
+                <span className="sg-hero-cam-emoji" aria-hidden>📸</span>
+                <span className="sg-hero-cam-text">
+                  <b>{tr("ابدأ في ثانية: صوّر صفحة من ملزمتك", "Start in a second: snap a page")}</b>
+                  <small>{tr("صفحة واحدة تكفي — وإحنا نكمّل معاك", "One page is enough — we take it from there")}</small>
+                </span>
+              </button>
+            )}
+            <h2 className="sg-have">{!items.length && !reading ? tr("📚 أو عندك ملف جاهز؟ اختار نوعه", "📚 Or have a file ready? Pick its type") : tr("📚 معاك إيه؟", "📚 What do you have?")}</h2>
             <div className="sg-quick" aria-label={tr("معاك إيه؟", "What do you have?")}>
               {HAVE[sys].map((q, i) => (
                 <button key={q.id} type="button" style={{ ["--i" as string]: i }} onClick={() => (q.id === "photo" ? openCam(active) : openPick(active, q.kind))}>
