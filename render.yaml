@@ -1,0 +1,70 @@
+# Render Blueprint — منصة «توقّع» على باقة Render المجانية.
+# الرفع: render.com → New → Blueprint → اختر ريبو e18302430-png/ai → Apply.
+# الحاوية الواحدة (tawaqqa/Dockerfile) بتخدم الواجهة + API على نفس الدومين (same-origin)،
+# فمش محتاجين VITE_API_URL ولا إعداد CORS. قاعدة البيانات تفضل على Supabase زي ما هي.
+services:
+  - type: web
+    name: tawaqqa
+    runtime: docker
+    repo: https://github.com/e18302430-png/ai
+    branch: main
+    dockerfilePath: ./tawaqqa/Dockerfile
+    dockerContext: ./tawaqqa
+    plan: free
+    region: frankfurt            # الأقرب لمصر ولـ Supabase (فرانكفورت)
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: NODE_ENV
+        value: production
+      # Render بيحقن PORT تلقائيًا؛ السيرفر بيقراه. سيبه من غير ما تلمسه.
+
+      # —— إجباري عشان المنصة تشتغل بذكاء حقيقي مش عرض تجريبي ——
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
+      # مزوّد ذكاء اصطناعي واحد على الأقل (كلهم باقات مجانية). حط اللي عندك:
+      - key: GROQ_API_KEY
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: CEREBRAS_API_KEY
+        sync: false
+      - key: OPENROUTER_API_KEY
+        sync: false
+      - key: SAMBANOVA_API_KEY
+        sync: false
+
+      # —— الدفع (تقدر تضيفها بعدين) ——
+      - key: PAYMOB_SECRET_KEY
+        sync: false
+      - key: PAYMOB_PUBLIC_KEY
+        sync: false
+      - key: PAYMOB_HMAC_SECRET
+        sync: false
+      - key: PAYMOB_INTEGRATION_IDS
+        sync: false
+
+      # —— إيميلات/تذكيرات/إشعارات (اختياري) ——
+      - key: RESEND_API_KEY
+        sync: false
+      - key: EMAIL_FROM
+        sync: false
+      - key: VAPID_PUBLIC_KEY
+        sync: false
+      - key: VAPID_PRIVATE_KEY
+        sync: false
+      - key: VAPID_SUBJECT
+        sync: false
+
+      # —— تيليجرام + أسرار داخلية ——
+      - key: TELEGRAM_BOT_TOKEN
+        sync: false
+      - key: ROOM_SECRET
+        sync: false
+      - key: PARENT_LINK_SECRET
+        sync: false
+      # سر التذكيرات: نفس القيمة اللي تحطها في cron-job.org (شرح تحت).
+      - key: CRON_SECRET
+        sync: false
